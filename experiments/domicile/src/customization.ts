@@ -2669,6 +2669,24 @@ export class CustomizationCenter {
         spellcheck: "false",
       },
     }) as HTMLInputElement;
+    const htmlPath = h("input", {
+      class: "custom-app-search",
+      attrs: {
+        type: "text",
+        value: settings.wallpaperHtml,
+        placeholder: "~/Pictures/wallpaper.html",
+        spellcheck: "false",
+      },
+    }) as HTMLInputElement;
+    const urlPath = h("input", {
+      class: "custom-app-search",
+      attrs: {
+        type: "text",
+        value: settings.wallpaperUrl,
+        placeholder: "https://example.com",
+        spellcheck: "false",
+      },
+    }) as HTMLInputElement;
     const chooseImage = h("button", {
       class: "secondary-button",
       text: this.bi("Выбрать изображение", "Choose image"),
@@ -2698,6 +2716,18 @@ export class CustomizationCenter {
           }),
       },
     });
+    const chooseHtml = h("button", {
+      class: "secondary-button",
+      text: this.bi("Выбрать HTML", "Choose HTML"),
+      attrs: { type: "button" },
+      on: {
+        click: () =>
+          this.openWallpaperPicker("html", (path) => {
+            htmlPath.value = path;
+            this.applyHtmlWallpaper(path);
+          }),
+      },
+    });
     imagePath.addEventListener("change", () => {
       this.applyImageWallpaper(imagePath.value.trim());
     });
@@ -2710,11 +2740,19 @@ export class CustomizationCenter {
       });
       this.render();
     });
+    htmlPath.addEventListener("change", () => {
+      this.applyHtmlWallpaper(htmlPath.value.trim());
+    });
+    urlPath.addEventListener("change", () => {
+      this.applyUrlWallpaper(urlPath.value.trim());
+    });
     const mode = this.select(
       [
         ["builtin", this.bi("Встроенные", "Built-in")],
         ["image", this.bi("Изображение", "Image")],
         ["folder", this.bi("Папка", "Folder")],
+        ["html", this.bi("HTML-файл", "HTML file")],
+        ["url", this.bi("Сайт", "Website")],
       ],
       settings.wallpaperMode,
       (value) => {
@@ -2824,6 +2862,21 @@ export class CustomizationCenter {
         this.bi("Папка", "Folder"),
         h("span", { class: "wallpaper-library-path" }, folderPath, chooseFolder),
       ),
+      this.settingRow(
+        this.bi("HTML-обои", "HTML wallpaper"),
+        h("span", { class: "wallpaper-library-path" }, htmlPath, chooseHtml),
+      ),
+      this.settingRow(
+        this.bi("Сайт", "Website"),
+        h("span", { class: "wallpaper-library-path" }, urlPath),
+      ),
+      h("p", {
+        class: "settings-note",
+        text: this.bi(
+          "HTML-файл и сайт открываются в песочнице без доступа к оболочке. Сайты часто запрещают встраивание. Скрипты локального HTML по умолчанию выключены.",
+          "HTML files and websites open in a sandbox without access to the shell. Many sites refuse embedding. Local HTML scripts are off by default.",
+        ),
+      }),
       h(
         "div",
         { class: "wallpaper-stock-block" },
@@ -2877,8 +2930,40 @@ export class CustomizationCenter {
     this.render();
   }
 
+  private applyHtmlWallpaper(path: string): void {
+    const value = path.trim();
+    if (value === "") return;
+    if (!/\.(html?|xhtml)$/i.test(value)) {
+      this.onNotify?.(
+        this.bi("Выберите файл .html или .htm", "Choose a .html or .htm file"),
+      );
+      return;
+    }
+    this.settings.set({
+      wallpaperMode: "html",
+      wallpaperHtml: value,
+      wallpaperCustom: true,
+    });
+    this.render();
+  }
+
+  private applyUrlWallpaper(url: string): void {
+    const value = url.trim();
+    if (value === "") return;
+    if (!/^https:\/\/[^\s]+$/i.test(value)) {
+      this.onNotify?.(this.bi("Нужен адрес https://", "Enter an https:// address"));
+      return;
+    }
+    this.settings.set({
+      wallpaperMode: "url",
+      wallpaperUrl: value,
+      wallpaperCustom: true,
+    });
+    this.render();
+  }
+
   private openWallpaperPicker(
-    mode: "image" | "folder",
+    mode: "image" | "folder" | "html",
     onPick: (path: string) => void,
   ): void {
     if (this.run === undefined) {

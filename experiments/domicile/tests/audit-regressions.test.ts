@@ -143,6 +143,16 @@ test("HTML and website wallpapers stay sandboxed and opt-in", () => {
   assert.match(shell, /wallpaperPauseReason/);
 });
 
+test("HTML and website wallpaper modes are available in shell settings", () => {
+  const customization = src("customization.ts");
+  assert.match(customization, /\["html", this\.bi\("HTML-файл", "HTML file"\)\]/);
+  assert.match(customization, /\["url", this\.bi\("Сайт", "Website"\)\]/);
+  assert.match(customization, /private applyHtmlWallpaper/);
+  assert.match(customization, /private applyUrlWallpaper/);
+  assert.match(src("wallpaper-picker.ts"), /htmlTitle/);
+  assert.match(src("wallpaper-picker.ts"), /this\.mode === "html"/);
+});
+
 test("portal answers match SDK 3.0", () => {
   const portal = src("portal-dialog.ts");
   assert.match(portal, /Agent: 18/);

@@ -28,6 +28,7 @@ const TEXT = {
     empty: "Нет изображений",
     pickTitle: "Выберите изображение",
     folderTitle: "Выберите папку обоев",
+    htmlTitle: "Выберите HTML-файл",
     up: "Наверх",
     go: "Перейти",
     useFolder: "Выбрать эту папку",
@@ -50,6 +51,7 @@ const TEXT = {
     empty: "No images",
     pickTitle: "Choose an image",
     folderTitle: "Choose a wallpaper folder",
+    htmlTitle: "Choose an HTML file",
     up: "Up",
     go: "Go",
     useFolder: "Use this folder",
@@ -242,7 +244,7 @@ export class WallpaperFilePicker {
   private readonly run: (argv: string[]) => Promise<string>;
   private readonly text: (typeof TEXT)[Lang];
   private overlay: HTMLElement | null = null;
-  private mode: "image" | "folder" = "image";
+  private mode: "image" | "folder" | "html" = "image";
   private path = "~/Pictures";
   private home = "";
   private onPick: ((path: string) => void) | null = null;
@@ -259,7 +261,7 @@ export class WallpaperFilePicker {
   }
 
   open(
-    mode: "image" | "folder",
+    mode: "image" | "folder" | "html",
     onPick: (path: string) => void,
     start?: string,
   ): void {
@@ -339,7 +341,7 @@ export class WallpaperFilePicker {
       void this.load();
     });
     const title = h("h2", {
-      text: this.mode === "folder" ? this.text.folderTitle : this.text.pickTitle,
+      text: this.mode === "folder" ? this.text.folderTitle : this.mode === "html" ? this.text.htmlTitle : this.text.pickTitle,
     });
     const close = h("button", {
       class: "icon-button",
@@ -426,7 +428,13 @@ export class WallpaperFilePicker {
       return first.name.localeCompare(second.name, "ru");
     });
     const visible = entries.filter((entry) =>
-      entry.directory ? true : this.mode === "image" && isImage(entry.name),
+      entry.directory
+        ? true
+        : this.mode === "image"
+          ? isImage(entry.name)
+          : this.mode === "html"
+            ? /\.(html?|xhtml)$/i.test(entry.name)
+            : false,
     );
     if (visible.length === 0) {
       list.append(h("p", { class: "wallpaper-picker-empty", text: this.text.empty }));
