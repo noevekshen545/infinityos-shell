@@ -8530,12 +8530,16 @@ Varyings main(const Attributes a) {
           extensionHasRepositoryOrigin(extension, repository, entry),
         ),
       onInstallExtension: async (repository, entry) => {
-        if ((entry.js ?? "").trim() !== "") {
+        const hasCode =
+          (entry.js ?? "").trim() !== "" ||
+          (entry.html ?? "").trim() !== "" ||
+          (entry.css ?? "").trim() !== "";
+        if (hasCode) {
           const confirmed = await this.modal.confirm({
-            title: this.bi("Установить расширение с JS?", "Install an extension with JS?"),
+            title: this.bi("Установить расширение с кодом?", "Install an extension with code?"),
             message: this.bi(
-              "JavaScript расширения будет сразу выполняться в изолированном iframe. Он не получает команды оболочки, но может делать сетевые запросы; опасные API выдаются отдельно в редакторе.",
-              "The extension JavaScript will run immediately in an isolated iframe. It does not get shell commands, but it can make network requests; dangerous APIs are granted separately in the editor.",
+              "HTML и CSS сразу попадут на рабочий стол и могут изменить его вид. JavaScript выполняется в изолированном iframe, но может делать сетевые запросы. Опасные API выдаются отдельно в редакторе.",
+              "HTML and CSS apply to the desktop immediately and can restyle it. JavaScript runs in an isolated iframe but can make network requests. Dangerous APIs are granted separately in the editor.",
             ),
             confirmText: this.t("modal.continue"),
             cancelText: this.t("modal.cancel"),

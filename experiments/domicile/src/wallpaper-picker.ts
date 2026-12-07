@@ -246,6 +246,7 @@ export class WallpaperFilePicker {
   private path = "~/Pictures";
   private home = "";
   private onPick: ((path: string) => void) | null = null;
+  private generation = 0;
 
   constructor(options: {
     host: HTMLElement;
@@ -271,6 +272,7 @@ export class WallpaperFilePicker {
   }
 
   close(): void {
+    this.generation += 1;
     this.overlay?.remove();
     this.overlay = null;
   }
@@ -378,17 +380,20 @@ export class WallpaperFilePicker {
   }
 
   private async load(): Promise<void> {
-    if (this.overlay === null) return;
-    const status = this.overlay.querySelector<HTMLElement>(".wallpaper-picker-status");
-    const list = this.overlay.querySelector<HTMLElement>(".wallpaper-picker-list");
+    const overlay = this.overlay;
+    if (overlay === null) return;
+    const generation = ++this.generation;
+    const status = overlay.querySelector<HTMLElement>(".wallpaper-picker-status");
+    const list = overlay.querySelector<HTMLElement>(".wallpaper-picker-list");
     if (status === null || list === null) return;
     status.textContent = this.text.loading;
     list.replaceChildren();
     const home = await this.homeDir();
+    if (generation !== this.generation || this.overlay !== overlay) return;
     if (this.path === "~/Pictures" && home !== "") this.path = `${home}/Pictures`;
     const path = this.expand(this.path) || home || "/";
     this.path = path;
-    const input = this.overlay.querySelector<HTMLInputElement>(".wallpaper-picker-path");
+    const input = overlay.querySelector<HTMLInputElement>(".wallpaper-picker-path");
     if (input !== null) input.value = path;
     const marker = "__WALLPAPER_OK__";
     const script = `d=${shq(path)}; find "$d" -mindepth 1 -maxdepth 1 ! -name ".*" -printf "%f\\000%y\\000" 2>/dev/null && printf "${marker}\\000"`;
@@ -398,6 +403,7 @@ export class WallpaperFilePicker {
     } catch {
       raw = "";
     }
+    if (generation !== this.generation || this.overlay !== overlay) return;
     const end = raw.indexOf(marker);
     if (end < 0) {
       if (home !== "" && path !== home) {
