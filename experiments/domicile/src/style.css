@@ -177,6 +177,11 @@ textarea:focus-visible {
   background: transparent !important;
 }
 
+.desktop[data-wallpaper-mode="html"] .overview-wallpaper,
+.desktop[data-wallpaper-mode="url"] .overview-wallpaper {
+  background: radial-gradient(120% 90% at 15% 0%, #1a2747 0%, #080b14 55%, #04060b 100%) !important;
+}
+
 .desktop.wallpaper-paused .wallpaper {
   background: radial-gradient(120% 90% at 15% 0%, #1a2747 0%, #080b14 55%, #04060b 100%) !important;
 }
