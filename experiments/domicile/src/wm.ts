@@ -2389,6 +2389,7 @@ export class WindowManager {
     }
     this.focusedKey = key;
     this.bringToFront(window, true);
+    this.revealScrollWindow(window);
     // Lay the window out (and give the client non-zero bounds) before asking
     // the compositor for keyboard focus.  The old order focused a hidden,
     // zero-sized client and could leave the previous window with the keys.
@@ -2407,6 +2408,41 @@ export class WindowManager {
     this.scrollX += delta;
     this.applyLayout();
     this.onWindowsChange();
+  }
+
+  /**
+   * Bring a focused/new window into the visible part of the Niri-style strip.
+   * Keyboard focus changes and app launches can otherwise leave the selected
+   * column outside the work area.
+   */
+  private revealScrollWindow(window: ManagedWindow): boolean {
+    const settings = this.settings.get();
+    if (!settings.tilingMode || settings.tilingLayout !== "scroll") return false;
+    if (window.minimized || window.floating || window.fullscreen || window.maximized) return false;
+    const tileable = [...this.windows.values()].filter(
+      (item) =>
+        item.kind !== "popup" &&
+        !item.minimized &&
+        !item.floating &&
+        !item.fullscreen &&
+        !item.maximized &&
+        (item.pinned || item.workspace === this.activeWorkspace),
+    );
+    const index = tileable.indexOf(window);
+    if (index < 0) return false;
+    const area = this.workAreaFor(this.displayForWindow(window));
+    const width = Math.round(area.width * settings.tilingScrollWidth);
+    const gap = settings.gaps;
+    const maxScroll = Math.max(0, tileable.length * (width + gap) - gap - area.width);
+    const left = area.x + index * (width + gap) - this.scrollX;
+    const right = left + width;
+    let next = this.scrollX;
+    if (left < area.x) next = this.scrollX - (area.x - left);
+    else if (right > area.x + area.width) next = this.scrollX + (right - (area.x + area.width));
+    next = clamp(next, 0, maxScroll);
+    if (next === this.scrollX) return false;
+    this.scrollX = next;
+    return true;
   }
 
   /**

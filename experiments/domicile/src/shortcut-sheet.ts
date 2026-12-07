@@ -29,6 +29,14 @@ const GROUPS: readonly ShortcutGroup[] = [
     extras: [
       { keys: "Meta+1…9", label: "shortcut.workspace" },
       { keys: "Meta+Shift+1…9", label: "shortcut.moveWorkspace" },
+      { keys: "Meta+Shift+Left / Right", label: "shortcut.workspacePrevNext" },
+      { keys: "Meta+Left / Right / Up / Down", label: "shortcut.focusNext" },
+      { keys: "Meta+PageUp / PageDown", label: "shortcut.tilingScroll" },
+      { keys: "Meta+Ctrl+Left / Right", label: "shortcut.tilingResize" },
+      { keys: "Meta+Wheel", label: "shortcut.tilingWheel" },
+      { keys: "Meta+Shift+Tab", label: "shortcut.overviewPrev" },
+      { keys: "Meta+Escape", label: "shortcut.escape" },
+      { keys: "Meta+F11", label: "shortcut.fullscreenAlias" },
     ],
   },
   {

@@ -114,6 +114,16 @@ test("layout switching is serialized and reverts on failure", () => {
   assert.match(shell, /this\.keymaps = previous/);
 });
 
+test("tiling scroll shortcuts are documented and reveal the focused tile", () => {
+  const sheet = src("shortcut-sheet.ts");
+  assert.match(sheet, /Meta\+PageUp \/ PageDown/);
+  assert.match(sheet, /Meta\+Ctrl\+Left \/ Right/);
+  assert.match(sheet, /Meta\+Wheel/);
+  const wm = src("wm.ts");
+  assert.match(wm, /private revealScrollWindow/);
+  assert.match(wm, /this\.revealScrollWindow\(window\)/);
+});
+
 test("HTML and website wallpapers stay sandboxed and opt-in", () => {
   const core = src("core.ts");
   assert.match(core, /"html",\s*"url"/);
