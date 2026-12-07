@@ -15,7 +15,7 @@ manifest, not the host that serves it.
    - `manifest.json.sig`
    - `shell.js.sha256`
 4. The client fetches:
-   `https://github.com/<org>/infinityos-shell/releases/latest/download/manifest.json`
+   `https://github.com/noevekshen545/infinityos-shell/releases/latest/download/manifest.json`
    and verifies `manifest.json.sig` with `/etc/infinityos/update-public.pem`.
 
 ## Manifest
@@ -28,10 +28,10 @@ manifest, not the host that serves it.
   "build": "5693675",
   "published_at": "2026-12-07T15:00:00.000Z",
   "min_engine": "0.20261205.091649",
-  "notes_url": "https://github.com/<org>/infinityos-shell/releases/tag/v1.4.0",
-  "signature_url": "https://github.com/<org>/infinityos-shell/releases/download/v1.4.0/manifest.json.sig",
+  "notes_url": "https://github.com/noevekshen545/infinityos-shell/releases/tag/v1.4.0",
+  "signature_url": "https://github.com/noevekshen545/infinityos-shell/releases/download/v1.4.0/manifest.json.sig",
   "shell": {
-    "url": "https://github.com/<org>/infinityos-shell/releases/download/v1.4.0/shell.js",
+    "url": "https://github.com/noevekshen545/infinityos-shell/releases/download/v1.4.0/shell.js",
     "sha256": "298a...",
     "size": 5693675
   }
@@ -67,8 +67,8 @@ shell.
   "channel": "stable",
   "manifest_urls": [
     "https://updates.example.com/stable.json",
-    "https://github.com/<org>/infinityos-shell/releases/latest/download/manifest.json",
-    "https://sourcecraft.dev/<org>/infinityos-shell/raw/main/update/stable.json"
+    "https://github.com/noevekshen545/infinityos-shell/releases/latest/download/manifest.json",
+    "https://sourcecraft.dev/noevekshen545/infinityos-shell/raw/main/update/stable.json"
   ],
   "public_key": "/etc/infinityos/update-public.pem",
   "shell_path": "/usr/share/infinityos/domicile/shell.js",

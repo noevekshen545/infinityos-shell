@@ -5,10 +5,10 @@
   "build": "5693675",
   "published_at": "2026-12-07T15:00:00.000Z",
   "min_engine": "0.20261205.091649",
-  "notes_url": "https://github.com/REPLACE_ME/infinityos-shell/releases/tag/v1.4.0",
-  "signature_url": "https://github.com/REPLACE_ME/infinityos-shell/releases/download/v1.4.0/manifest.json.sig",
+  "notes_url": "https://github.com/noevekshen545/infinityos-shell/releases/tag/v1.4.0",
+  "signature_url": "https://github.com/noevekshen545/infinityos-shell/releases/download/v1.4.0/manifest.json.sig",
   "shell": {
-    "url": "https://github.com/REPLACE_ME/infinityos-shell/releases/download/v1.4.0/shell.js",
+    "url": "https://github.com/noevekshen545/infinityos-shell/releases/download/v1.4.0/shell.js",
     "sha256": "REPLACE_WITH_SHA256",
     "size": 5693675
   }
