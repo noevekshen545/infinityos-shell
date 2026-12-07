@@ -1,0 +1,1018 @@
+/* =========================================================================
+   minimal-ring — "Minimal" radial desktop
+   A clean wallpaper, no panel/dock/desktop icons.  Middle-click opens a
+   radial app ring; its small centre dial rotates workspaces and clicks
+   through to a circular launcher.  The window chrome and tokens come from
+   the existing minimal pack (the selectors in minimal.css accept this id).
+   ========================================================================= */
+
+[data-shell-design="minimal-ring"] {
+  --panel-height: 30px !important;
+  --dock-size: 30px !important;
+  --launcher-width: min(760px, 86vmin) !important;
+  --launcher-columns: 4 !important;
+  --launcher-icon: 40px !important;
+  --mr-ring: 360px;
+  --mr-disc: 252px;
+  --mr-bg: color-mix(in srgb, var(--mn-sheet) 91%, transparent);
+  --mr-band: color-mix(in srgb, var(--mn-sheet) 86%, transparent);
+  --mr-line: color-mix(in srgb, var(--text) 18%, transparent);
+  --mr-line-soft: color-mix(in srgb, var(--text) 9%, transparent);
+  --mr-accent: var(--accent, #7aa2ff);
+  --mr-glow: color-mix(in srgb, var(--mr-accent) 24%, transparent);
+}
+
+/* The ring stays the primary surface, but the desktop keeps a real panel and
+   dock so status, workspaces and running apps remain reachable without the
+   radial menu. Desktop icons opt out of this clean-desktop composition. */
+[data-shell-design="minimal-ring"] .desktop-icons-layer,
+[data-shell-design="minimal-ring"] .desktop-icons,
+.desktop-icons-layer[data-shell-design="minimal-ring"] {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------------- ring */
+.minimal-ring-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+}
+
+.minimal-ring {
+  position: fixed;
+  width: var(--mr-ring, 360px);
+  height: var(--mr-ring, 360px);
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  border-radius: 50%;
+  pointer-events: auto;
+  color: var(--text);
+  font-family: var(--mn-ui, var(--font, "Inter", system-ui, sans-serif));
+  user-select: none;
+  opacity: 0;
+  scale: 0.86;
+  transition:
+    opacity 180ms var(--ease, ease),
+    scale 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.minimal-ring.open {
+  opacity: 1;
+  scale: 1;
+}
+
+.minimal-ring.closing {
+  opacity: 0;
+  scale: 0.9;
+  pointer-events: none;
+  transition:
+    opacity 160ms ease,
+    scale 180ms ease;
+}
+
+.minimal-ring.open .minimal-ring-band {
+  animation: minimal-ring-surface-in 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.minimal-ring.open .minimal-ring-disc {
+  animation: minimal-ring-surface-in 300ms cubic-bezier(0.16, 1, 0.3, 1) 35ms both;
+}
+
+.minimal-ring.open .minimal-ring-center {
+  animation: minimal-ring-center-in 320ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+.minimal-ring.open .minimal-ring-app {
+  animation: minimal-ring-app-in 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(60ms + var(--ring-index, 0) * 18ms);
+}
+
+.minimal-ring.closing .minimal-ring-app {
+  opacity: 0 !important;
+  scale: 0.5;
+  transition:
+    opacity 130ms ease,
+    scale 130ms ease;
+  transition-delay: calc(var(--ring-index, 0) * 8ms);
+}
+
+.minimal-ring.closing .minimal-ring-center {
+  opacity: 0;
+  scale: 0.9;
+  transition: opacity 130ms ease, scale 140ms ease;
+}
+
+@keyframes minimal-ring-surface-in {
+  from {
+    opacity: 0;
+    scale: 0.82;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes minimal-ring-center-in {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes minimal-ring-app-in {
+  from {
+    scale: 0.22;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+.minimal-ring-band {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--mr-accent) 8%, transparent), transparent 52%),
+    radial-gradient(circle at 50% 50%, transparent 0 33.5%, var(--mr-band) 34% 100%);
+  border: 1px solid var(--mr-line);
+  box-shadow:
+    0 26px 72px color-mix(in srgb, #000 52%, transparent),
+    0 0 52px var(--mr-glow),
+    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent),
+    inset 0 -18px 44px color-mix(in srgb, #000 18%, transparent);
+}
+
+.minimal-ring-band::before {
+  content: "";
+  position: absolute;
+  inset: 11px;
+  border: 1px solid var(--mr-line-soft);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.minimal-ring-band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 6px, color-mix(in srgb, var(--mr-accent) 75%, transparent) 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 50% calc(100% - 6px), color-mix(in srgb, var(--mr-accent) 75%, transparent) 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 6px 50%, color-mix(in srgb, var(--mr-accent) 55%, transparent) 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 6px) 50%, color-mix(in srgb, var(--mr-accent) 55%, transparent) 0 1.5px, transparent 2.2px);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.minimal-ring-disc {
+  position: absolute;
+  inset: 54px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 32%, color-mix(in srgb, #fff 8%, transparent), transparent 62%),
+    radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--mr-accent) 6%, transparent), transparent 55%),
+    var(--mr-bg);
+  border: 1px solid var(--mr-line);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent),
+    inset 0 -20px 42px color-mix(in srgb, #000 20%, transparent),
+    0 12px 34px color-mix(in srgb, #000 26%, transparent);
+}
+
+.minimal-ring-center {
+  position: absolute;
+  inset: 54px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 26px 0 20px;
+  pointer-events: none;
+  transition: opacity 140ms ease, scale 150ms ease;
+}
+
+.minimal-ring-time {
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-shadow: 0 2px 12px color-mix(in srgb, #000 45%, transparent);
+}
+
+.minimal-ring-date {
+  margin-top: 5px;
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 4px color-mix(in srgb, #000 35%, transparent);
+}
+
+.minimal-ring-status {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--mr-line-soft);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mn-sheet) 52%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent),
+    0 6px 18px color-mix(in srgb, #000 22%, transparent);
+  pointer-events: auto;
+}
+
+.minimal-ring-status-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mn-dim);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.minimal-ring-status-button .ico {
+  width: 17px !important;
+  height: 17px !important;
+}
+
+.minimal-ring-status-button:hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border-color: var(--mr-line);
+  color: var(--text);
+}
+
+.minimal-ring-badge {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--mr-accent);
+  color: #06101d;
+  font-family: var(--mn-mono);
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+}
+
+/* The little workspace / launcher dial. */
+.minimal-ring-dial {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 66px;
+  height: 66px;
+  border: 1px solid color-mix(in srgb, var(--text) 34%, transparent);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 30%, color-mix(in srgb, #fff 11%, transparent), transparent 62%),
+    color-mix(in srgb, var(--mn-sheet) 74%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent),
+    inset 0 -12px 22px color-mix(in srgb, #000 22%, transparent),
+    0 8px 24px color-mix(in srgb, #000 32%, transparent);
+  color: var(--text);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.minimal-ring-dial::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from -0.5deg,
+    color-mix(in srgb, var(--text) 26%, transparent) 0deg 1.1deg,
+    transparent 1.1deg 30deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 0 46%, #000 47% 50%, transparent 51%);
+  mask: radial-gradient(circle, transparent 0 46%, #000 47% 50%, transparent 51%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.minimal-ring-dial:hover,
+.minimal-ring-dial:focus-visible {
+  border-color: color-mix(in srgb, var(--mr-accent) 78%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--mr-accent) 12%, transparent),
+    0 8px 26px color-mix(in srgb, #000 35%, transparent);
+}
+
+.minimal-ring-dial:active {
+  cursor: grabbing;
+}
+
+.minimal-ring-dial-label {
+  position: relative;
+  z-index: 1;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 1px 6px color-mix(in srgb, #000 40%, transparent);
+  pointer-events: none;
+}
+
+.minimal-ring-dial-notch {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--mr-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--mr-accent) 70%, transparent);
+  transform: rotate(var(--dial-angle, 0deg));
+  transform-origin: 50% 25px;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------- app ring */
+.minimal-ring-app {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mn-sheet) 76%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent),
+    inset 0 -8px 14px color-mix(in srgb, #000 18%, transparent),
+    0 7px 18px color-mix(in srgb, #000 30%, transparent);
+  color: var(--text);
+  cursor: pointer;
+  z-index: 3;
+  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease, opacity 130ms ease, scale 140ms ease;
+}
+
+.minimal-ring-app:not(.minimal-ring-more)::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 7px);
+  z-index: 12;
+  max-width: 128px;
+  padding: 3px 8px;
+  overflow: hidden;
+  border: 1px solid var(--mr-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mn-sheet) 94%, transparent);
+  box-shadow: 0 6px 16px color-mix(in srgb, #000 35%, transparent);
+  color: var(--text);
+  font-size: 8.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(-3px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.minimal-ring-app:not(.minimal-ring-more):hover::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.minimal-ring-app.label-above:not(.minimal-ring-more)::after {
+  top: auto;
+  bottom: calc(100% + 7px);
+  transform: translateX(-50%) translateY(3px);
+}
+
+.minimal-ring-app.label-above:not(.minimal-ring-more):hover::after {
+  transform: translateX(-50%) translateY(0);
+}
+
+.minimal-ring-app:hover {
+  z-index: 8;
+  scale: 1.07;
+  border-color: color-mix(in srgb, var(--mr-accent) 70%, transparent);
+  background: color-mix(in srgb, var(--mn-sheet) 60%, var(--mr-accent) 14%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 11%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--mr-accent) 11%, transparent),
+    0 10px 24px color-mix(in srgb, #000 38%, transparent);
+}
+
+.minimal-ring-app.running {
+  border-color: color-mix(in srgb, #48d597 48%, var(--mr-line));
+}
+
+.minimal-ring-app.focused {
+  border-color: var(--mr-accent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--mr-accent) 22%, transparent),
+    0 8px 20px color-mix(in srgb, #000 32%, transparent);
+}
+
+.minimal-ring-app.minimized {
+  opacity: 0.48;
+}
+
+.minimal-ring-app.minimized:hover {
+  opacity: 0.9;
+}
+
+.minimal-ring-app .app-icon {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+}
+
+.minimal-ring-app .app-icon-fallback {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 50% !important;
+  background: color-mix(in srgb, var(--mr-accent) 16%, transparent) !important;
+}
+
+.minimal-ring-app .ico {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.minimal-ring-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mr-accent) 20%, transparent);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.minimal-ring-running {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid color-mix(in srgb, var(--mn-sheet) 82%, transparent);
+  border-radius: 50%;
+  background: #48d597;
+  box-shadow: 0 0 6px color-mix(in srgb, #48d597 60%, transparent);
+}
+
+.minimal-ring-pin {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mr-accent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--mn-sheet) 80%, transparent),
+    0 0 7px color-mix(in srgb, var(--mr-accent) 60%, transparent);
+}
+
+.minimal-ring-more {
+  border-style: dashed;
+}
+
+.minimal-ring-empty {
+  position: absolute;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  color: var(--mn-faint);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+/* Popovers opened from the ring have no panel to anchor to; centre them. */
+[data-shell-design="minimal-ring"] .popover-power,
+[data-shell-design="minimal-ring"] .popover-notifications {
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  translate: -50% -50%;
+  width: min(430px, calc(100vw - 40px)) !important;
+  max-height: min(72vh, 560px) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border: 1px solid color-mix(in srgb, var(--text) 15%, transparent) !important;
+  border-radius: 24px !important;
+  background:
+    radial-gradient(130% 110% at 16% 0%, color-mix(in srgb, var(--mr-accent) 14%, transparent), transparent 55%),
+    color-mix(in srgb, var(--mn-sheet) 96%, transparent) !important;
+  box-shadow:
+    0 26px 70px color-mix(in srgb, #000 55%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent) !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-power .popover-head,
+[data-shell-design="minimal-ring"] .popover-notifications .popover-head {
+  padding: 18px 20px 12px !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  background: transparent !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-power .popover-head h2,
+[data-shell-design="minimal-ring"] .popover-notifications .popover-head h2 {
+  font-family: var(--mn-mono);
+  font-size: 8.5px !important;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mn-faint);
+}
+
+[data-shell-design="minimal-ring"] .popover-power .popover-close,
+[data-shell-design="minimal-ring"] .popover-notifications .popover-close {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 50% !important;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--mn-dim);
+}
+
+[data-shell-design="minimal-ring"] .popover-power .power-content {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px !important;
+  padding: 14px 16px 18px !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-power .power-subtitle {
+  grid-column: 1 / -1;
+  margin: 0 2px 2px !important;
+  font-family: var(--mn-mono);
+  font-size: 8px !important;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mn-faint);
+}
+
+[data-shell-design="minimal-ring"] .popover-power .power-action {
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px !important;
+  min-height: 84px !important;
+  padding: 12px 8px !important;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent) !important;
+  background: color-mix(in srgb, var(--text) 4%, transparent) !important;
+  color: var(--text);
+  font-size: 10.5px !important;
+  text-align: center;
+  transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+[data-shell-design="minimal-ring"] .popover-power .power-action .ico {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-power .power-action:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--mr-accent) 45%, transparent) !important;
+  background: color-mix(in srgb, var(--mr-accent) 12%, transparent) !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-power .power-action.danger {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  min-height: 46px !important;
+  justify-content: center;
+  gap: 10px !important;
+  color: #ff9a9a;
+  border-color: rgba(229, 72, 77, 0.28) !important;
+  background: rgba(229, 72, 77, 0.06) !important;
+}
+
+/* Five power actions must not leave an empty sixth cell in the 2×3 grid. */
+[data-shell-design="minimal-ring"] .popover-power .power-action:last-child {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  min-height: 46px !important;
+  justify-content: center;
+  gap: 10px !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notifications-content {
+  gap: 9px !important;
+  padding: 12px 14px 16px !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notif-head-actions {
+  margin-bottom: 2px;
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notif-head-actions .text-button {
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mn-faint);
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notification-card {
+  padding: 12px !important;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent) !important;
+  background: color-mix(in srgb, var(--text) 3%, transparent) !important;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notification-card:hover {
+  border-color: color-mix(in srgb, var(--mr-accent) 40%, transparent) !important;
+  background: color-mix(in srgb, var(--mr-accent) 8%, transparent) !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notif-icon {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  background: color-mix(in srgb, var(--mr-accent) 14%, transparent) !important;
+  color: var(--text) !important;
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notif-meta {
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notif-meta b {
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mn-dim);
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notification-card h3 {
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notification-card p {
+  font-size: 10.5px;
+  color: var(--mn-dim);
+}
+
+[data-shell-design="minimal-ring"] .popover-notifications .notif-dismiss {
+  border-radius: 50%;
+}
+
+/* ---------------------------------------------------------- titlebar */
+/* Floating Minimal windows keep a 12px strip; hovering unfolds a compact
+   titlebar over the app without reflowing it. Tiled/fullscreen windows keep
+   the Hyprland-like frameless look. */
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .titlebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  height: 12px;
+  min-height: 12px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-bottom: 1px solid transparent;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--mn-sheet) 90%, transparent),
+    color-mix(in srgb, var(--mn-sheet) 58%, transparent)
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: height 160ms var(--ease, ease), background 140ms ease, border-color 140ms ease;
+}
+
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .window-body {
+  padding-top: 12px;
+}
+
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .titlebar::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 34px;
+  height: 3px;
+  margin-left: -17px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  opacity: 1;
+  transition: opacity 120ms ease;
+}
+
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .titlebar > * {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 130ms ease, transform 130ms ease;
+}
+
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .titlebar:hover {
+  height: 32px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--mn-sheet) 97%, transparent),
+    color-mix(in srgb, var(--mn-sheet) 88%, transparent)
+  );
+  border-bottom-color: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .titlebar:hover > * {
+  pointer-events: auto;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .titlebar:hover::before {
+  opacity: 0;
+}
+
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .window-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+[data-shell-design="minimal-ring"] .window:not(.tiled):not(.fullscreen) .window-url {
+  display: none;
+}
+
+/* ---------------------------------------------------------- launcher */
+[data-shell-design="minimal-ring"] .launcher {
+  background: color-mix(in srgb, #02040a 48%, transparent);
+}
+
+[data-shell-design="minimal-ring"] .launcher-window {
+  width: min(720px, 86vmin) !important;
+  height: min(720px, 86vmin) !important;
+  max-height: min(720px, 86vmin) !important;
+  padding: 16vmin 4.2vmin 8vmin !important;
+  border: 1px solid var(--mr-line) !important;
+  border-radius: 50% !important;
+  background:
+    radial-gradient(circle at 50% 32%, color-mix(in srgb, #fff 5%, transparent), transparent 62%),
+    var(--mr-bg) !important;
+  box-shadow: 0 30px 90px color-mix(in srgb, #000 50%, transparent) !important;
+  overflow: hidden !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-search {
+  flex: none;
+  height: 44px !important;
+  margin: 0 7.5vmin 2px !important;
+  padding: 0 10px 0 16px !important;
+  border: 1px solid var(--mr-line) !important;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--text) 5%, transparent) !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-input {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  caret-color: var(--mr-accent);
+  font-size: 12px !important;
+  text-align: center;
+}
+
+[data-shell-design="minimal-ring"] .launcher-input:placeholder-shown {
+  caret-color: transparent;
+}
+
+[data-shell-design="minimal-ring"] .launcher-results {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 6vmin 10vmin !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 20%, transparent) transparent;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 6px,
+    #000 calc(100% - 2.5vmin),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 6px,
+    #000 calc(100% - 2.5vmin),
+    transparent 100%
+  );
+}
+
+[data-shell-design="minimal-ring"] .launcher-section-head {
+  justify-content: center !important;
+  gap: 10px !important;
+  padding: 8px 0 4px !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-section + .launcher-section {
+  margin-top: 10px !important;
+  padding-top: 0 !important;
+  border-top: 0 !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-section-head h2,
+[data-shell-design="minimal-ring"] .launcher-note {
+  color: var(--mn-faint) !important;
+  font-family: var(--mn-mono);
+  font-size: 8.5px !important;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
+[data-shell-design="minimal-ring"] .launcher-note {
+  display: none !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-grid {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 9px !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-tile {
+  flex: 0 0 84px;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  width: 84px;
+  height: 84px;
+  min-height: 0 !important;
+  padding: 8px 5px !important;
+  aspect-ratio: 1;
+  border: 1px solid transparent !important;
+  border-radius: 50% !important;
+  background: color-mix(in srgb, var(--text) 3%, transparent) !important;
+  text-align: center;
+}
+
+[data-shell-design="minimal-ring"] .launcher-tile:hover {
+  border-color: var(--mr-line) !important;
+  background: color-mix(in srgb, var(--text) 8%, transparent) !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-tile.selected {
+  border-color: var(--mr-accent) !important;
+  background: color-mix(in srgb, var(--mr-accent) 13%, transparent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mr-accent) 12%, transparent) !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-tile .app-icon,
+[data-shell-design="minimal-ring"] .launcher-tile > img {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-tile .app-icon-fallback {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: color-mix(in srgb, var(--mr-accent) 14%, transparent);
+  border-radius: 50%;
+  color: var(--text);
+}
+
+[data-shell-design="minimal-ring"] .launcher-tile .app-icon-fallback .ico {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-tile .letter-icon {
+  width: 36px !important;
+  height: 36px !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: color-mix(in srgb, var(--mr-accent) 14%, transparent) !important;
+  font-size: 13px !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-app-text {
+  align-items: center;
+  gap: 0;
+  max-width: 100%;
+}
+
+[data-shell-design="minimal-ring"] .launcher-app-text b {
+  display: -webkit-box;
+  max-width: 80px;
+  overflow: hidden;
+  font-size: 9px !important;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+[data-shell-design="minimal-ring"] .launcher-app-text small {
+  display: none !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-url-icon {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 50% !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-footer {
+  display: none !important;
+}
+
+[data-shell-design="minimal-ring"] .launcher-close {
+  flex: none;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 50% !important;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+@media (max-width: 700px) {
+  .minimal-ring {
+    width: 320px;
+    height: 320px;
+  }
+  .minimal-ring-disc,
+  .minimal-ring-center {
+    inset: 48px;
+  }
+  [data-shell-design="minimal-ring"] .launcher-window {
+    width: min(88vmin, 560px) !important;
+    height: min(88vmin, 560px) !important;
+    padding: 16vmin 3vmin 8vmin !important;
+  }
+  [data-shell-design="minimal-ring"] .launcher-grid {
+    gap: 8px !important;
+  }
+  [data-shell-design="minimal-ring"] .launcher-tile {
+    flex-basis: 80px;
+    width: 80px;
+    height: 80px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .minimal-ring,
+  .minimal-ring.open .minimal-ring-band,
+  .minimal-ring.open .minimal-ring-disc,
+  .minimal-ring.open .minimal-ring-center,
+  .minimal-ring.open .minimal-ring-app,
+  .minimal-ring.closing .minimal-ring-app,
+  .minimal-ring.closing .minimal-ring-center {
+    animation: none !important;
+    transition: none !important;
+  }
+}

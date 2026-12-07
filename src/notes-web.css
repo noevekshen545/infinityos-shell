@@ -1,0 +1,141 @@
+/* Full notes module hosted in a Domicile webview. */
+
+.notes-web {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.notes-web-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.notes-webview {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface);
+}
+
+.notes-web-status {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px;
+  background:
+    radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    color-mix(in srgb, var(--surface) 94%, transparent);
+  text-align: center;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.notes-web-status[hidden] {
+  display: none;
+}
+
+.notes-web-status.is-error {
+  background:
+    radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, #ff6b7a 10%, transparent), transparent 70%),
+    color-mix(in srgb, var(--surface) 96%, transparent);
+}
+
+.notes-web-spinner {
+  width: 30px;
+  height: 30px;
+  border: 2px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: notes-web-spin 800ms linear infinite;
+}
+
+.notes-web-status.is-error .notes-web-spinner {
+  display: none;
+}
+
+.notes-web-status-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 520px;
+}
+
+.notes-web-status h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.notes-web-status p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+}
+
+.notes-web-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.notes-web-status-actions button[hidden] {
+  display: none;
+}
+
+.notes-web-hint {
+  position: absolute;
+  left: 14px;
+  bottom: 9px;
+  z-index: 4;
+  margin: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-strong) 78%, transparent);
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.notes-web[data-state="ready"] .notes-web-hint {
+  display: none;
+}
+
+@keyframes notes-web-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notes-web-spinner {
+    animation-duration: 1.6s;
+  }
+}

@@ -1,0 +1,1784 @@
+/* windows11 — Windows 11 24H2/25H2 shell finish.
+   Owned by the windows11 design sub-agent.
+   Target [data-shell-design="windows11"] on the desktop and document element.
+
+   The shell DOM is untouched: this file only rearranges and repaints the
+   existing panel, workspaces, launcher, windows, wallpaper and popovers. */
+
+/* ------------------------------------------------------------------ */
+/* Tokens                                                              */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="windows11"] {
+  --design-accent: #4cc2ff;
+
+  --win11-accent: var(--accent, #4cc2ff);
+  --win11-accent-fill: color-mix(in srgb, var(--win11-accent) 64%, #001a33);
+  --win11-logo: #4cc2ff;
+  --win11-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans", system-ui, sans-serif;
+  --win11-taskbar-bg: linear-gradient(180deg, rgba(32, 32, 32, 0.78), rgba(26, 26, 26, 0.82));
+  --win11-flyout-bg: rgba(43, 43, 43, 0.86);
+  --win11-window-bg: rgba(32, 32, 32, 0.96);
+  --win11-text: #ffffff;
+  --win11-text-dim: rgba(255, 255, 255, 0.68);
+  --win11-border: rgba(255, 255, 255, 0.06);
+  --win11-border-strong: rgba(255, 255, 255, 0.09);
+  --win11-hover: rgba(255, 255, 255, 0.06);
+  --win11-active: rgba(255, 255, 255, 0.083);
+  --win11-card: rgba(255, 255, 255, 0.051);
+  --win11-window-border: rgba(255, 255, 255, 0.08);
+  --win11-window-border-focused: rgba(255, 255, 255, 0.12);
+  --win11-shadow: 0 24px 64px rgba(0, 0, 0, 0.38), 0 2px 12px rgba(0, 0, 0, 0.22);
+  --win11-close-hover: #c42b1c;
+
+  /* The pack owns the shell geometry, so settings cannot pull the taskbar
+     back to the top or round the window corners again. */
+  --panel-height: 48px !important;
+  --window-radius: 8px !important;
+  --window-border: 1px !important;
+  --active-border: 0px !important;
+  --titlebar-height: 32px !important;
+}
+
+[data-shell-design="windows11"][data-theme="light"] {
+  --win11-logo: #0067c0;
+  --win11-accent-fill: color-mix(in srgb, var(--win11-accent) 58%, #003a63);
+  --win11-taskbar-bg: linear-gradient(180deg, rgba(243, 243, 243, 0.84), rgba(238, 238, 238, 0.86));
+  --win11-flyout-bg: rgba(249, 249, 249, 0.9);
+  --win11-window-bg: rgba(243, 243, 243, 0.96);
+  --win11-text: #1b1b1b;
+  --win11-text-dim: rgba(0, 0, 0, 0.62);
+  --win11-border: rgba(0, 0, 0, 0.06);
+  --win11-border-strong: rgba(0, 0, 0, 0.1);
+  --win11-hover: rgba(0, 0, 0, 0.037);
+  --win11-active: rgba(0, 0, 0, 0.06);
+  --win11-card: rgba(0, 0, 0, 0.028);
+  --win11-window-border: rgba(0, 0, 0, 0.08);
+  --win11-window-border-focused: rgba(0, 0, 0, 0.12);
+  --win11-shadow: 0 24px 64px rgba(0, 0, 0, 0.18), 0 2px 12px rgba(0, 0, 0, 0.1);
+  --win11-close-hover: #c42b1c;
+}
+
+[data-shell-design="windows11"][data-theme="custom"] {
+  --win11-logo: var(--win11-accent);
+  --win11-taskbar-bg: color-mix(in srgb, var(--panel-color, var(--surface)) 82%, transparent);
+  --win11-flyout-bg: color-mix(in srgb, var(--surface-strong) 90%, transparent);
+  --win11-window-bg: color-mix(in srgb, var(--window-color, var(--surface)) 95%, transparent);
+  --win11-text: var(--text);
+  --win11-text-dim: var(--text-dim);
+  --win11-border: color-mix(in srgb, var(--text) 10%, transparent);
+  --win11-border-strong: color-mix(in srgb, var(--text) 16%, transparent);
+  --win11-hover: color-mix(in srgb, var(--text) 7%, transparent);
+  --win11-active: color-mix(in srgb, var(--text) 10%, transparent);
+  --win11-card: color-mix(in srgb, var(--text) 5%, transparent);
+  --win11-window-border: color-mix(in srgb, var(--text) 10%, transparent);
+  --win11-window-border-focused: color-mix(in srgb, var(--text) 16%, transparent);
+  --win11-shadow: 0 24px 64px rgba(0, 0, 0, 0.32), 0 2px 12px rgba(0, 0, 0, 0.18);
+}
+
+/* ------------------------------------------------------------------ */
+/* Wallpaper: a CSS-only Windows 11 "Bloom"                           */
+/* ------------------------------------------------------------------ */
+
+/* The default Windows 11 Bloom wallpaper, painted with a deep blue
+   background plus an inline SVG bloom. User image and folder wallpapers
+   still win because these selectors exclude those modes. */
+.desktop[data-shell-design="windows11"]:not(.has-image-wallpaper):not([data-wallpaper-mode="image"]):not([data-wallpaper-mode="folder"]) .wallpaper {
+  background:
+    radial-gradient(58% 52% at 51% 56%, rgba(30, 140, 212, 0.2) 0%, rgba(7, 60, 110, 0.08) 48%, transparent 72%),
+    radial-gradient(100% 90% at 50% 46%, #0a4685 0%, #063566 34%, #041a33 66%, #01060e 100%) !important;
+  background-color: #01060e !important;
+  filter: none !important;
+}
+
+.desktop[data-shell-design="windows11"]:not(.has-image-wallpaper):not([data-wallpaper-mode="image"]):not([data-wallpaper-mode="folder"]) .wallpaper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%201920%201080'%20preserveAspectRatio%3D'xMidYMid%20slice'%3E%0A%3Cdefs%3E%0A%3ClinearGradient%20id%3D'g1'%20x1%3D'-90'%20y1%3D'0'%20x2%3D'90'%20y2%3D'-360'%20gradientUnits%3D'userSpaceOnUse'%3E%0A%3Cstop%20offset%3D'0'%20stop-color%3D'%23082748'%20stop-opacity%3D'.1'%2F%3E%3Cstop%20offset%3D'.35'%20stop-color%3D'%230e5b99'%20stop-opacity%3D'.34'%2F%3E%3Cstop%20offset%3D'.72'%20stop-color%3D'%232fa4dc'%20stop-opacity%3D'.52'%2F%3E%3Cstop%20offset%3D'.92'%20stop-color%3D'%2393eaff'%20stop-opacity%3D'.72'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23dcfbff'%20stop-opacity%3D'.9'%2F%3E%0A%3C%2FlinearGradient%3E%0A%3ClinearGradient%20id%3D'g2'%20x1%3D'-70'%20y1%3D'0'%20x2%3D'70'%20y2%3D'-360'%20gradientUnits%3D'userSpaceOnUse'%3E%0A%3Cstop%20offset%3D'0'%20stop-color%3D'%230a2d53'%20stop-opacity%3D'.24'%2F%3E%3Cstop%20offset%3D'.4'%20stop-color%3D'%231468ae'%20stop-opacity%3D'.42'%2F%3E%3Cstop%20offset%3D'.78'%20stop-color%3D'%234bc4f4'%20stop-opacity%3D'.6'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23cdf7ff'%20stop-opacity%3D'.92'%2F%3E%0A%3C%2FlinearGradient%3E%0A%3CradialGradient%20id%3D'shade'%20cx%3D'36%25'%20cy%3D'58%25'%20r%3D'62%25'%3E%0A%3Cstop%20offset%3D'0'%20stop-color%3D'%23e8feff'%20stop-opacity%3D'.32'%2F%3E%3Cstop%20offset%3D'.42'%20stop-color%3D'%237ee0ff'%20stop-opacity%3D'.14'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%2306233f'%20stop-opacity%3D'0'%2F%3E%0A%3C%2FradialGradient%3E%0A%3CradialGradient%20id%3D'core'%20cx%3D'45%25'%20cy%3D'45%25'%20r%3D'55%25'%3E%0A%3Cstop%20offset%3D'0'%20stop-color%3D'%23f4ffff'%20stop-opacity%3D'.95'%2F%3E%3Cstop%20offset%3D'.18'%20stop-color%3D'%23c5f7ff'%20stop-opacity%3D'.65'%2F%3E%3Cstop%20offset%3D'.48'%20stop-color%3D'%232f9cdb'%20stop-opacity%3D'.32'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%2308223f'%20stop-opacity%3D'0'%2F%3E%0A%3C%2FradialGradient%3E%0A%3Cfilter%20id%3D'b1'%20x%3D'-50%25'%20y%3D'-50%25'%20width%3D'200%25'%20height%3D'200%25'%3E%3CfeGaussianBlur%20stdDeviation%3D'26'%2F%3E%3C%2Ffilter%3E%0A%3Cfilter%20id%3D'b2'%20x%3D'-40%25'%20y%3D'-40%25'%20width%3D'180%25'%20height%3D'180%25'%3E%3CfeGaussianBlur%20stdDeviation%3D'16'%2F%3E%3C%2Ffilter%3E%0A%3Cfilter%20id%3D'b3'%20x%3D'-30%25'%20y%3D'-30%25'%20width%3D'160%25'%20height%3D'160%25'%3E%3CfeGaussianBlur%20stdDeviation%3D'4'%2F%3E%3C%2Ffilter%3E%0A%3Cg%20id%3D'p1'%3E%3Cpath%20d%3D'M0%200%20C%20-70%20-100%20-110%20-250%20-85%20-370%20C%20-65%20-455%2035%20-465%2070%20-380%20C%20105%20-280%2055%20-120%200%200Z'%20fill%3D'url(%23g1)'%20stroke%3D'%23a8edff'%20stroke-opacity%3D'.32'%20stroke-width%3D'1.4'%2F%3E%3Cpath%20d%3D'M0%200%20C%20-70%20-100%20-110%20-250%20-85%20-370%20C%20-65%20-455%2035%20-465%2070%20-380%20C%20105%20-280%2055%20-120%200%200Z'%20fill%3D'url(%23shade)'%2F%3E%3Cpath%20d%3D'M-24%20-115%20C%20-50%20-205%20-44%20-305%208%20-390'%20fill%3D'none'%20stroke%3D'%23effdff'%20stroke-opacity%3D'.26'%20stroke-width%3D'5'%20stroke-linecap%3D'round'%20filter%3D'url(%23b3)'%2F%3E%3C%2Fg%3E%0A%3Cg%20id%3D'p2'%3E%3Cpath%20d%3D'M0%200%20C%20-55%20-115%20-95%20-255%20-30%20-390%20C%2020%20-485%20120%20-445%20120%20-340%20C%20120%20-225%2055%20-95%200%200Z'%20fill%3D'url(%23g2)'%20stroke%3D'%23c6f4ff'%20stroke-opacity%3D'.28'%20stroke-width%3D'1.3'%2F%3E%3Cpath%20d%3D'M0%200%20C%20-55%20-115%20-95%20-255%20-30%20-390%20C%2020%20-485%20120%20-445%20120%20-340%20C%20120%20-225%2055%20-95%200%200Z'%20fill%3D'url(%23shade)'%2F%3E%3Cpath%20d%3D'M18%20-130%20C%2040%20-225%2048%20-320%2070%20-400'%20fill%3D'none'%20stroke%3D'%23effdff'%20stroke-opacity%3D'.22'%20stroke-width%3D'4'%20stroke-linecap%3D'round'%20filter%3D'url(%23b3)'%2F%3E%3C%2Fg%3E%0A%3C%2Fdefs%3E%0A%3Cg%20transform%3D'translate(985%20600)%20rotate(-6)%20scale(.72)'%3E%0A%3Cg%20filter%3D'url(%23b1)'%20opacity%3D'.12'%20style%3D'mix-blend-mode%3Ascreen'%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(-4)%20scale(1.7)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(39)%20scale(1.9)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(77)%20scale(1.55)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(118)%20scale(1.8)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(153)%20scale(1.5)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(196)%20scale(1.95)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(231)%20scale(1.6)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(272)%20scale(1.75)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(311)%20scale(1.45)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(344)%20scale(1.85)'%2F%3E%3C%2Fg%3E%0A%3Cg%20opacity%3D'.74'%20style%3D'mix-blend-mode%3Ascreen'%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(10)%20scale(1.02)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(45)%20scale(1.18)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(78)%20scale(0.96)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(112)%20scale(1.12)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(146)%20scale(1)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(180)%20scale(1.2)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(214)%20scale(0.98)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(248)%20scale(1.14)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(282)%20scale(1.04)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(316)%20scale(1.22)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(348)%20scale(0.96)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(22)%20scale(0.82)'%2F%3E%3C%2Fg%3E%0A%3Cg%20opacity%3D'.92'%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(18)%20scale(0.62)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(62)%20scale(0.5)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(105)%20scale(0.66)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(148)%20scale(0.55)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(192)%20scale(0.7)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(236)%20scale(0.52)'%2F%3E%3Cuse%20href%3D'%23p2'%20transform%3D'rotate(278)%20scale(0.64)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(320)%20scale(0.56)'%2F%3E%3Cuse%20href%3D'%23p1'%20transform%3D'rotate(340)%20scale(0.46)'%2F%3E%3C%2Fg%3E%0A%3Ccircle%20r%3D'180'%20fill%3D'url(%23core)'%20filter%3D'url(%23b2)'%2F%3E%0A%3Ccircle%20r%3D'22'%20fill%3D'%23f2ffff'%20opacity%3D'.85'%2F%3E%0A%3C%2Fg%3E%0A%3Cg%20fill%3D'%23d8f8ff'%20style%3D'mix-blend-mode%3Ascreen'%3E%3Ccircle%20cx%3D'360'%20cy%3D'220'%20r%3D'4'%20opacity%3D'.3'%2F%3E%3Ccircle%20cx%3D'1540'%20cy%3D'280'%20r%3D'3'%20opacity%3D'.26'%2F%3E%3Ccircle%20cx%3D'300'%20cy%3D'820'%20r%3D'3'%20opacity%3D'.22'%2F%3E%3Ccircle%20cx%3D'1620'%20cy%3D'760'%20r%3D'5'%20opacity%3D'.3'%2F%3E%3Ccircle%20cx%3D'700'%20cy%3D'960'%20r%3D'3'%20opacity%3D'.22'%2F%3E%3Ccircle%20cx%3D'1300'%20cy%3D'150'%20r%3D'3'%20opacity%3D'.22'%2F%3E%3C%2Fg%3E%0A%3C%2Fsvg%3E") center / cover no-repeat;
+  pointer-events: none;
+}
+
+.desktop[data-shell-design="windows11"]:not(.has-image-wallpaper):not([data-wallpaper-mode="image"]):not([data-wallpaper-mode="folder"]) .wallpaper-orb,
+.desktop[data-shell-design="windows11"]:not(.has-image-wallpaper):not([data-wallpaper-mode="image"]):not([data-wallpaper-mode="folder"]) .wallpaper-grid {
+  display: none !important;
+}
+
+.desktop[data-shell-design="windows11"]:not(.has-image-wallpaper):not([data-wallpaper-mode="image"]):not([data-wallpaper-mode="folder"]) .wallpaper-vignette {
+  background:
+    radial-gradient(90% 85% at 50% 50%, transparent 32%, rgba(0, 6, 16, 0.5) 100%),
+    linear-gradient(180deg, rgba(0, 14, 30, 0.04), rgba(0, 0, 0, 0.14)) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Taskbar                                                             */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="windows11"] .panel {
+  position: absolute;
+  top: auto !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  display: flex !important;
+  grid-template-columns: none !important;
+  align-items: center !important;
+  gap: 2px !important;
+  width: 100% !important;
+  height: 48px !important;
+  padding: 0 8px !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-top: 1px solid var(--win11-border) !important;
+  border-radius: 0 !important;
+  background: var(--panel-bg, var(--win11-taskbar-bg)) !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(30px) saturate(1.25) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(1.25) !important;
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  z-index: 2;
+}
+
+[data-shell-design="windows11"] .panel-left,
+[data-shell-design="windows11"] .panel-center,
+[data-shell-design="windows11"] .panel-right {
+  height: 40px !important;
+  min-width: 0;
+  gap: 2px !important;
+}
+
+[data-shell-design="windows11"] .panel-left {
+  display: contents !important;
+}
+
+/* renderPanels() appends the clock to panel-left when panelClockCentered is
+   off. display:contents lifts it into the taskbar flex row so it still ends
+   up on the far right, after the tray. */
+[data-shell-design="windows11"] .panel-left .panel-clock {
+  order: 3;
+}
+
+[data-shell-design="windows11"] .panel-right {
+  order: 2;
+  flex: 0 0 auto;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+[data-shell-design="windows11"] .panel-center {
+  order: 3;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  margin-left: 2px;
+}
+
+/* Start button: the shell's infinity mark replaces the Windows mark. */
+[data-shell-design="windows11"] .panel-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text);
+  transition: background 80ms ease;
+}
+
+[data-shell-design="windows11"] .panel-brand:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .panel-brand:active {
+  background: var(--win11-active);
+}
+
+[data-shell-design="windows11"] .panel-brand .ico {
+  display: inline-flex !important;
+  width: 22px;
+  height: 22px;
+  color: var(--win11-logo);
+}
+
+[data-shell-design="windows11"] .panel-brand-text {
+  display: none !important;
+}
+
+[data-shell-design="windows11"] .panel-brand::before {
+  content: none !important;
+  display: none !important;
+}
+
+/* Workspaces become centered taskbar app buttons. */
+[data-shell-design="windows11"] .workspaces {
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  z-index: 2;
+  display: flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  width: auto !important;
+  max-width: calc(100vw - 240px) !important;
+  height: 40px !important;
+  padding: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  scrollbar-width: none;
+  transform: translate(-50%, -50%) !important;
+}
+
+[data-shell-design="windows11"] .workspaces::-webkit-scrollbar {
+  display: none;
+}
+
+[data-shell-design="windows11"] .workspace {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: clamp(28px, 3.4vw, 40px);
+  height: 40px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text);
+  transition: background 80ms ease;
+}
+
+[data-shell-design="windows11"] .workspace::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--win11-card);
+  box-shadow: inset 0 0 0 1px var(--win11-border);
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  transition: background 80ms ease;
+}
+
+[data-shell-design="windows11"] .workspace:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .workspace:hover::before,
+[data-shell-design="windows11"] .workspace.active::before {
+  opacity: 1;
+}
+
+[data-shell-design="windows11"] .workspace.active {
+  background: var(--win11-active);
+}
+
+[data-shell-design="windows11"] .workspace.active::before {
+  background: var(--win11-accent-fill);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 0 0 1px color-mix(in srgb, var(--win11-accent) 30%, transparent);
+}
+
+[data-shell-design="windows11"] .workspace-number {
+  position: relative;
+  z-index: 1;
+  color: var(--win11-text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+[data-shell-design="windows11"] .workspace:hover .workspace-number {
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .workspace.active .workspace-number {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+[data-shell-design="windows11"] .workspace-dot {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--win11-text) 40%, transparent);
+  opacity: 1;
+  transform: translateX(-50%);
+  transition: width 80ms ease, background 80ms ease;
+}
+
+[data-shell-design="windows11"] .workspace.active .workspace-dot {
+  width: 16px;
+  background: var(--win11-accent);
+}
+
+[data-shell-design="windows11"] .workspace-overview {
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text);
+  transform: translate(-50%, -50%) !important;
+  transition: background 80ms ease;
+}
+
+[data-shell-design="windows11"] .workspace-overview .ico,
+[data-shell-design="windows11"] .workspace-overview-num {
+  display: none !important;
+}
+
+/* Task View glyph, drawn as a mask so it follows the theme text colour. */
+[data-shell-design="windows11"] .workspace-overview::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='13' height='10' rx='2'/%3E%3Crect x='8' y='9' width='13' height='10' rx='2'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='13' height='10' rx='2'/%3E%3Crect x='8' y='9' width='13' height='10' rx='2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+[data-shell-design="windows11"] .workspace-overview:hover,
+[data-shell-design="windows11"] .workspace-overview.active {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .workspace-overview:active {
+  background: var(--win11-active);
+}
+
+/* The active window title is not part of the Windows 11 taskbar. */
+[data-shell-design="windows11"] .panel-active-title,
+[data-shell-design="windows11"] .panel-display-name {
+  display: none !important;
+}
+
+/* Tray and clock on the right. */
+[data-shell-design="windows11"] .panel-right {
+  align-items: center;
+  gap: 0 !important;
+}
+
+[data-shell-design="windows11"] .panel-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 0;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--win11-text);
+  transition: color 80ms ease;
+}
+
+/* Paint the taskbar hover on the existing base ::before overlay instead of
+ * swapping the button background.  The taskbar owns a full-width 30px
+ * backdrop-filter; a background change on a child invalidates that glass
+ * surface and re-rasterises the whole strip for every icon the pointer
+ * crosses. */
+[data-shell-design="windows11"] .panel-button:hover,
+[data-shell-design="windows11"] .panel-button.active {
+  background: transparent;
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .panel-button:hover::before,
+[data-shell-design="windows11"] .panel-button.active::before {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .panel-button:active {
+  background: transparent;
+}
+
+[data-shell-design="windows11"] .panel-button:active::before {
+  background: var(--win11-active);
+}
+
+[data-shell-design="windows11"] .panel-button.on {
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .panel-button.off {
+  color: color-mix(in srgb, var(--win11-text) 48%, transparent);
+}
+
+[data-shell-design="windows11"] .panel-button .ico {
+  width: 16px;
+  height: 16px;
+}
+
+[data-shell-design="windows11"] .panel-button .ico svg {
+  width: 100%;
+  height: 100%;
+}
+
+[data-shell-design="windows11"] .panel-status-text {
+  display: none !important;
+}
+
+/* The layout indicator is a text-only button; without its label it would be
+   an empty square, and Windows 11 keeps the layout inside the input flyout. */
+[data-shell-design="windows11"] .panel-button.layout {
+  display: none !important;
+}
+
+/* Windows 11 keeps power in the Start menu, but the shell paints the Start
+   footer decoration rather than a real control. Keep the live power button
+   available on the taskbar so the action is never lost. */
+[data-shell-design="windows11"] .panel-button.power {
+  display: inline-flex;
+}
+
+[data-shell-design="windows11"] .panel-button.tray-button {
+  width: auto;
+  min-width: 35px;
+  padding: 0 6px;
+  gap: 2px;
+}
+
+[data-shell-design="windows11"] .tray-button .tray-icon {
+  width: 14px;
+  height: 14px;
+}
+
+[data-shell-design="windows11"] .tray-button .tray-icon:nth-child(n + 3) {
+  display: none;
+}
+
+[data-shell-design="windows11"] .tray-more {
+  font-size: 9px;
+  color: var(--win11-text-dim);
+}
+
+[data-shell-design="windows11"] .panel-button.bell .badge {
+  top: 5px;
+  right: 4px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--win11-accent);
+  color: #06121f;
+  font-size: 8px;
+  line-height: 13px;
+}
+
+[data-shell-design="windows11"] .panel-badge {
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--win11-accent);
+  color: #06121f;
+  font-size: 8px;
+}
+
+[data-shell-design="windows11"] .panel-button.overview-button {
+  position: absolute !important;
+  top: 50% !important;
+  left: 52px !important;
+  display: inline-flex;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  transform: translateY(-50%) !important;
+}
+
+[data-shell-design="windows11"] .panel-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  flex: none;
+  gap: 0;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: var(--win11-text);
+  transition: background 80ms ease;
+}
+
+[data-shell-design="windows11"] .panel-clock:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .clock-time {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-shell-design="windows11"] .clock-date {
+  color: var(--win11-text-dim);
+  font-size: 12px;
+  line-height: 1.2;
+  text-transform: none;
+}
+
+/* The taskbar is the only bottom surface. */
+[data-shell-design="windows11"] .dock-layer {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Start menu                                                          */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="windows11"] .launcher {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: flex-start !important;
+  padding: 0 8px 60px !important;
+  overflow: hidden;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: win11-fade-in 120ms ease-out;
+}
+
+[data-shell-design="windows11"] .launcher-window,
+[data-shell-design="windows11"] .desktop[data-launcher="compact"] .launcher-window {
+  display: flex;
+  flex-direction: column;
+  align-self: auto !important;
+  width: min(640px, calc(100vw - 16px)) !important;
+  height: min(680px, calc(100% - 76px)) !important;
+  max-height: calc(100% - 76px) !important;
+  margin-top: 0 !important;
+  overflow: hidden;
+  border: 1px solid var(--win11-border-strong) !important;
+  border-radius: 8px !important;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, #ffffff 4%, transparent), transparent 38%),
+    var(--launcher-bg, var(--win11-flyout-bg)) !important;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.38),
+    0 2px 12px rgba(0, 0, 0, 0.22) !important;
+  backdrop-filter: blur(60px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(60px) saturate(1.3) !important;
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  transform-origin: bottom left;
+  animation: win11-start-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-shell-design="windows11"] .launcher-search {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  height: 36px;
+  margin: 16px 24px 8px;
+  padding: 0 12px;
+  border: 1px solid var(--win11-border-strong);
+  border-bottom-color: color-mix(in srgb, var(--win11-text) 18%, transparent);
+  border-radius: 4px;
+  background: var(--win11-card);
+  transition: border-color 90ms ease, box-shadow 90ms ease, background 90ms ease;
+}
+
+[data-shell-design="windows11"] .launcher-search:focus-within {
+  border-color: var(--win11-border-strong);
+  background: color-mix(in srgb, var(--win11-text) 3%, transparent);
+  box-shadow: inset 0 -2px 0 var(--win11-accent);
+}
+
+[data-shell-design="windows11"] .launcher-search .ico {
+  width: 16px;
+  height: 16px;
+  color: var(--win11-text-dim);
+}
+
+[data-shell-design="windows11"] .launcher-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+  font-size: 12.5px;
+  outline: none;
+}
+
+[data-shell-design="windows11"] .launcher-input::placeholder {
+  color: var(--win11-text-dim);
+}
+
+[data-shell-design="windows11"] .launcher .launcher-close {
+  display: none !important;
+}
+
+[data-shell-design="windows11"] .launcher-results {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 20px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+/* Windows 11 Start uses an overlay scrollbar that only appears while
+   scrolling. A permanently painted native bar looks wrong on acrylic, so
+   the pack suppresses it while keeping wheel and keyboard scrolling. */
+[data-shell-design="windows11"] .launcher-results::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+[data-shell-design="windows11"] .launcher-section + .launcher-section {
+  margin-top: 20px;
+}
+
+[data-shell-design="windows11"] .launcher-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 8px 8px;
+}
+
+[data-shell-design="windows11"] .launcher-section-head h2 {
+  margin: 0;
+  color: var(--win11-text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-shell-design="windows11"] .launcher-note {
+  display: none;
+  color: var(--win11-text-dim);
+  font-size: 11px;
+}
+
+/* Pinned apps: the icon grid at the top of Start. */
+[data-shell-design="windows11"] .launcher-window {
+  --launcher-icon: 32px;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px 4px;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 86px;
+  padding: 10px 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text);
+  text-align: center;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-tile:hover,
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-tile.selected {
+  background: var(--win11-hover);
+  border-color: transparent;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-tile img,
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-tile .app-icon,
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-tile .letter-icon,
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-url-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-app-text {
+  align-items: center;
+  width: 100%;
+  gap: 0;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-app-text b {
+  display: -webkit-box;
+  max-width: 100%;
+  max-height: 2.5em;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.25;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-app-text small {
+  display: none;
+}
+
+/* The remaining sections are the recommended / all-apps list. */
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+}
+
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-tile {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text);
+  text-align: left;
+}
+
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-tile:hover,
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-tile.selected {
+  background: var(--win11-hover);
+  border-color: transparent;
+}
+
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-tile img,
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-tile .app-icon,
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-tile .letter-icon,
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-url-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+[data-shell-design="windows11"] .launcher-tile {
+  border: 1px solid transparent;
+  transition: background 80ms ease, border-color 80ms ease;
+}
+
+[data-shell-design="windows11"] .launcher-tile:active {
+  transform: none;
+}
+
+[data-shell-design="windows11"] .launcher-tile.selected {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--win11-accent) 55%, transparent);
+}
+
+[data-shell-design="windows11"] .launcher-app-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+[data-shell-design="windows11"] .launcher-app-text b {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-shell-design="windows11"] .launcher-app-text small {
+  color: var(--win11-text-dim);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-shell-design="windows11"] .launcher-pin {
+  display: none !important;
+}
+
+[data-shell-design="windows11"] .launcher-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 60px;
+  padding: 0 24px;
+  border-top: 1px solid var(--win11-border);
+  background: transparent;
+  color: var(--win11-text);
+  font-size: 0;
+}
+
+/* User avatar */
+[data-shell-design="windows11"] .launcher-footer::before {
+  content: "";
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 35%, var(--win11-text) 0 4px, transparent 4.4px),
+    radial-gradient(ellipse 12px 10px at 50% 100%, var(--win11-text) 0 10px, transparent 10.4px),
+    color-mix(in srgb, var(--win11-text) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--win11-border);
+}
+
+/* Power glyph */
+[data-shell-design="windows11"] .launcher-footer::after {
+  content: "";
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--win11-text);
+  border-top-color: transparent;
+  border-radius: 50%;
+  background: linear-gradient(var(--win11-text), var(--win11-text)) 50% 1px / 1.5px 7px no-repeat;
+  opacity: 0.9;
+}
+
+/* ------------------------------------------------------------------ */
+/* Windows                                                             */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="windows11"] .window {
+  border: 1px solid var(--win11-window-border) !important;
+  border-radius: 8px !important;
+  background: var(--window-bg, var(--win11-window-bg)) !important;
+  box-shadow: var(--win11-shadow) !important;
+  backdrop-filter: blur(40px) saturate(1.25);
+  -webkit-backdrop-filter: blur(40px) saturate(1.25);
+}
+
+[data-shell-design="windows11"] .window.focused {
+  border-color: var(--win11-window-border-focused) !important;
+  box-shadow: var(--win11-shadow) !important;
+}
+
+[data-shell-design="windows11"] .window.maximized {
+  border-radius: 0 !important;
+}
+
+[data-shell-design="windows11"] .window.fullscreen {
+  border-width: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+[data-shell-design="windows11"] .window .titlebar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: none;
+  height: 32px !important;
+  padding: 0 0 0 12px !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  color: var(--win11-text-dim);
+  font-family: var(--win11-font);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-shell-design="windows11"] .window.focused .titlebar {
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .window .window-appicon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-right: 8px;
+}
+
+[data-shell-design="windows11"] .window .window-appicon img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+[data-shell-design="windows11"] .window .window-appicon .letter-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 8px;
+}
+
+[data-shell-design="windows11"] .window .window-title {
+  max-width: 58%;
+  margin-right: 8px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .window .window-url {
+  max-width: 32%;
+  margin-right: 8px;
+  color: var(--win11-text-dim);
+  font-size: 11px;
+}
+
+[data-shell-design="windows11"] .window .window-custom-buttons {
+  gap: 8px;
+}
+
+[data-shell-design="windows11"] .window .window-spacer {
+  flex: 1;
+}
+
+[data-shell-design="windows11"] .window .window-button,
+[data-shell-design="windows11"] .window.controls-left .window-button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 46px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  order: 0 !important;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--win11-text-dim);
+  transition: background 80ms ease, color 80ms ease;
+}
+
+[data-shell-design="windows11"] .window.controls-left .window-spacer {
+  display: block !important;
+}
+
+[data-shell-design="windows11"] .window .window-button:hover {
+  background: var(--win11-hover);
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .window .window-button:active {
+  background: var(--win11-active);
+}
+
+[data-shell-design="windows11"] .window.focused .window-button {
+  color: var(--win11-text);
+}
+
+/* The red close fill follows the rounded top corner of the window. */
+[data-shell-design="windows11"] .window:not(.maximized):not(.fullscreen) .window-button.close {
+  border-top-right-radius: 7px;
+}
+
+[data-shell-design="windows11"] .window.controls-left:not(.maximized):not(.fullscreen) .window-button.close {
+  border-top-left-radius: 7px;
+  border-top-right-radius: 0;
+}
+
+[data-shell-design="windows11"] .window .window-button.close:hover {
+  background: var(--win11-close-hover);
+  color: #ffffff;
+}
+
+[data-shell-design="windows11"] .window .window-button svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 1.1;
+}
+
+[data-shell-design="windows11"] .window .window-button.close svg {
+  width: 10px;
+  height: 10px;
+}
+
+[data-shell-design="windows11"] .window .window-button img {
+  width: 10px;
+  height: 10px;
+}
+
+[data-shell-design="windows11"] .window .window-body {
+  background: color-mix(in srgb, var(--win11-window-bg) 97%, transparent) !important;
+}
+
+[data-shell-design="windows11"] .window .window-surface.shell-surface {
+  background: color-mix(in srgb, var(--win11-window-bg) 97%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* Flyouts                                                             */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="windows11"] .popover,
+[data-shell-design="windows11"] .popover-calendar {
+  top: auto !important;
+  right: 12px !important;
+  bottom: 60px !important;
+  left: auto !important;
+  max-width: calc(100vw - 24px) !important;
+  max-height: calc(100vh - 72px) !important;
+  overflow: hidden;
+  border: 1px solid var(--win11-border-strong) !important;
+  border-radius: 8px !important;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, #ffffff 3%, transparent), transparent 40%),
+    var(--win11-flyout-bg) !important;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.38),
+    0 2px 12px rgba(0, 0, 0, 0.22) !important;
+  backdrop-filter: blur(60px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(60px) saturate(1.3) !important;
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  transform: none !important;
+  animation: win11-flyout-in 140ms cubic-bezier(0.1, 0.9, 0.2, 1);
+  scrollbar-width: none;
+}
+
+[data-shell-design="windows11"] .popover-control,
+[data-shell-design="windows11"] .popover-notifications,
+[data-shell-design="windows11"] .popover-calendar {
+  width: min(360px, calc(100vw - 24px)) !important;
+}
+
+[data-shell-design="windows11"] .popover::-webkit-scrollbar,
+[data-shell-design="windows11"] .popover *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+[data-shell-design="windows11"] .popover-head {
+  flex: none;
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 0;
+}
+
+[data-shell-design="windows11"] .popover-head h2 {
+  color: var(--win11-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+[data-shell-design="windows11"] .popover-close {
+  display: none !important;
+}
+
+/* Quick Settings opens straight onto its tiles, as in Windows 11. */
+[data-shell-design="windows11"] .popover-control .popover-head {
+  display: none !important;
+}
+
+[data-shell-design="windows11"] .popover-control .control-content {
+  padding-top: 16px;
+}
+
+/* Flyout buttons share the WinUI 4px control radius. */
+[data-shell-design="windows11"] .text-button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--win11-border);
+  border-radius: 4px;
+  background: var(--win11-card);
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .text-button:hover {
+  background: var(--win11-hover);
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .wide-button {
+  min-height: 34px;
+  border: 1px solid var(--win11-border);
+  border-radius: 4px;
+  background: var(--win11-card);
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .wide-button:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .popover-body,
+[data-shell-design="windows11"] .control-content,
+[data-shell-design="windows11"] .notifications-content,
+[data-shell-design="windows11"] .calendar,
+[data-shell-design="windows11"] .settings-content,
+[data-shell-design="windows11"] .power-content,
+[data-shell-design="windows11"] .tray-content,
+[data-shell-design="windows11"] .network-content,
+[data-shell-design="windows11"] .volume-content {
+  padding: 0 16px 16px;
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .quick-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+[data-shell-design="windows11"] .quick-toggle {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid var(--win11-border);
+  border-radius: 4px;
+  background: var(--win11-card);
+  color: var(--win11-text);
+  text-align: left;
+}
+
+[data-shell-design="windows11"] .quick-toggle:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .quick-toggle.on {
+  border-color: transparent;
+  background: var(--win11-accent-fill);
+  color: #ffffff;
+}
+
+[data-shell-design="windows11"] .quick-icon {
+  grid-row: 1 / span 2;
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-shell-design="windows11"] .quick-toggle.on .quick-icon {
+  background: transparent;
+  color: #ffffff;
+}
+
+[data-shell-design="windows11"] .quick-toggle > span:nth-child(2) {
+  grid-column: 2;
+  align-self: end;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+[data-shell-design="windows11"] .quick-state {
+  grid-column: 2;
+  align-self: start;
+  color: currentColor;
+  font-size: 10.5px;
+  line-height: 1.2;
+  opacity: 0.62;
+}
+
+[data-shell-design="windows11"] .quick-toggle.on .quick-state {
+  opacity: 0.8;
+}
+
+/* Media card */
+[data-shell-design="windows11"] .control-media {
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--win11-border);
+  border-radius: 8px;
+  background: var(--win11-card);
+}
+
+[data-shell-design="windows11"] .control-media-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--win11-accent) 16%, transparent);
+}
+
+[data-shell-design="windows11"] .control-media-copy b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+[data-shell-design="windows11"] .control-media-copy span {
+  font-size: 11px;
+}
+
+[data-shell-design="windows11"] .media-control {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+}
+
+[data-shell-design="windows11"] .media-control:hover {
+  background: var(--win11-hover);
+}
+
+/* Sliders: icon, track, percentage, like the Windows 11 quick settings. */
+[data-shell-design="windows11"] .slider-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 2px;
+}
+
+[data-shell-design="windows11"] .slider-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 16px;
+  font-size: 0;
+  line-height: 1;
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .slider-label .ico {
+  width: 16px;
+  height: 16px;
+  color: var(--win11-text-dim);
+}
+
+[data-shell-design="windows11"] .slider {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--win11-text) 20%, transparent);
+}
+
+[data-shell-design="windows11"] .slider::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--win11-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #000000 24%, transparent);
+}
+
+[data-shell-design="windows11"] .slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--win11-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #000000 24%, transparent);
+}
+
+[data-shell-design="windows11"] .slider-value {
+  color: var(--win11-text-dim);
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-shell-design="windows11"] .control-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+
+[data-shell-design="windows11"] .control-actions .wide-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 7px 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: center;
+}
+
+[data-shell-design="windows11"] .control-actions .wide-button:hover {
+  background: var(--win11-card);
+}
+
+[data-shell-design="windows11"] .control-actions .wide-button .ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .control-actions .wide-button > span:last-child {
+  display: -webkit-box;
+  min-width: 0;
+  max-height: 2.4em;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+[data-shell-design="windows11"] .wide-button.danger {
+  border-color: transparent;
+  background: var(--win11-accent-fill);
+  color: #ffffff;
+}
+
+[data-shell-design="windows11"] .notification-card {
+  border: 1px solid var(--win11-border);
+  border-radius: 8px;
+  background: var(--win11-card);
+}
+
+[data-shell-design="windows11"] .notification-card:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .notification-card.urgency-2 {
+  border-color: color-mix(in srgb, #e5484d 55%, transparent);
+}
+
+[data-shell-design="windows11"] .notif-dismiss {
+  border-radius: 4px;
+  color: var(--win11-text-dim);
+}
+
+[data-shell-design="windows11"] .notif-dismiss:hover {
+  background: var(--win11-hover);
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .notifications-content {
+  gap: 8px;
+}
+
+[data-shell-design="windows11"] .notif-head-actions {
+  margin: -2px 0 2px;
+}
+
+/* "Clear all" is a plain text command in Windows 11. */
+[data-shell-design="windows11"] .notif-head-actions .text-button {
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text-dim);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .notif-head-actions .text-button:hover {
+  background: var(--win11-hover);
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .notif-meta {
+  font-size: 10.5px;
+}
+
+[data-shell-design="windows11"] .notif-meta b {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--win11-text-dim);
+}
+
+[data-shell-design="windows11"] .notification-card h3 {
+  margin: 3px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[data-shell-design="windows11"] .notification-card p {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+[data-shell-design="windows11"] .notif-actions .text-button,
+[data-shell-design="windows11"] .notif-reply .text-button {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--win11-border);
+  border-radius: 4px;
+  background: var(--win11-card);
+  color: var(--win11-text);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .notif-actions .text-button:hover,
+[data-shell-design="windows11"] .notif-reply .text-button:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .notif-reply-input {
+  height: 28px;
+  border: 1px solid var(--win11-border-strong);
+  border-radius: 4px;
+  background: var(--win11-card);
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+  font-size: 11.5px;
+}
+
+[data-shell-design="windows11"] .notif-reply-input:focus {
+  border-color: var(--win11-border-strong);
+  box-shadow: inset 0 -2px 0 var(--win11-accent);
+}
+
+[data-shell-design="windows11"] .calendar-head {
+  margin-bottom: 8px;
+}
+
+[data-shell-design="windows11"] .calendar-head b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+[data-shell-design="windows11"] .calendar-title {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+[data-shell-design="windows11"] .calendar-nav {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+}
+
+[data-shell-design="windows11"] .calendar-views {
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+[data-shell-design="windows11"] .calendar-view {
+  min-height: 28px;
+  border-radius: 4px;
+  color: var(--win11-text-dim);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .calendar-view.active,
+[data-shell-design="windows11"] .calendar-view:hover {
+  border-radius: 4px;
+  background: var(--win11-hover);
+  color: var(--win11-text);
+}
+
+[data-shell-design="windows11"] .calendar-grid {
+  gap: 0;
+}
+
+[data-shell-design="windows11"] .calendar-weekday {
+  padding: 6px 0;
+  color: var(--win11-text-dim);
+  font-size: 11px;
+  text-transform: none;
+}
+
+[data-shell-design="windows11"] .calendar-day {
+  justify-self: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--win11-text);
+  font-size: 12px;
+  transition: background 80ms ease;
+}
+
+[data-shell-design="windows11"] .calendar-day:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .calendar-day.today {
+  background: var(--win11-accent-fill);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+[data-shell-design="windows11"] .calendar-add {
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+[data-shell-design="windows11"] .calendar-date,
+[data-shell-design="windows11"] .calendar-input {
+  height: 30px;
+  border: 1px solid var(--win11-border-strong);
+  border-radius: 4px;
+  background: var(--win11-card);
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+  font-size: 11px;
+}
+
+[data-shell-design="windows11"] .calendar-add .text-button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--win11-border-strong);
+  border-radius: 4px;
+  background: var(--win11-card);
+  color: var(--win11-text);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .calendar-add .text-button:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .calendar-footer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--win11-border);
+  color: var(--win11-text-dim);
+  font-size: 11px;
+}
+
+[data-shell-design="windows11"] .calendar-footer .text-button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .calendar-footer .text-button:hover {
+  background: var(--win11-hover);
+}
+
+/* Toast banners: bottom-right, above the taskbar, like Windows 11. */
+[data-shell-design="windows11"] .toast-layer {
+  top: auto !important;
+  right: 0 !important;
+  bottom: 60px !important;
+  left: auto !important;
+  align-items: flex-end !important;
+  justify-content: flex-end !important;
+  padding: 8px 12px !important;
+}
+
+[data-shell-design="windows11"] .toast {
+  width: min(360px, calc(100vw - 24px));
+  border: 1px solid var(--win11-border-strong);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, #ffffff 3%, transparent), transparent 40%),
+    var(--win11-flyout-bg);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.38),
+    0 2px 12px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(60px) saturate(1.3);
+  -webkit-backdrop-filter: blur(60px) saturate(1.3);
+  color: var(--win11-text);
+  font-family: var(--win11-font);
+}
+
+[data-shell-design="windows11"] .toast-text b {
+  color: var(--win11-text-dim);
+}
+
+[data-shell-design="windows11"] .toast-text span {
+  font-weight: 600;
+}
+
+[data-shell-design="windows11"] .toast-text p {
+  color: var(--win11-text-dim);
+}
+
+/* ------------------------------------------------------------------ */
+/* Narrow screens                                                      */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 720px) {
+  [data-shell-design="windows11"] .panel-button.bell,
+  [data-shell-design="windows11"] .panel-button.clipboard-button,
+  [data-shell-design="windows11"] .panel-button.tray-button,
+  [data-shell-design="windows11"] .panel-button.overview-button {
+    display: none !important;
+  }
+
+  [data-shell-design="windows11"] .clock-date {
+    display: none;
+  }
+
+  [data-shell-design="windows11"] .launcher-section:first-of-type .launcher-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  [data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  [data-shell-design="windows11"] .panel-button[data-status="network"],
+  [data-shell-design="windows11"] .panel-button[data-status="volume"] {
+    display: none !important;
+  }
+
+  [data-shell-design="windows11"] .launcher-search {
+    margin: 14px 14px 8px;
+  }
+
+  [data-shell-design="windows11"] .launcher-results {
+    padding: 2px 12px 12px;
+  }
+
+  [data-shell-design="windows11"] .launcher-footer {
+    padding: 0 14px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion and fallbacks                                                */
+/* ------------------------------------------------------------------ */
+
+@keyframes win11-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes win11-flyout-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes win11-start-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-shell-design="windows11"] .desktop.no-animations .panel-brand,
+[data-shell-design="windows11"] .desktop.no-animations .workspace,
+[data-shell-design="windows11"] .desktop.no-animations .panel-button,
+[data-shell-design="windows11"] .desktop.no-animations .panel-clock,
+[data-shell-design="windows11"] .desktop.no-animations .window .window-button,
+[data-shell-design="windows11"] .desktop.no-animations .launcher-tile,
+[data-shell-design="windows11"] .desktop.no-animations .launcher,
+[data-shell-design="windows11"] .desktop.no-animations .launcher-window,
+[data-shell-design="windows11"] .desktop.no-animations .popover,
+[data-shell-design="windows11"] .desktop.no-animations .toast {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-design="windows11"] .launcher,
+  [data-shell-design="windows11"] .launcher-window,
+  [data-shell-design="windows11"] .popover,
+  [data-shell-design="windows11"] .toast {
+    animation: none !important;
+  }
+
+  [data-shell-design="windows11"] .panel-brand,
+  [data-shell-design="windows11"] .workspace,
+  [data-shell-design="windows11"] .panel-button,
+  [data-shell-design="windows11"] .panel-clock,
+  [data-shell-design="windows11"] .window .window-button,
+  [data-shell-design="windows11"] .launcher-tile {
+    transition: none !important;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-shell-design="windows11"] .panel {
+    background: var(--panel-bg, #202020) !important;
+  }
+
+  [data-shell-design="windows11"] .launcher-window {
+    background: var(--launcher-bg, #2b2b2b) !important;
+  }
+
+  [data-shell-design="windows11"] .popover,
+  [data-shell-design="windows11"] .toast {
+    background: #2b2b2b !important;
+  }
+
+  [data-shell-design="windows11"][data-theme="light"] .panel {
+    background: var(--panel-bg, #f3f3f3) !important;
+  }
+
+  [data-shell-design="windows11"][data-theme="light"] .launcher-window,
+  [data-shell-design="windows11"][data-theme="light"] .popover,
+  [data-shell-design="windows11"][data-theme="light"] .toast {
+    background: #f9f9f9 !important;
+  }
+}

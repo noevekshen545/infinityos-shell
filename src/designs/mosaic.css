@@ -1,0 +1,646 @@
+/* =========================================================================
+   MOSAIC — a structured bento desktop.
+   A quiet translucent top strip, a vertical tile rail for apps, white cards
+   with coloured edges, live-feeling widgets and a board-style launcher.
+   Scope: [data-shell-design="mosaic"]. Forces a warm light palette so the
+   cards read as one material even when the shell theme is dark.
+   ========================================================================= */
+
+[data-shell-design="mosaic"] {
+  --design-accent: #d77956;
+  --mosaic-paper: #e9e3da;
+  --mosaic-paper-deep: #d7d0c7;
+  --mosaic-card: #fbf7f1;
+  --mosaic-card-strong: #fffdf9;
+  --mosaic-well: #efe9e0;
+  --mosaic-ink: #24211e;
+  --mosaic-dim: #655f57;
+  --mosaic-faint: #958d82;
+  --mosaic-line: rgba(36, 33, 30, 0.13);
+  --mosaic-line-strong: rgba(36, 33, 30, 0.24);
+  --mosaic-coral: #d77956;
+  --mosaic-blue: #6193a1;
+  --mosaic-mint: #7fe3c8;
+  --mosaic-violet: #7a6e9f;
+
+  --surface: var(--mosaic-paper) !important;
+  --surface-strong: var(--mosaic-card) !important;
+  --surface-soft: var(--mosaic-well) !important;
+  --surface-hover: rgba(36, 33, 30, 0.06) !important;
+  --text: var(--mosaic-ink) !important;
+  --text-dim: var(--mosaic-dim) !important;
+  --text-faint: var(--mosaic-faint) !important;
+  --border: var(--mosaic-line) !important;
+  --border-strong: var(--mosaic-line-strong) !important;
+  --shadow: 0 20px 46px rgba(50, 42, 32, 0.16), 0 2px 6px rgba(50, 42, 32, 0.07) !important;
+  --glass: rgba(251, 247, 241, 0.9) !important;
+  --glass-strong: var(--mosaic-card) !important;
+  --scrim: rgba(36, 33, 30, 0.24) !important;
+  --accent: var(--mosaic-coral) !important;
+  --accent-soft: rgba(215, 121, 86, 0.16) !important;
+  --accent-softer: rgba(215, 121, 86, 0.08) !important;
+  --panel-color: transparent !important;
+  --dock-color: transparent !important;
+  --window-color: var(--mosaic-card-strong) !important;
+  --launcher-color: var(--mosaic-card) !important;
+  --panel-bg: transparent !important;
+  --dock-bg: transparent !important;
+  --window-bg: var(--mosaic-card-strong) !important;
+  --launcher-bg: var(--mosaic-card) !important;
+
+  --panel-height: 38px !important;
+  --panel-radius: 0 !important;
+  --panel-blur: 0 !important;
+  --dock-size: 46px !important;
+  --dock-radius: 14px !important;
+  --window-radius: 16px !important;
+  --window-blur: 0 !important;
+  --titlebar-height: 36px !important;
+  --launcher-width: 840px !important;
+  --launcher-columns: 4 !important;
+  --launcher-icon: 48px !important;
+  --launcher-blur: 0 !important;
+
+  color-scheme: light !important;
+}
+
+html[data-shell-design="mosaic"],
+html[data-shell-design="mosaic"] body {
+  background: var(--mosaic-paper-deep);
+  color: var(--mosaic-ink);
+}
+
+[data-shell-design="mosaic"] ::selection {
+  background: var(--mosaic-coral);
+  color: #fffaf4;
+}
+
+.desktop[data-shell-design="mosaic"] {
+  background: var(--mosaic-paper-deep);
+  color: var(--mosaic-ink);
+}
+
+.desktop[data-shell-design="mosaic"] .wallpaper {
+  background:
+    radial-gradient(28% 38% at 14% 16%, rgba(215, 121, 86, 0.24), transparent 70%),
+    radial-gradient(28% 38% at 86% 12%, rgba(97, 147, 161, 0.2), transparent 70%),
+    radial-gradient(40% 46% at 76% 84%, rgba(127, 227, 200, 0.13), transparent 70%),
+    linear-gradient(140deg, #eae4db 0%, #e2dcd3 42%, #d6cfc6 100%) !important;
+  filter: none;
+}
+
+.desktop[data-shell-design="mosaic"] .wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(36, 33, 30, 0.04) 1px, transparent 1px),
+    linear-gradient(rgba(36, 33, 30, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.8;
+}
+
+.desktop[data-shell-design="mosaic"] .desktop-icons-layer {
+  left: 78px;
+}
+
+[data-shell-design="mosaic"] .desktop-icon-label {
+  color: var(--mosaic-ink);
+  text-shadow: 0 1px 0 rgba(255, 253, 249, 0.8);
+}
+
+[data-shell-design="mosaic"] .desktop-icon-visual .ico {
+  color: var(--mosaic-blue);
+  filter: drop-shadow(0 2px 5px rgba(50, 42, 32, 0.16));
+}
+
+[data-shell-design="mosaic"] .desktop-icon[data-kind="doc"] .desktop-icon-visual .ico {
+  color: var(--mosaic-coral);
+}
+
+/* ------------------------------------------------------------------ */
+/* Floating top strip                                                  */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="mosaic"] .panel,
+[data-shell-design="mosaic"][data-panel="top"] .panel,
+[data-shell-design="mosaic"][data-panel="bottom"] .panel,
+[data-shell-design="mosaic"][data-panel="left"] .panel,
+[data-shell-design="mosaic"][data-panel="right"] .panel {
+  left: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: auto !important;
+  height: 38px !important;
+  padding: 0 16px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--mosaic-ink);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-size: 10px;
+}
+
+[data-shell-design="mosaic"] .panel::after {
+  display: none;
+}
+
+[data-shell-design="mosaic"] .panel-left,
+[data-shell-design="mosaic"] .panel-right {
+  gap: 4px;
+}
+
+[data-shell-design="mosaic"] .panel-brand {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  border-radius: 9px;
+  background: var(--mosaic-ink);
+  color: #f7f1e9;
+}
+
+[data-shell-design="mosaic"] .panel-brand:hover {
+  background: #3a352f;
+}
+
+[data-shell-design="mosaic"] .panel-brand .ico {
+  width: 15px;
+  height: 15px;
+  color: #f7f1e9;
+}
+
+[data-shell-design="mosaic"] .panel-brand-text {
+  display: none;
+}
+
+[data-shell-design="mosaic"] .workspaces {
+  gap: 2px;
+  margin-left: 4px;
+}
+
+[data-shell-design="mosaic"] .workspace,
+[data-shell-design="mosaic"] .workspace-overview {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: var(--mosaic-dim) !important;
+  box-shadow: none !important;
+  font-size: 8px;
+}
+
+[data-shell-design="mosaic"] .workspace:hover,
+[data-shell-design="mosaic"] .workspace-overview:hover {
+  background: rgba(36, 33, 30, 0.07) !important;
+  color: var(--mosaic-ink) !important;
+}
+
+[data-shell-design="mosaic"] .workspace.active {
+  background: var(--mosaic-ink) !important;
+  color: #f7f1e9 !important;
+}
+
+[data-shell-design="mosaic"] .workspace-dot {
+  display: none;
+}
+
+[data-shell-design="mosaic"] .workspace-overview .ico {
+  display: none;
+}
+
+[data-shell-design="mosaic"] .workspace-overview {
+  gap: 0;
+}
+
+[data-shell-design="mosaic"] .panel-active-title {
+  font-size: 10px;
+  color: var(--mosaic-dim);
+}
+
+[data-shell-design="mosaic"] .panel-clock {
+  flex-direction: row;
+  gap: 6px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+}
+
+[data-shell-design="mosaic"] .panel-clock:hover {
+  background: rgba(36, 33, 30, 0.06);
+}
+
+[data-shell-design="mosaic"] .clock-time {
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--mosaic-ink);
+}
+
+[data-shell-design="mosaic"] .clock-date {
+  font-size: 9px;
+  color: var(--mosaic-faint);
+}
+
+[data-shell-design="mosaic"] .panel-button {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: var(--mosaic-dim);
+}
+
+[data-shell-design="mosaic"] .panel-button:hover,
+[data-shell-design="mosaic"] .panel-button.active {
+  background: rgba(36, 33, 30, 0.07);
+  color: var(--mosaic-ink);
+}
+
+[data-shell-design="mosaic"] .panel-status-text {
+  font-size: 9px;
+  color: var(--mosaic-faint);
+}
+
+/* ------------------------------------------------------------------ */
+/* White cards                                                         */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="mosaic"] .window {
+  position: absolute;
+  border-radius: 16px;
+  border: 1px solid var(--mosaic-line);
+  background: var(--mosaic-card-strong);
+  color: var(--mosaic-ink);
+  box-shadow: 0 18px 38px rgba(50, 42, 32, 0.14);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="mosaic"] .window::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  height: 4px;
+  background: var(--mosaic-coral);
+  z-index: 2;
+  pointer-events: none;
+}
+
+[data-shell-design="mosaic"] .window:nth-of-type(2n)::before {
+  background: var(--mosaic-blue);
+}
+
+[data-shell-design="mosaic"] .window:nth-of-type(3n)::before {
+  background: var(--mosaic-violet);
+}
+
+[data-shell-design="mosaic"] .window.focused {
+  border-color: rgba(215, 121, 86, 0.3);
+  box-shadow: 0 24px 50px rgba(50, 42, 32, 0.2), 0 0 0 2px rgba(215, 121, 86, 0.16);
+}
+
+[data-shell-design="mosaic"] .window .titlebar {
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--mosaic-line);
+  background: #f4eee5;
+  color: var(--mosaic-ink);
+}
+
+[data-shell-design="mosaic"] .window .window-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mosaic-ink);
+}
+
+[data-shell-design="mosaic"] .window .window-url {
+  font-size: 9px;
+  color: var(--mosaic-faint);
+}
+
+[data-shell-design="mosaic"] .window .window-button {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  color: var(--mosaic-dim);
+}
+
+[data-shell-design="mosaic"] .window .window-button:hover {
+  background: rgba(36, 33, 30, 0.07);
+  color: var(--mosaic-ink);
+}
+
+[data-shell-design="mosaic"] .window .window-appicon {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+
+[data-shell-design="mosaic"] .window .window-body {
+  background: var(--mosaic-card-strong) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Left tile rail                                                      */
+/* ------------------------------------------------------------------ */
+
+/* The desktop board is the main surface: windows may cover the tile rail.
+   Keep the rail behind the window layer so it cannot sit on top of a card. */
+[data-shell-design="mosaic"] .chrome {
+  z-index: auto;
+}
+
+[data-shell-design="mosaic"] .dock-layer {
+  z-index: 0;
+}
+
+[data-shell-design="mosaic"] .dock {
+  left: 16px !important;
+  right: auto !important;
+  top: 68px !important;
+  bottom: 24px !important;
+  width: 62px !important;
+  height: auto !important;
+  transform: none !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="mosaic"] .dock-button {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  border: 1px solid var(--mosaic-line);
+  background: rgba(255, 253, 249, 0.78);
+  color: var(--mosaic-ink);
+  box-shadow: 0 8px 18px rgba(50, 42, 32, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+[data-shell-design="mosaic"] .dock-button:hover {
+  transform: translateX(2px);
+  background: var(--mosaic-card-strong);
+  border-color: var(--mosaic-line-strong);
+}
+
+[data-shell-design="mosaic"] .dock-button.active {
+  background: var(--mosaic-ink);
+  border-color: var(--mosaic-ink);
+  color: #f7f1e9;
+}
+
+[data-shell-design="mosaic"] .dock-button.active::after,
+[data-shell-design="mosaic"] .dock-button.running::after {
+  background: var(--mosaic-coral);
+}
+
+[data-shell-design="mosaic"] .dock-button img,
+[data-shell-design="mosaic"] .dock-button .letter-icon {
+  width: 23px;
+  height: 23px;
+  border-radius: 7px;
+  font-size: 10px;
+}
+
+[data-shell-design="mosaic"] .dock-separator {
+  width: 22px;
+  height: 1px;
+  margin: 2px 0;
+  background: var(--mosaic-line);
+}
+
+[data-shell-design="mosaic"] .dock-launcher {
+  margin-top: auto;
+  background: var(--mosaic-coral);
+  border-color: var(--mosaic-coral);
+  color: #fffaf4;
+}
+
+[data-shell-design="mosaic"] .dock-indicator {
+  right: 3px;
+  bottom: 4px;
+  left: auto;
+}
+
+/* ------------------------------------------------------------------ */
+/* Board launcher                                                      */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="mosaic"] .launcher {
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 52px;
+  background: rgba(36, 33, 30, 0.22);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+[data-shell-design="mosaic"] .launcher-window {
+  width: min(840px, calc(100vw - 48px)) !important;
+  max-height: calc(100vh - 100px);
+  border-radius: 20px;
+  border: 1px solid var(--mosaic-line);
+  background: var(--mosaic-card);
+  color: var(--mosaic-ink);
+  box-shadow: 0 40px 90px rgba(50, 42, 32, 0.24);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="mosaic"] .launcher-search {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--mosaic-line);
+  background: transparent;
+}
+
+[data-shell-design="mosaic"] .launcher-search .ico {
+  color: var(--mosaic-faint);
+}
+
+[data-shell-design="mosaic"] .launcher-input {
+  height: 32px;
+  font-size: 15px;
+  color: var(--mosaic-ink);
+}
+
+[data-shell-design="mosaic"] .launcher-input::placeholder {
+  color: var(--mosaic-faint);
+}
+
+[data-shell-design="mosaic"] .launcher-results {
+  padding: 16px 18px 18px;
+}
+
+[data-shell-design="mosaic"] .launcher-section-head h2 {
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mosaic-faint);
+}
+
+[data-shell-design="mosaic"] .launcher-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px;
+}
+
+[data-shell-design="mosaic"] .launcher-tile {
+  padding: 12px 9px;
+  border: 1px solid var(--mosaic-line);
+  border-radius: 14px;
+  background: var(--mosaic-card-strong);
+  color: var(--mosaic-ink);
+  box-shadow: 0 8px 18px rgba(50, 42, 32, 0.07);
+}
+
+[data-shell-design="mosaic"] .launcher-tile:hover,
+[data-shell-design="mosaic"] .launcher-tile.selected {
+  border-color: rgba(215, 121, 86, 0.4);
+  background: #fffdf9;
+  transform: translateY(-1px);
+}
+
+[data-shell-design="mosaic"] .launcher-tile img,
+[data-shell-design="mosaic"] .launcher-tile .letter-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+}
+
+[data-shell-design="mosaic"] .launcher-app-text b {
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+[data-shell-design="mosaic"] .launcher-app-text small {
+  font-size: 8.5px;
+  color: var(--mosaic-faint);
+}
+
+[data-shell-design="mosaic"] .launcher-footer {
+  padding: 9px 18px;
+  border-top: 1px solid var(--mosaic-line);
+  font-size: 8.5px;
+  color: var(--mosaic-faint);
+}
+
+/* ------------------------------------------------------------------ */
+/* Popovers / toasts                                                    */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="mosaic"] .popover {
+  top: 48px !important;
+  bottom: auto !important;
+  right: 16px;
+  border: 1px solid var(--mosaic-line);
+  border-radius: 18px;
+  background: var(--mosaic-card);
+  color: var(--mosaic-ink);
+  box-shadow: 0 28px 60px rgba(50, 42, 32, 0.2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="mosaic"] .popover-head {
+  border-bottom: 1px solid var(--mosaic-line);
+}
+
+[data-shell-design="mosaic"] .popover-head h2 {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+[data-shell-design="mosaic"] .toast {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: var(--mosaic-ink);
+  color: #f7f1e9;
+  box-shadow: 0 18px 38px rgba(50, 42, 32, 0.28);
+}
+
+[data-shell-design="mosaic"] .osd {
+  border-radius: 14px;
+  background: var(--mosaic-ink);
+  color: #f7f1e9;
+}
+
+[data-shell-design="mosaic"] .overview-stage {
+  border-radius: 20px;
+  border-color: var(--mosaic-line);
+  background: rgba(251, 247, 241, 0.7);
+}
+
+/* Widgets use the same bright cards as the desktop board. */
+[data-shell-design="mosaic"] .widget {
+  border: 1px solid var(--mosaic-line);
+  border-radius: 14px;
+  background: var(--mosaic-card);
+  color: var(--mosaic-ink);
+  box-shadow: 0 12px 30px rgba(50, 42, 32, 0.12);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="mosaic"] .widget::before {
+  display: none;
+}
+
+[data-shell-design="mosaic"] .widget-head b {
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--mosaic-faint);
+}
+
+[data-shell-design="mosaic"] .widget-head-icon {
+  border-radius: 10px;
+  background: rgba(215, 121, 86, 0.14);
+  color: var(--mosaic-coral);
+}
+
+[data-shell-design="mosaic"] .widget-btn {
+  border-radius: 7px;
+  color: var(--mosaic-dim);
+}
+
+[data-shell-design="mosaic"] .widget-btn:hover {
+  background: rgba(36, 33, 30, 0.07);
+  color: var(--mosaic-ink);
+}
+
+[data-shell-design="mosaic"] .widget-btn.close:hover {
+  background: rgba(215, 121, 86, 0.16);
+  color: #8a3a22;
+}
+
+[data-shell-design="mosaic"] .quick-toggle,
+[data-shell-design="mosaic"] .control-media {
+  border-radius: 12px;
+  background: rgba(36, 33, 30, 0.045);
+}
+
+[data-shell-design="mosaic"] .quick-toggle.on {
+  border-color: rgba(215, 121, 86, 0.32);
+  background: rgba(215, 121, 86, 0.12);
+}
+
+[data-shell-design="mosaic"] .quick-icon {
+  border-radius: 10px;
+}

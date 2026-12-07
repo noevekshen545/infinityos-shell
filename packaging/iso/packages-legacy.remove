@@ -1,0 +1,10 @@
+# Packages replaced by Domicile. Verify with pacman -Qi before removing:
+# some applications may still link against GTK/WebKit for their own UI.
+shojiwm
+waybar
+swaylock
+swayidle
+hyprpaper
+hypridle
+hyprlock
+fuzzel

@@ -1,0 +1,201 @@
+#!/bin/sh
+# InfinityOS Domicile session. Started by the display manager.
+set -eu
+
+export XDG_CURRENT_DESKTOP="InfinityOS:domicile"
+export XDG_SESSION_DESKTOP="infinityos-domicile"
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_CLASS=user
+export INFINITY_SHELL=domicile
+export GTK_IM_MODULE="${GTK_IM_MODULE:-fcitx}"
+export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}"
+export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
+export XCURSOR_THEME="${XCURSOR_THEME:-InfinityOS}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+# Boot-menu rescue: "InfinityOS (CPU graphics)" adds domicile.software=1.
+# It keeps KMS (unlike nomodeset) and composites the desk on the CPU.
+if grep -qw 'domicile.software=1' /proc/cmdline 2>/dev/null; then
+  export DOMICILE_SOFTWARE_COMPOSITING=yes
+fi
+# Domicile is a Smithay compositor and draws the console pointer on the DRM
+# cursor plane.  The wlroots WLR_NO_HARDWARE_CURSORS switch is ignored here,
+# so do not pretend it is a software-cursor fallback.
+# Prefer native Wayland paths for browsers, Electron and Qt applications.
+export MOZ_ENABLE_WAYLAND="${MOZ_ENABLE_WAYLAND:-1}"
+export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+export GDK_BACKEND="${GDK_BACKEND:-wayland,x11}"
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+
+# Settings from the shell's appearance page: cursor theme/size, applied on the
+# next login. The file is user-owned and optional.
+if [ -r "$HOME/.config/infinityos/domicile/session.env" ]; then
+  # shellcheck disable=SC1091
+  . "$HOME/.config/infinityos/domicile/session.env"
+fi
+
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+  mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+  chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+fi
+export XDG_RUNTIME_DIR
+# A getty that bypassed pam_systemd can leave these unset; Domicile and
+# logind-based device ACLs use them to select the VT/seat.
+if [ -z "${XDG_SESSION_ID:-}" ] && command -v loginctl >/dev/null 2>&1; then
+  XDG_SESSION_ID="$(loginctl list-sessions --no-legend 2>/dev/null | awk -v user="$(id -un)" '$3 == user { print $1; exit }')"
+  [ -n "$XDG_SESSION_ID" ] && export XDG_SESSION_ID
+fi
+export XDG_SEAT="${XDG_SEAT:-seat0}"
+
+# A console login (tty1) does not always export XDG_VTNR. Domicile uses it to
+# pick the DRM platform; without it the engine can fall back to a headless
+# path and leave the panel black.
+if [ -z "${XDG_VTNR:-}" ]; then
+  _tty="$(tty 2>/dev/null || true)"
+  case "$_tty" in
+    /dev/tty[0-9]*) XDG_VTNR="${_tty#/dev/tty}" ;;
+  esac
+  [ -n "${XDG_VTNR:-}" ] && export XDG_VTNR
+fi
+
+# On a live autologin systemd's manager session can be the active one, and
+# the engine's logind input then revokes every device ("this session is not
+# in front of the user").  Put our own session in front before the compositor
+# opens the keyboard and pointer.
+if [ -n "${XDG_SESSION_ID:-}" ] && command -v loginctl >/dev/null 2>&1; then
+  loginctl activate "$XDG_SESSION_ID" >/dev/null 2>&1 || true
+fi
+
+USER_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/infinityos/domicile/config.json"
+if [ -n "${INFINITY_DOMICILE_CONFIG:-}" ]; then
+  CONFIG="$INFINITY_DOMICILE_CONFIG"
+elif grep -qw 'infinityos.lite=1' /proc/cmdline 2>/dev/null && [ -r /etc/infinityos/domicile-lite.json ]; then
+  CONFIG="/etc/infinityos/domicile-lite.json"
+elif [ -r "$USER_CONFIG" ]; then
+  CONFIG="$USER_CONFIG"
+else
+  CONFIG="/etc/infinityos/domicile.json"
+fi
+
+# Domicile expects its config to exist. A missing one is an install error,
+# not a reason to start a second shell with different settings.
+if [ ! -r "$CONFIG" ]; then
+  echo "infinity-domicile: missing $CONFIG" >&2
+  exit 1
+fi
+
+# Session helpers (XDG dirs, MIME, polkit, IME, live installer). The helper
+# waits for the compositor's Wayland socket, so it can be started first.
+if [ -x /usr/local/bin/infinityos-autostart ]; then
+  nohup /usr/local/bin/infinityos-autostart \
+    >/tmp/infinityos-autostart.log 2>&1 &
+fi
+
+# The InfinityOS backend serves every custom page at 127.0.0.1:8787. It must
+# be up before the shell needs it.  Wait for the compositor's Wayland socket:
+# parts of the backend import GTK/tray code, and starting before the display
+# exists made the whole server exit in v34.  Keep it supervised so a transient
+# crash cannot leave every module without an API.
+if [ -x /usr/local/bin/infinityos-shell-server ]; then
+  nohup sh -c '
+    runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    i=0
+    while ! ls "$runtime"/wayland-* >/dev/null 2>&1; do
+      i=$((i + 1))
+      [ "$i" -ge 120 ] && break
+      sleep 0.5
+    done
+    while :; do
+      printf "[shell-server] start %s\n" "$(date -Is)" >>/tmp/infinityos-shell-server.log
+      /usr/local/bin/infinityos-shell-server >>/tmp/infinityos-shell-server.log 2>&1
+      printf "[shell-server] exit %s %s\n" "$?" "$(date -Is)" >>/tmp/infinityos-shell-server.log
+      sleep 2
+    done
+  ' >/dev/null 2>&1 &
+fi
+
+# Run the compositor. If it exits, keep a usable tty instead of a black screen.
+# Its own output goes to a log so the rescue prompt and infinityos-diagnose
+# can show the real DRM/GPU error instead of only the login shell.
+DOMICILE_LOG=/tmp/domicile-session.log
+: >"$DOMICILE_LOG" 2>/dev/null || true
+printf '[session] starting Domicile: %s\n' "$CONFIG"
+# Domicile has its own idle/lock timers (idle.blank_after_seconds and
+# idle.lock_after_seconds in the config).  The live image keeps the screen on:
+# an inhibitor stops logind from treating the session as idle, and wlopm (when
+# the compositor exposes output-power-management) re-enables a blanked output.
+if command -v systemd-inhibit >/dev/null 2>&1 && \
+   systemd-inhibit --what=idle --who=InfinityOS \
+       --why="InfinityOS live desktop" true >/dev/null 2>&1; then
+    if command -v wlopm >/dev/null 2>&1 && /usr/local/bin/infinityos-is-live; then
+        (
+            while :; do
+                sleep 60
+                wlopm --on '*' >/dev/null 2>&1 || true
+            done
+        ) &
+    fi
+    run_domicile() {
+        systemd-inhibit --what=idle --who=InfinityOS \
+            --why="InfinityOS live desktop" "$@"
+    }
+else
+    run_domicile() { "$@"; }
+fi
+# systemd's manager session can take the active slot after the autologin
+# session starts, and logind then revokes the engine's input devices.  Keep
+# our session active whenever tty1 is in front; a user on another console is
+# left alone.
+(
+    while :; do
+        sleep 5
+        [ -n "${XDG_SESSION_ID:-}" ] || continue
+        [ "$(cat /sys/class/tty/tty0/active 2>/dev/null)" = "tty${XDG_VTNR:-1}" ] || continue
+        loginctl activate "$XDG_SESSION_ID" >/dev/null 2>&1 || true
+    done
+) &
+
+# CEF/Chromium: switch off background services the desk never shows.  They
+# cost memory (Gemini Nano's background download alone starts a service) and
+# none is user-facing.  A user may override this in session.env.
+export DOMICILE_ENGINE_ARGS="${DOMICILE_ENGINE_ARGS:---disable-features=OnDeviceModelBackgroundDownload,OnDeviceModelEviction,OnDeviceModelUsageTracking,NetworkTimeServiceQuerying --disable-domain-reliability --no-pings}"
+
+# Linux Chromium leaves GPU rasterization off unless the engine build sets
+# DefaultEnableGpuRasterization.  This engine does not, so the browser preview
+# is GPU-rastered while the live shell is CPU-rastered.  Keep software rescue
+# and explicit --disable-gpu overrides intact.
+if [ "${DOMICILE_SOFTWARE_COMPOSITING:-}" != "yes" ]; then
+    case " $DOMICILE_ENGINE_ARGS " in
+        *" --disable-gpu "*) ;;
+        *)
+            if [ -e /proc/driver/nvidia/version ] && [ -d /sys/module/nvidia_drm ]; then
+                export DOMICILE_ENGINE_ARGS="$DOMICILE_ENGINE_ARGS --enable-gpu-rasterization"
+            fi
+            ;;
+    esac
+fi
+
+status=0
+run_domicile /usr/bin/domicile --config "$CONFIG" >>"$DOMICILE_LOG" 2>&1 || status=$?
+if [ "$status" -ne 0 ] && [ "${INFINITY_DOMICILE_NO_FALLBACK:-0}" != "1" ]; then
+    printf '[session] Domicile failed (status %s); retrying with CPU compositing\n' "$status" >&2
+    DOMICILE_SOFTWARE_COMPOSITING=yes \
+        run_domicile /usr/bin/domicile --config "$CONFIG" >>"$DOMICILE_LOG" 2>&1 || status=$?
+fi
+printf '[session] Domicile exited with status %s\n' "$status"
+if [ "$status" -ne 0 ]; then
+    printf '%s\n' \
+        '[session] the graphical session did not start.' \
+        '[session] last Domicile output:' >&2
+    tail -n 30 "$DOMICILE_LOG" >&2 2>/dev/null || true
+    printf '%s\n' \
+        '[session] press Ctrl+Alt+F2 for a shell, then inspect:' \
+        '[session]   infinityos-diagnose' \
+        '[session]   journalctl --user -b --no-pager -n 120' \
+        '[session]   journalctl -b --no-pager -n 120 | grep -Ei "domicile|drm|gpu"' \
+        '[session] try CPU compositing: DOMICILE_SOFTWARE_COMPOSITING=yes domicile --config /etc/infinityos/domicile.json' \
+        '[session] or start the login manager with: sudo systemctl start sddm' >&2
+fi
+exec /bin/sh
+

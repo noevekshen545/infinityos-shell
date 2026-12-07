@@ -1,0 +1,76 @@
+#!/bin/sh
+# Domicile session autostart: XDG dirs, MIME, polkit, IME and the live
+# installer. Started in the background by infinity-domicile-session. It waits
+# for the compositor's Wayland socket before launching GUI helpers.
+set -u
+
+LOG="${INFINITY_SESSION_LOG:-/tmp/infinity-domicile-autostart.log}"
+RUNDIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+say() {
+    printf '[domicile-autostart %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >>"$LOG" 2>/dev/null || true
+}
+
+have() { pgrep -f "$1" >/dev/null 2>&1; }
+
+start() {
+    pattern="$1"
+    shift
+    if have "$pattern"; then
+        say "$pattern already running"
+        return 0
+    fi
+    say "starting: $*"
+    "$@" >>"$LOG" 2>&1 &
+}
+
+# Native-app API: store, snapshots, notes, media, security and the model page
+# all talk to 127.0.0.1:8787.  Start it before the UI helpers so the first
+# click in the shell finds a live backend.
+if [ -x /usr/local/bin/infinityos-shell-server ]; then
+    start "infinityos-shell-server|shell.server" /usr/local/bin/infinityos-shell-server
+fi
+
+# Wait up to 30 seconds for Domicile to publish a Wayland socket.
+i=0
+while [ "$i" -lt 120 ]; do
+    if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -e "$RUNDIR/${WAYLAND_DISPLAY#*/}" ]; then
+        break
+    fi
+    if ls "$RUNDIR"/wayland-* >/dev/null 2>&1; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 0.25
+done
+if [ "$i" -ge 120 ]; then
+    say "compositor socket not found; continuing"
+fi
+
+# XDG user directories and MIME handlers. Both are safe to repeat.
+( xdg-user-dirs-update || say "xdg-user-dirs-update failed" ) >>"$LOG" 2>&1 &
+( /usr/local/bin/infinityos-mime-setup || say "infinityos-mime-setup failed" ) >>"$LOG" 2>&1 &
+
+# polkit agent: pkexec, udisks2 and package installs need one.
+if [ -x /usr/lib/infinityos/polkit-agent ]; then
+    start "polkit-agent|polkit-gnome" /usr/lib/infinityos/polkit-agent
+fi
+
+# Input method.
+if [ -x /usr/lib/infinityos/ime ]; then
+    start "fcitx5|ibus-daemon" /usr/lib/infinityos/ime
+fi
+
+# XSETTINGS for XWayland applications.
+if command -v xsettingsd >/dev/null 2>&1; then
+    start "xsettingsd" xsettingsd
+fi
+
+# Live installer. The launcher exits immediately when this is not a live
+# session or when infinityos.autostart=live is set on the kernel command line.
+if [ -x /usr/local/bin/infinityos-launch-installer ]; then
+    start "infinityos-launch-installer --autostart|bin/calamares" \
+        /usr/local/bin/infinityos-launch-installer --autostart
+fi
+
+say "done"

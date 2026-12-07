@@ -1,0 +1,654 @@
+/* =========================================================================
+   Window and pointer motion
+   -------------------------------------------------------------------------
+   Presets use the Web Animations API from animations.ts. This file owns the
+   shard/ripple/cursor layers and the drag presets. Custom presets can target
+   .window.infinity-anim-open/close/minimize/restore and .window.infinity-anim-drag;
+   custom cursor CSS can target .cursor-fx, .cursor-fx-glow and
+   .cursor-fx-particle.
+   ========================================================================= */
+
+.animation-sections {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.animation-card .setting-row {
+  align-items: flex-start;
+}
+
+.animation-color-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.animation-color-value code {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.animation-css-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 720px);
+  min-width: 0;
+}
+
+.animation-css {
+  width: 100%;
+  min-height: 110px;
+  font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.animation-css-wrap .secondary-button {
+  align-self: flex-start;
+}
+
+.animation-js-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .animation-card .setting-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .animation-css-wrap {
+    width: 100%;
+  }
+}
+
+.window-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.window-shard {
+  position: fixed;
+  display: block;
+  border-radius: 3px;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 42%, var(--surface-strong)), transparent 70%),
+    color-mix(in srgb, var(--surface) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 12%, transparent);
+  opacity: 0;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.window-shard-out {
+  animation: window-shard-out 540ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--shard-delay, 0ms) forwards;
+}
+
+.window-shard-in {
+  animation: window-shard-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--shard-delay, 0ms) forwards;
+}
+
+@keyframes window-shard-out {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) rotate(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--shard-x, 80px), var(--shard-y, 60px), 0)
+      rotate(var(--shard-rot, 25deg)) scale(0.35);
+  }
+}
+
+@keyframes window-shard-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--shard-x, 80px), var(--shard-y, 60px), 0)
+      rotate(var(--shard-rot, 25deg)) scale(0.3);
+  }
+  65% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0) scale(1);
+  }
+}
+
+.window-drag-ripple {
+  position: fixed;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: window-drag-ripple 620ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+
+@keyframes window-drag-ripple {
+  from {
+    opacity: 0.72;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(5.2);
+  }
+}
+
+.window.infinity-dragging {
+  will-change: transform;
+  z-index: 10020 !important;
+}
+
+.window.infinity-drag-tilt.infinity-dragging {
+  transform: rotate(var(--infinity-drag-rotate, 0deg)) scale(1.012);
+}
+
+.window.infinity-drag-lag.infinity-dragging {
+  transition:
+    left 95ms linear,
+    top 95ms linear,
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.window.infinity-drag-float.infinity-dragging {
+  transform: translateY(-4px) scale(1.014);
+  box-shadow:
+    0 32px 80px rgba(0, 0, 0, 0.46),
+    0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+    0 0 42px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.window.infinity-drag-glow.infinity-dragging {
+  border-color: color-mix(in srgb, var(--accent) 64%, var(--border));
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent) 42%, transparent),
+    0 0 48px color-mix(in srgb, var(--accent) 28%, transparent),
+    0 28px 72px rgba(0, 0, 0, 0.4);
+}
+
+.window.infinity-drag-ripple.infinity-dragging {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent),
+    0 0 34px color-mix(in srgb, var(--accent) 20%, transparent),
+    0 26px 66px rgba(0, 0, 0, 0.38);
+}
+
+.window.infinity-drag-wave.infinity-dragging {
+  animation: window-drag-wave 760ms cubic-bezier(0.42, 0, 0.58, 1) infinite alternate;
+}
+
+@keyframes window-drag-wave {
+  from {
+    transform: translateY(-2px) skewX(-1.4deg) scale(1.008);
+  }
+  to {
+    transform: translateY(2px) skewX(1.4deg) scale(1.012);
+  }
+}
+
+.window.infinity-drag-jelly.infinity-dragging {
+  animation: window-drag-jelly 560ms cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
+  transform-origin: 50% 100%;
+}
+
+@keyframes window-drag-jelly {
+  from {
+    transform: scale(1.012, 0.972) translateY(1px);
+  }
+  to {
+    transform: scale(0.986, 1.026) translateY(-2px);
+  }
+}
+
+.window.infinity-drag-pulse.infinity-dragging {
+  animation: window-drag-pulse 1.15s ease-in-out infinite;
+}
+
+@keyframes window-drag-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+      0 0 18px color-mix(in srgb, var(--accent) 12%, transparent),
+      0 24px 60px rgba(0, 0, 0, 0.36);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--accent) 58%, transparent),
+      0 0 48px color-mix(in srgb, var(--accent) 34%, transparent),
+      0 30px 76px rgba(0, 0, 0, 0.46);
+  }
+}
+
+.window.infinity-drag-swing.infinity-dragging {
+  animation: window-drag-swing 720ms cubic-bezier(0.42, 0, 0.58, 1) infinite alternate;
+  transform-origin: 50% 0;
+}
+
+@keyframes window-drag-swing {
+  from {
+    transform: rotate(-1.6deg) translateY(-2px);
+  }
+  to {
+    transform: rotate(1.6deg) translateY(2px);
+  }
+}
+
+.window.infinity-drag-wobble.infinity-dragging {
+  animation: window-drag-wobble 640ms cubic-bezier(0.42, 0, 0.58, 1) infinite alternate;
+  transform-origin: 50% 50%;
+}
+
+@keyframes window-drag-wobble {
+  from {
+    transform: perspective(1000px) rotateY(-2.4deg) rotateX(1.2deg) scale(1.006);
+  }
+  to {
+    transform: perspective(1000px) rotateY(2.4deg) rotateX(-1.2deg) scale(1.012);
+  }
+}
+
+.window-sand {
+  position: fixed;
+  display: block;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 68%, #ffffff);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--accent) 42%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.window-sand-out {
+  animation: window-sand-out var(--sand-life, 620ms) cubic-bezier(0.2, 0.7, 0.2, 1)
+    var(--sand-delay, 0ms) forwards;
+}
+
+.window-sand-in {
+  animation: window-sand-in var(--sand-life, 620ms) cubic-bezier(0.2, 0.8, 0.2, 1)
+    var(--sand-delay, 0ms) forwards;
+}
+
+@keyframes window-sand-out {
+  0% {
+    opacity: 0.95;
+    transform: translate3d(0, 0, 0) rotate(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sand-x, 60px), var(--sand-y, 40px), 0)
+      rotate(var(--sand-rot, 90deg)) scale(0.16);
+  }
+}
+
+@keyframes window-sand-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--sand-x, 60px), var(--sand-y, 40px), 0)
+      rotate(var(--sand-rot, 90deg)) scale(0.16);
+  }
+  58% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0) scale(1);
+  }
+}
+
+.desktop.no-animations .window-shard,
+.desktop.no-animations .window-sand,
+.desktop.no-animations .window-drag-ripple,
+.desktop.no-animations .cursor-fx-particle {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Cursor effects                                                      */
+/* ------------------------------------------------------------------ */
+
+.cursor-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  overflow: hidden;
+  pointer-events: none;
+  --cursor-color: var(--accent, #7aa2ff);
+  --cursor-size: 7px;
+}
+
+.cursor-fx[hidden] {
+  display: none;
+}
+
+.cursor-fx-glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--cursor-size) * 9);
+  height: calc(var(--cursor-size) * 9);
+  margin: calc(var(--cursor-size) * -4.5) 0 0 calc(var(--cursor-size) * -4.5);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--cursor-color) 38%, transparent) 0%,
+      color-mix(in srgb, var(--cursor-color) 12%, transparent) 48%,
+      transparent 72%
+    );
+  filter: blur(2px);
+  opacity: 0;
+  transition: transform 70ms linear;
+  will-change: transform;
+}
+
+.cursor-fx[data-effect="glow"] .cursor-fx-glow,
+.cursor-fx[data-effect="comet"] .cursor-fx-glow {
+  opacity: 0.86;
+}
+
+.cursor-fx[data-effect="comet"] .cursor-fx-glow {
+  width: calc(var(--cursor-size) * 7);
+  height: calc(var(--cursor-size) * 7);
+  margin: calc(var(--cursor-size) * -3.5) 0 0 calc(var(--cursor-size) * -3.5);
+  background:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--cursor-color) 54%, transparent) 0%,
+      color-mix(in srgb, var(--cursor-color) 20%, transparent) 42%,
+      transparent 70%
+    );
+}
+
+.cursor-fx-particle {
+  position: fixed;
+  display: block;
+  width: var(--cursor-size, 7px);
+  height: var(--cursor-size, 7px);
+  margin: calc(var(--cursor-size, 7px) / -2) 0 0 calc(var(--cursor-size, 7px) / -2);
+  border-radius: 50%;
+  background: var(--cursor-color);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--cursor-color) 55%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  animation: cursor-fx-drift var(--cursor-life, 460ms) cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.cursor-fx[data-effect="particles"] .cursor-fx-particle,
+.cursor-fx.cursor-fx-custom .cursor-fx-particle {
+  animation-name: cursor-fx-burst;
+}
+
+.cursor-fx[data-effect="trail"] .cursor-fx-particle {
+  animation-name: cursor-fx-trail;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--cursor-color) 38%, transparent);
+}
+
+.cursor-fx[data-effect="comet"] .cursor-fx-particle {
+  width: calc(var(--cursor-size) * 1.35);
+  height: calc(var(--cursor-size) * 1.35);
+  margin: calc(var(--cursor-size) * -0.675) 0 0 calc(var(--cursor-size) * -0.675);
+  filter: blur(1px);
+  animation-name: cursor-fx-comet;
+}
+
+.cursor-fx[data-effect="sparkle"] .cursor-fx-particle {
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--cursor-color) 88%, #ffffff);
+  transform: rotate(45deg);
+  animation-name: cursor-fx-spark;
+}
+
+@keyframes cursor-fx-drift {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--cursor-x, 0px), var(--cursor-y, 0px), 0)
+      rotate(var(--cursor-rot, 0deg)) scale(0.15);
+  }
+}
+
+@keyframes cursor-fx-burst {
+  0% {
+    opacity: 0.95;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--cursor-x, 0px), var(--cursor-y, 0px), 0)
+      rotate(var(--cursor-rot, 0deg)) scale(0.25);
+  }
+}
+
+@keyframes cursor-fx-trail {
+  0% {
+    opacity: 0.7;
+    transform: translate3d(0, 0, 0) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.25);
+  }
+}
+
+@keyframes cursor-fx-comet {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--cursor-x, 0px), var(--cursor-y, 0px), 0) scale(0.1);
+  }
+}
+
+@keyframes cursor-fx-spark {
+  0% {
+    opacity: 0.95;
+    transform: rotate(45deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(calc(45deg + var(--cursor-rot, 0deg)))
+      translate3d(var(--cursor-x, 0px), var(--cursor-y, 0px), 0) scale(0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-fx,
+  .window-fx-layer {
+    display: none !important;
+  }
+
+  .window.infinity-dragging {
+    transform: none !important;
+  }
+}
+
+/* Custom shader library and editor -------------------------------------- */
+
+.shader-library-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shader-library-head h2 {
+  margin: 0;
+}
+
+.shader-library-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.shader-library-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-strong) 42%, transparent);
+}
+
+.shader-library-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shader-library-copy b {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shader-library-copy code {
+  color: var(--accent);
+  font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  font-size: 9.5px;
+}
+
+.shader-library-meta,
+.shader-library-empty {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.shader-library-empty {
+  margin: 0;
+}
+
+.shader-library-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shader-editor {
+  width: min(760px, calc(100vw - 40px));
+  max-height: min(900px, 90vh);
+  overflow: auto;
+}
+
+.shader-editor .popover-head {
+  align-items: center;
+}
+
+.shader-editor-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.shader-editor-label {
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
+.shader-editor-hint {
+  color: var(--text-faint);
+  font-size: 9.5px;
+}
+
+.shader-editor-code {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.shader-editor-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.shader-editor-mesh {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
+.shader-editor-number {
+  width: 88px;
+}
+
+.shader-editor-templates,
+.shader-editor-assign,
+.shader-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.shader-editor-assign {
+  gap: 16px;
+}
+
+.shader-editor-status {
+  min-height: 14px;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 10.5px;
+}
+
+.shader-editor-status.error {
+  color: #ff9a9e;
+}
+
+.shader-editor-actions {
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .shader-editor-row {
+    grid-template-columns: 1fr;
+  }
+
+  .shader-library-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* Low-cost mode: the decorative cursor layer and window particle layer are
+   fixed overlays above the entire desktop.  Even if custom cursor CSS tries
+   to keep them alive, performance-mode removes them (the OS pointer remains). */
+.desktop.performance-mode .cursor-fx,
+.desktop.performance-mode .window-fx-layer {
+  display: none !important;
+}

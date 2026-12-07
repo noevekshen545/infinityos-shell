@@ -1,0 +1,1120 @@
+/* macos — radical shell layout.
+   Owned by the macos design sub-agent.
+   Target [data-shell-design="macos"] on the desktop and document element.
+
+   Structure: a 28px translucent menu bar, a floating frosted dock shelf, a
+   full-screen Launchpad and macOS-style windows / control-center popovers.
+   Every rule is scoped so the pack composes with the shared shell CSS. */
+
+[data-shell-design="macos"] {
+  --design-accent: #0a84ff;
+
+  /* Static design tokens. Theme-dependent colours are mixed from the shell's
+     live surface/text tokens directly inside each rule, so light, dark and
+     custom themes all resolve to their own palette. */
+  --macos-window-shadow:
+    0 36px 90px rgba(0, 0, 0, 0.5),
+    0 10px 28px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.09);
+  --macos-window-shadow-focused:
+    0 44px 110px rgba(0, 0, 0, 0.58),
+    0 12px 34px rgba(0, 0, 0, 0.36),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --macos-dock-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.34),
+    0 4px 12px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  --macos-popover-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.42),
+    0 8px 22px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
+  --window-radius: 10px !important;
+  --titlebar-height: 28px !important;
+  --dock-size: clamp(42px, 5.4vw, 54px) !important;
+  --dock-radius: 22px !important;
+  --launcher-width: 1120px !important;
+  --launcher-icon: 64px !important;
+}
+
+[data-shell-design="macos"][data-theme="light"] {
+  --macos-window-shadow:
+    0 34px 90px rgba(30, 45, 80, 0.22),
+    0 10px 28px rgba(30, 45, 80, 0.14),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.8);
+  --macos-window-shadow-focused:
+    0 42px 110px rgba(30, 45, 80, 0.3),
+    0 12px 34px rgba(30, 45, 80, 0.18),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.9);
+  --macos-dock-shadow:
+    0 24px 52px rgba(30, 45, 80, 0.2),
+    0 4px 12px rgba(30, 45, 80, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --macos-popover-shadow:
+    0 30px 80px rgba(30, 45, 80, 0.22),
+    0 8px 22px rgba(30, 45, 80, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+/* ------------------------------------------------------------------ */
+/* Menu bar                                                            */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="macos"] .panel {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px !important;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0 !important;
+  background: var(--panel-bg, color-mix(in srgb, var(--panel-color, var(--surface-strong)) 60%, transparent));
+  box-shadow: none !important;
+  backdrop-filter: blur(28px) saturate(1.7);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7);
+  z-index: 2;
+}
+
+[data-shell-design="macos"] .panel-top {
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+[data-shell-design="macos"] .panel-bottom {
+  top: auto !important;
+  bottom: 0 !important;
+  border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-bottom: 0;
+}
+
+/* Flatten the panel's wrapper so brand, workspaces, title and clock line up
+   as a single row of menu items, with the clock after the status icons. */
+[data-shell-design="macos"] .panel-left {
+  display: contents;
+}
+
+[data-shell-design="macos"] .panel-center,
+[data-shell-design="macos"] .panel-right {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+}
+
+[data-shell-design="macos"] .panel-center {
+  order: 40;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+[data-shell-design="macos"] .panel-right {
+  order: 30;
+  margin-left: auto;
+  gap: 1px;
+  flex: 0 0 auto;
+}
+
+[data-shell-design="macos"] .panel-brand {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  order: 0;
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--text);
+  transition: background 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .panel-brand:hover {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
+/* The shell's infinity mark replaces the legacy Apple mark. */
+[data-shell-design="macos"] .panel-brand .ico {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  color: currentColor;
+}
+
+[data-shell-design="macos"] .panel-brand-text {
+  display: none !important;
+}
+
+[data-shell-design="macos"] .panel-brand::before,
+[data-shell-design="macos"] .panel-brand::after {
+  content: none;
+  display: none;
+}
+
+[data-shell-design="macos"] .workspaces {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  order: 0;
+  flex: none;
+  margin-left: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-shell-design="macos"] .workspace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 500;
+  transition:
+    background 120ms var(--ease),
+    color 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .workspace:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+
+[data-shell-design="macos"] .workspace.active {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+[data-shell-design="macos"] .workspace-dot {
+  bottom: 2px;
+  width: 2.5px;
+  height: 2.5px;
+  opacity: 0.5;
+}
+
+[data-shell-design="macos"] .workspace-overview {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  order: 0;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  flex: none;
+  transition:
+    background 120ms var(--ease),
+    color 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .workspace-overview:hover,
+[data-shell-design="macos"] .workspace-overview.active {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+}
+
+[data-shell-design="macos"] .workspace-overview .ico svg {
+  width: 14px;
+  height: 14px;
+}
+
+[data-shell-design="macos"] .workspace-overview-num {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+[data-shell-design="macos"] .panel-active-title {
+  order: 1;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(28vw, 240px);
+  margin: 0 4px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-shell-design="macos"] .panel-display-name {
+  order: 1;
+  color: var(--text-dim);
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+[data-shell-design="macos"] .panel-clock {
+  order: 40;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: var(--text);
+  transition: background 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .panel-clock:hover {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
+[data-shell-design="macos"] .clock-time {
+  order: 2;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-shell-design="macos"] .clock-date {
+  order: 1;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text);
+  opacity: 0.92;
+  text-transform: none;
+}
+
+[data-shell-design="macos"] .panel-button {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: var(--text);
+  gap: 3px;
+  font-size: 11.5px;
+  transition:
+    background 120ms var(--ease),
+    color 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .panel-button:hover,
+[data-shell-design="macos"] .panel-button.active {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+  color: var(--text);
+}
+
+[data-shell-design="macos"] .panel-button .ico svg {
+  width: 15px;
+  height: 15px;
+}
+
+[data-shell-design="macos"] .panel-button.off {
+  color: var(--text-dim);
+  opacity: 0.7;
+}
+
+[data-shell-design="macos"] .panel-status-text {
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+[data-shell-design="macos"] .panel-button[data-status="network"] .panel-status-text,
+[data-shell-design="macos"] .panel-button[data-status="volume"] .panel-status-text,
+[data-shell-design="macos"] .panel-button[data-status="battery"] .panel-status-text {
+  display: none;
+}
+
+[data-shell-design="macos"] .panel-button .badge,
+[data-shell-design="macos"] .panel-button .panel-badge {
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: #ff3b30;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+[data-shell-design="macos"] .panel-recording {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+[data-shell-design="macos"] .panel-recording-dot {
+  width: 6px;
+  height: 6px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dock shelf                                                          */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="macos"] .dock {
+  gap: 5px;
+  padding: 7px 8px;
+  max-width: calc(100vw - 16px);
+  border: 1px solid color-mix(in srgb, var(--text) 17%, transparent);
+  border-radius: 22px;
+  background: var(--dock-bg, color-mix(in srgb, var(--dock-color, var(--surface-strong)) 38%, transparent));
+  box-shadow: var(--macos-dock-shadow);
+  backdrop-filter: blur(30px) saturate(1.8);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+}
+
+/* Keep the shelf floating above the desktop, and above the menu bar when the
+   panel is docked at the bottom. The inline transform still drives auto-hide. */
+[data-shell-design="macos"] .dock-bottom {
+  top: calc(100% - 8px) !important;
+}
+
+[data-shell-design="macos"] .desktop[data-panel="bottom"] .dock-bottom {
+  top: calc(100% - 36px) !important;
+}
+
+[data-shell-design="macos"] .dock-button {
+  border-radius: 24%;
+  background: transparent;
+  transform-origin: 50% 100%;
+  transition:
+    transform 150ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
+    filter 150ms var(--ease);
+}
+
+[data-shell-design="macos"] .dock-button:hover {
+  z-index: 4;
+  background: transparent;
+  transform: translateY(-3px);
+}
+
+[data-shell-design="macos"] .dock-button img,
+[data-shell-design="macos"] .dock-button .letter-icon {
+  width: 86%;
+  height: 86%;
+  border-radius: 24%;
+  object-fit: contain;
+  font-size: calc(var(--dock-size) * 0.3);
+  filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.24));
+}
+
+[data-shell-design="macos"] .dock-button:hover img,
+[data-shell-design="macos"] .dock-button:hover .letter-icon {
+  filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.3));
+}
+
+/* Magnification-friendly hover: the pointed icon grows, its immediate
+   neighbours grow a little to sell the dock curve. */
+[data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:hover {
+  transform: translateY(-13px) scale(1.34);
+}
+
+[data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:has(+ .dock-button:hover),
+[data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:hover + .dock-button {
+  transform: translateY(-7px) scale(1.15);
+}
+
+[data-shell-design="macos"] .dock-indicator {
+  bottom: 1px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text);
+  opacity: 0;
+}
+
+[data-shell-design="macos"] .dock-app.running .dock-indicator {
+  opacity: 0.55;
+}
+
+[data-shell-design="macos"] .dock-app.active .dock-indicator {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text);
+  opacity: 0.95;
+  box-shadow: none;
+}
+
+[data-shell-design="macos"] .dock-separator {
+  width: 1px;
+  height: calc(var(--dock-size) * 0.62);
+  margin: 0 3px;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+[data-shell-design="macos"] .dock-workspace {
+  display: none;
+}
+
+[data-shell-design="macos"] .dock-launcher {
+  border-radius: 24%;
+  background: linear-gradient(155deg, #ffffff 0%, #eceff4 45%, #d4dae3 100%);
+  color: #3b4452;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.24);
+}
+
+[data-shell-design="macos"] .dock-launcher .ico {
+  width: 58%;
+  height: 58%;
+}
+
+[data-shell-design="macos"] .dock-launcher svg {
+  width: 100%;
+  height: 100%;
+}
+
+[data-shell-design="macos"] .dock-launcher:hover {
+  filter: brightness(1.05);
+}
+
+/* A side dock would fight the floating shelf silhouette; hide it cleanly. */
+[data-shell-design="macos"] .dock-left,
+[data-shell-design="macos"] .dock-hotzone-left {
+  display: none !important;
+}
+
+[data-shell-design="macos"] .desktop[data-dock="left"] .dock-layer,
+[data-shell-design="macos"] .desktop[data-panel="left"] .dock-layer,
+[data-shell-design="macos"] .desktop[data-panel="right"] .dock-layer {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Windows                                                             */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="macos"] .window {
+  border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+  border-radius: 10px !important;
+  box-shadow: var(--macos-window-shadow);
+}
+
+[data-shell-design="macos"] .window.focused {
+  border-color: color-mix(in srgb, var(--text) 24%, transparent);
+  box-shadow: var(--macos-window-shadow-focused);
+}
+
+[data-shell-design="macos"] .window .titlebar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px !important;
+  min-height: 28px;
+  padding: 0 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface-strong) 88%, transparent),
+    color-mix(in srgb, var(--surface-strong) 74%, transparent)
+  );
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+}
+
+[data-shell-design="macos"] .window .window-appicon,
+[data-shell-design="macos"] .window .window-url,
+[data-shell-design="macos"] .window .window-spacer {
+  display: none;
+}
+
+[data-shell-design="macos"] .window .window-title {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: calc(100% - 140px);
+  transform: translate(-50%, -50%);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.94;
+  pointer-events: none;
+}
+
+[data-shell-design="macos"] .window .window-button {
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  padding: 0;
+  border: 0.5px solid rgba(0, 0, 0, 0.16);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 25%, transparent);
+  color: transparent;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+  transition:
+    filter 120ms var(--ease),
+    opacity 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .window .window-button svg,
+[data-shell-design="macos"] .window .window-button img {
+  display: none;
+}
+
+[data-shell-design="macos"] .window .window-button::after {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: rgba(0, 0, 0, 0.55);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .window .window-button:nth-of-type(1)::after {
+  content: "−";
+}
+
+[data-shell-design="macos"] .window .window-button:nth-of-type(2)::after {
+  content: "+";
+}
+
+[data-shell-design="macos"] .window .window-button:nth-of-type(3)::after,
+[data-shell-design="macos"] .window .window-button.close::after {
+  content: "×";
+}
+
+/* The DOM order is min, max, close. Re-order them into macOS traffic lights:
+   red close, yellow minimize, green zoom. */
+[data-shell-design="macos"] .window .titlebar .window-button:nth-of-type(1) {
+  order: -2;
+  background: #febc2e;
+}
+
+[data-shell-design="macos"] .window .titlebar .window-button:nth-of-type(2) {
+  order: -1;
+  background: #28c840;
+}
+
+[data-shell-design="macos"] .window .titlebar .window-button:nth-of-type(3),
+[data-shell-design="macos"] .window .titlebar .window-button.close {
+  order: -3;
+  background: #ff5f57;
+}
+
+[data-shell-design="macos"] .window .titlebar .window-button:hover {
+  filter: brightness(1.16);
+}
+
+[data-shell-design="macos"] .window .titlebar .window-button:nth-of-type(1):hover {
+  background: #febc2e;
+}
+
+[data-shell-design="macos"] .window .titlebar .window-button:nth-of-type(2):hover {
+  background: #28c840;
+}
+
+[data-shell-design="macos"] .window .titlebar .window-button:nth-of-type(3):hover,
+[data-shell-design="macos"] .window .titlebar .window-button.close:hover {
+  background: #ff5f57;
+}
+
+[data-shell-design="macos"] .window .titlebar:hover .window-button::after {
+  opacity: 1;
+}
+
+[data-shell-design="macos"] .window:not(.focused) .titlebar .window-button {
+  filter: saturate(0.25);
+  opacity: 0.75;
+}
+
+[data-shell-design="macos"] .window:not(.focused) .titlebar:hover .window-button {
+  filter: none;
+  opacity: 1;
+}
+
+[data-shell-design="macos"] .window app,
+[data-shell-design="macos"] .window webview {
+  border-radius: 0 0 9px 9px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Launchpad                                                           */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="macos"] .launcher {
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px 120px;
+  background: var(--launcher-bg, color-mix(in srgb, var(--launcher-color, var(--surface)) 34%, transparent));
+  backdrop-filter: blur(40px) saturate(1.45);
+  -webkit-backdrop-filter: blur(40px) saturate(1.45);
+}
+
+[data-shell-design="macos"] .launcher-window {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, calc(100vw - 48px));
+  height: min(740px, calc(100vh - 176px));
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: visible;
+}
+
+[data-shell-design="macos"] .launcher-search {
+  flex: none;
+  width: min(560px, calc(100% - 40px));
+  height: 46px;
+  margin: 0 auto;
+  padding: 0 14px;
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 17%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-strong) 48%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 30px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(26px) saturate(1.5);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+}
+
+[data-shell-design="macos"] .launcher-search .ico {
+  color: var(--text-faint);
+}
+
+[data-shell-design="macos"] .launcher-search .ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+[data-shell-design="macos"] .launcher-input {
+  height: 30px;
+  font-size: 15px;
+}
+
+[data-shell-design="macos"] .launcher-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text-dim);
+}
+
+[data-shell-design="macos"] .launcher-close svg {
+  width: 12px;
+  height: 12px;
+}
+
+[data-shell-design="macos"] .launcher-close:hover {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  color: var(--text);
+}
+
+[data-shell-design="macos"] .launcher-results {
+  flex: 1;
+  min-height: 0;
+  padding: 24px 10px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 24%, transparent) transparent;
+}
+
+[data-shell-design="macos"] .launcher-grid {
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px 8px;
+}
+
+[data-shell-design="macos"] .launcher-section + .launcher-section {
+  margin-top: 20px;
+}
+
+[data-shell-design="macos"] .launcher-section-head {
+  justify-content: center;
+  padding: 0 4px 10px;
+}
+
+[data-shell-design="macos"] .launcher-section-head h2 {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-shell-design="macos"] .launcher-note {
+  display: none;
+}
+
+[data-shell-design="macos"] .launcher-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-height: 104px;
+  padding: 10px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  text-align: center;
+  transition:
+    background 120ms var(--ease),
+    transform 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .launcher-tile:hover,
+[data-shell-design="macos"] .launcher-tile.selected {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  transform: scale(1.03);
+}
+
+[data-shell-design="macos"] .launcher-tile.selected {
+  background: color-mix(in srgb, var(--text) 13%, transparent);
+}
+
+[data-shell-design="macos"] .launcher-tile:active {
+  transform: scale(0.98);
+}
+
+[data-shell-design="macos"] .launcher-tile img,
+[data-shell-design="macos"] .launcher-tile .letter-icon,
+[data-shell-design="macos"] .launcher-url-icon {
+  width: var(--launcher-icon);
+  height: var(--launcher-icon);
+  border-radius: 23%;
+  object-fit: contain;
+  flex: none;
+  font-size: calc(var(--launcher-icon) * 0.3);
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.28));
+}
+
+[data-shell-design="macos"] .launcher-url-icon {
+  background: color-mix(in srgb, var(--surface-strong) 60%, transparent);
+  color: var(--text);
+}
+
+[data-shell-design="macos"] .launcher-app-text {
+  align-items: center;
+  gap: 0;
+  max-width: 100%;
+}
+
+[data-shell-design="macos"] .launcher-app-text b {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-shell-design="macos"] .launcher-app-text small {
+  display: none;
+}
+
+[data-shell-design="macos"] .launcher-pin {
+  display: none;
+}
+
+[data-shell-design="macos"] .launcher-footer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 30px;
+  padding: 0 0 4px;
+  border: 0;
+  color: transparent;
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+}
+
+/* Page dots, macOS Launchpad style. */
+[data-shell-design="macos"] .launcher-footer::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 55%, transparent);
+  box-shadow:
+    -18px 0 0 color-mix(in srgb, var(--text) 28%, transparent),
+    18px 0 0 color-mix(in srgb, var(--text) 28%, transparent);
+}
+
+/* Keep the menu bar and dock above the blurred Launchpad. */
+[data-shell-design="macos"] .desktop.launcher-open .panel-layer {
+  z-index: 102;
+}
+
+[data-shell-design="macos"] .desktop.launcher-open .dock-layer {
+  z-index: 103;
+}
+
+/* ------------------------------------------------------------------ */
+/* Popovers / control centre                                           */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="macos"] .popover {
+  top: calc(28px + 8px);
+  right: 10px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 48px);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--glass-strong) 82%, transparent);
+  box-shadow: var(--macos-popover-shadow);
+  backdrop-filter: blur(30px) saturate(1.6);
+  -webkit-backdrop-filter: blur(30px) saturate(1.6);
+}
+
+[data-shell-design="macos"] .desktop[data-panel="bottom"] .popover {
+  top: auto;
+  bottom: calc(28px + 8px);
+}
+
+[data-shell-design="macos"] .popover-calendar {
+  border-radius: 22px;
+}
+
+[data-shell-design="macos"] .popover-head {
+  padding: 12px 14px 6px;
+  border-bottom: 0;
+}
+
+[data-shell-design="macos"] .popover-head h2 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+[data-shell-design="macos"] .popover-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text-dim);
+}
+
+[data-shell-design="macos"] .popover-close svg {
+  width: 12px;
+  height: 12px;
+}
+
+[data-shell-design="macos"] .popover-close:hover {
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+  color: var(--text);
+}
+
+[data-shell-design="macos"] .popover-body,
+[data-shell-design="macos"] .control-content,
+[data-shell-design="macos"] .notifications-content,
+[data-shell-design="macos"] .calendar,
+[data-shell-design="macos"] .settings-content,
+[data-shell-design="macos"] .power-content,
+[data-shell-design="macos"] .tray-content,
+[data-shell-design="macos"] .network-content,
+[data-shell-design="macos"] .volume-content {
+  padding: 10px 12px 14px;
+}
+
+[data-shell-design="macos"] .quick-grid {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+[data-shell-design="macos"] .quick-toggle {
+  min-height: 58px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-strong) 50%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition:
+    background 120ms var(--ease),
+    border-color 120ms var(--ease);
+}
+
+[data-shell-design="macos"] .quick-toggle:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+[data-shell-design="macos"] .quick-toggle.on {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+[data-shell-design="macos"] .quick-toggle.off {
+  color: var(--text-dim);
+  opacity: 0.78;
+}
+
+[data-shell-design="macos"] .quick-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+[data-shell-design="macos"] .quick-toggle.on .quick-icon {
+  background: var(--accent);
+  color: #fff;
+}
+
+[data-shell-design="macos"] .quick-toggle > span:nth-child(2) {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[data-shell-design="macos"] .quick-state {
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+[data-shell-design="macos"] .slider-row {
+  padding: 8px 0;
+}
+
+[data-shell-design="macos"] .slider {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+[data-shell-design="macos"] .slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0.5px solid rgba(0, 0, 0, 0.16);
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+[data-shell-design="macos"] .slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0.5px solid rgba(0, 0, 0, 0.16);
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+[data-shell-design="macos"] .control-actions {
+  gap: 10px;
+  margin-top: 10px;
+}
+
+[data-shell-design="macos"] .wide-button {
+  min-height: 34px;
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+[data-shell-design="macos"] .wide-button:hover {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
+[data-shell-design="macos"] .wide-button.danger,
+[data-shell-design="macos"] .primary-button {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+}
+
+[data-shell-design="macos"] .secondary-button,
+[data-shell-design="macos"] .text-button {
+  border-radius: 9px;
+}
+
+/* Notifications and overlays follow the same frosted-card material. */
+[data-shell-design="macos"] .toast,
+[data-shell-design="macos"] .osd {
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--glass-strong) 82%, transparent);
+  box-shadow: var(--macos-popover-shadow);
+  backdrop-filter: blur(26px) saturate(1.5);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion                                                      */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-design="macos"] .panel,
+  [data-shell-design="macos"] .panel-brand,
+  [data-shell-design="macos"] .workspace,
+  [data-shell-design="macos"] .workspace-overview,
+  [data-shell-design="macos"] .panel-button,
+  [data-shell-design="macos"] .panel-clock,
+  [data-shell-design="macos"] .dock,
+  [data-shell-design="macos"] .dock-button,
+  [data-shell-design="macos"] .window,
+  [data-shell-design="macos"] .window .window-button,
+  [data-shell-design="macos"] .window .window-button::after,
+  [data-shell-design="macos"] .launcher,
+  [data-shell-design="macos"] .launcher-tile,
+  [data-shell-design="macos"] .popover,
+  [data-shell-design="macos"] .quick-toggle {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  [data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:hover,
+  [data-shell-design="macos"] .dock-button:hover,
+  [data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:has(+ .dock-button:hover),
+  [data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:hover + .dock-button,
+  [data-shell-design="macos"] .launcher-tile:hover,
+  [data-shell-design="macos"] .launcher-tile.selected,
+  [data-shell-design="macos"] .launcher-tile:active {
+    transform: none !important;
+  }
+}
+
+[data-shell-design="macos"] .desktop.no-animations .panel,
+[data-shell-design="macos"] .desktop.no-animations .panel-brand,
+[data-shell-design="macos"] .desktop.no-animations .workspace,
+[data-shell-design="macos"] .desktop.no-animations .workspace-overview,
+[data-shell-design="macos"] .desktop.no-animations .panel-button,
+[data-shell-design="macos"] .desktop.no-animations .panel-clock,
+[data-shell-design="macos"] .desktop.no-animations .dock,
+[data-shell-design="macos"] .desktop.no-animations .dock-button,
+[data-shell-design="macos"] .desktop.no-animations .window,
+[data-shell-design="macos"] .desktop.no-animations .window .window-button,
+[data-shell-design="macos"] .desktop.no-animations .launcher,
+[data-shell-design="macos"] .desktop.no-animations .launcher-tile,
+[data-shell-design="macos"] .desktop.no-animations .popover,
+[data-shell-design="macos"] .desktop.no-animations .quick-toggle {
+  transition: none !important;
+  animation: none !important;
+}
+
+[data-shell-design="macos"] .desktop.no-animations .dock-button:hover,
+[data-shell-design="macos"] .desktop.no-animations .dock-button:has(+ .dock-button:hover),
+[data-shell-design="macos"] .desktop.no-animations .dock-button:hover + .dock-button,
+[data-shell-design="macos"] .desktop.no-animations .launcher-tile:hover,
+[data-shell-design="macos"] .desktop.no-animations .launcher-tile.selected,
+[data-shell-design="macos"] .desktop.no-animations .launcher-tile:active {
+  transform: none !important;
+}

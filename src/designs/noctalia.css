@@ -1,0 +1,479 @@
+/* =========================================================================
+   NOCTALIA — a quiet, wallpaper-tinted Wayland shell.
+   Top bar: workspaces left, clock centred, status right. Everything else
+   lives in soft glass popovers and a command launcher. No hard borders,
+   no rainbow chrome: the wallpaper supplies the accent.
+   Scope: [data-shell-design="noctalia"] on <html> and .desktop.
+   ========================================================================= */
+
+[data-shell-design="noctalia"] {
+  --design-accent: #8fd0c6;
+  --noctalia-accent: #8fd0c6;
+  --accent: var(--noctalia-accent) !important;
+  --accent-soft: color-mix(in srgb, var(--noctalia-accent) 16%, transparent) !important;
+  --accent-softer: color-mix(in srgb, var(--noctalia-accent) 8%, transparent) !important;
+  --noctalia-fg: var(--text);
+  --noctalia-dim: var(--text-dim);
+  --noctalia-faint: var(--text-faint);
+  --noctalia-line: color-mix(in srgb, var(--noctalia-fg) 11%, transparent);
+  --noctalia-line-strong: color-mix(in srgb, var(--noctalia-fg) 22%, transparent);
+  --noctalia-panel: color-mix(in srgb, var(--panel-color, var(--surface-strong)) 46%, transparent);
+  --noctalia-sheet: color-mix(in srgb, var(--surface-strong) 82%, transparent);
+  --noctalia-glass: color-mix(in srgb, var(--surface-strong) 58%, transparent);
+  --noctalia-shadow: 0 28px 80px rgba(0, 0, 0, 0.38), 0 4px 18px rgba(0, 0, 0, 0.16);
+
+  --panel-height: 34px !important;
+  --panel-radius: 0 !important;
+  --panel-blur: 18px !important;
+  --dock-size: 42px !important;
+  --dock-radius: 999px !important;
+  --window-radius: 14px !important;
+  --window-blur: 14px !important;
+  --titlebar-height: 34px !important;
+  --launcher-width: 640px !important;
+  --launcher-columns: 5 !important;
+  --launcher-icon: 40px !important;
+  --launcher-blur: 22px !important;
+}
+
+[data-shell-design="noctalia"][data-theme="light"] {
+  --noctalia-accent: #2f7f73;
+  --noctalia-panel: color-mix(in srgb, #f8fbfa 54%, transparent);
+  --noctalia-sheet: rgba(249, 252, 251, 0.94);
+  --noctalia-glass: rgba(249, 252, 251, 0.72);
+  --noctalia-line: rgba(24, 38, 35, 0.11);
+  --noctalia-line-strong: rgba(24, 38, 35, 0.2);
+  --noctalia-shadow: 0 28px 76px rgba(28, 48, 42, 0.18), 0 3px 12px rgba(28, 48, 42, 0.08);
+}
+
+/* The wallpaper is the palette: a very soft accent wash, never a second UI. */
+.desktop[data-shell-design="noctalia"] .wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(48% 54% at 14% 0%, color-mix(in srgb, var(--noctalia-accent) 15%, transparent), transparent 68%),
+    radial-gradient(44% 50% at 90% 18%, color-mix(in srgb, var(--noctalia-accent) 7%, transparent), transparent 70%);
+  mix-blend-mode: soft-light;
+}
+
+/* ------------------------------------------------------------------ */
+/* Panel                                                               */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="noctalia"] .panel {
+  left: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: auto !important;
+  height: 34px !important;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--noctalia-panel) 88%, rgba(0, 0, 0, 0.16)), var(--noctalia-panel)) !important;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--noctalia-fg) 5%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(1.32);
+  -webkit-backdrop-filter: blur(20px) saturate(1.32);
+  color: var(--noctalia-fg);
+  font-family: "Inter", "SF Pro Display", system-ui, sans-serif;
+  font-size: 10.5px;
+}
+
+[data-shell-design="noctalia"] .panel::after {
+  display: none;
+}
+
+[data-shell-design="noctalia"] .panel-left,
+[data-shell-design="noctalia"] .panel-right {
+  gap: 2px;
+}
+
+[data-shell-design="noctalia"] .panel-brand {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  color: var(--noctalia-fg);
+  opacity: 0.78;
+}
+
+[data-shell-design="noctalia"] .panel-brand:hover {
+  background: color-mix(in srgb, var(--noctalia-fg) 8%, transparent);
+  opacity: 1;
+}
+
+[data-shell-design="noctalia"] .panel-brand .ico {
+  width: 15px;
+  height: 15px;
+  color: var(--noctalia-accent);
+}
+
+[data-shell-design="noctalia"] .panel-brand-text {
+  display: none;
+}
+
+[data-shell-design="noctalia"] .panel-brand::after {
+  content: "infinity";
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+  opacity: 0.62;
+}
+
+/* Workspaces read as tiny numbers, not buttons in a toolbar. */
+[data-shell-design="noctalia"] .workspaces {
+  gap: 1px;
+  padding: 0 3px;
+}
+
+[data-shell-design="noctalia"] .workspace,
+[data-shell-design="noctalia"] .workspace-overview {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: color-mix(in srgb, var(--noctalia-fg) 54%, transparent) !important;
+  box-shadow: none !important;
+}
+
+[data-shell-design="noctalia"] .workspace:hover,
+[data-shell-design="noctalia"] .workspace-overview:hover {
+  background: color-mix(in srgb, var(--noctalia-fg) 8%, transparent) !important;
+  color: var(--noctalia-fg) !important;
+}
+
+[data-shell-design="noctalia"] .workspace.active,
+[data-shell-design="noctalia"] .workspace.is-active {
+  background: var(--noctalia-accent) !important;
+  color: color-mix(in srgb, #081412 82%, var(--noctalia-accent)) !important;
+}
+
+[data-shell-design="noctalia"] .workspace-overview .ico {
+  display: none;
+}
+
+[data-shell-design="noctalia"] .workspace-overview {
+  gap: 0;
+}
+
+[data-shell-design="noctalia"] .workspace-number {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+[data-shell-design="noctalia"] .workspace-dot {
+  display: none;
+}
+
+[data-shell-design="noctalia"] .workspace-overview-num {
+  font-size: 8px;
+  font-weight: 800;
+}
+
+[data-shell-design="noctalia"] .panel-active-title {
+  max-width: 26vw;
+  margin-left: 4px;
+  font-size: 10px;
+  color: color-mix(in srgb, var(--noctalia-fg) 54%, transparent);
+}
+
+[data-shell-design="noctalia"] .panel-clock {
+  flex-direction: row;
+  gap: 7px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+
+[data-shell-design="noctalia"] .panel-clock:hover {
+  background: color-mix(in srgb, var(--noctalia-fg) 8%, transparent);
+}
+
+[data-shell-design="noctalia"] .clock-time {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--noctalia-fg);
+}
+
+[data-shell-design="noctalia"] .clock-date {
+  font-size: 9.5px;
+  color: color-mix(in srgb, var(--noctalia-fg) 42%, transparent);
+}
+
+[data-shell-design="noctalia"] .panel-button {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--noctalia-fg) 60%, transparent);
+}
+
+[data-shell-design="noctalia"] .panel-button:hover,
+[data-shell-design="noctalia"] .panel-button.active {
+  background: color-mix(in srgb, var(--noctalia-fg) 9%, transparent);
+  color: var(--noctalia-fg);
+}
+
+[data-shell-design="noctalia"] .panel-status-text {
+  font-size: 9.5px;
+  font-weight: 500;
+  opacity: 0.55;
+}
+
+/* ------------------------------------------------------------------ */
+/* Windows                                                             */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="noctalia"] .window {
+  border-radius: 14px;
+  border: 1px solid var(--noctalia-line);
+  background: color-mix(in srgb, var(--window-color, var(--surface)) 84%, transparent);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28), inset 0 1px 0 color-mix(in srgb, var(--noctalia-fg) 8%, transparent);
+  backdrop-filter: blur(16px) saturate(1.1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+}
+
+[data-shell-design="noctalia"] .window.focused {
+  border-color: color-mix(in srgb, var(--noctalia-accent) 38%, var(--noctalia-line));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.34), 0 0 0 1px color-mix(in srgb, var(--noctalia-accent) 22%, transparent);
+}
+
+[data-shell-design="noctalia"] .window .titlebar {
+  height: 34px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--noctalia-fg) 3%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--noctalia-fg) 6%, transparent);
+}
+
+[data-shell-design="noctalia"] .window .window-title {
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+}
+
+[data-shell-design="noctalia"] .window .window-appicon {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+}
+
+[data-shell-design="noctalia"] .window .window-button {
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  color: color-mix(in srgb, var(--noctalia-fg) 46%, transparent);
+}
+
+[data-shell-design="noctalia"] .window .window-button:hover {
+  background: color-mix(in srgb, var(--noctalia-fg) 9%, transparent);
+  color: var(--noctalia-fg);
+}
+
+[data-shell-design="noctalia"] .window .window-body {
+  background: transparent;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dock                                                                */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="noctalia"] .dock {
+  left: 50% !important;
+  right: auto !important;
+  bottom: 14px !important;
+  top: auto !important;
+  transform: translateX(-50%) !important;
+  flex-direction: row;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--noctalia-glass) 86%, transparent);
+  border: 1px solid var(--noctalia-line);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.22), inset 0 1px 0 color-mix(in srgb, var(--noctalia-fg) 8%, transparent);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+}
+
+[data-shell-design="noctalia"] .dock-button {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--noctalia-fg) 70%, transparent);
+  background: transparent;
+}
+
+[data-shell-design="noctalia"] .dock-button:hover {
+  background: color-mix(in srgb, var(--noctalia-fg) 10%, transparent);
+  color: var(--noctalia-fg);
+}
+
+[data-shell-design="noctalia"] .dock-button.active {
+  background: color-mix(in srgb, var(--noctalia-accent) 18%, transparent);
+  color: var(--noctalia-fg);
+}
+
+[data-shell-design="noctalia"] .dock-button.active::after,
+[data-shell-design="noctalia"] .dock-button.running::after {
+  background: var(--noctalia-accent);
+}
+
+[data-shell-design="noctalia"] .dock-separator {
+  height: 22px;
+  margin: 0 2px;
+  background: var(--noctalia-line);
+}
+
+[data-shell-design="noctalia"] .dock-launcher {
+  background: color-mix(in srgb, var(--noctalia-accent) 16%, transparent);
+  color: var(--noctalia-fg);
+}
+
+/* ------------------------------------------------------------------ */
+/* Launcher                                                            */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="noctalia"] .launcher {
+  background: color-mix(in srgb, #03080a 38%, transparent);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+}
+
+[data-shell-design="noctalia"] .launcher-window {
+  width: min(640px, calc(100vw - 48px)) !important;
+  max-height: min(720px, calc(100vh - 84px));
+  border-radius: 22px;
+  border: 1px solid var(--noctalia-line);
+  background: var(--noctalia-sheet);
+  box-shadow: var(--noctalia-shadow);
+  backdrop-filter: blur(26px) saturate(1.35);
+  -webkit-backdrop-filter: blur(26px) saturate(1.35);
+}
+
+[data-shell-design="noctalia"] .launcher-search {
+  gap: 10px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--noctalia-line);
+  background: transparent;
+}
+
+[data-shell-design="noctalia"] .launcher-search .ico {
+  color: color-mix(in srgb, var(--noctalia-fg) 44%, transparent);
+}
+
+[data-shell-design="noctalia"] .launcher-input {
+  height: 32px;
+  font-size: 15px;
+  font-weight: 450;
+  letter-spacing: -0.01em;
+}
+
+[data-shell-design="noctalia"] .launcher-results {
+  padding: 16px 18px 18px;
+}
+
+[data-shell-design="noctalia"] .launcher-section-head h2 {
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--noctalia-fg) 36%, transparent);
+}
+
+[data-shell-design="noctalia"] .launcher-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 4px;
+}
+
+[data-shell-design="noctalia"] .launcher-tile {
+  padding: 10px 5px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--noctalia-fg) 82%, transparent);
+}
+
+[data-shell-design="noctalia"] .launcher-tile:hover,
+[data-shell-design="noctalia"] .launcher-tile.selected {
+  background: color-mix(in srgb, var(--noctalia-fg) 7%, transparent);
+}
+
+[data-shell-design="noctalia"] .launcher-tile img,
+[data-shell-design="noctalia"] .launcher-tile .letter-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+
+[data-shell-design="noctalia"] .launcher-app-text b {
+  font-size: 10px;
+  font-weight: 550;
+}
+
+[data-shell-design="noctalia"] .launcher-app-text small {
+  font-size: 8.5px;
+  color: color-mix(in srgb, var(--noctalia-fg) 36%, transparent);
+}
+
+[data-shell-design="noctalia"] .launcher-footer {
+  padding: 9px 18px;
+  border-top: 1px solid var(--noctalia-line);
+  font-size: 8.5px;
+  color: color-mix(in srgb, var(--noctalia-fg) 30%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* Popovers, OSD, toasts                                               */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="noctalia"] .popover {
+  top: calc(34px + 8px) !important;
+  bottom: auto !important;
+  right: 12px;
+  border-radius: 20px;
+  border: 1px solid var(--noctalia-line);
+  background: var(--noctalia-sheet);
+  box-shadow: var(--noctalia-shadow);
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+}
+
+[data-shell-design="noctalia"] .popover-head {
+  border-bottom-color: var(--noctalia-line);
+}
+
+[data-shell-design="noctalia"] .popover-head h2 {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[data-shell-design="noctalia"] .popover-bridge {
+  background: var(--noctalia-sheet);
+}
+
+[data-shell-design="noctalia"] .toast {
+  border-radius: 14px;
+  border: 1px solid var(--noctalia-line);
+  background: var(--noctalia-sheet);
+  box-shadow: var(--noctalia-shadow);
+  backdrop-filter: blur(22px);
+}
+
+[data-shell-design="noctalia"] .osd {
+  border-radius: 14px;
+  border-color: var(--noctalia-line);
+  background: var(--noctalia-sheet);
+}
+
+[data-shell-design="noctalia"] .overview-stage {
+  border-radius: 24px;
+  border-color: var(--noctalia-line);
+  background: color-mix(in srgb, var(--noctalia-sheet) 52%, transparent);
+  box-shadow: var(--noctalia-shadow);
+}
+
+[data-shell-design="noctalia"] .workspace-overview {
+  color: var(--noctalia-fg);
+}

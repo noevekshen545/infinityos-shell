@@ -1,0 +1,2679 @@
+/* =========================================================================
+   SIGNAL — an analog broadcast console for the desktop.
+   A strip of telemetry at the top, a rack of app cartridges at the bottom,
+   square monitor-bezel windows and a channel-guide launcher. Everything is
+   monospace, amber and mint; no rounded glass, no soft shadows.
+   Scope: [data-shell-design="signal"].
+   ========================================================================= */
+
+[data-shell-design="signal"] {
+  --design-accent: #ffb454;
+  --signal-amber: #ffb454;
+  --signal-mint: #7fe3c8;
+  --signal-bg: #0a1113;
+  --signal-panel: #070c0e;
+  --signal-screen: #0b1315;
+  --signal-line: rgba(127, 227, 200, 0.18);
+  --signal-line-strong: rgba(255, 180, 84, 0.34);
+  --signal-mint-line: rgba(127, 227, 200, 0.32);
+  --signal-text: #e7f1ed;
+  --signal-dim: #9fb8b5;
+  --signal-faint: #6f8984;
+  --signal-mono: "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace;
+
+  --font: var(--signal-mono) !important;
+  --surface: var(--signal-screen) !important;
+  --surface-strong: #0e1719 !important;
+  --surface-soft: #101c1e !important;
+  --surface-hover: rgba(127, 227, 200, 0.08) !important;
+  --text: var(--signal-text) !important;
+  --text-dim: var(--signal-dim) !important;
+  --text-faint: var(--signal-faint) !important;
+  --border: var(--signal-line) !important;
+  --border-strong: rgba(127, 227, 200, 0.3) !important;
+  --shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.5) !important;
+  --glass: rgba(10, 17, 19, 0.92) !important;
+  --glass-strong: #0a1113 !important;
+  --scrim: rgba(2, 5, 6, 0.62) !important;
+  --accent: var(--signal-amber) !important;
+  --accent-soft: rgba(255, 180, 84, 0.14) !important;
+  --accent-softer: rgba(255, 180, 84, 0.07) !important;
+  --panel-color: var(--signal-panel) !important;
+  --dock-color: #0b1315 !important;
+  --window-color: var(--signal-screen) !important;
+  --launcher-color: #0a1113 !important;
+  --panel-bg: var(--signal-panel) !important;
+  --dock-bg: #0b1315 !important;
+  --window-bg: var(--signal-screen) !important;
+  --launcher-bg: #0a1113 !important;
+  --widget-radius: 0 !important;
+
+  --panel-height: 28px !important;
+  --panel-radius: 0 !important;
+  --panel-blur: 0 !important;
+  --dock-size: 46px !important;
+  --dock-radius: 0 !important;
+  --window-radius: 0 !important;
+  --window-blur: 0 !important;
+  --titlebar-height: 30px !important;
+  --launcher-width: 720px !important;
+  --launcher-columns: 5 !important;
+  --launcher-icon: 36px !important;
+  --launcher-blur: 0 !important;
+
+  color-scheme: dark !important;
+  font-family: var(--signal-mono);
+}
+
+html[data-shell-design="signal"],
+html[data-shell-design="signal"] body {
+  background: #06090b;
+  color: var(--signal-text);
+}
+
+.desktop[data-shell-design="signal"] {
+  background: #06090b;
+  color: var(--signal-text);
+}
+
+.desktop[data-shell-design="signal"] .wallpaper {
+  background:
+    radial-gradient(42% 54% at 14% 18%, rgba(127, 227, 200, 0.2), transparent 70%),
+    radial-gradient(42% 58% at 90% 14%, rgba(255, 180, 84, 0.18), transparent 70%),
+    linear-gradient(155deg, #101b1d 0%, #0a1214 42%, #060a0c 100%) !important;
+  filter: none;
+}
+
+.desktop[data-shell-design="signal"] .wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.028) 0 1px, transparent 1px 4px);
+  opacity: 0.7;
+}
+
+[data-shell-design="signal"] ::selection {
+  background: var(--signal-amber);
+  color: #0a0a0a;
+}
+
+/* ------------------------------------------------------------------ */
+/* Desktop icons                                                       */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .desktop-icon {
+  gap: 3px;
+  padding: 7px 5px 5px;
+  border-radius: 0;
+  transition:
+    background 120ms linear,
+    border-color 120ms linear,
+    box-shadow 120ms linear;
+}
+
+[data-shell-design="signal"] .desktop-icon:hover {
+  background: rgba(127, 227, 200, 0.07);
+  border-color: var(--signal-line-strong);
+}
+
+[data-shell-design="signal"] .desktop-icon:focus-visible,
+[data-shell-design="signal"] .desktop-icon.selected {
+  outline: 0;
+  background: rgba(255, 180, 84, 0.08);
+  border-color: var(--signal-amber);
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 84, 0.18);
+}
+
+[data-shell-design="signal"] .desktop-icon-visual .ico {
+  color: var(--signal-mint);
+  filter: drop-shadow(0 2px 6px rgba(127, 227, 200, 0.28));
+  transition: filter 120ms linear, transform 120ms linear;
+}
+
+[data-shell-design="signal"] .desktop-icon:hover .desktop-icon-visual .ico {
+  filter: drop-shadow(0 0 9px rgba(127, 227, 200, 0.42));
+}
+
+[data-shell-design="signal"] .desktop-icon[data-kind="doc"] .desktop-icon-visual .ico {
+  color: var(--signal-amber);
+  filter: drop-shadow(0 2px 6px rgba(255, 180, 84, 0.28));
+}
+
+[data-shell-design="signal"] .desktop-icon-label {
+  display: block;
+  width: 100%;
+  max-height: none;
+  overflow: hidden;
+  padding: 1px 2px;
+  border: 1px solid transparent;
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  word-break: normal;
+  overflow-wrap: normal;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: initial;
+  pointer-events: none;
+}
+
+[data-shell-design="signal"] .desktop-icon:hover .desktop-icon-label {
+  color: var(--signal-text);
+  background: rgba(2, 5, 6, 0.5);
+}
+
+[data-shell-design="signal"] .desktop-icon.selected .desktop-icon-label {
+  border-color: rgba(255, 180, 84, 0.3);
+  background: rgba(255, 180, 84, 0.1);
+  color: var(--signal-amber);
+}
+
+/* ------------------------------------------------------------------ */
+/* Ticker panel                                                        */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .panel,
+[data-shell-design="signal"][data-panel="top"] .panel,
+[data-shell-design="signal"][data-panel="bottom"] .panel,
+[data-shell-design="signal"][data-panel="left"] .panel,
+[data-shell-design="signal"][data-panel="right"] .panel {
+  left: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: auto !important;
+  height: 28px !important;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--signal-line-strong) !important;
+  border-radius: 0 !important;
+  background:
+    linear-gradient(180deg, rgba(127, 227, 200, 0.035), transparent 70%),
+    var(--signal-panel) !important;
+  box-shadow: inset 0 1px 0 rgba(127, 227, 200, 0.1) !important;
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: 4;
+}
+
+[data-shell-design="signal"] .panel::after {
+  display: none;
+}
+
+[data-shell-design="signal"] .panel-left,
+[data-shell-design="signal"] .panel-center,
+[data-shell-design="signal"] .panel-right {
+  gap: 4px;
+  height: 100%;
+}
+
+[data-shell-design="signal"] .panel-left {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The ticker lead-in: a faint perforated rule that closes the gap between
+   the title and the telemetry cluster instead of leaving dead panel. */
+[data-shell-design="signal"] .panel-left::after {
+  content: "";
+  flex: 1 1 40px;
+  min-width: 18px;
+  height: 1px;
+  margin-left: 8px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(127, 227, 200, 0.3) 0 2px,
+    transparent 2px 7px
+  );
+  opacity: 0.8;
+}
+
+[data-shell-design="signal"] .panel-center {
+  flex: none;
+}
+
+[data-shell-design="signal"] .panel-right {
+  flex: none;
+  gap: 1px;
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid var(--signal-line);
+}
+
+[data-shell-design="signal"] .panel-brand {
+  height: 20px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .panel-brand:hover {
+  background: rgba(255, 180, 84, 0.08);
+}
+
+[data-shell-design="signal"] .panel-brand:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .panel-brand .ico,
+[data-shell-design="signal"] .panel-brand-text {
+  display: none;
+}
+
+[data-shell-design="signal"] .panel-brand::after {
+  content: "SIGNAL / 04";
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+[data-shell-design="signal"] .workspaces {
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-shell-design="signal"] .workspace,
+[data-shell-design="signal"] .workspace-overview {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 18px !important;
+  padding: 0 !important;
+  border: 1px solid rgba(255, 180, 84, 0.2) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--signal-dim) !important;
+  box-shadow: none !important;
+  font-size: 8px;
+  font-weight: 700;
+  transition: border-color 100ms linear, background 100ms linear, color 100ms linear;
+}
+
+[data-shell-design="signal"] .workspace:hover,
+[data-shell-design="signal"] .workspace-overview:hover {
+  border-color: var(--signal-amber) !important;
+  background: rgba(255, 180, 84, 0.08) !important;
+  color: var(--signal-text) !important;
+}
+
+[data-shell-design="signal"] .workspace:focus-visible,
+[data-shell-design="signal"] .workspace-overview:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .workspace.active,
+[data-shell-design="signal"] .workspace-overview.active {
+  background: var(--signal-amber) !important;
+  border-color: var(--signal-amber) !important;
+  color: #0a0a0a !important;
+}
+
+[data-shell-design="signal"] .workspace-dot {
+  display: none;
+}
+
+[data-shell-design="signal"] .workspace-overview .ico {
+  display: none;
+}
+
+[data-shell-design="signal"] .workspace-overview {
+  gap: 0;
+}
+
+[data-shell-design="signal"] .workspace-overview-num {
+  font-size: 8px;
+  font-weight: 700;
+}
+
+[data-shell-design="signal"] .panel-active-title {
+  display: block;
+  max-width: 24vw;
+  padding-left: 7px;
+  border-left: 1px solid var(--signal-line);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .panel-clock {
+  flex-direction: row;
+  gap: 5px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  transition: border-color 100ms linear, background 100ms linear;
+}
+
+[data-shell-design="signal"] .panel-clock:hover,
+[data-shell-design="signal"] .panel-clock.active {
+  border-color: var(--signal-line);
+  background: rgba(127, 227, 200, 0.06);
+}
+
+[data-shell-design="signal"] .panel-clock:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .clock-time {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .clock-date {
+  font-size: 8px;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .panel-button {
+  height: 20px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .panel-button:hover,
+[data-shell-design="signal"] .panel-button.active {
+  background: rgba(255, 180, 84, 0.08);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .panel-button:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .panel-button.off {
+  color: rgba(159, 184, 181, 0.5);
+}
+
+[data-shell-design="signal"] .panel-badge {
+  min-width: 13px;
+  height: 13px;
+  margin-left: 0;
+  padding: 0 3px;
+  border-radius: 0;
+  background: var(--signal-amber);
+  color: #0a0a0a;
+  font-size: 7.5px;
+  font-weight: 800;
+  line-height: 13px;
+}
+
+[data-shell-design="signal"] .panel-status-text {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Monitor windows                                                     */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .window {
+  border-radius: 0;
+  border: 1px solid rgba(127, 227, 200, 0.22);
+  background: var(--signal-screen);
+  color: var(--signal-text);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 22px 54px rgba(0, 0, 0, 0.46);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="signal"] .window.focused {
+  border-color: rgba(255, 180, 84, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 180, 84, 0.42),
+    0 0 0 1px rgba(255, 180, 84, 0.18),
+    0 26px 64px rgba(0, 0, 0, 0.54);
+}
+
+[data-shell-design="signal"] .window .titlebar {
+  height: 30px;
+  padding: 0 8px;
+  gap: 7px;
+  border-bottom: 1px solid rgba(127, 227, 200, 0.2);
+  background: linear-gradient(180deg, #111c1e, #0d1719);
+  box-shadow: inset 0 1px 0 rgba(127, 227, 200, 0.06);
+  font-family: var(--signal-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+[data-shell-design="signal"] .window .window-appicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .window .window-title {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .window:not(.focused) {
+  border-color: rgba(127, 227, 200, 0.16);
+}
+
+[data-shell-design="signal"] .window:not(.focused) .titlebar {
+  background: linear-gradient(180deg, #0f191b, #0c1517);
+}
+
+[data-shell-design="signal"] .window:not(.focused) .window-title {
+  color: rgba(255, 180, 84, 0.66);
+}
+
+[data-shell-design="signal"] .window .window-url {
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .window .window-button,
+[data-shell-design="signal"] .window .window-custom-button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(127, 227, 200, 0.24);
+  border-radius: 0;
+  color: var(--signal-dim);
+  background: transparent;
+}
+
+[data-shell-design="signal"] .window .window-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+[data-shell-design="signal"] .window .window-button:hover,
+[data-shell-design="signal"] .window .window-custom-button:hover {
+  border-color: var(--signal-amber);
+  color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.08);
+}
+
+[data-shell-design="signal"] .window .window-button.close:hover {
+  border-color: #ff6b5f;
+  background: rgba(255, 90, 80, 0.16);
+  color: #ff9b91;
+}
+
+[data-shell-design="signal"] .window .window-button:focus-visible,
+[data-shell-design="signal"] .window .window-custom-button:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .window .window-custom-button.is-active {
+  border-color: var(--signal-amber);
+  color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.12);
+}
+
+[data-shell-design="signal"] .window .window-body {
+  background: var(--signal-screen);
+}
+
+/* ------------------------------------------------------------------ */
+/* Rack dock                                                           */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .dock,
+[data-shell-design="signal"] .dock.dock-left {
+  left: 18px !important;
+  right: 18px !important;
+  bottom: 16px !important;
+  top: auto !important;
+  width: auto !important;
+  max-width: none;
+  transform: none !important;
+  flex-direction: row;
+  justify-content: flex-start;
+  height: 58px;
+  padding: 5px 8px;
+  gap: 4px;
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(127, 227, 200, 0.05) 0 1px,
+      transparent 1px 22px
+    ) left center / 100% 12px no-repeat,
+    linear-gradient(180deg, rgba(127, 227, 200, 0.035), transparent 45%),
+    rgba(9, 15, 17, 0.96);
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 -1px 0 rgba(127, 227, 200, 0.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+/* Left channel label anchors the rack. */
+[data-shell-design="signal"] .dock::before {
+  content: "CH 01";
+  display: flex;
+  align-items: center;
+  align-self: center;
+  flex: none;
+  height: 30px;
+  margin: 0 6px 0 2px;
+  padding-right: 9px;
+  border-right: 1px solid var(--signal-line-strong);
+  color: var(--signal-amber);
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+/* The unused stretch of rack becomes an intentional readout lane. */
+[data-shell-design="signal"] .dock::after {
+  content: "SIGNAL // RACK-04  ·  ON AIR";
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  margin-left: 10px;
+  padding-left: 14px;
+  overflow: hidden;
+  border-left: 1px solid var(--signal-line);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(127, 227, 200, 0.2) 0 1px,
+      transparent 1px 24px
+    ) left center / calc(100% - 158px) 10px no-repeat;
+  color: var(--signal-faint);
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 0 8px rgba(127, 227, 200, 0.24);
+}
+
+[data-shell-design="signal"] .dock.dock-auto-hide:not(.dock-visible) {
+  opacity: 0;
+  transform: translateY(calc(100% + 24px)) !important;
+  pointer-events: none;
+}
+
+[data-shell-design="signal"] .dock.dock-auto-hide.dock-visible {
+  opacity: 1;
+  transform: none !important;
+}
+
+[data-shell-design="signal"] .dock-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 0;
+  border: 1px solid rgba(127, 227, 200, 0.16);
+  background: rgba(6, 12, 14, 0.55);
+  color: var(--signal-mint);
+  transition:
+    border-color 110ms linear,
+    background 110ms linear,
+    color 110ms linear,
+    box-shadow 110ms linear;
+}
+
+[data-shell-design="signal"] .dock-button::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  background: var(--signal-amber);
+  opacity: 0;
+  transition: opacity 110ms linear;
+}
+
+[data-shell-design="signal"] .dock-button.running::before {
+  opacity: 0.28;
+}
+
+[data-shell-design="signal"] .dock-button.active::before,
+[data-shell-design="signal"] .dock-button:hover::before {
+  opacity: 1;
+}
+
+[data-shell-design="signal"] .dock .dock-button:hover {
+  border-color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.1);
+  color: var(--signal-amber);
+  transform: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 84, 0.14);
+}
+
+[data-shell-design="signal"] .dock-button:active {
+  background: rgba(255, 180, 84, 0.16);
+}
+
+[data-shell-design="signal"] .dock-button:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 2px;
+}
+
+[data-shell-design="signal"] .dock-button.active {
+  border-color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.12);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .dock-button::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 0;
+  background: var(--signal-amber);
+  opacity: 0;
+}
+
+[data-shell-design="signal"] .dock-button.active::after,
+[data-shell-design="signal"] .dock-button.running::after {
+  opacity: 1;
+}
+
+[data-shell-design="signal"] .dock-button img,
+[data-shell-design="signal"] .dock-button .letter-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  font-size: 10px;
+}
+
+[data-shell-design="signal"] .dock-button .app-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .dock-separator {
+  width: 1px;
+  height: 30px;
+  margin: 0 4px;
+  background: var(--signal-line-strong);
+}
+
+[data-shell-design="signal"] .dock-launcher {
+  border-color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.08);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .dock-launcher::before {
+  opacity: 1;
+}
+
+[data-shell-design="signal"] .dock-workspace {
+  top: 2px;
+  right: 2px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 0;
+  background: var(--signal-amber);
+  color: #07100c;
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  line-height: 13px;
+}
+
+[data-shell-design="signal"] .dock-preview {
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background: #070c0e;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(127, 227, 200, 0.08);
+  font-family: var(--signal-mono);
+}
+
+[data-shell-design="signal"] .dock-preview-title b {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .dock-preview-title span {
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .dock-preview-image {
+  border-radius: 0;
+  background: #030708;
+  box-shadow: inset 0 0 0 1px rgba(127, 227, 200, 0.08);
+}
+
+[data-shell-design="signal"] .dock-preview-fallback-icon {
+  border-radius: 0;
+  color: var(--signal-mint);
+  background: rgba(127, 227, 200, 0.08);
+  border: 1px solid var(--signal-line);
+}
+
+[data-shell-design="signal"] .dock-preview-fallback b {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .dock-preview-fallback span {
+  font-size: 7.5px;
+  letter-spacing: 0.05em;
+}
+
+/* ------------------------------------------------------------------ */
+/* Channel guide launcher                                              */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .launcher {
+  background: rgba(2, 5, 6, 0.7);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+[data-shell-design="signal"] .launcher-window {
+  width: min(720px, calc(100vw - 32px)) !important;
+  max-height: min(820px, calc(100vh - 48px));
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background: #0a1113;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 40px 100px rgba(0, 0, 0, 0.64);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="signal"] .launcher-search {
+  flex: none;
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid rgba(255, 180, 84, 0.22);
+  background:
+    linear-gradient(180deg, rgba(127, 227, 200, 0.035), transparent),
+    #070c0e;
+  font-family: var(--signal-mono);
+  box-shadow: inset 0 1px 0 rgba(127, 227, 200, 0.06);
+}
+
+[data-shell-design="signal"] .launcher-search .ico {
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .launcher-input {
+  height: 30px;
+  font-family: var(--signal-mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .launcher-input::placeholder {
+  color: var(--signal-faint);
+  letter-spacing: 0.05em;
+}
+
+[data-shell-design="signal"] .launcher-close,
+[data-shell-design="signal"] .popover-close {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .launcher-close:hover,
+[data-shell-design="signal"] .popover-close:hover {
+  border-color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.08);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .launcher-close:focus-visible,
+[data-shell-design="signal"] .popover-close:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .launcher-results {
+  padding: 12px 16px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 180, 84, 0.42) transparent;
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent 100%);
+}
+
+[data-shell-design="signal"] .launcher-results::-webkit-scrollbar {
+  width: 8px;
+}
+
+[data-shell-design="signal"] .launcher-results::-webkit-scrollbar-thumb {
+  background: rgba(255, 180, 84, 0.42);
+}
+
+[data-shell-design="signal"] .launcher-section + .launcher-section {
+  margin-top: 10px;
+}
+
+[data-shell-design="signal"] .launcher-section-head {
+  justify-content: flex-start;
+  gap: 8px;
+  margin-bottom: 5px;
+  padding: 0 1px;
+}
+
+[data-shell-design="signal"] .launcher-section-head h2 {
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 180, 84, 0.62);
+}
+
+[data-shell-design="signal"] .launcher-note {
+  margin-left: auto;
+  color: var(--signal-faint);
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+}
+
+[data-shell-design="signal"] .launcher-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 0;
+  border-top: 1px solid rgba(127, 227, 200, 0.12);
+  border-left: 1px solid rgba(127, 227, 200, 0.12);
+  counter-reset: channel;
+}
+
+[data-shell-design="signal"] .launcher-tile {
+  position: relative;
+  min-width: 0;
+  padding: 11px 8px;
+  border: 1px solid transparent;
+  border-right-color: rgba(127, 227, 200, 0.12);
+  border-bottom-color: rgba(127, 227, 200, 0.12);
+  border-radius: 0;
+  background: transparent;
+  color: var(--signal-text);
+  overflow: hidden;
+  transition:
+    background 100ms linear,
+    border-color 100ms linear,
+    color 100ms linear;
+}
+
+/* Non-pinned channels stack icon over copy so names stay readable. */
+[data-shell-design="signal"] .launcher-section:not(:has(.launcher-pin)) .launcher-tile {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 84px;
+  padding: 9px 8px;
+}
+
+[data-shell-design="signal"] .launcher-section:has(.launcher-pin) .launcher-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+[data-shell-design="signal"] .launcher-tile::before {
+  counter-increment: channel;
+  content: counter(channel, decimal-leading-zero);
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  color: rgba(127, 227, 200, 0.36);
+  font-family: var(--signal-mono);
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+[data-shell-design="signal"] .launcher-tile:has(.launcher-pin)::before {
+  display: none;
+}
+
+[data-shell-design="signal"] .launcher-tile:hover,
+[data-shell-design="signal"] .launcher-tile.selected {
+  border-color: rgba(255, 180, 84, 0.4);
+  background: rgba(255, 180, 84, 0.06);
+}
+
+[data-shell-design="signal"] .launcher-tile:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: -1px;
+}
+
+[data-shell-design="signal"] .launcher-tile img,
+[data-shell-design="signal"] .launcher-tile .letter-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .launcher-tile .app-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .launcher-tile .launcher-url-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.08);
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .launcher-app-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 1px;
+  overflow: hidden;
+}
+
+[data-shell-design="signal"] .launcher-section:not(:has(.launcher-pin)) .launcher-app-text {
+  flex: none;
+  width: 100%;
+}
+
+[data-shell-design="signal"] .launcher-app-text b {
+  width: 100%;
+  max-width: 100%;
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+[data-shell-design="signal"] .launcher-app-text small {
+  width: 100%;
+  max-width: 100%;
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  line-height: 1.35;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .launcher-pin {
+  top: 6px;
+  right: 6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  background: var(--signal-amber);
+  color: #07100c;
+}
+
+[data-shell-design="signal"] .launcher-footer {
+  padding: 8px 16px;
+  border-top: 1px solid rgba(127, 227, 200, 0.14);
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  color: var(--signal-faint);
+}
+
+/* ------------------------------------------------------------------ */
+/* Popovers / control centre                                           */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .popover {
+  top: 38px !important;
+  bottom: auto !important;
+  right: 12px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, rgba(127, 227, 200, 0.035), transparent 90px),
+    #0a1113;
+  color: var(--signal-text);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 28px 60px rgba(0, 0, 0, 0.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-family: var(--signal-mono);
+}
+
+[data-shell-design="signal"] .popover-calendar {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+
+/* The status poll re-renders these sheets; keep them stable instead of
+   replaying the entry animation every refresh. */
+[data-shell-design="signal"] .popover-control,
+[data-shell-design="signal"] .popover-volume,
+[data-shell-design="signal"] .popover-network {
+  animation: none;
+}
+
+[data-shell-design="signal"] .popover-head {
+  min-height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(127, 227, 200, 0.16);
+  background: rgba(7, 12, 14, 0.7);
+}
+
+[data-shell-design="signal"] .popover-head h2 {
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .popover-body,
+[data-shell-design="signal"] .control-content,
+[data-shell-design="signal"] .notifications-content,
+[data-shell-design="signal"] .calendar,
+[data-shell-design="signal"] .settings-content,
+[data-shell-design="signal"] .power-content,
+[data-shell-design="signal"] .tray-content,
+[data-shell-design="signal"] .network-content,
+[data-shell-design="signal"] .volume-content {
+  padding: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 180, 84, 0.4) transparent;
+}
+
+[data-shell-design="signal"] .popover-body::-webkit-scrollbar,
+[data-shell-design="signal"] .control-content::-webkit-scrollbar,
+[data-shell-design="signal"] .notifications-content::-webkit-scrollbar,
+[data-shell-design="signal"] .calendar::-webkit-scrollbar,
+[data-shell-design="signal"] .settings-content::-webkit-scrollbar,
+[data-shell-design="signal"] .power-content::-webkit-scrollbar,
+[data-shell-design="signal"] .tray-content::-webkit-scrollbar,
+[data-shell-design="signal"] .network-content::-webkit-scrollbar,
+[data-shell-design="signal"] .volume-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+[data-shell-design="signal"] .popover-body::-webkit-scrollbar-thumb,
+[data-shell-design="signal"] .control-content::-webkit-scrollbar-thumb,
+[data-shell-design="signal"] .notifications-content::-webkit-scrollbar-thumb,
+[data-shell-design="signal"] .calendar::-webkit-scrollbar-thumb,
+[data-shell-design="signal"] .settings-content::-webkit-scrollbar-thumb,
+[data-shell-design="signal"] .power-content::-webkit-scrollbar-thumb,
+[data-shell-design="signal"] .tray-content::-webkit-scrollbar-thumb,
+[data-shell-design="signal"] .network-content::-webkit-scrollbar-thumb,
+[data-shell-design="signal"] .volume-content::-webkit-scrollbar-thumb {
+  background: rgba(255, 180, 84, 0.4);
+}
+
+[data-shell-design="signal"] .popover-close {
+  width: 24px;
+  height: 24px;
+}
+
+[data-shell-design="signal"] .quick-grid {
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+[data-shell-design="signal"] .quick-toggle {
+  min-height: 50px;
+  padding: 8px 9px;
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.035);
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .quick-toggle:hover {
+  border-color: var(--signal-mint-line);
+  background: rgba(127, 227, 200, 0.07);
+}
+
+[data-shell-design="signal"] .quick-toggle:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .quick-toggle.on {
+  border-color: rgba(255, 180, 84, 0.38);
+  background: rgba(255, 180, 84, 0.08);
+}
+
+[data-shell-design="signal"] .quick-toggle.off {
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .quick-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 0;
+  background: rgba(7, 12, 14, 0.8);
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .quick-toggle.on .quick-icon {
+  background: rgba(255, 180, 84, 0.14);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .quick-toggle > span:nth-child(2) {
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .quick-state {
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .control-media {
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.035);
+}
+
+[data-shell-design="signal"] .control-media-icon {
+  border-radius: 0;
+  background: rgba(255, 180, 84, 0.12);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .control-media-copy b {
+  font-size: 9px;
+  letter-spacing: 0.03em;
+}
+
+[data-shell-design="signal"] .control-media-copy span {
+  font-size: 7.5px;
+  letter-spacing: 0.05em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .media-control,
+[data-shell-design="signal"] .control-media-actions button {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .media-control:hover {
+  background: rgba(255, 180, 84, 0.08);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .slider-row {
+  padding: 8px 2px;
+}
+
+[data-shell-design="signal"] .slider-label {
+  font-size: 8.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .slider {
+  height: 3px;
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.16);
+}
+
+[data-shell-design="signal"] .slider::-webkit-slider-thumb,
+[data-shell-design="signal"] .slider::-moz-range-thumb {
+  border-radius: 0;
+  background: var(--signal-amber);
+  box-shadow: 0 0 0 3px rgba(255, 180, 84, 0.14);
+}
+
+[data-shell-design="signal"] .slider-value {
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .control-actions {
+  gap: 6px;
+  margin-top: 10px;
+}
+
+[data-shell-design="signal"] .wide-button,
+[data-shell-design="signal"] .primary-button,
+[data-shell-design="signal"] .secondary-button,
+[data-shell-design="signal"] .text-button {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .wide-button,
+[data-shell-design="signal"] .secondary-button,
+[data-shell-design="signal"] .text-button {
+  border: 1px solid var(--signal-line);
+  background: rgba(127, 227, 200, 0.035);
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .wide-button:hover,
+[data-shell-design="signal"] .secondary-button:hover,
+[data-shell-design="signal"] .text-button:hover {
+  border-color: var(--signal-mint-line);
+  background: rgba(127, 227, 200, 0.08);
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .text-button {
+  min-height: 26px;
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .primary-button,
+[data-shell-design="signal"] .wide-button.danger {
+  background: var(--signal-amber);
+  color: #0a0a0a;
+  border: 1px solid var(--signal-amber);
+}
+
+[data-shell-design="signal"] .primary-button:hover,
+[data-shell-design="signal"] .wide-button.danger:hover {
+  filter: brightness(1.08);
+}
+
+[data-shell-design="signal"] .control-actions .wide-button span {
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Notifications */
+
+[data-shell-design="signal"] .notifications-content {
+  gap: 7px;
+}
+
+[data-shell-design="signal"] .notification-card {
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--signal-line);
+  border-left: 2px solid rgba(255, 180, 84, 0.5);
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.035);
+}
+
+[data-shell-design="signal"] .notification-card:hover {
+  background: rgba(127, 227, 200, 0.06);
+}
+
+[data-shell-design="signal"] .notification-card.urgency-2 {
+  border-color: rgba(255, 107, 95, 0.34);
+  border-left-color: #ff6b5f;
+}
+
+[data-shell-design="signal"] .notif-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 0;
+  border: 1px solid var(--signal-line);
+  background: rgba(7, 12, 14, 0.8);
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .notif-meta {
+  font-size: 7.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .notif-meta b {
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .notification-card h3 {
+  margin: 4px 0 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+[data-shell-design="signal"] .notification-card p {
+  font-size: 9px;
+  line-height: 1.45;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .notif-actions {
+  gap: 5px;
+  margin-top: 6px;
+}
+
+[data-shell-design="signal"] .notif-reply {
+  gap: 5px;
+  margin-top: 6px;
+}
+
+[data-shell-design="signal"] .notif-reply-input {
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(2, 5, 6, 0.5);
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+  font-size: 9px;
+}
+
+[data-shell-design="signal"] .notif-reply-input:focus {
+  border-color: var(--signal-amber);
+  outline: 0;
+}
+
+[data-shell-design="signal"] .notif-dismiss {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .notif-dismiss:hover {
+  background: rgba(255, 90, 80, 0.14);
+  color: #ff9b91;
+}
+
+/* Calendar */
+
+[data-shell-design="signal"] .calendar-head {
+  margin-bottom: 8px;
+}
+
+[data-shell-design="signal"] .calendar-head b {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .calendar-title {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .calendar-title:hover {
+  border-color: var(--signal-line);
+  background: rgba(255, 180, 84, 0.06);
+}
+
+[data-shell-design="signal"] .calendar-title:focus-visible,
+[data-shell-design="signal"] .calendar-nav:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .calendar-nav {
+  width: 26px;
+  height: 26px;
+  border-radius: 0;
+  border: 1px solid transparent;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .calendar-nav:hover {
+  border-color: var(--signal-line);
+  background: rgba(127, 227, 200, 0.06);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .calendar-weekday {
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .calendar-day {
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .calendar-day:hover {
+  border-color: var(--signal-line-strong);
+  background: rgba(255, 180, 84, 0.08);
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .calendar-day.today {
+  border-color: var(--signal-amber);
+  background: var(--signal-amber);
+  color: #0a0a0a;
+  font-weight: 800;
+}
+
+[data-shell-design="signal"] .calendar-day.has-event {
+  box-shadow: inset 0 -2px 0 var(--signal-mint);
+}
+
+[data-shell-design="signal"] .calendar-view {
+  min-height: 24px;
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .calendar-view:hover,
+[data-shell-design="signal"] .calendar-view.active {
+  border-color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.09);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .calendar-month {
+  min-height: 38px;
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .calendar-month:hover,
+[data-shell-design="signal"] .calendar-month.current {
+  border-color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.09);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .calendar-week-day {
+  border-radius: 0;
+  border-color: var(--signal-line);
+  background: rgba(127, 227, 200, 0.03);
+}
+
+[data-shell-design="signal"] .calendar-week-day.today {
+  border-color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.07);
+}
+
+[data-shell-design="signal"] .calendar-week-day b {
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .calendar-week-day span {
+  font-family: var(--signal-mono);
+  font-size: 12px;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .calendar-date,
+[data-shell-design="signal"] .calendar-input {
+  height: 28px;
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(2, 5, 6, 0.5);
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+  font-size: 9px;
+}
+
+[data-shell-design="signal"] .calendar-date:focus,
+[data-shell-design="signal"] .calendar-input:focus {
+  border-color: var(--signal-amber);
+  outline: 0;
+}
+
+[data-shell-design="signal"] .calendar-footer {
+  border-top-color: var(--signal-line);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  color: var(--signal-faint);
+}
+
+/* Generic popover form controls inherit the pack's square chrome. */
+[data-shell-design="signal"] .popover input,
+[data-shell-design="signal"] .popover select,
+[data-shell-design="signal"] .popover textarea {
+  border-radius: 0;
+  border-color: var(--signal-line);
+  background: rgba(2, 5, 6, 0.5);
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+}
+
+[data-shell-design="signal"] .popover input:focus,
+[data-shell-design="signal"] .popover select:focus,
+[data-shell-design="signal"] .popover textarea:focus {
+  border-color: var(--signal-amber);
+  outline: 0;
+}
+
+[data-shell-design="signal"] .popover .setting-row {
+  font-size: 9px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .popover .empty {
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .power-subtitle {
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .power-action {
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.03);
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .power-action .ico {
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .power-action:hover {
+  border-color: var(--signal-mint-line);
+  background: rgba(127, 227, 200, 0.08);
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .power-action.danger {
+  border-color: rgba(255, 107, 95, 0.3);
+  color: #ff9b91;
+}
+
+[data-shell-design="signal"] .power-action.danger:hover {
+  border-color: rgba(255, 107, 95, 0.48);
+  background: rgba(255, 90, 80, 0.12);
+  color: #ffb0a8;
+}
+
+[data-shell-design="signal"] .tray-row {
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  color: var(--signal-dim);
+  font-family: var(--signal-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .tray-row:hover {
+  border-color: rgba(255, 180, 84, 0.24);
+  background: rgba(255, 180, 84, 0.08);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .tray-row-icon {
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .network-state {
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.035);
+}
+
+[data-shell-design="signal"] .network-icon {
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.08);
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .network-state b {
+  font-family: var(--signal-mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .network-state small {
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .clipboard-row {
+  border: 1px solid transparent;
+  border-radius: 0;
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .clipboard-row:hover {
+  border-color: var(--signal-line-strong);
+  background: rgba(255, 180, 84, 0.07);
+}
+
+[data-shell-design="signal"] .clipboard-icon {
+  border-radius: 0;
+  color: var(--signal-mint);
+  background: rgba(127, 227, 200, 0.08);
+}
+
+[data-shell-design="signal"] .clipboard-preview {
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .clipboard-hint {
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--signal-faint);
+}
+
+/* ------------------------------------------------------------------ */
+/* Toasts / OSD                                                        */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .toast {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, rgba(127, 227, 200, 0.035), transparent),
+    #0a1113;
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.44);
+}
+
+[data-shell-design="signal"] .toast-icon {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(7, 12, 14, 0.85);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .toast::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .toast-text b {
+  font-size: 7.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .toast-text span {
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+
+[data-shell-design="signal"] .toast-text p {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .toast-close {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .toast-close:hover {
+  background: rgba(255, 90, 80, 0.14);
+  color: #ff9b91;
+}
+
+[data-shell-design="signal"] .toast-progress {
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.12);
+}
+
+[data-shell-design="signal"] .toast-progress-fill {
+  border-radius: 0;
+  background: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .toast.urgency-2 {
+  border-color: rgba(255, 107, 95, 0.45);
+}
+
+[data-shell-design="signal"] .toast.urgency-2::before {
+  background: #ff6b5f;
+}
+
+[data-shell-design="signal"] .osd {
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, rgba(127, 227, 200, 0.04), transparent),
+    #0a1113;
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.44);
+}
+
+[data-shell-design="signal"] .osd-icon {
+  border-radius: 0;
+  background: rgba(255, 180, 84, 0.12);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .osd-label {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .osd-bar {
+  height: 3px;
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.16);
+}
+
+[data-shell-design="signal"] .osd-fill {
+  border-radius: 0;
+  background: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .notice {
+  border-radius: 0;
+  border: 1px solid var(--signal-amber);
+  background: #0a1113;
+  color: var(--signal-amber);
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ */
+/* Overview / workspace overview                                       */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .wm-host.overview::before {
+  background:
+    radial-gradient(80% 70% at 50% 10%, rgba(127, 227, 200, 0.05), transparent 62%),
+    rgba(3, 7, 8, 0.72);
+  backdrop-filter: blur(16px) saturate(0.8);
+}
+
+[data-shell-design="signal"] .overview-stage {
+  border-radius: 0;
+  border-color: var(--signal-line-strong);
+  background:
+    linear-gradient(160deg, rgba(127, 227, 200, 0.045), transparent 42%),
+    rgba(7, 12, 14, 0.86);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(127, 227, 200, 0.08);
+  backdrop-filter: blur(8px) saturate(0.9);
+}
+
+[data-shell-design="signal"] .overview-border {
+  border-radius: 0;
+  border-color: var(--signal-line-strong);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 26px 70px rgba(0, 0, 0, 0.3);
+}
+
+[data-shell-design="signal"] .overview-fade {
+  background: rgba(3, 7, 8, 0.72);
+  backdrop-filter: blur(18px) saturate(0.8);
+}
+
+[data-shell-design="signal"] .overview-hud {
+  top: 64px;
+  padding: 7px 12px;
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background: rgba(7, 12, 14, 0.9);
+  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.38);
+  font-family: var(--signal-mono);
+}
+
+[data-shell-design="signal"] .overview-hud b {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .overview-hud span {
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .overview-hud .overview-hud-selected {
+  font-size: 8px;
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .overview-scrollbar {
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.09);
+}
+
+[data-shell-design="signal"] .overview-scrollbar-thumb {
+  border-radius: 0;
+  background: var(--signal-amber);
+  box-shadow: 0 0 14px rgba(255, 180, 84, 0.3);
+}
+
+[data-shell-design="signal"] .window.overviewed {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .window.overviewed.overview-selected {
+  border-color: var(--signal-amber);
+  box-shadow:
+    0 0 0 1px var(--signal-amber),
+    0 26px 80px rgba(0, 0, 0, 0.55);
+}
+
+[data-shell-design="signal"] .window.overviewed.overview-selected .titlebar {
+  background: linear-gradient(90deg, rgba(255, 180, 84, 0.16), transparent 72%), #101a1c;
+}
+
+/* Workspace cards */
+
+[data-shell-design="signal"] .ws-overview {
+  background:
+    radial-gradient(70% 60% at 50% 20%, rgba(127, 227, 200, 0.05), transparent 65%),
+    rgba(3, 7, 8, 0.68);
+  backdrop-filter: blur(16px) saturate(0.85);
+}
+
+[data-shell-design="signal"] .ws-overview-panel {
+  width: min(900px, 88vw);
+  padding: 16px;
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background:
+    linear-gradient(160deg, rgba(127, 227, 200, 0.04), transparent 42%),
+    rgba(10, 17, 19, 0.95);
+  box-shadow:
+    0 32px 90px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(127, 227, 200, 0.08);
+  backdrop-filter: none;
+}
+
+[data-shell-design="signal"] .ws-overview-header {
+  padding: 2px 2px 10px;
+  border-bottom: 1px solid var(--signal-line);
+}
+
+[data-shell-design="signal"] .ws-overview-title b {
+  font-family: var(--signal-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .ws-overview-title .ico {
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .ws-overview-hint {
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .ws-grid {
+  gap: 10px;
+}
+
+[data-shell-design="signal"] .ws-card {
+  min-height: 122px;
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.035);
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .ws-card:hover,
+[data-shell-design="signal"] .ws-card.selected {
+  transform: none;
+  border-color: var(--signal-amber);
+  background: rgba(255, 180, 84, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 84, 0.12);
+}
+
+[data-shell-design="signal"] .ws-card.active {
+  border-color: var(--signal-amber);
+  box-shadow: inset 0 2px 0 var(--signal-amber);
+}
+
+[data-shell-design="signal"] .ws-card:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .ws-card-num {
+  font-family: var(--signal-mono);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .ws-card-active {
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 180, 84, 0.3);
+  border-radius: 0;
+  background: rgba(255, 180, 84, 0.08);
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .ws-card-count {
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .ws-card-window {
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .ws-card-empty {
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .ws-card-more {
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.06);
+  font-family: var(--signal-mono);
+  font-size: 7.5px;
+  color: var(--signal-faint);
+}
+
+/* ------------------------------------------------------------------ */
+/* Context menus                                                       */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .context-menu {
+  min-width: 200px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--signal-line-strong);
+  border-radius: 0;
+  background: #070c0e;
+  color: var(--signal-text);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 22px 50px rgba(0, 0, 0, 0.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-family: var(--signal-mono);
+}
+
+[data-shell-design="signal"] .rich-context-menu {
+  min-width: 228px;
+}
+
+[data-shell-design="signal"] .context-item {
+  gap: 8px;
+  min-height: 27px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  color: var(--signal-dim);
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  letter-spacing: 0.03em;
+  transition: background 80ms linear, border-color 80ms linear, color 80ms linear;
+}
+
+[data-shell-design="signal"] .context-item:hover,
+[data-shell-design="signal"] .context-item:focus-visible {
+  outline: 0;
+  border-color: rgba(255, 180, 84, 0.24);
+  background: rgba(255, 180, 84, 0.09);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .context-item.submenu-open {
+  background: rgba(255, 180, 84, 0.09);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .context-item:active {
+  background: rgba(255, 180, 84, 0.15);
+}
+
+[data-shell-design="signal"] .context-item.danger {
+  color: #ff9b91;
+}
+
+[data-shell-design="signal"] .context-item.danger:hover,
+[data-shell-design="signal"] .context-item.danger:focus-visible {
+  border-color: rgba(255, 107, 95, 0.3);
+  background: rgba(255, 90, 80, 0.12);
+  color: #ffb0a8;
+}
+
+[data-shell-design="signal"] .context-item.disabled,
+[data-shell-design="signal"] .context-item:disabled {
+  opacity: 0.38;
+}
+
+[data-shell-design="signal"] .context-menu .context-label {
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="signal"] .context-menu .context-icon,
+[data-shell-design="signal"] .context-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex: none;
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .context-menu .context-check {
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .context-menu .context-shortcut {
+  margin-left: auto;
+  color: var(--signal-faint);
+  font-family: var(--signal-mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+}
+
+[data-shell-design="signal"] .context-menu .context-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .context-menu .context-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--signal-line);
+}
+
+[data-shell-design="signal"] .context-menu.context-submenu {
+  border-color: rgba(127, 227, 200, 0.28);
+  background: #081013;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+
+/* ------------------------------------------------------------------ */
+/* Desktop widgets                                                     */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="signal"] .widget {
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, rgba(127, 227, 200, 0.04), transparent 58px),
+    #0b1315;
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(127, 227, 200, 0.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-family: var(--signal-mono);
+}
+
+[data-shell-design="signal"] .widget::before {
+  display: none;
+}
+
+[data-shell-design="signal"] .widget:hover {
+  transform: none;
+  border-color: var(--signal-mint-line);
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(127, 227, 200, 0.12);
+}
+
+[data-shell-design="signal"] .widget-head {
+  height: 28px;
+  gap: 6px;
+  padding: 0 7px;
+  border-bottom: 1px solid var(--signal-line);
+  background: #070c0e;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .widget-head b {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .widget-head-icon {
+  width: 19px;
+  height: 19px;
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.08);
+  color: var(--signal-mint);
+}
+
+[data-shell-design="signal"] .widget-grip {
+  color: rgba(127, 227, 200, 0.3);
+}
+
+[data-shell-design="signal"] .widget-btn {
+  width: 19px;
+  height: 19px;
+  border-radius: 0;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .widget-btn:hover {
+  background: rgba(255, 180, 84, 0.1);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .widget-btn.close:hover {
+  background: rgba(255, 90, 80, 0.14);
+  color: #ff9b91;
+}
+
+[data-shell-design="signal"] .widget-btn:focus-visible {
+  outline: 1px solid var(--signal-amber);
+  outline-offset: 1px;
+}
+
+[data-shell-design="signal"] .widget-body {
+  padding: 12px;
+  font-size: 10px;
+  color: var(--signal-text);
+  scrollbar-color: var(--signal-line-strong) transparent;
+}
+
+[data-shell-design="signal"] .widget-resize {
+  border-radius: 0;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    rgba(255, 180, 84, 0.55) 50%
+  );
+  opacity: 0.8;
+}
+
+[data-shell-design="signal"] .widget-clock {
+  font-family: var(--signal-mono);
+  font-size: 30px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .widget-big {
+  font-family: var(--signal-mono);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+[data-shell-design="signal"] .widget-sub {
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .widget-metric {
+  font-size: 9px;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .widget-metric b {
+  font-size: 9.5px;
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .widget-bar {
+  height: 3px;
+  border-radius: 0;
+  background: rgba(127, 227, 200, 0.14);
+}
+
+[data-shell-design="signal"] .widget-bar i {
+  border-radius: 0;
+  background: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .widget-calendar {
+  gap: 2px;
+}
+
+[data-shell-design="signal"] .widget-calendar span {
+  height: 21px;
+  border-radius: 0;
+  font-family: var(--signal-mono);
+  font-size: 8.5px;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .widget-calendar span.today {
+  background: var(--signal-amber);
+  color: #07100c;
+}
+
+[data-shell-design="signal"] .widget-calendar-head {
+  font-family: var(--signal-mono);
+}
+
+[data-shell-design="signal"] .widget-calendar-label {
+  font-size: 8px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .widget-calendar-nav {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .widget-calendar-nav:hover {
+  background: rgba(255, 180, 84, 0.1);
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .widget-calendar span.has-event {
+  box-shadow: inset 0 -2px 0 var(--signal-mint);
+}
+
+[data-shell-design="signal"] .widget-row {
+  border-radius: 0;
+  font-size: 9px;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .widget-row:hover {
+  background: rgba(255, 180, 84, 0.07);
+  color: var(--signal-text);
+}
+
+[data-shell-design="signal"] .widget-row code {
+  font-size: 8px;
+  color: var(--signal-faint);
+}
+
+[data-shell-design="signal"] .widget-input {
+  border: 1px solid var(--signal-line);
+  border-radius: 0;
+  background: rgba(2, 5, 6, 0.5);
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+  font-size: 9px;
+}
+
+[data-shell-design="signal"] .widget-input:focus {
+  border-color: var(--signal-amber);
+  outline: 0;
+}
+
+[data-shell-design="signal"] .widget-notes {
+  font-family: var(--signal-mono);
+  font-size: 9.5px;
+}
+
+[data-shell-design="signal"] .widget-pre {
+  font-family: var(--signal-mono);
+  font-size: 9px;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .widget-quote {
+  font-family: var(--signal-mono);
+  font-size: 10px;
+  font-style: normal;
+  color: var(--signal-dim);
+}
+
+[data-shell-design="signal"] .widget-quote-author {
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  color: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .widget-quote-next,
+[data-shell-design="signal"] .widget-rss-refresh {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .widget-actions .text-button,
+[data-shell-design="signal"] .widget-actions .secondary-button {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .widget-battery-bar {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .widget-battery-bar i {
+  border-radius: 0;
+  background: var(--signal-amber);
+}
+
+[data-shell-design="signal"] .widget-todo-row:hover {
+  background: rgba(255, 180, 84, 0.06);
+}
+
+[data-shell-design="signal"] .widget-todo-delete:hover {
+  color: #ff9b91;
+}
+
+[data-shell-design="signal"] .widget-process .widget-bar {
+  height: 2px;
+}
+
+/* Settings and other shared popover surfaces keep the console chrome. */
+[data-shell-design="signal"] .popover .custom-card,
+[data-shell-design="signal"] .popover .custom-row {
+  border-radius: 0;
+}
+
+[data-shell-design="signal"] .popover .select {
+  border-radius: 0;
+  background-color: rgba(2, 5, 6, 0.5);
+  border-color: var(--signal-line);
+  color: var(--signal-text);
+  font-family: var(--signal-mono);
+}
+
+/* ------------------------------------------------------------------ */
+/* Narrow widths                                                       */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 1180px) {
+  [data-shell-design="signal"] .dock::after {
+    font-size: 7px;
+    letter-spacing: 0.1em;
+  }
+}
+
+@media (max-width: 1100px) {
+  /* The full rack collapses into a centred cartridge strip. */
+  [data-shell-design="signal"] .dock,
+  [data-shell-design="signal"] .dock.dock-left {
+    left: 50% !important;
+    right: auto !important;
+    bottom: 12px !important;
+    width: max-content !important;
+    max-width: calc(100vw - 24px);
+    transform: translateX(-50%) !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  [data-shell-design="signal"] .dock::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-shell-design="signal"] .dock::before,
+  [data-shell-design="signal"] .dock::after {
+    display: none;
+  }
+
+  [data-shell-design="signal"] .dock.dock-auto-hide:not(.dock-visible) {
+    transform: translate(-50%, calc(100% + 24px)) !important;
+  }
+
+  [data-shell-design="signal"] .dock.dock-auto-hide.dock-visible {
+    transform: translateX(-50%) !important;
+  }
+
+  [data-shell-design="signal"] .launcher-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+
+  [data-shell-design="signal"] .launcher-section:has(.launcher-pin) .launcher-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 760px) {
+  [data-shell-design="signal"] .panel {
+    padding: 0 7px !important;
+  }
+
+  [data-shell-design="signal"] .panel-left::after {
+    display: none;
+  }
+
+  [data-shell-design="signal"] .panel-active-title {
+    max-width: 30vw;
+  }
+
+  [data-shell-design="signal"] .panel-right {
+    padding-left: 4px;
+  }
+
+  [data-shell-design="signal"] .launcher-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  [data-shell-design="signal"] .launcher-section:has(.launcher-pin) .launcher-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  [data-shell-design="signal"] .launcher-window {
+    width: calc(100vw - 20px) !important;
+    max-height: calc(100vh - 46px);
+  }
+
+  [data-shell-design="signal"] .launcher-search {
+    padding: 0 12px;
+  }
+
+  [data-shell-design="signal"] .launcher-results {
+    padding: 10px 12px 12px;
+  }
+
+  [data-shell-design="signal"] .dock-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  [data-shell-design="signal"] .dock-button .app-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  [data-shell-design="signal"] .dock {
+    height: 52px;
+    padding: 4px 6px;
+  }
+}
+
+@media (max-width: 600px) {
+  [data-shell-design="signal"] .panel {
+    gap: 0;
+    padding: 0 5px !important;
+  }
+
+  [data-shell-design="signal"] .panel-brand::after {
+    content: "SIGNAL";
+  }
+
+  [data-shell-design="signal"] .clock-date {
+    display: none;
+  }
+
+  [data-shell-design="signal"] .panel-active-title {
+    display: none;
+  }
+
+  [data-shell-design="signal"] .panel-right {
+    border-left: 0;
+    padding-left: 2px;
+  }
+
+  [data-shell-design="signal"] .panel-button {
+    padding: 0 3px;
+  }
+
+  [data-shell-design="signal"] .popover {
+    left: 50% !important;
+    right: auto !important;
+    max-width: calc(100vw - 16px);
+    transform: translateX(-50%);
+  }
+
+  [data-shell-design="signal"] .popover-calendar {
+    transform: translateX(-50%) !important;
+  }
+
+  [data-shell-design="signal"] .control-actions {
+    grid-template-columns: 1fr;
+  }
+
+  [data-shell-design="signal"] .launcher-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  [data-shell-design="signal"] .launcher-section:has(.launcher-pin) .launcher-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  [data-shell-design="signal"] .popover-head {
+    padding: 0 9px;
+  }
+
+  [data-shell-design="signal"] .popover-body,
+  [data-shell-design="signal"] .control-content,
+  [data-shell-design="signal"] .notifications-content,
+  [data-shell-design="signal"] .calendar,
+  [data-shell-design="signal"] .settings-content,
+  [data-shell-design="signal"] .power-content,
+  [data-shell-design="signal"] .tray-content,
+  [data-shell-design="signal"] .network-content,
+  [data-shell-design="signal"] .volume-content {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  [data-shell-design="signal"] .workspace,
+  [data-shell-design="signal"] .workspace-overview {
+    width: 18px !important;
+    min-width: 18px !important;
+  }
+
+  [data-shell-design="signal"] .panel-brand::after {
+    content: "SIG";
+  }
+
+  [data-shell-design="signal"] .dock-button {
+    width: 36px;
+    height: 36px;
+  }
+
+  [data-shell-design="signal"] .dock-button .app-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-design="signal"] .dock,
+  [data-shell-design="signal"] .dock-button,
+  [data-shell-design="signal"] .panel-clock,
+  [data-shell-design="signal"] .desktop-icon,
+  [data-shell-design="signal"] .launcher-tile {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "shell": "/usr/share/infinityos/domicile/shell.js",
+  "shell_options": {
+    "language": "ru",
+    "themeMode": "dark",
+    "accent": "#7aa2ff",
+    "wallpaper": "aurora",
+    "panelPosition": "top",
+    "panelHeight": 46,
+    "panelOpacity": 0.72,
+    "panelBlur": 22,
+    "dock": "bottom",
+    "dockSize": 56,
+    "dockAutoHide": false,
+    "dockMagnify": true,
+    "gaps": 10,
+    "windowRadius": 16,
+    "windowOpacity": 0.96,
+    "windowEffect": "scale",
+    "workspaces": 6,
+    "overviewColumns": 3,
+    "launcherStyle": "full",
+    "launcherColumns": 4,
+    "notificationPosition": "top-right",
+    "notificationTimeout": 6,
+    "osdPosition": "center",
+    "clockFormat": "24h",
+    "weekStart": "monday"
+  },
+  "input": {
+    "keyboard": {
+      "keymaps": [
+        { "name": "us", "xkb_layout": "us" },
+        { "name": "ru", "xkb_layout": "ru" }
+      ]
+    }
+  }
+}

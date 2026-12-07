@@ -1,0 +1,2941 @@
+/* =========================================================================
+   LIQUID GLASS — a visionOS-flavoured refractive shell.
+   The panel dissolves into three floating capsules, the dock becomes a
+   deep-glass lens shelf, the launcher grows into a blurred command centre,
+   and windows wear thick specular rims. Everything is plain CSS.
+   Scope: [data-shell-design="liquid-glass"] on .desktop and <html>.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] {
+  --design-accent: #9ad9ff;
+
+  /* Fallback ink for menus/overlays that live outside .desktop (body-level
+     context menus, drag ghosts). The desktop paints its own theme tokens. */
+  --text: #e9edf8;
+  --text-dim: #aab4c8;
+  --text-faint: #7b879e;
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --surface: #10141f;
+  --surface-strong: #171c2a;
+  --surface-soft: #1c2233;
+  --glass: rgba(16, 20, 31, 0.78);
+  --glass-strong: rgba(20, 25, 39, 0.94);
+
+  --lg-accent: var(--accent, #9ad9ff);
+  --lg-panel-h: 52px;
+  --lg-gap: 10px;
+
+  --lg-radius-xl: 42px;
+  --lg-radius-lg: 28px;
+  --lg-radius-md: 20px;
+
+  --lg-fill: color-mix(in srgb, var(--surface, #10141f) 44%, transparent);
+  --lg-fill-strong: color-mix(in srgb, var(--surface-strong, #171c2a) 64%, transparent);
+  --lg-fill-soft: color-mix(in srgb, var(--surface, #10141f) 26%, transparent);
+  /* Text-heavy surfaces need more body than the dock so light content behind
+     the glass cannot wash the white ink out. */
+  --lg-fill-deep: color-mix(in srgb, var(--surface-strong, #171c2a) 90%, transparent);
+
+  --lg-rim: rgba(255, 255, 255, 0.34);
+  --lg-rim-soft: rgba(255, 255, 255, 0.15);
+  --lg-rim-strong: rgba(255, 255, 255, 0.58);
+  --lg-highlight: rgba(255, 255, 255, 0.62);
+  --lg-shadow: 0 30px 76px rgba(2, 7, 18, 0.52), 0 5px 18px rgba(2, 7, 18, 0.3);
+  --lg-shadow-soft: 0 18px 44px rgba(2, 7, 18, 0.36), 0 2px 8px rgba(2, 7, 18, 0.22);
+  --lg-inset: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  --lg-inset-deep:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -20px 36px rgba(255, 255, 255, 0.05),
+    inset 0 22px 42px rgba(0, 0, 0, 0.14);
+  --lg-halo: color-mix(in srgb, var(--lg-accent) 26%, transparent);
+  --lg-scrim: color-mix(in srgb, var(--scrim, rgba(4, 6, 12, 0.55)) 84%, transparent);
+  --lg-ease: cubic-bezier(0.2, 0.9, 0.24, 1);
+}
+
+/* Light glass: pale milk instead of smoked sapphire. */
+[data-shell-design="liquid-glass"][data-theme="light"],
+[data-shell-design="liquid-glass"]:has(.desktop[data-theme="light"]) {
+  --text: #16203a;
+  --text-dim: #4d5a75;
+  --text-faint: #7b87a0;
+  --border: rgba(20, 35, 65, 0.13);
+  --border-strong: rgba(20, 35, 65, 0.22);
+  --surface: #f3f5fb;
+  --surface-strong: #ffffff;
+  --surface-soft: #e9edf7;
+  --glass: rgba(245, 247, 253, 0.82);
+  --glass-strong: rgba(255, 255, 255, 0.96);
+
+  --lg-fill: color-mix(in srgb, var(--surface-strong, #ffffff) 62%, transparent);
+  --lg-fill-strong: color-mix(in srgb, var(--surface-strong, #ffffff) 82%, transparent);
+  --lg-fill-soft: color-mix(in srgb, var(--surface-soft, #e9edf7) 54%, transparent);
+  --lg-fill-deep: color-mix(in srgb, var(--surface-strong, #ffffff) 94%, transparent);
+  --lg-rim: rgba(255, 255, 255, 0.88);
+  --lg-rim-soft: rgba(30, 48, 82, 0.12);
+  --lg-rim-strong: rgba(255, 255, 255, 0.98);
+  --lg-highlight: rgba(255, 255, 255, 0.98);
+  --lg-shadow: 0 28px 70px rgba(35, 55, 95, 0.24), 0 4px 15px rgba(35, 55, 95, 0.12);
+  --lg-shadow-soft: 0 16px 38px rgba(35, 55, 95, 0.16), 0 2px 8px rgba(35, 55, 95, 0.08);
+  --lg-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(25, 45, 80, 0.09);
+  --lg-inset-deep:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -20px 36px rgba(255, 255, 255, 0.32),
+    inset 0 22px 40px rgba(42, 66, 110, 0.06);
+  --lg-scrim: color-mix(in srgb, #dce5f3 58%, transparent);
+}
+
+/* Custom themes get rims that follow their own ink so contrast survives. */
+[data-shell-design="liquid-glass"][data-theme="custom"],
+[data-shell-design="liquid-glass"]:has(.desktop[data-theme="custom"]) {
+  --lg-rim: color-mix(in srgb, var(--text, #e9edf8) 22%, transparent);
+  --lg-rim-soft: color-mix(in srgb, var(--text, #e9edf8) 12%, transparent);
+  --lg-rim-strong: color-mix(in srgb, var(--text, #e9edf8) 36%, transparent);
+  --lg-highlight: color-mix(in srgb, var(--text, #e9edf8) 38%, transparent);
+}
+
+/* =========================================================================
+   Ambient refraction — a slow caustic wash under every translucent surface.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 44% at 18% 24%, color-mix(in srgb, var(--lg-accent) 30%, transparent), transparent 72%),
+    radial-gradient(34% 38% at 82% 16%, rgba(255, 255, 255, 0.16), transparent 70%),
+    radial-gradient(46% 54% at 52% 94%, rgba(176, 108, 255, 0.18), transparent 74%);
+  mix-blend-mode: screen;
+  opacity: 0.58;
+  animation: lg-caustic-drift 28s var(--lg-ease) infinite alternate;
+  will-change: transform;
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .wallpaper::after,
+[data-shell-design="liquid-glass"]:has(.desktop[data-theme="light"]) .wallpaper::after {
+  opacity: 0.34;
+  mix-blend-mode: soft-light;
+}
+
+@keyframes lg-caustic-drift {
+  from {
+    transform: translate3d(-1.6%, -1.2%, 0) scale(1.02);
+  }
+  to {
+    transform: translate3d(1.8%, 1.4%, 0) scale(1.08);
+  }
+}
+
+/* =========================================================================
+   Panel — the bar is gone. Three detached capsules float on the glass.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .panel {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
+[data-shell-design="liquid-glass"] .panel-top,
+[data-shell-design="liquid-glass"] .panel-bottom {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-shell-design="liquid-glass"] .panel::before,
+[data-shell-design="liquid-glass"] .panel::after {
+  content: none;
+  display: none;
+}
+
+/* Shared capsule body for the brand/workspace and status groups. */
+[data-shell-design="liquid-glass"] .panel-left,
+[data-shell-design="liquid-glass"] .panel-right {
+  position: absolute;
+  top: 11px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--lg-panel-h);
+  min-width: 0;
+  max-width: calc(50vw - 76px);
+  padding: 5px 8px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 999px;
+  background:
+    radial-gradient(110% 170% at 14% -50%, rgba(255, 255, 255, 0.34), transparent 54%),
+    radial-gradient(90% 140% at 88% 140%, color-mix(in srgb, var(--lg-accent) 13%, transparent), transparent 62%),
+    linear-gradient(112deg, rgba(255, 255, 255, 0.12), transparent 38%, rgba(255, 255, 255, 0.06)),
+    var(--lg-fill);
+  box-shadow:
+    var(--lg-inset),
+    var(--lg-shadow),
+    0 0 36px color-mix(in srgb, var(--lg-accent) 8%, transparent);
+  backdrop-filter: blur(calc(var(--panel-blur, 22px) + 8px)) saturate(1.9) brightness(1.05);
+  -webkit-backdrop-filter: blur(calc(var(--panel-blur, 22px) + 8px)) saturate(1.9) brightness(1.05);
+  isolation: isolate;
+  pointer-events: auto;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .panel-left {
+  left: 16px;
+}
+
+[data-shell-design="liquid-glass"] .panel-right {
+  right: 16px;
+  left: auto;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+[data-shell-design="liquid-glass"] .panel-left:empty,
+[data-shell-design="liquid-glass"] .panel-right:empty {
+  display: none;
+}
+
+/* If the left group only carries an out-of-flow clock it would otherwise
+   leave a tiny empty pill behind. */
+[data-shell-design="liquid-glass"] .panel-left:has(> .panel-clock:only-child) {
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="liquid-glass"] .panel-left:has(> .panel-clock:only-child)::before,
+[data-shell-design="liquid-glass"] .panel-left:has(> .panel-clock:only-child)::after {
+  display: none;
+}
+
+[data-shell-design="liquid-glass"] .panel-left::before,
+[data-shell-design="liquid-glass"] .panel-right::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 190% at 50% -60%, rgba(255, 255, 255, 0.46), transparent 56%),
+    linear-gradient(100deg, rgba(255, 255, 255, 0.18), transparent 26%, transparent 74%, rgba(255, 255, 255, 0.12));
+  opacity: 0.72;
+}
+
+[data-shell-design="liquid-glass"] .panel-left::after,
+[data-shell-design="liquid-glass"] .panel-right::after {
+  content: "";
+  position: absolute;
+  right: 16%;
+  bottom: 1px;
+  left: 16%;
+  z-index: -1;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--lg-rim-strong), transparent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* Clock capsule: a separate convex lens in the middle of the panel. */
+[data-shell-design="liquid-glass"] .panel-center {
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--lg-panel-h);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .panel-center,
+[data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .panel-center {
+  top: auto;
+  bottom: 4px;
+}
+
+/* A bottom dock sits 50px from the edge. Shrink the bottom capsules just
+   enough that the lens shelf kisses their top edge instead of covering it. */
+[data-shell-design="liquid-glass"][data-panel="bottom"] .panel,
+[data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .panel {
+  --lg-panel-h: 46px;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .panel-left,
+[data-shell-design="liquid-glass"][data-panel="bottom"] .panel-right,
+[data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .panel-left,
+[data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .panel-right {
+  top: auto;
+  bottom: 4px;
+  padding: 3px 7px;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .panel-brand {
+  height: 38px;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .panel-brand .ico {
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .workspaces {
+  height: 38px;
+  padding: 2px;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .workspace {
+  height: 32px;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .workspace-overview {
+  height: 36px;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .panel-button {
+  min-width: 38px;
+  height: 38px;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .panel-clock {
+  min-width: 98px;
+  height: var(--lg-panel-h);
+  padding: 0 18px;
+}
+
+[data-shell-design="liquid-glass"] .panel-center:empty {
+  display: none;
+}
+
+[data-shell-design="liquid-glass"] .panel-clock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  height: var(--lg-panel-h);
+  min-width: 108px;
+  padding: 0 20px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 999px;
+  background:
+    radial-gradient(120% 180% at 50% -70%, rgba(255, 255, 255, 0.46), transparent 58%),
+    radial-gradient(90% 120% at 50% 140%, color-mix(in srgb, var(--lg-accent) 16%, transparent), transparent 64%),
+    var(--lg-fill-strong);
+  box-shadow: var(--lg-inset-deep), var(--lg-shadow);
+  backdrop-filter: blur(calc(var(--panel-blur, 22px) + 12px)) saturate(2) brightness(1.08);
+  -webkit-backdrop-filter: blur(calc(var(--panel-blur, 22px) + 12px)) saturate(2) brightness(1.08);
+  color: var(--text);
+  isolation: isolate;
+  pointer-events: auto;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .panel-clock::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(140% 210% at 50% -70%, rgba(255, 255, 255, 0.58), transparent 58%),
+    linear-gradient(104deg, rgba(255, 255, 255, 0.2), transparent 32%, transparent 68%, rgba(255, 255, 255, 0.1));
+  opacity: 0.78;
+}
+
+[data-shell-design="liquid-glass"] .panel-clock:hover,
+[data-shell-design="liquid-glass"] .panel-clock.active {
+  border-color: var(--lg-rim-strong);
+  background:
+    radial-gradient(120% 180% at 50% -70%, rgba(255, 255, 255, 0.54), transparent 58%),
+    radial-gradient(90% 120% at 50% 140%, color-mix(in srgb, var(--lg-accent) 24%, transparent), transparent 64%),
+    var(--lg-fill-strong);
+  box-shadow: var(--lg-inset-deep), var(--lg-shadow), 0 0 28px var(--lg-halo);
+}
+
+/* When the clock is not centred the DOM keeps it in .panel-left. Pull it out
+   of the group and park it exactly at the viewport centre. */
+[data-shell-design="liquid-glass"] .panel-left > .panel-clock {
+  position: absolute;
+  top: 50%;
+  left: calc(50vw - 16px);
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+
+[data-shell-design="liquid-glass"] .clock-time {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-shell-design="liquid-glass"] .clock-date {
+  margin-top: 1px;
+  font-size: 9.5px;
+  font-weight: 550;
+  line-height: 1.05;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* Brand and workspace cluster. */
+[data-shell-design="liquid-glass"] .panel-brand {
+  flex: none;
+  height: 40px;
+  padding: 0 12px 0 5px;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--text);
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .panel-brand:hover {
+  border-color: var(--lg-rim-soft);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 var(--lg-highlight);
+}
+
+[data-shell-design="liquid-glass"] .panel-brand .ico {
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 50%;
+  background:
+    radial-gradient(90% 90% at 35% 25%, rgba(255, 255, 255, 0.45), transparent 62%),
+    color-mix(in srgb, var(--lg-accent) 22%, transparent);
+  color: color-mix(in srgb, var(--lg-accent) 72%, #ffffff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 16px var(--lg-halo);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--lg-accent) 40%, transparent));
+}
+
+[data-shell-design="liquid-glass"] .panel-brand-text {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .panel-brand .ico {
+  color: color-mix(in srgb, var(--lg-accent) 58%, #07101f);
+  background:
+    radial-gradient(90% 90% at 35% 25%, rgba(255, 255, 255, 0.9), transparent 62%),
+    color-mix(in srgb, var(--lg-accent) 26%, transparent);
+  border-color: rgba(35, 55, 95, 0.12);
+}
+
+[data-shell-design="liquid-glass"] .panel-active-title,
+[data-shell-design="liquid-glass"] .panel-display-name {
+  display: none;
+}
+
+[data-shell-design="liquid-glass"] .workspaces {
+  flex: none;
+  height: 40px;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 999px;
+  background: rgba(4, 10, 22, 0.16);
+  box-shadow:
+    inset 0 2px 5px rgba(2, 8, 18, 0.2),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .workspaces,
+[data-shell-design="liquid-glass"]:has(.desktop[data-theme="light"]) .workspaces {
+  background: rgba(255, 255, 255, 0.3);
+  box-shadow:
+    inset 0 2px 5px rgba(35, 55, 95, 0.08),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.7);
+}
+
+[data-shell-design="liquid-glass"] .workspace {
+  min-width: 27px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 700;
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .workspace:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .workspace.active {
+  color: #06101e;
+  background:
+    radial-gradient(110% 120% at 50% 0%, #ffffff, transparent 68%),
+    linear-gradient(180deg, #ffffff, color-mix(in srgb, var(--lg-accent) 52%, #ffffff));
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 3px 10px rgba(2, 8, 18, 0.24),
+    0 0 18px color-mix(in srgb, var(--lg-accent) 34%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .workspace-dot {
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+[data-shell-design="liquid-glass"] .workspace.active .workspace-dot {
+  opacity: 0.8;
+}
+
+[data-shell-design="liquid-glass"] .workspace-overview {
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .workspace-overview:hover,
+[data-shell-design="liquid-glass"] .workspace-overview.active {
+  border-color: var(--lg-rim);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--lg-highlight);
+}
+
+[data-shell-design="liquid-glass"] .workspace-overview .ico {
+  color: var(--lg-accent);
+}
+
+/* Status buttons: soft glass drops inside the status capsule. */
+[data-shell-design="liquid-glass"] .panel-button {
+  flex: none;
+  height: 40px;
+  min-width: 40px;
+  padding: 0 9px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--text-dim);
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .panel-button:hover,
+[data-shell-design="liquid-glass"] .panel-button.active {
+  border-color: var(--lg-rim-soft);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 var(--lg-highlight);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .panel-button.active {
+  background:
+    radial-gradient(90% 130% at 50% 0%, rgba(255, 255, 255, 0.22), transparent 70%),
+    color-mix(in srgb, var(--lg-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--lg-accent) 34%, var(--lg-rim-soft));
+}
+
+[data-shell-design="liquid-glass"] .panel-button.on {
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .panel-button.off {
+  color: var(--text-faint);
+}
+
+[data-shell-design="liquid-glass"] .panel-status-text {
+  max-width: 88px;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-shell-design="liquid-glass"] .tray-icon {
+  width: 16px;
+  height: 16px;
+}
+
+[data-shell-design="liquid-glass"] .panel-badge,
+[data-shell-design="liquid-glass"] .panel-button.bell .badge {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: var(--lg-accent);
+  color: #06101e;
+  box-shadow: 0 0 10px var(--lg-halo);
+}
+
+[data-shell-design="liquid-glass"] .panel-recording {
+  height: 32px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #ff5f5f 12%, transparent);
+}
+
+/* =========================================================================
+   Dock — a floating lens shelf with deep glass and a luminous active pill.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .dock {
+  --lg-dock-size: clamp(36px, 5.6vw, 58px);
+
+  padding: 9px 11px;
+  gap: 6px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--lg-rim);
+  border-radius: max(28px, calc(var(--dock-radius, 24px) + 9px));
+  background:
+    radial-gradient(120% 160% at 50% -55%, rgba(255, 255, 255, 0.38), transparent 55%),
+    radial-gradient(80% 120% at 12% 130%, color-mix(in srgb, var(--lg-accent) 18%, transparent), transparent 60%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.14), transparent 42%, rgba(255, 255, 255, 0.05)),
+    var(--lg-fill-strong);
+  box-shadow:
+    var(--lg-inset-deep),
+    0 34px 90px rgba(2, 7, 18, 0.58),
+    0 7px 20px rgba(2, 7, 18, 0.34),
+    0 0 46px color-mix(in srgb, var(--lg-accent) 10%, transparent);
+  backdrop-filter: blur(calc(var(--panel-blur, 22px) + 14px)) saturate(1.9) brightness(1.06);
+  -webkit-backdrop-filter: blur(calc(var(--panel-blur, 22px) + 14px)) saturate(1.9) brightness(1.06);
+  flex-wrap: wrap;
+  justify-content: center;
+  isolation: isolate;
+  transition:
+    translate var(--slow) var(--ease),
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .dock::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(96% 130% at 50% -58%, rgba(255, 255, 255, 0.5), transparent 56%),
+    linear-gradient(96deg, rgba(255, 255, 255, 0.16), transparent 24%, transparent 76%, rgba(255, 255, 255, 0.1));
+  opacity: 0.76;
+}
+
+[data-shell-design="liquid-glass"] .dock::after {
+  content: "";
+  position: absolute;
+  right: 12%;
+  bottom: 1px;
+  left: 12%;
+  z-index: -1;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--lg-rim-strong), transparent);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+[data-shell-design="liquid-glass"] .dock:hover,
+[data-shell-design="liquid-glass"] .dock.dock-visible {
+  translate: 0 -4px;
+  border-color: var(--lg-rim-strong);
+  box-shadow:
+    var(--lg-inset-deep),
+    0 42px 104px rgba(2, 7, 18, 0.62),
+    0 10px 26px rgba(2, 7, 18, 0.36),
+    0 0 58px color-mix(in srgb, var(--lg-accent) 16%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .dock-left:hover,
+[data-shell-design="liquid-glass"] .dock-left.dock-visible {
+  translate: 4px 0;
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .dock {
+  box-shadow:
+    var(--lg-inset-deep),
+    0 34px 90px rgba(35, 55, 95, 0.26),
+    0 7px 20px rgba(35, 55, 95, 0.15),
+    0 0 46px color-mix(in srgb, var(--lg-accent) 12%, transparent);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .dock:hover,
+[data-shell-design="liquid-glass"][data-theme="light"] .dock.dock-visible {
+  box-shadow:
+    var(--lg-inset-deep),
+    0 42px 104px rgba(35, 55, 95, 0.3),
+    0 10px 26px rgba(35, 55, 95, 0.18),
+    0 0 58px color-mix(in srgb, var(--lg-accent) 18%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .dock-auto-hide {
+  box-shadow:
+    var(--lg-inset),
+    0 18px 44px rgba(2, 7, 18, 0.36);
+}
+
+[data-shell-design="liquid-glass"] .dock-left {
+  max-height: calc(100vh - 120px);
+  align-content: center;
+}
+
+[data-shell-design="liquid-glass"] .dock-button {
+  width: var(--lg-dock-size);
+  height: var(--lg-dock-size);
+  border: 1px solid transparent;
+  border-radius: calc(var(--lg-dock-size) * 0.34);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  transition:
+    transform var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .dock-button:hover {
+  border-color: var(--lg-rim);
+  background:
+    radial-gradient(100% 120% at 50% 0%, rgba(255, 255, 255, 0.3), transparent 68%),
+    rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    0 10px 24px rgba(2, 7, 18, 0.28),
+    0 0 20px color-mix(in srgb, var(--lg-accent) 14%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .dock-button img,
+[data-shell-design="liquid-glass"] .dock-button .letter-icon {
+  width: calc(var(--lg-dock-size) * 0.66);
+  height: calc(var(--lg-dock-size) * 0.66);
+  border-radius: calc(var(--lg-dock-size) * 0.24);
+  filter: drop-shadow(0 7px 12px rgba(0, 0, 0, 0.35));
+}
+
+[data-shell-design="liquid-glass"] .dock-app.active {
+  border-color: color-mix(in srgb, var(--lg-accent) 42%, var(--lg-rim-soft));
+  background:
+    radial-gradient(100% 115% at 50% 0%, rgba(255, 255, 255, 0.48), transparent 65%),
+    linear-gradient(180deg, color-mix(in srgb, var(--lg-accent) 28%, transparent), color-mix(in srgb, var(--lg-accent) 10%, transparent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -8px 18px color-mix(in srgb, var(--lg-accent) 18%, transparent),
+    0 0 26px color-mix(in srgb, var(--lg-accent) 28%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .dock-launcher {
+  border-color: color-mix(in srgb, var(--lg-accent) 28%, transparent);
+  background:
+    radial-gradient(100% 120% at 50% 0%, rgba(255, 255, 255, 0.3), transparent 70%),
+    color-mix(in srgb, var(--lg-accent) 13%, transparent);
+  color: var(--lg-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 20px color-mix(in srgb, var(--lg-accent) 20%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .dock-indicator {
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  background: color-mix(in srgb, var(--text) 78%, transparent);
+  box-shadow: 0 0 7px rgba(255, 255, 255, 0.45);
+}
+
+[data-shell-design="liquid-glass"] .dock-app.running .dock-indicator {
+  opacity: 0.82;
+}
+
+[data-shell-design="liquid-glass"] .dock-app.active .dock-indicator {
+  width: 22px;
+  height: 4px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow:
+    0 0 9px color-mix(in srgb, var(--lg-accent) 80%, transparent),
+    0 0 20px color-mix(in srgb, var(--lg-accent) 50%, transparent);
+  opacity: 1;
+}
+
+[data-shell-design="liquid-glass"] .dock-separator {
+  width: 1px;
+  height: calc(var(--lg-dock-size) * 0.56);
+  margin: 0 4px;
+  background: linear-gradient(180deg, transparent, var(--lg-rim-strong) 22%, var(--lg-rim-strong) 78%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--lg-accent) 18%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .dock-left .dock-separator {
+  width: calc(var(--lg-dock-size) * 0.56);
+  height: 1px;
+  margin: 4px 0;
+  background: linear-gradient(90deg, transparent, var(--lg-rim-strong) 22%, var(--lg-rim-strong) 78%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .dock-workspace {
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: var(--lg-accent);
+  color: #05101d;
+  box-shadow: 0 0 10px var(--lg-halo);
+  line-height: 12px;
+}
+
+[data-shell-design="liquid-glass"] .dock-eq-slot {
+  top: -16px;
+}
+
+[data-shell-design="liquid-glass"] .dock-eq {
+  border-color: var(--lg-rim);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.13), transparent),
+    var(--lg-fill-strong);
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    0 8px 22px rgba(2, 7, 18, 0.3);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+}
+
+[data-shell-design="liquid-glass"] .dock-preview {
+  width: min(280px, calc(100vw - 24px));
+  padding: 9px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 22px;
+  background:
+    radial-gradient(110% 140% at 50% -50%, rgba(255, 255, 255, 0.3), transparent 58%),
+    var(--lg-fill-strong);
+  box-shadow: var(--lg-inset), var(--lg-shadow);
+  backdrop-filter: blur(30px) saturate(1.6);
+  -webkit-backdrop-filter: blur(30px) saturate(1.6);
+}
+
+[data-shell-design="liquid-glass"] .dock-preview-image {
+  border-radius: 13px;
+}
+
+/* =========================================================================
+   Launcher — a large command centre behind a blurred refractive veil.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .launcher {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(70% 60% at 50% 0%, color-mix(in srgb, var(--lg-accent) 16%, transparent), transparent 68%),
+    radial-gradient(60% 60% at 50% 110%, rgba(176, 108, 255, 0.12), transparent 70%),
+    var(--lg-scrim);
+  backdrop-filter: blur(22px) saturate(1.45) brightness(0.92);
+  -webkit-backdrop-filter: blur(22px) saturate(1.45) brightness(0.92);
+  animation: lg-veil-in 320ms var(--lg-ease);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .launcher,
+[data-shell-design="liquid-glass"]:has(.desktop[data-theme="light"]) .launcher {
+  backdrop-filter: blur(22px) saturate(1.2) brightness(1.02);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2) brightness(1.02);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .launcher-window {
+  box-shadow:
+    var(--lg-inset-deep),
+    0 70px 180px rgba(35, 55, 95, 0.3),
+    0 18px 48px rgba(35, 55, 95, 0.16),
+    0 0 0 1px rgba(35, 55, 95, 0.06);
+}
+
+[data-shell-design="liquid-glass"] .launcher-window {
+  position: relative;
+  width: min(1120px, calc(100vw - 56px));
+  height: min(780px, calc(100vh - 96px));
+  max-height: calc(100vh - 96px);
+  border: 1px solid var(--lg-rim);
+  border-radius: var(--lg-radius-xl);
+  background:
+    radial-gradient(120% 130% at 12% -18%, rgba(255, 255, 255, 0.3), transparent 52%),
+    radial-gradient(90% 100% at 92% 4%, color-mix(in srgb, var(--lg-accent) 18%, transparent), transparent 56%),
+    linear-gradient(150deg, var(--lg-fill-strong), var(--lg-fill));
+  box-shadow:
+    var(--lg-inset-deep),
+    0 70px 180px rgba(2, 7, 18, 0.68),
+    0 18px 48px rgba(2, 7, 18, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(calc(var(--launcher-blur, 30px) + 22px)) saturate(1.75) brightness(1.04);
+  -webkit-backdrop-filter: blur(calc(var(--launcher-blur, 30px) + 22px)) saturate(1.75) brightness(1.04);
+  isolation: isolate;
+  animation: lg-command-in 380ms var(--lg-ease) both;
+  will-change: transform, opacity;
+}
+
+[data-shell-design="liquid-glass"] .launcher-window::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(100% 55% at 50% -12%, rgba(255, 255, 255, 0.35), transparent 62%),
+    linear-gradient(100deg, rgba(255, 255, 255, 0.16), transparent 22%, transparent 78%, rgba(255, 255, 255, 0.1));
+  opacity: 0.68;
+}
+
+[data-shell-design="liquid-glass"] .desktop[data-launcher="compact"] .launcher,
+[data-shell-design="liquid-glass"][data-launcher="compact"] .launcher {
+  align-items: flex-start;
+  padding-top: calc(var(--panel-height, 46px) + 28px);
+}
+
+[data-shell-design="liquid-glass"] .desktop[data-launcher="compact"] .launcher-window,
+[data-shell-design="liquid-glass"][data-launcher="compact"] .launcher-window {
+  height: auto;
+  max-height: calc(100vh - var(--panel-height, 46px) - 92px);
+  margin-top: 0;
+}
+
+[data-shell-design="liquid-glass"] .launcher-search {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  margin: 22px 26px 8px;
+  padding: 10px 12px 10px 22px;
+  gap: 16px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.03)),
+    color-mix(in srgb, var(--surface, #10141f) 26%, transparent);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.2),
+    inset 0 -12px 30px rgba(2, 7, 18, 0.14),
+    0 16px 40px rgba(2, 7, 18, 0.16);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .launcher-search,
+[data-shell-design="liquid-glass"]:has(.desktop[data-theme="light"]) .launcher-search {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.28)),
+    color-mix(in srgb, var(--surface-soft, #e9edf7) 26%, transparent);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.9),
+    inset 0 -12px 30px rgba(35, 55, 95, 0.05),
+    0 16px 40px rgba(35, 55, 95, 0.1);
+}
+
+[data-shell-design="liquid-glass"] .launcher-search .ico {
+  width: 27px;
+  height: 27px;
+  color: color-mix(in srgb, var(--lg-accent) 62%, var(--text-dim));
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--lg-accent) 36%, transparent));
+}
+
+[data-shell-design="liquid-glass"] .launcher-search:focus-within {
+  border-color: color-mix(in srgb, var(--lg-accent) 46%, var(--lg-rim));
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.22),
+    inset 0 -12px 30px rgba(2, 7, 18, 0.12),
+    0 16px 40px rgba(2, 7, 18, 0.16),
+    0 0 34px color-mix(in srgb, var(--lg-accent) 16%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .launcher-input {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: clamp(20px, 2.4vw, 29px);
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  caret-color: var(--lg-accent);
+  outline: none;
+}
+
+[data-shell-design="liquid-glass"] .launcher-input::placeholder {
+  color: color-mix(in srgb, var(--text) 40%, transparent);
+  font-weight: 400;
+}
+
+[data-shell-design="liquid-glass"] .launcher-close,
+[data-shell-design="liquid-glass"] .popover-close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 var(--lg-highlight);
+  color: var(--text-dim);
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .launcher-close:hover,
+[data-shell-design="liquid-glass"] .popover-close:hover {
+  border-color: var(--lg-rim);
+  background: rgba(255, 255, 255, 0.17);
+  color: var(--text);
+  transform: scale(1.04);
+}
+
+[data-shell-design="liquid-glass"] .launcher-results {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 26px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent;
+}
+
+[data-shell-design="liquid-glass"] .launcher-results::-webkit-scrollbar {
+  width: 8px;
+}
+
+[data-shell-design="liquid-glass"] .launcher-results::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .launcher-section + .launcher-section {
+  margin-top: 20px;
+}
+
+[data-shell-design="liquid-glass"] .launcher-section-head {
+  padding: 0 4px 9px;
+}
+
+[data-shell-design="liquid-glass"] .launcher-section-head h2 {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="liquid-glass"] .launcher-note {
+  color: var(--text-faint);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+[data-shell-design="liquid-glass"] .launcher-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(202px, 100%), 1fr));
+  gap: 8px;
+}
+
+[data-shell-design="liquid-glass"] .launcher-tile {
+  position: relative;
+  padding: 12px;
+  gap: 12px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 19px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), transparent 52%),
+    color-mix(in srgb, var(--surface-strong, #171c2a) 22%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .launcher-tile:hover {
+  border-color: var(--lg-rim);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.18), transparent 52%),
+    color-mix(in srgb, var(--surface-strong, #171c2a) 34%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    0 12px 28px rgba(2, 7, 18, 0.2);
+  transform: translateY(-1px);
+}
+
+[data-shell-design="liquid-glass"] .launcher-tile.selected {
+  border-color: color-mix(in srgb, var(--lg-accent) 48%, var(--lg-rim));
+  background:
+    radial-gradient(110% 150% at 50% 0%, rgba(255, 255, 255, 0.2), transparent 64%),
+    color-mix(in srgb, var(--lg-accent) 17%, var(--lg-fill-strong));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 30px color-mix(in srgb, var(--lg-accent) 18%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .launcher-tile:active {
+  transform: scale(0.985);
+}
+
+[data-shell-design="liquid-glass"] .launcher-tile img,
+[data-shell-design="liquid-glass"] .launcher-tile .letter-icon {
+  width: var(--launcher-icon, 44px);
+  height: var(--launcher-icon, 44px);
+  border-radius: 13px;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.32));
+}
+
+[data-shell-design="liquid-glass"] .launcher-url-icon {
+  width: var(--launcher-icon, 44px);
+  height: var(--launcher-icon, 44px);
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 13px;
+  background:
+    radial-gradient(100% 110% at 50% 0%, rgba(255, 255, 255, 0.28), transparent 70%),
+    color-mix(in srgb, var(--lg-accent) 16%, transparent);
+  color: var(--lg-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 18px color-mix(in srgb, var(--lg-accent) 12%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .launcher-app-text b {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+[data-shell-design="liquid-glass"] .launcher-app-text small {
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+[data-shell-design="liquid-glass"] .launcher-pin {
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: color-mix(in srgb, var(--lg-accent) 26%, transparent);
+  color: var(--lg-accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--lg-accent) 22%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .launcher-footer {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 0 26px 18px;
+  padding: 10px 14px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-strong, #171c2a) 18%, transparent);
+  color: var(--text-faint);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+@keyframes lg-veil-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lg-command-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* =========================================================================
+   Windows — thick refractive rims, a specular sweep, soft depth.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .window {
+  border: 1px solid var(--lg-rim);
+  border-radius: max(22px, calc(var(--window-radius, 16px) + 8px));
+  background: color-mix(in srgb, var(--window-color, var(--surface, #10141f)) 82%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.055),
+    0 44px 110px rgba(2, 7, 18, 0.58),
+    0 8px 24px rgba(2, 7, 18, 0.3),
+    0 0 0 1px rgba(2, 7, 18, 0.18);
+  transition:
+    opacity var(--slow) var(--ease),
+    transform var(--slow) var(--ease),
+    box-shadow var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border: 1px solid color-mix(in srgb, #ffffff 32%, transparent);
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 16px 34px -22px rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+
+[data-shell-design="liquid-glass"] .window::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 7%;
+  left: 7%;
+  z-index: 4;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), transparent);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+[data-shell-design="liquid-glass"] .window.focused {
+  border-color: color-mix(in srgb, var(--lg-accent) 48%, var(--lg-rim));
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    inset 0 0 0 2px color-mix(in srgb, var(--lg-accent) 14%, transparent),
+    0 50px 120px rgba(2, 7, 18, 0.62),
+    0 0 44px color-mix(in srgb, var(--lg-accent) 14%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .window.focused::before {
+  border-color: color-mix(in srgb, var(--lg-accent) 38%, rgba(255, 255, 255, 0.32));
+}
+
+[data-shell-design="liquid-glass"] .window .titlebar {
+  position: relative;
+  isolation: isolate;
+  height: var(--titlebar-height, 38px);
+  padding: 0 10px;
+  border-bottom: 1px solid var(--lg-rim-soft);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface-strong, #171c2a) 68%, transparent), color-mix(in srgb, var(--surface, #10141f) 38%, transparent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(calc(var(--window-blur, 18px) + 8px)) saturate(1.6);
+  -webkit-backdrop-filter: blur(calc(var(--window-blur, 18px) + 8px)) saturate(1.6);
+}
+
+[data-shell-design="liquid-glass"] .window .titlebar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 220% at 14% -45%, rgba(255, 255, 255, 0.32), transparent 58%),
+    linear-gradient(100deg, rgba(255, 255, 255, 0.14), transparent 30%, transparent 72%, rgba(255, 255, 255, 0.07));
+  opacity: 0.85;
+}
+
+[data-shell-design="liquid-glass"] .window.titlebar-solid .titlebar {
+  background: color-mix(in srgb, var(--surface-strong, #171c2a) 88%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .window.titlebar-minimal .titlebar {
+  border-bottom-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="liquid-glass"] .window.titlebar-minimal .titlebar::before {
+  display: none;
+}
+
+[data-shell-design="liquid-glass"] .window .window-title {
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+[data-shell-design="liquid-glass"] .window .window-button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.045);
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .window .window-button:hover {
+  border-color: var(--lg-rim-soft);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .window .window-button.close:hover {
+  border-color: transparent;
+  background: #e5484d;
+  color: #ffffff;
+}
+
+[data-shell-design="liquid-glass"] .window .window-body {
+  border-radius: 0 0 max(21px, calc(var(--window-radius, 16px) + 7px)) max(21px, calc(var(--window-radius, 16px) + 7px));
+}
+
+[data-shell-design="liquid-glass"] .window app,
+[data-shell-design="liquid-glass"] .window webview {
+  border-radius: 0 0 max(21px, calc(var(--window-radius, 16px) + 7px)) max(21px, calc(var(--window-radius, 16px) + 7px));
+}
+
+[data-shell-design="liquid-glass"] .window.tiled {
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--surface, #10141f) 72%, transparent),
+    0 44px 110px rgba(2, 7, 18, 0.55);
+}
+
+[data-shell-design="liquid-glass"] .window.fullscreen {
+  border: 0;
+  border-radius: 0;
+  background: var(--surface, #10141f);
+  box-shadow: none;
+}
+
+[data-shell-design="liquid-glass"] .window.fullscreen::before,
+[data-shell-design="liquid-glass"] .window.fullscreen::after {
+  display: none;
+}
+
+[data-shell-design="liquid-glass"] .window.popup {
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: 0 28px 70px rgba(2, 7, 18, 0.5);
+}
+
+[data-shell-design="liquid-glass"] .window.popup::before,
+[data-shell-design="liquid-glass"] .window.popup::after {
+  display: none;
+}
+
+[data-shell-design="liquid-glass"] .window.popup app {
+  border-radius: 16px;
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .window {
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.65),
+    0 44px 110px rgba(35, 55, 95, 0.26),
+    0 8px 24px rgba(35, 55, 95, 0.14),
+    0 0 0 1px rgba(35, 55, 95, 0.08);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .window.focused {
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    inset 0 0 0 2px color-mix(in srgb, var(--lg-accent) 24%, transparent),
+    0 50px 120px rgba(35, 55, 95, 0.3),
+    0 0 44px color-mix(in srgb, var(--lg-accent) 16%, transparent);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .window.popup {
+  box-shadow: 0 28px 70px rgba(35, 55, 95, 0.24);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .window.fullscreen {
+  box-shadow: none;
+}
+
+/* =========================================================================
+   Popovers, menus, toasts and the OSD — the same glass language, smaller.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .popover {
+  top: max(calc(var(--panel-height, 46px) + 28px), 76px);
+  right: 16px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - var(--panel-height, 46px) - 36px);
+  border: 1px solid var(--lg-rim);
+  border-radius: 26px;
+  background:
+    radial-gradient(120% 130% at 12% -10%, rgba(255, 255, 255, 0.16), transparent 52%),
+    linear-gradient(
+      160deg,
+      var(--lg-fill-deep),
+      color-mix(in srgb, var(--surface-strong, #171c2a) 82%, transparent)
+    );
+  box-shadow: var(--lg-inset-deep), var(--lg-shadow);
+  backdrop-filter: blur(calc(var(--panel-blur, 22px) + 18px)) saturate(1.7);
+  -webkit-backdrop-filter: blur(calc(var(--panel-blur, 22px) + 18px)) saturate(1.7);
+  animation: lg-pop-in 240ms var(--lg-ease) both;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .popover,
+[data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .popover {
+  top: auto;
+  bottom: calc(var(--panel-height, 46px) + 28px);
+  animation-name: lg-pop-in-up;
+}
+
+[data-shell-design="liquid-glass"] .popover-calendar {
+  left: 50%;
+  right: auto;
+  width: min(460px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+}
+
+/* The calendar is centred with a static transform, so its entrance must
+   include that translateX or the final animation frame would erase it. */
+[data-shell-design="liquid-glass"] .popover.popover-calendar {
+  animation-name: lg-pop-in-centered;
+}
+
+[data-shell-design="liquid-glass"][data-panel="bottom"] .popover.popover-calendar,
+[data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .popover.popover-calendar {
+  animation-name: lg-pop-in-up-centered;
+}
+
+[data-shell-design="liquid-glass"] .popover-head {
+  padding: 17px 18px 13px;
+  border-bottom: 1px solid var(--lg-rim-soft);
+}
+
+[data-shell-design="liquid-glass"] .popover-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+[data-shell-design="liquid-glass"] .popover-body,
+[data-shell-design="liquid-glass"] .control-content,
+[data-shell-design="liquid-glass"] .notifications-content,
+[data-shell-design="liquid-glass"] .calendar,
+[data-shell-design="liquid-glass"] .settings-content,
+[data-shell-design="liquid-glass"] .power-content,
+[data-shell-design="liquid-glass"] .tray-content,
+[data-shell-design="liquid-glass"] .network-content,
+[data-shell-design="liquid-glass"] .volume-content {
+  padding: 15px 18px 17px;
+}
+
+[data-shell-design="liquid-glass"] .quick-grid {
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+[data-shell-design="liquid-glass"] .quick-toggle {
+  min-height: 54px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 17px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), transparent 60%),
+    color-mix(in srgb, var(--surface-soft, #1c2233) 38%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+[data-shell-design="liquid-glass"] .quick-toggle:hover {
+  border-color: var(--lg-rim);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.16), transparent 60%),
+    color-mix(in srgb, var(--surface-soft, #1c2233) 54%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .quick-toggle.on {
+  border-color: color-mix(in srgb, var(--lg-accent) 38%, var(--lg-rim-soft));
+  background:
+    radial-gradient(120% 130% at 50% 0%, rgba(255, 255, 255, 0.18), transparent 65%),
+    color-mix(in srgb, var(--lg-accent) 14%, var(--lg-fill-strong));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 22px color-mix(in srgb, var(--lg-accent) 12%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .quick-icon {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 var(--lg-highlight);
+}
+
+[data-shell-design="liquid-glass"] .quick-toggle.on .quick-icon {
+  background: color-mix(in srgb, var(--lg-accent) 22%, transparent);
+  color: var(--lg-accent);
+}
+
+[data-shell-design="liquid-glass"] .wide-button,
+[data-shell-design="liquid-glass"] .primary-button,
+[data-shell-design="liquid-glass"] .secondary-button {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 13px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09), transparent),
+    color-mix(in srgb, var(--surface-soft, #1c2233) 34%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+[data-shell-design="liquid-glass"] .wide-button:hover,
+[data-shell-design="liquid-glass"] .secondary-button:hover {
+  border-color: var(--lg-rim);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent),
+    color-mix(in srgb, var(--surface-soft, #1c2233) 48%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .notification-card {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 17px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), transparent 62%),
+    color-mix(in srgb, var(--surface-soft, #1c2233) 34%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+[data-shell-design="liquid-glass"] .media-control {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+[data-shell-design="liquid-glass"] .calendar-day,
+[data-shell-design="liquid-glass"] .calendar-nav,
+[data-shell-design="liquid-glass"] .calendar-view {
+  border-radius: 11px;
+}
+
+[data-shell-design="liquid-glass"] .calendar-day:hover,
+[data-shell-design="liquid-glass"] .calendar-nav:hover,
+[data-shell-design="liquid-glass"] .calendar-view:hover,
+[data-shell-design="liquid-glass"] .calendar-view.active {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+[data-shell-design="liquid-glass"] .calendar-day.today {
+  color: #06101e;
+  background: var(--lg-accent);
+  box-shadow: 0 0 16px var(--lg-halo);
+}
+
+[data-shell-design="liquid-glass"] .power-action,
+[data-shell-design="liquid-glass"] .tray-row {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+[data-shell-design="liquid-glass"] .power-action:hover,
+[data-shell-design="liquid-glass"] .tray-row:hover {
+  border-color: var(--lg-rim);
+  background: rgba(255, 255, 255, 0.11);
+}
+
+[data-shell-design="liquid-glass"] .context-menu {
+  min-width: 200px;
+  padding: 7px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 19px;
+  background:
+    radial-gradient(120% 140% at 20% -20%, rgba(255, 255, 255, 0.16), transparent 55%),
+    var(--lg-fill-deep);
+  box-shadow: var(--lg-inset), var(--lg-shadow);
+  backdrop-filter: blur(32px) saturate(1.7);
+  -webkit-backdrop-filter: blur(32px) saturate(1.7);
+  animation: lg-menu-in 160ms var(--lg-ease) both;
+}
+
+[data-shell-design="liquid-glass"] .context-menu.context-submenu {
+  animation: none;
+}
+
+[data-shell-design="liquid-glass"] .context-item {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 12px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .context-menu .context-item:hover,
+[data-shell-design="liquid-glass"] .context-item:focus-visible {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent),
+    color-mix(in srgb, var(--lg-accent) 13%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .context-menu > .context-sep,
+[data-shell-design="liquid-glass"] .rich-context-menu .context-sep {
+  margin: 6px 8px;
+  background: var(--lg-rim-soft);
+}
+
+[data-shell-design="liquid-glass"] .toast {
+  width: min(356px, calc(100vw - 28px));
+  padding: 12px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 21px;
+  background:
+    radial-gradient(120% 140% at 12% -20%, rgba(255, 255, 255, 0.16), transparent 56%),
+    var(--lg-fill-deep);
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--lg-accent) 64%, transparent),
+    var(--lg-inset),
+    var(--lg-shadow);
+  backdrop-filter: blur(32px) saturate(1.65);
+  -webkit-backdrop-filter: blur(32px) saturate(1.65);
+}
+
+[data-shell-design="liquid-glass"] .toast.urgency-2 {
+  border-color: color-mix(in srgb, #e5484d 48%, transparent);
+  box-shadow:
+    inset 3px 0 0 #e5484d,
+    var(--lg-inset),
+    var(--lg-shadow);
+}
+
+[data-shell-design="liquid-glass"] .toast-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 50%;
+  background:
+    radial-gradient(100% 100% at 50% 0%, rgba(255, 255, 255, 0.24), transparent 70%),
+    color-mix(in srgb, var(--lg-accent) 15%, transparent);
+  color: var(--lg-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+[data-shell-design="liquid-glass"] .toast-icon img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+[data-shell-design="liquid-glass"] .toast-close {
+  border-radius: 50%;
+}
+
+[data-shell-design="liquid-glass"] .notice {
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  border-radius: 999px;
+  background:
+    radial-gradient(110% 130% at 50% 0%, rgba(255, 255, 255, 0.48), transparent 68%),
+    var(--lg-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 14px 34px rgba(2, 7, 18, 0.3),
+    0 0 26px var(--lg-halo);
+}
+
+[data-shell-design="liquid-glass"] .osd {
+  min-width: 200px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 140% at 12% -20%, rgba(255, 255, 255, 0.16), transparent 56%),
+    var(--lg-fill-deep);
+  box-shadow: var(--lg-inset-deep), var(--lg-shadow);
+  backdrop-filter: blur(32px) saturate(1.65);
+  -webkit-backdrop-filter: blur(32px) saturate(1.65);
+}
+
+[data-shell-design="liquid-glass"] .osd-icon {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lg-accent) 17%, transparent);
+  color: var(--lg-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+[data-shell-design="liquid-glass"] .osd-fill {
+  background: linear-gradient(90deg, var(--lg-accent), color-mix(in srgb, var(--lg-accent) 55%, #ffffff));
+  box-shadow: 0 0 12px var(--lg-halo);
+}
+
+@keyframes lg-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lg-pop-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lg-pop-in-centered {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes lg-pop-in-up-centered {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes lg-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Keep notification stacks clear of the floating capsules and the lens dock. */
+[data-shell-design="liquid-glass"][data-notifications="top-right"] .toast-layer,
+[data-shell-design="liquid-glass"] .desktop[data-notifications="top-right"] .toast-layer,
+[data-shell-design="liquid-glass"][data-notifications="top-left"] .toast-layer,
+[data-shell-design="liquid-glass"] .desktop[data-notifications="top-left"] .toast-layer {
+  top: max(calc(var(--panel-height, 46px) + 26px), 76px);
+}
+
+[data-shell-design="liquid-glass"][data-notifications="bottom-right"] .toast-layer,
+[data-shell-design="liquid-glass"] .desktop[data-notifications="bottom-right"] .toast-layer,
+[data-shell-design="liquid-glass"][data-notifications="bottom-left"] .toast-layer,
+[data-shell-design="liquid-glass"] .desktop[data-notifications="bottom-left"] .toast-layer {
+  bottom: 152px;
+}
+
+[data-shell-design="liquid-glass"][data-osd="top"] .osd,
+[data-shell-design="liquid-glass"] .desktop[data-osd="top"] .osd {
+  top: max(calc(var(--panel-height, 46px) + 36px), 84px);
+}
+
+[data-shell-design="liquid-glass"][data-osd="bottom"] .osd,
+[data-shell-design="liquid-glass"] .desktop[data-osd="bottom"] .osd {
+  bottom: 156px;
+}
+
+/* =========================================================================
+   Panel orientation — top, bottom, left and right, plus side classes.
+   ========================================================================= */
+
+/* A data-panel/class side mode turns the panel element into a transparent
+   full-viewport positioning context; the capsules move to one edge. */
+[data-shell-design="liquid-glass"] .panel:is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right),
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .panel {
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .panel-left,
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .panel-right {
+  flex-direction: row;
+  justify-content: flex-start;
+  width: auto;
+  min-width: 0;
+  height: var(--lg-panel-h);
+  gap: 5px;
+  margin: 0;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .panel-right {
+  justify-content: flex-end;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .panel-center {
+  flex: 0 0 auto;
+  width: auto;
+  height: var(--lg-panel-h);
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .panel-brand {
+  width: auto;
+  height: 40px;
+  padding: 0 12px 0 5px;
+  gap: 8px;
+  justify-content: flex-start;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .workspaces {
+  flex-direction: row;
+  width: auto;
+  height: 40px;
+  margin: 0;
+  padding: 3px;
+  gap: 2px;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .workspace {
+  width: auto;
+  min-width: 27px;
+  height: 32px;
+  padding: 0 7px;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .panel-button {
+  width: auto;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 9px;
+  justify-content: center;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], [data-panel="right"], .panel-side-left, .panel-side-right) .panel-clock {
+  flex-direction: column;
+  width: auto;
+  height: var(--lg-panel-h);
+  padding: 0 20px;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], .panel-side-left) .panel-left,
+[data-shell-design="liquid-glass"] :is([data-panel="right"], .panel-side-right) .panel-left {
+  top: 12px;
+  bottom: auto;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], .panel-side-left) .panel-left,
+[data-shell-design="liquid-glass"] :is([data-panel="right"], .panel-side-right) .panel-left {
+  max-width: calc(100vw - 24px);
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], .panel-side-left) .panel-left {
+  left: 12px;
+  right: auto;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="right"], .panel-side-right) .panel-left {
+  right: 12px;
+  left: auto;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], .panel-side-left) .panel-right {
+  top: auto;
+  bottom: 12px;
+  left: 12px;
+  right: auto;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="right"], .panel-side-right) .panel-right {
+  top: auto;
+  right: 12px;
+  bottom: 12px;
+  left: auto;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="left"], .panel-side-left) .panel-center {
+  top: 50%;
+  bottom: auto;
+  left: 12px;
+  transform: translateY(-50%);
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="right"], .panel-side-right) .panel-center {
+  top: 50%;
+  right: 12px;
+  bottom: auto;
+  left: auto;
+  transform: translateY(-50%);
+}
+
+/* Non-centred clocks live in .panel-left: pin them to the vertical centre of
+   the edge rather than the (short) capsule centre. */
+[data-shell-design="liquid-glass"] :is([data-panel="left"], .panel-side-left) .panel-left > .panel-clock {
+  top: calc(50vh - 38px);
+  left: 0;
+  transform: none;
+}
+
+[data-shell-design="liquid-glass"] :is([data-panel="right"], .panel-side-right) .panel-left > .panel-clock {
+  top: calc(50vh - 38px);
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+[data-shell-design="liquid-glass"] .desktop[data-panel="left"] .popover:not(.popover-calendar),
+[data-shell-design="liquid-glass"] .desktop.panel-side-left .popover:not(.popover-calendar),
+[data-shell-design="liquid-glass"] .desktop:has(.panel.panel-side-left) .popover:not(.popover-calendar) {
+  top: 80px;
+  right: auto;
+  bottom: auto;
+  left: 130px;
+  max-height: calc(100vh - 100px);
+}
+
+[data-shell-design="liquid-glass"] .desktop[data-panel="right"] .popover:not(.popover-calendar),
+[data-shell-design="liquid-glass"] .desktop.panel-side-right .popover:not(.popover-calendar),
+[data-shell-design="liquid-glass"] .desktop:has(.panel.panel-side-right) .popover:not(.popover-calendar) {
+  top: 80px;
+  right: 130px;
+  bottom: auto;
+  left: auto;
+  max-height: calc(100vh - 100px);
+}
+
+/* =========================================================================
+   Responsive guards — 1024x768 and 800x600 stay inside the viewport.
+   ========================================================================= */
+
+@media (max-width: 1120px) {
+  [data-shell-design="liquid-glass"] .panel-status-text {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-button.layout,
+  [data-shell-design="liquid-glass"] .panel-button.overview-button {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .tray-button .tray-icon:nth-of-type(n + 3),
+  [data-shell-design="liquid-glass"] .tray-more {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  [data-shell-design="liquid-glass"] {
+    --lg-gap: 8px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-brand-text {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-left,
+  [data-shell-design="liquid-glass"] .panel-right {
+    max-width: calc(50vw - 72px);
+    padding: 4px 7px;
+    gap: 4px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-brand {
+    padding-right: 9px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-button {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 7px;
+  }
+
+  [data-shell-design="liquid-glass"] .workspace {
+    min-width: 25px;
+    height: 30px;
+  }
+}
+
+@media (max-width: 900px) {
+  [data-shell-design="liquid-glass"] .panel-brand-text {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-button.battery,
+  [data-shell-design="liquid-glass"] .panel-recording {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .tray-button .tray-icon:nth-of-type(n + 3),
+  [data-shell-design="liquid-glass"] .tray-more {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-left,
+  [data-shell-design="liquid-glass"] .panel-right {
+    top: 9px;
+    bottom: auto;
+    max-width: calc(50vw - 68px);
+    padding: 4px 6px;
+    gap: 3px;
+  }
+
+  [data-shell-design="liquid-glass"][data-panel="bottom"] .panel-left,
+  [data-shell-design="liquid-glass"][data-panel="bottom"] .panel-right,
+  [data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .panel-left,
+  [data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .panel-right {
+    top: auto;
+    bottom: 4px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-center {
+    top: 9px;
+  }
+
+  [data-shell-design="liquid-glass"][data-panel="bottom"] .panel-center,
+  [data-shell-design="liquid-glass"] .desktop[data-panel="bottom"] .panel-center {
+    top: auto;
+    bottom: 4px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-clock {
+    min-width: 98px;
+    padding: 0 14px;
+  }
+
+  [data-shell-design="liquid-glass"] .clock-time {
+    font-size: 13px;
+  }
+
+  [data-shell-design="liquid-glass"] .clock-date {
+    font-size: 8.5px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-brand {
+    height: 38px;
+    padding-right: 7px;
+    gap: 6px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-brand .ico {
+    width: 28px;
+    height: 28px;
+    padding: 3px;
+  }
+
+  [data-shell-design="liquid-glass"] .workspaces {
+    height: 38px;
+    padding: 2px;
+    gap: 1px;
+  }
+
+  [data-shell-design="liquid-glass"] .workspace {
+    min-width: 23px;
+    height: 32px;
+    padding: 0 5px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-button {
+    min-width: 33px;
+    height: 33px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-button .ico {
+    width: 16px;
+    height: 16px;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-status-text {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .dock {
+    --lg-dock-size: clamp(34px, 5.4vw, 48px);
+    padding: 7px 9px;
+    gap: 4px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher {
+    padding: 12px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-window {
+    width: calc(100vw - 24px);
+    height: min(720px, calc(100vh - 88px));
+    max-height: calc(100vh - 88px);
+    border-radius: 34px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-search {
+    margin: 16px 18px 6px;
+    padding: 8px 10px 8px 17px;
+    gap: 12px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-input {
+    height: 46px;
+    font-size: clamp(18px, 2.8vw, 23px);
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-close {
+    width: 36px;
+    height: 36px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-results {
+    padding: 8px 18px 16px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-footer {
+    margin: 0 18px 14px;
+    padding: 9px 12px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(196px, 100%), 1fr));
+    gap: 7px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-tile {
+    padding: 10px;
+    gap: 10px;
+    border-radius: 16px;
+  }
+
+  [data-shell-design="liquid-glass"] .toast-layer {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 760px) {
+  [data-shell-design="liquid-glass"] .panel-left,
+  [data-shell-design="liquid-glass"] .panel-right {
+    max-width: calc(50vw - 62px);
+  }
+
+  [data-shell-design="liquid-glass"] .clock-date {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .panel-clock {
+    min-width: 82px;
+    padding: 0 10px;
+  }
+
+  [data-shell-design="liquid-glass"] .workspace:nth-child(n + 7) {
+    display: none;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-footer {
+    display: none;
+  }
+}
+
+@media (max-height: 700px) {
+  [data-shell-design="liquid-glass"] .launcher-window {
+    height: calc(100vh - 48px);
+    max-height: calc(100vh - 48px);
+    border-radius: 32px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-search {
+    margin: 14px 18px 4px;
+    padding: 7px 9px 7px 16px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-input {
+    height: 40px;
+    font-size: clamp(17px, 2.6vw, 21px);
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-section + .launcher-section {
+    margin-top: 14px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-tile {
+    padding: 9px;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-footer {
+    margin-bottom: 10px;
+    padding: 8px 12px;
+  }
+
+  [data-shell-design="liquid-glass"] .desktop[data-launcher="compact"] .launcher-window,
+  [data-shell-design="liquid-glass"][data-launcher="compact"] .launcher-window {
+    height: auto;
+    max-height: calc(100vh - var(--panel-height, 46px) - 64px);
+  }
+}
+
+/* =========================================================================
+   Reduced motion and animation-disabled shells.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .desktop.no-animations .wallpaper::after,
+[data-shell-design="liquid-glass"].desktop.no-animations .wallpaper::after,
+[data-shell-design="liquid-glass"] .desktop.reduced-motion .wallpaper::after,
+[data-shell-design="liquid-glass"].desktop.reduced-motion .wallpaper::after {
+  animation: none;
+}
+
+[data-shell-design="liquid-glass"] .desktop.no-animations .launcher,
+[data-shell-design="liquid-glass"].desktop.no-animations .launcher,
+[data-shell-design="liquid-glass"] .desktop.no-animations .launcher-window,
+[data-shell-design="liquid-glass"].desktop.no-animations .launcher-window,
+[data-shell-design="liquid-glass"] .desktop.no-animations .popover,
+[data-shell-design="liquid-glass"].desktop.no-animations .popover,
+[data-shell-design="liquid-glass"] .desktop.no-animations .context-menu,
+[data-shell-design="liquid-glass"].desktop.no-animations .context-menu,
+[data-shell-design="liquid-glass"] .desktop.no-animations .toast,
+[data-shell-design="liquid-glass"].desktop.no-animations .toast,
+[data-shell-design="liquid-glass"] .desktop.no-animations .osd,
+[data-shell-design="liquid-glass"].desktop.no-animations .osd {
+  animation: none;
+}
+
+[data-shell-design="liquid-glass"] .desktop.no-animations .launcher-tile:hover,
+[data-shell-design="liquid-glass"].desktop.no-animations .launcher-tile:hover,
+[data-shell-design="liquid-glass"] .desktop.no-animations .launcher-close:hover,
+[data-shell-design="liquid-glass"].desktop.no-animations .launcher-close:hover {
+  transform: none;
+}
+
+[data-shell-design="liquid-glass"] .desktop.no-animations .dock:hover,
+[data-shell-design="liquid-glass"].desktop.no-animations .dock:hover,
+[data-shell-design="liquid-glass"] .desktop.no-animations .dock.dock-visible,
+[data-shell-design="liquid-glass"].desktop.no-animations .dock.dock-visible,
+[data-shell-design="liquid-glass"] .desktop.reduced-motion .dock:hover,
+[data-shell-design="liquid-glass"].desktop.reduced-motion .dock:hover {
+  translate: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-design="liquid-glass"] .wallpaper::after,
+  [data-shell-design="liquid-glass"] .launcher,
+  [data-shell-design="liquid-glass"] .launcher-window,
+  [data-shell-design="liquid-glass"] .popover,
+  [data-shell-design="liquid-glass"] .context-menu,
+  [data-shell-design="liquid-glass"] .toast,
+  [data-shell-design="liquid-glass"] .osd {
+    animation: none;
+  }
+
+  [data-shell-design="liquid-glass"] .dock,
+  [data-shell-design="liquid-glass"] .dock-button,
+  [data-shell-design="liquid-glass"] .panel-brand,
+  [data-shell-design="liquid-glass"] .panel-clock,
+  [data-shell-design="liquid-glass"] .panel-button,
+  [data-shell-design="liquid-glass"] .workspace,
+  [data-shell-design="liquid-glass"] .launcher-tile,
+  [data-shell-design="liquid-glass"] .launcher-close,
+  [data-shell-design="liquid-glass"] .popover-close {
+    transition: none;
+  }
+
+  [data-shell-design="liquid-glass"] .dock:hover,
+  [data-shell-design="liquid-glass"] .dock.dock-visible,
+  [data-shell-design="liquid-glass"] .dock-left:hover,
+  [data-shell-design="liquid-glass"] .dock-left.dock-visible {
+    translate: none;
+  }
+
+  [data-shell-design="liquid-glass"] .launcher-tile:hover,
+  [data-shell-design="liquid-glass"] .launcher-tile:active,
+  [data-shell-design="liquid-glass"] .launcher-close:hover,
+  [data-shell-design="liquid-glass"] .popover-close:hover {
+    transform: none;
+  }
+}
+
+/* =========================================================================
+   Desktop icons — the wallpaper stays dark in light mode, so labels keep
+   their light ink instead of following the page token.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .desktop-icon {
+  border-radius: 15px;
+}
+
+[data-shell-design="liquid-glass"] .desktop-icon-label {
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+}
+
+[data-shell-design="liquid-glass"] .desktop-icon:hover {
+  border-color: color-mix(in srgb, var(--lg-accent) 36%, transparent);
+  background: color-mix(in srgb, var(--lg-accent) 10%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .desktop-icon:focus-visible,
+[data-shell-design="liquid-glass"] .desktop-icon.selected {
+  border-color: color-mix(in srgb, var(--lg-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--lg-accent) 16%, transparent);
+  box-shadow:
+    var(--lg-inset),
+    0 10px 28px rgba(2, 7, 18, 0.32);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .desktop-icon-label,
+[data-shell-design="liquid-glass"] .desktop[data-theme="light"] .desktop-icon-label {
+  color: #f4f8ff;
+  text-shadow:
+    0 1px 3px rgba(3, 8, 18, 0.92),
+    0 0 10px rgba(0, 0, 0, 0.45);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .desktop-icon-visual .ico,
+[data-shell-design="liquid-glass"] .desktop[data-theme="light"] .desktop-icon-visual .ico {
+  color: color-mix(in srgb, var(--lg-accent) 60%, #ffffff);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+}
+
+/* =========================================================================
+   Workspace overview — a single deep lens holding the workspace cards.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .ws-overview {
+  padding: calc(var(--panel-height, 46px) + 32px) clamp(18px, 6vw, 72px) 82px;
+  background:
+    radial-gradient(62% 58% at 50% 36%, color-mix(in srgb, var(--lg-accent) 13%, transparent), transparent 72%),
+    rgba(3, 7, 15, 0.52);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+}
+
+[data-shell-design="liquid-glass"] .ws-overview-panel {
+  width: min(960px, 92vw);
+  max-width: 100%;
+  gap: 12px;
+  padding: 17px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 32px;
+  background:
+    radial-gradient(120% 130% at 12% -18%, rgba(255, 255, 255, 0.18), transparent 54%),
+    linear-gradient(160deg, var(--lg-fill-deep), color-mix(in srgb, var(--surface-strong, #171c2a) 82%, transparent));
+  box-shadow:
+    var(--lg-inset-deep),
+    var(--lg-shadow);
+  backdrop-filter: blur(34px) saturate(1.6);
+  -webkit-backdrop-filter: blur(34px) saturate(1.6);
+}
+
+[data-shell-design="liquid-glass"] .ws-overview-header {
+  padding: 2px 6px 13px;
+  border-bottom: 1px solid var(--lg-rim-soft);
+}
+
+[data-shell-design="liquid-glass"] .ws-overview-title {
+  gap: 9px;
+}
+
+[data-shell-design="liquid-glass"] .ws-overview-title b {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+[data-shell-design="liquid-glass"] .ws-overview-title .ico {
+  color: var(--lg-accent);
+  filter: drop-shadow(0 0 8px var(--lg-halo));
+}
+
+[data-shell-design="liquid-glass"] .ws-overview-hint {
+  font-size: 9px;
+  color: var(--text-faint);
+}
+
+[data-shell-design="liquid-glass"] .ws-grid {
+  gap: 10px;
+}
+
+[data-shell-design="liquid-glass"] .ws-card {
+  min-height: 124px;
+  padding: 12px 14px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 20px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), transparent 60%),
+    var(--lg-fill-soft);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition:
+    transform var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+[data-shell-design="liquid-glass"] .ws-card:hover {
+  border-color: var(--lg-rim);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.15), transparent 62%),
+    color-mix(in srgb, var(--lg-accent) 8%, var(--lg-fill-soft));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 12px 28px rgba(2, 7, 18, 0.22);
+}
+
+[data-shell-design="liquid-glass"] .ws-card.selected {
+  border-color: color-mix(in srgb, var(--lg-accent) 58%, var(--lg-rim));
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.16), transparent 62%),
+    color-mix(in srgb, var(--lg-accent) 14%, var(--lg-fill-soft));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 0 1px color-mix(in srgb, var(--lg-accent) 28%, transparent),
+    0 14px 32px rgba(2, 7, 18, 0.26);
+}
+
+[data-shell-design="liquid-glass"] .ws-card.active {
+  border-color: color-mix(in srgb, var(--lg-accent) 72%, var(--lg-rim));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 20px var(--lg-halo);
+}
+
+[data-shell-design="liquid-glass"] .ws-card-num {
+  font-size: 25px;
+  font-weight: 650;
+  color: var(--lg-accent);
+  text-shadow: 0 0 12px var(--lg-halo);
+}
+
+[data-shell-design="liquid-glass"] .ws-card-active {
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--lg-accent) 38%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lg-accent) 16%, transparent);
+  color: var(--lg-accent);
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+[data-shell-design="liquid-glass"] .ws-card-count {
+  color: var(--text-faint);
+}
+
+[data-shell-design="liquid-glass"] .ws-card-window {
+  font-size: 9.5px;
+  color: var(--text-dim);
+}
+
+[data-shell-design="liquid-glass"] .ws-card-empty {
+  color: var(--text-faint);
+}
+
+[data-shell-design="liquid-glass"] .ws-card-more {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-faint);
+}
+
+/* =========================================================================
+   Desktop widgets — thicker lenses than the dock, so text stays readable
+   even when they float over a bright window.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .widget {
+  --widget-accent: var(--lg-accent);
+  --widget-radius: var(--lg-radius-lg);
+  border: 1px solid var(--lg-rim);
+  border-radius: var(--lg-radius-lg);
+  background:
+    radial-gradient(120% 140% at 14% -20%, rgba(255, 255, 255, 0.16), transparent 52%),
+    linear-gradient(160deg, var(--lg-fill-deep), color-mix(in srgb, var(--surface-strong, #171c2a) 80%, transparent));
+  box-shadow:
+    var(--lg-inset-deep),
+    var(--lg-shadow);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .widget::before {
+  display: none;
+}
+
+[data-shell-design="liquid-glass"] .widget:hover {
+  transform: translateY(-1px);
+  border-color: var(--lg-rim-strong);
+  box-shadow:
+    var(--lg-inset-deep),
+    0 30px 70px rgba(2, 7, 18, 0.46),
+    0 0 0 1px color-mix(in srgb, var(--lg-accent) 12%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .widget-head {
+  height: 34px;
+  padding: 0 11px;
+  gap: 7px;
+  border-bottom: 1px solid var(--lg-rim-soft);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent);
+  color: var(--text-dim);
+}
+
+[data-shell-design="liquid-glass"] .widget-head b {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+[data-shell-design="liquid-glass"] .widget-head-icon {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lg-accent) 16%, transparent);
+  color: var(--lg-accent);
+  box-shadow: inset 0 1px 0 var(--lg-highlight);
+}
+
+[data-shell-design="liquid-glass"] .widget-grip {
+  color: var(--text-faint);
+  opacity: 0.7;
+}
+
+[data-shell-design="liquid-glass"] .widget-btn {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  color: var(--text-faint);
+  opacity: 0.4;
+}
+
+[data-shell-design="liquid-glass"] .widget:hover .widget-btn,
+[data-shell-design="liquid-glass"] .widget-btn:focus-visible {
+  opacity: 1;
+}
+
+[data-shell-design="liquid-glass"] .widget-btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .widget-btn.close:hover {
+  background: rgba(229, 72, 77, 0.16);
+  color: #ff9a9e;
+}
+
+[data-shell-design="liquid-glass"] .widget-body {
+  padding: 13px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lg-rim-soft) transparent;
+}
+
+[data-shell-design="liquid-glass"] .widget-resize {
+  border-radius: 0 0 var(--lg-radius-lg) 0;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    color-mix(in srgb, var(--lg-accent) 50%, transparent) 50%
+  );
+}
+
+[data-shell-design="liquid-glass"] .widget-clock {
+  font-size: 32px;
+  font-weight: 300;
+  letter-spacing: -0.035em;
+}
+
+[data-shell-design="liquid-glass"] .widget-date-day {
+  font-size: 49px;
+  font-weight: 300;
+  color: var(--lg-accent);
+}
+
+[data-shell-design="liquid-glass"] .widget-date-weekday {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+[data-shell-design="liquid-glass"] .widget-sub {
+  color: var(--text-faint);
+}
+
+[data-shell-design="liquid-glass"] .widget-metric {
+  grid-template-columns: 34px 42px 1fr;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+[data-shell-design="liquid-glass"] .widget-metric b {
+  color: var(--text);
+  font-size: 10.5px;
+}
+
+[data-shell-design="liquid-glass"] .widget-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+[data-shell-design="liquid-glass"] .widget-bar i {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--lg-accent), color-mix(in srgb, var(--lg-accent) 55%, #ffffff));
+  box-shadow: 0 0 7px var(--lg-halo);
+}
+
+[data-shell-design="liquid-glass"] .widget .widget-calendar {
+  gap: 2px;
+  margin-top: 6px;
+}
+
+[data-shell-design="liquid-glass"] .widget .widget-calendar span {
+  height: 20px;
+  border-radius: 7px;
+  color: var(--text-faint);
+  font-size: 9px;
+}
+
+[data-shell-design="liquid-glass"] .widget .widget-calendar span:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .widget .widget-calendar span.has-event {
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .widget .widget-calendar span.today {
+  background: var(--lg-accent);
+  color: #06101e;
+  box-shadow: 0 0 10px var(--lg-halo);
+}
+
+[data-shell-design="liquid-glass"] .widget-calendar-label {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+[data-shell-design="liquid-glass"] .widget-calendar-nav {
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-dim);
+}
+
+[data-shell-design="liquid-glass"] .widget-calendar-nav:hover {
+  border-color: var(--lg-rim);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .widget-input {
+  height: 28px;
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .widget-input:focus {
+  border-color: color-mix(in srgb, var(--lg-accent) 48%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lg-accent) 14%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .widget .widget-notes {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+[data-shell-design="liquid-glass"] .widget-row,
+[data-shell-design="liquid-glass"] .widget-todo-row {
+  border-radius: 8px;
+  color: var(--text-dim);
+}
+
+[data-shell-design="liquid-glass"] .widget-row:hover,
+[data-shell-design="liquid-glass"] .widget-todo-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .widget-media-title {
+  font-size: 15px;
+}
+
+[data-shell-design="liquid-glass"] .widget-media-actions .text-button {
+  border-radius: 8px;
+}
+
+[data-shell-design="liquid-glass"] .widget-weather-icon {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--lg-accent) 13%, transparent);
+  color: var(--lg-accent);
+}
+
+[data-shell-design="liquid-glass"] .widget-forecast-day,
+[data-shell-design="liquid-glass"] .widget-hour {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+[data-shell-design="liquid-glass"] .widget-battery-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+[data-shell-design="liquid-glass"] .widget-battery-bar i {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--lg-accent), color-mix(in srgb, var(--lg-accent) 55%, #ffffff));
+}
+
+/* Shared base class names on the outer frame and inner content. */
+[data-shell-design="liquid-glass"] .widget.widget-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 0;
+}
+
+[data-shell-design="liquid-glass"] .widget.widget-clock {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  font-variant-numeric: normal;
+}
+
+[data-shell-design="liquid-glass"] .widget.widget-notes {
+  min-height: 80px;
+  border: 1px solid var(--lg-rim);
+  background:
+    radial-gradient(120% 140% at 14% -20%, rgba(255, 255, 255, 0.16), transparent 52%),
+    linear-gradient(160deg, var(--lg-fill-deep), color-mix(in srgb, var(--surface-strong, #171c2a) 80%, transparent));
+  color: var(--text);
+  font: inherit;
+  line-height: normal;
+  resize: none;
+  overflow: hidden;
+}
+
+[data-shell-design="liquid-glass"] .widget.widget-news {
+  gap: 0;
+  max-height: none;
+  overflow: hidden;
+}
+
+[data-shell-design="liquid-glass"] .widget.widget-quote {
+  color: var(--text);
+  font: inherit;
+  font-style: normal;
+  line-height: normal;
+}
+
+[data-shell-design="liquid-glass"] .widget.widget-sysinfo {
+  gap: 0;
+}
+
+/* =========================================================================
+   Dock equalizer — a compact floating lens above the shelf.
+   ========================================================================= */
+
+[data-shell-design="liquid-glass"] .dock-eq-slot {
+  top: -27px;
+  right: auto;
+  left: 50%;
+  width: min(240px, 56vw);
+  height: 23px;
+  transform: translateX(-50%);
+}
+
+[data-shell-design="liquid-glass"] .dock-eq {
+  height: 23px;
+  padding: 0 16px;
+  border: 1px solid var(--lg-rim);
+  border-radius: 999px;
+  background:
+    radial-gradient(110% 150% at 20% -30%, rgba(255, 255, 255, 0.22), transparent 58%),
+    var(--lg-fill-strong);
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    0 10px 24px rgba(2, 7, 18, 0.3);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+}
+
+[data-shell-design="liquid-glass"] .dock-eq-bars {
+  opacity: 0.94;
+}
+
+[data-shell-design="liquid-glass"] .dock-eq-bars i {
+  width: 2px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lg-accent) 24%, transparent),
+    color-mix(in srgb, var(--lg-accent) 72%, #ffffff)
+  );
+  box-shadow: 0 0 6px var(--lg-halo);
+}
+
+[data-shell-design="liquid-glass"] .dock-eq-tip {
+  border: 1px solid var(--lg-rim);
+  border-radius: 999px;
+  background: var(--lg-fill-deep);
+  box-shadow: var(--lg-shadow-soft);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .dock-eq-tip::after {
+  border-color: var(--lg-rim);
+  background: var(--lg-fill-deep);
+}
+
+@media (max-width: 900px) {
+  [data-shell-design="liquid-glass"] .ws-overview {
+    padding: calc(var(--panel-height, 46px) + 16px) 12px 66px;
+  }
+
+  [data-shell-design="liquid-glass"] .ws-overview-panel {
+    width: 96vw;
+    padding: 12px;
+    border-radius: 28px;
+  }
+
+  [data-shell-design="liquid-glass"] .ws-grid {
+    grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  }
+
+  [data-shell-design="liquid-glass"] .dock-eq-slot {
+    width: min(200px, 48vw);
+  }
+}
+
+/* Light glass needs a little tint so the equalizer does not disappear into
+   the white dock, and a slightly stronger ink for menu rows. */
+[data-shell-design="liquid-glass"][data-theme="light"] .dock-eq,
+[data-shell-design="liquid-glass"] .desktop[data-theme="light"] .dock-eq {
+  border-color: color-mix(in srgb, var(--lg-accent) 34%, transparent);
+  background:
+    radial-gradient(110% 150% at 20% -30%, rgba(255, 255, 255, 0.4), transparent 58%),
+    color-mix(in srgb, var(--lg-accent) 13%, var(--surface-strong, #ffffff));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 8px 20px rgba(35, 55, 95, 0.16);
+}
+
+[data-shell-design="liquid-glass"][data-theme="light"] .dock-eq-bars i,
+[data-shell-design="liquid-glass"] .desktop[data-theme="light"] .dock-eq-bars i {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lg-accent) 38%, transparent),
+    color-mix(in srgb, var(--lg-accent) 45%, #1a2b4a)
+  );
+  box-shadow: none;
+}
+
+[data-shell-design="liquid-glass"] .context-item {
+  min-height: 30px;
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  font-size: 10.5px;
+}
+
+[data-shell-design="liquid-glass"] .context-item .ico,
+[data-shell-design="liquid-glass"] .context-item .context-shortcut {
+  color: var(--text-faint);
+}
+
+[data-shell-design="liquid-glass"] .context-item:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--lg-accent) 13%, transparent);
+}
+
+[data-shell-design="liquid-glass"] .calendar-footer {
+  border-top-color: var(--lg-rim-soft);
+  color: var(--text-dim);
+}
+
+[data-shell-design="liquid-glass"] .calendar-footer .text-button {
+  border: 1px solid var(--lg-rim-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+[data-shell-design="liquid-glass"] .calendar-footer .text-button:hover {
+  border-color: var(--lg-rim);
+  background: rgba(255, 255, 255, 0.11);
+}
+
+[data-shell-design="liquid-glass"] .widget input[type="checkbox"] {
+  accent-color: var(--lg-accent);
+}
+
+[data-shell-design="liquid-glass"] .notification-card p {
+  color: color-mix(in srgb, var(--text) 84%, transparent);
+  font-size: 11px;
+  line-height: 1.45;
+}

@@ -1,0 +1,400 @@
+/*
+ * AI & speech tab layout for the Domicile system settings.
+ *
+ * Only `.system-settings` rules live here: the same overlay class is used by the
+ * customization centre, but the settings panel is the only surface that adds
+ * `system-settings`, so nothing leaks into other screens.
+ */
+
+/* ── Form grid shared by every settings tab ─────────────────────────────── */
+
+.system-settings .custom-row,
+.system-settings .setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, min(42%, 360px));
+  align-items: center;
+  justify-content: stretch;
+  gap: 16px;
+  min-height: 46px;
+  padding: 7px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.system-settings .custom-row > .custom-label,
+.system-settings .setting-row > .setting-label,
+.system-settings .setting-row > span:first-child {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.system-settings .custom-row > .custom-control,
+.system-settings .setting-row > .setting-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.system-settings .custom-row > .custom-control > *,
+.system-settings .setting-row > .setting-control > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.system-settings .custom-row > .custom-control > input:not([type="checkbox"]):not([type="radio"]),
+.system-settings .custom-row > .custom-control > select,
+.system-settings .setting-row > .setting-control > input:not([type="checkbox"]):not([type="radio"]),
+.system-settings .setting-row > .setting-control > select,
+.system-settings .setting-row > input:not([type="checkbox"]):not([type="radio"]),
+.system-settings .setting-row > select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.system-settings .setting-row > input[type="checkbox"],
+.system-settings .setting-row > .setting-control > input[type="checkbox"],
+.system-settings .custom-row > .custom-control > input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.system-settings .setting-row > input,
+.system-settings .setting-row > select {
+  justify-self: end;
+}
+
+.system-settings .setting-row > .system-actions,
+.system-settings .setting-row > .custom-inline-actions {
+  width: 100%;
+}
+
+.system-settings .setting-row > *:not(.setting-label):not(.setting-control):not(pre):not(textarea) {
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.system-settings .setting-row > input[type="range"],
+.system-settings .custom-row > .custom-control > input[type="range"] {
+  width: 100%;
+}
+
+/*
+ * Rows that intentionally span the full card width: prompt editors, command
+ * previews, logs and diagnostic output. They are marked with `is-wide` or
+ * `span-full` by the AI tab; direct `<pre>` / `<textarea>` children of a row
+ * also take the whole width so older tabs keep working.
+ */
+.system-settings .custom-row.is-wide,
+.system-settings .custom-row.span-full,
+.system-settings .setting-row.is-wide,
+.system-settings .setting-row.span-full {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+}
+
+.system-settings .custom-row.is-wide > .custom-control,
+.system-settings .custom-row.span-full > .custom-control,
+.system-settings .setting-row.is-wide > .setting-control,
+.system-settings .setting-row.span-full > .setting-control {
+  justify-content: stretch;
+}
+
+.system-settings .custom-row > pre,
+.system-settings .custom-row > textarea,
+.system-settings .setting-row > pre,
+.system-settings .setting-row > textarea {
+  grid-column: 1 / -1;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.system-settings .custom-row.is-wide > .custom-control > textarea,
+.system-settings .setting-row.is-wide > .setting-control > textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ── AI tab specific ────────────────────────────────────────────────────── */
+
+.system-settings .ai-card {
+  min-width: 0;
+}
+
+.system-settings .ai-card > * {
+  min-width: 0;
+}
+
+.system-settings .ai-card .settings-note {
+  margin: 8px 0 0;
+}
+
+.system-settings .ai-secret {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.system-settings .ai-secret > input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.system-settings .ai-secret > .secondary-button {
+  flex: 0 0 auto;
+  padding-inline: 10px;
+}
+
+.system-settings .ai-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.system-settings .ai-inline > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.system-settings .ai-inline > .secondary-button {
+  flex: 0 0 auto;
+  padding-inline: 10px;
+}
+
+.system-settings .ai-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+.system-settings .ai-actions > button {
+  flex: 0 0 auto;
+}
+
+.system-settings .ai-output {
+  width: 100%;
+  max-height: 220px;
+  margin-top: 10px;
+}
+
+.system-settings .ai-output.ai-output-large {
+  max-height: 340px;
+}
+
+.system-settings .ai-status-banner {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-soft) 60%, transparent);
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.system-settings .ai-status-banner[data-state="error"] {
+  border-color: color-mix(in srgb, var(--danger, #e5534b) 55%, var(--border));
+  color: var(--danger, #e5534b);
+}
+
+.system-settings .ai-status-banner[data-state="ok"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.system-settings .ai-availability {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--surface-soft) 32%, transparent);
+}
+
+.system-settings .ai-availability-item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+
+.system-settings .ai-availability-item > b {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.system-settings .ai-availability-item.is-ready > b {
+  color: var(--text);
+}
+
+.system-settings .ai-availability-item.is-missing > b {
+  color: var(--text-faint);
+}
+
+.system-settings .ai-availability-item > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 9.5px;
+}
+
+.system-settings .ai-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.system-settings .ai-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-soft) 50%, transparent);
+  color: var(--text-faint);
+  font-size: 9.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.system-settings .ai-chip.is-ready {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.system-settings .ai-chip.is-missing {
+  opacity: 0.75;
+}
+
+/* Narrow windows: every settings row becomes one column, so labels never
+   squeeze the controls and nothing overflows horizontally at 800px. */
+@media (max-width: 900px) {
+  .system-settings .custom-row,
+  .system-settings .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 7px;
+    padding: 9px 0;
+  }
+
+  .system-settings .custom-row > .custom-control,
+  .system-settings .setting-row > .setting-control {
+    justify-content: flex-start;
+  }
+
+  .system-settings .setting-row > input,
+  .system-settings .setting-row > select {
+    justify-self: stretch;
+  }
+
+  .system-settings .ai-secret,
+  .system-settings .ai-inline {
+    width: 100%;
+  }
+
+  .system-settings .ai-output {
+    max-height: 260px;
+  }
+}
+
+.system-settings .ai-subtitle {
+  margin: 18px 0 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.system-settings .ai-subtitle:first-of-type {
+  margin-top: 12px;
+}
+
+.model-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.model-row:last-child { border-bottom: 0; }
+.model-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.model-copy b { font-size: 12px; }
+.model-copy span { color: var(--text-dim); font-size: 10.5px; line-height: 1.45; }
+.model-copy small { color: var(--text-faint); font-size: 10px; }
+.model-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.model-progress { position: relative; height: 4px; margin-top: 4px; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
+.model-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .3s ease; }
+.model-progress small { display: block; margin-top: 3px; color: var(--text-faint); font-size: 9.5px; }
+.model-list { display: flex; flex-direction: column; }
+@media (max-width: 900px) {
+  .model-row { align-items: flex-start; flex-direction: column; }
+  .model-actions { width: 100%; }
+}
+
+/* Boot splash (System Settings) */
+.system-settings .bootsplash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+.system-settings .bootsplash-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  text-align: left;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.system-settings .bootsplash-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.system-settings .bootsplash-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.system-settings .bootsplash-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #05070b;
+}
+.system-settings .bootsplash-card b { font-size: 11px; }
+.system-settings .bootsplash-card .settings-note { margin: 0; font-size: 9.5px; }
+.system-settings .bootsplash-preview {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  margin: 4px 0 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #05070b;
+}

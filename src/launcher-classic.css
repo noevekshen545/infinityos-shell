@@ -1,0 +1,616 @@
+/*
+ * Domicile launcher layer and the Classic Infinity application menu.
+ *
+ * The layer keeps the launcher above windows but below modals/lock screen.
+ * The Classic menu is independent of the full design packs: a sidebar with
+ * pinned applications and user-created folders, a search/all-apps area, and
+ * drag-and-drop folders.
+ */
+
+.launcher-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 99;
+  pointer-events: none;
+}
+
+.launcher-layer > * {
+  pointer-events: auto;
+}
+
+.desktop .launcher.layout-classic {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  inset: 0;
+  padding: 0 !important;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 60% at 18% 20%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    color-mix(in srgb, #02040a 62%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.desktop .launcher.layout-classic .launcher-window {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: 238px minmax(0, 1fr) !important;
+  width: min(1040px, calc(100vw - 40px)) !important;
+  height: min(700px, calc(100vh - 80px)) !important;
+  max-height: calc(100vh - 80px) !important;
+  margin: 0 !important;
+  align-self: center !important;
+  border-radius: 22px !important;
+  overflow: hidden !important;
+}
+
+.launcher-classic-side {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 10px 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background:
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 62%),
+    color-mix(in srgb, var(--surface-strong) 44%, transparent);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.launcher-classic-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 8px 12px;
+}
+
+.launcher-classic-logo {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  border-radius: 10px;
+  color: color-mix(in srgb, var(--accent) 72%, #ffffff);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 38%, transparent), color-mix(in srgb, var(--surface-strong) 84%, transparent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 5px 14px rgba(0, 0, 0, 0.2);
+}
+
+.launcher-classic-brand-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.launcher-classic-brand-copy b {
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+}
+
+.launcher-classic-brand-copy small {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launcher-classic-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.launcher-classic-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 2px;
+}
+
+.launcher-classic-block-head h2 {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.launcher-classic-add {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-dim);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.launcher-classic-add:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.launcher-classic-list,
+.launcher-classic-folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.launcher-classic-item {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--text-dim);
+  background: transparent;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.launcher-classic-item:hover {
+  border-color: var(--border);
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.launcher-classic-item .app-icon,
+.launcher-classic-item .letter-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.launcher-classic-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launcher-classic-empty,
+.launcher-classic-hint {
+  margin: 0;
+  padding: 4px 8px 2px;
+  color: var(--text-faint);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.launcher-classic-create {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  margin: 2px 4px;
+  padding: 6px 9px;
+  border: 1px dashed color-mix(in srgb, var(--border) 88%, var(--accent));
+  border-radius: 10px;
+  color: var(--text-faint);
+  background: transparent;
+  font-size: 10.5px;
+  cursor: pointer;
+  transition:
+    color var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.launcher-classic-create:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.launcher-classic-folder {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--surface-soft) 48%, transparent);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
+}
+
+.launcher-classic-folder:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-soft));
+  transform: translateY(-1px);
+}
+
+.launcher-classic-folder.drag-over,
+.launcher-classic-create.drag-over,
+.launcher-folder-popup.drag-over {
+  border-color: var(--accent) !important;
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-soft)) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent);
+}
+
+.launcher-classic-folder-icons {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-strong) 58%, transparent);
+}
+
+.launcher-classic-folder-icons .app-icon,
+.launcher-classic-folder-icons .letter-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.launcher-classic-folder-empty {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+}
+
+.launcher-classic-folder-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.launcher-classic-folder-copy b {
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launcher-classic-folder-copy small {
+  color: var(--text-faint);
+  font-size: 9px;
+}
+
+.launcher-classic-side-foot {
+  display: flex;
+  gap: 4px;
+  margin-top: auto;
+  padding: 10px 4px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.launcher-classic-tool {
+  display: inline-flex;
+  height: 32px;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-faint);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color var(--fast) var(--ease),
+    background var(--fast) var(--ease);
+}
+
+.launcher-classic-tool:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.launcher-classic-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.launcher-classic-main .launcher-search {
+  flex: none;
+}
+
+.launcher-classic-main .launcher-results {
+  flex: 1;
+  min-height: 0;
+}
+
+.launcher-classic-main .launcher-grid {
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+}
+
+.launcher-classic-main .launcher-footer {
+  flex: none;
+}
+
+.launcher-classic-main .launcher-tile.dragging,
+.launcher-folder-app.dragging {
+  opacity: 0.45;
+}
+
+.launcher-folder-popup {
+  position: absolute;
+  inset: 0 0 0 238px;
+  z-index: 6;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background:
+    radial-gradient(100% 80% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    color-mix(in srgb, var(--surface) 97%, transparent);
+  backdrop-filter: blur(22px) saturate(1.25);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  animation: launcher-folder-in 170ms var(--ease, ease);
+}
+
+@keyframes launcher-folder-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.launcher-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.launcher-folder-mark {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 10px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.launcher-folder-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.launcher-folder-title b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launcher-folder-title small {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.launcher-folder-close {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.launcher-folder-close:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.launcher-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 8px;
+  padding: 14px 0;
+}
+
+.launcher-folder-app {
+  position: relative;
+  min-width: 0;
+}
+
+.launcher-folder-open {
+  display: flex;
+  width: 100%;
+  min-height: 104px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 7px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--text);
+  background: transparent;
+  font-size: 10.5px;
+  cursor: pointer;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.launcher-folder-open:hover {
+  border-color: var(--border);
+  background: var(--surface-hover);
+}
+
+.launcher-folder-open .app-icon,
+.launcher-folder-open .letter-icon {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: 9px;
+}
+
+.launcher-folder-open span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launcher-folder-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #ffffff;
+  background: #e5484d;
+  opacity: 0;
+  cursor: pointer;
+  transform: scale(0.8);
+  transition:
+    opacity var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
+}
+
+.launcher-folder-app:hover .launcher-folder-remove {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.launcher-folder-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.launcher-folder-empty p {
+  max-width: 320px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.launcher-folder-hint {
+  margin: auto 0 0;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  color: var(--text-faint);
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+@media (max-width: 840px) {
+  .desktop .launcher.layout-classic .launcher-window {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .launcher-classic-side {
+    display: none;
+  }
+
+  .launcher-folder-popup {
+    inset: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .desktop .launcher.layout-classic .launcher-window {
+    width: calc(100vw - 20px) !important;
+    height: calc(100vh - 40px) !important;
+    max-height: calc(100vh - 40px) !important;
+    border-radius: 16px !important;
+  }
+
+  .launcher-classic-main .launcher-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .launcher-folder-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .launcher-classic-main .launcher-footer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launcher-folder-popup {
+    animation: none;
+  }
+
+  .launcher-classic-folder:hover {
+    transform: none;
+  }
+}

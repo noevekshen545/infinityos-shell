@@ -1,0 +1,928 @@
+import { appIcons } from "@domicile-desktop/system-apps/app-icons";
+import { ShellApi } from "./shell-api";
+import { dataDirs } from "@domicile-desktop/system-apps/data-dirs";
+import type { DesktopEntry } from "@domicile-desktop/system-apps/desktop-entry";
+import { installedApps } from "@domicile-desktop/system-apps/installed";
+import type { DomicileLike } from "./core";
+import { resultOr } from "./core";
+
+export type AppRecord = DesktopEntry & {
+  /** Stable key without `.desktop`, used by pins and running-window matching. */
+  key: string;
+  /** A resolved `data:` URL, or undefined until (unless) an icon is found. */
+  iconUrl?: string;
+  /** True for the built-in fallbacks the shell adds when discovery fails. */
+  fallback?: boolean;
+};
+
+const SHELL_APPS: readonly DesktopEntry[] = [
+  {
+    id: "infinity-files.desktop",
+    name: "Files",
+    comment: "Infinity file manager",
+    command: ["infinity-open", "--app", "files"],
+    exec: "infinity-open --app files",
+    mimeTypes: [],
+    words: "files folders manager",
+    icon: "infinity-files",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-monitor.desktop",
+    name: "Resource monitor",
+    comment: "Processes, CPU and memory",
+    command: ["infinity-open", "--app", "monitor"],
+    exec: "infinity-open --app monitor",
+    mimeTypes: [],
+    words: "monitor tasks processes cpu memory",
+    icon: "infinity-monitor",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-ai.desktop",
+    name: "AI Assistant",
+    comment: "Chat with the configured AI",
+    command: ["infinity-open", "--app", "ai"],
+    exec: "infinity-open --app ai",
+    mimeTypes: [],
+    words: "ai assistant chat agent llm",
+    icon: "infinity-ai",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-torrent.desktop",
+    name: "Torrents",
+    comment: "Download and seed torrents",
+    command: ["infinity-open", "--app", "torrent"],
+    exec: "infinity-open --app torrent",
+    mimeTypes: ["application/x-bittorrent"],
+    words: "torrent magnet download aria2 bittorrent yt-dlp media video music",
+    icon: "infinity-torrent",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-docker.desktop",
+    name: "Docker",
+    comment: "Containers, images and compose projects",
+    command: ["infinity-open", "--app", "docker"],
+    exec: "infinity-open --app docker",
+    mimeTypes: [],
+    words: "docker podman container image compose registry volume network",
+    icon: "infinity-docker",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-downloads.desktop",
+    name: "Downloads",
+    comment: "Download manager and torrent queue",
+    command: ["infinity-open", "--app", "downloads"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "downloads download manager torrent magnet files",
+    icon: "infinity-downloads",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-store.desktop",
+    name: "App Store",
+    comment: "Install and update applications",
+    command: ["infinity-open", "--app", "store"],
+    exec: "infinity-open --app store",
+    mimeTypes: [],
+    words: "store apps install update flatpak pacman aur",
+    icon: "infinity-store",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-snapshots.desktop",
+    name: "Snapshots",
+    comment: "System and configuration snapshots",
+    command: ["infinity-open", "--app", "snapshots"],
+    exec: "infinity-open --app snapshots",
+    mimeTypes: [],
+    words: "snapshots backup restore timeshift system",
+    icon: "infinity-snapshots",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-security.desktop",
+    name: "Security",
+    comment: "Antivirus, sandbox, integrity and audit",
+    command: ["infinity-open", "--app", "security"],
+    exec: "infinity-open --app security",
+    mimeTypes: [],
+    words: "security antivirus sandbox firejail integrity audit yara access",
+    icon: "infinity-security",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-optimizer.desktop",
+    name: "Optimization",
+    comment: "Cleanup, disk analysis and performance tuning",
+    command: ["infinity-open", "--app", "optimizer"],
+    exec: "infinity-open --app optimizer",
+    mimeTypes: [],
+    words: "optimization optimize cleanup bleachbit gdu fclones zram ananicy oomd performance speed",
+    icon: "infinity-optimizer",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-service.desktop",
+    name: "Service Center",
+    comment: "USB writer, data recovery and drive diagnostics",
+    command: ["infinity-open", "--app", "service"],
+    exec: "infinity-open --app service",
+    mimeTypes: [],
+    words: "service usb writer etcher iso image flash recovery foremost smart disk diagnostics",
+    icon: "infinity-service",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-vault.desktop",
+    name: "Passwords",
+    comment: "Encrypted local password vault",
+    command: ["infinity-open", "--app", "vault"],
+    exec: "infinity-open --app vault",
+    mimeTypes: [],
+    words: "passwords vault keepass secrets login encrypted",
+    icon: "infinity-vault",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-browser.desktop",
+    name: "Infinity Browser",
+    comment: "Tabs, bookmarks, passwords and Infinity AI",
+    command: ["infinity-open", "--app", "browser"],
+    exec: "infinity-open --app browser",
+    mimeTypes: [],
+    words: "browser web internet tabs bookmarks history passwords ai",
+    icon: "infinity-browser",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-webapps.desktop",
+    name: "Web Apps",
+    comment: "Install a site or local HTML page as an app",
+    command: ["infinity-open", "--app", "webapps"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "web apps pwa site install application html local file",
+    icon: "infinity-webapps",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-tools.desktop",
+    name: "Tools",
+    comment: "Boot, network, ports, cleanup, OCR and secrets",
+    command: ["infinity-open", "--app", "tools"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "tools utilities diagnostics boot network ports cleanup ocr checksum password totp",
+    icon: "infinity-tools",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-translator.desktop",
+    name: "Translator",
+    comment: "OCR image translation with text replacement",
+    command: ["infinity-open", "--app", "translator"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "translator translate ocr tesseract image text language перевести переводчик",
+    icon: "infinity-translator",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-calculator.desktop",
+    name: "Калькулятор",
+    comment: "Вычисления, история и научные функции",
+    command: ["infinity-open", "--app", "calculator"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "calculator calc калькулятор вычисления математика история scientific",
+    icon: "infinity-calculator",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-notepad.desktop",
+    name: "Notepad",
+    comment: "Plain text and Markdown",
+    command: ["infinity-open", "--app", "notepad"],
+    exec: "infinity-open",
+    mimeTypes: ["text/plain", "text/markdown", "text/x-markdown"],
+    words: "notepad text markdown editor блокнот текст маркдаун заметки",
+    icon: "infinity-notepad",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-pigment.desktop",
+    name: "Пигмент",
+    comment: "Графический редактор со слоями",
+    command: ["infinity-open", "--app", "pigment"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "pigment graphics editor paint draw layers image canvas редактор графика рисование слои изображения",
+    icon: "infinity-pigment",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-stopwatch.desktop",
+    name: "Секундомер",
+    comment: "Точный секундомер с кругами",
+    command: ["infinity-open", "--app", "stopwatch"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "stopwatch timer секундомер круги lap время",
+    icon: "infinity-stopwatch",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-timer.desktop",
+    name: "Таймер",
+    comment: "Обратный отсчёт с пресетами и сигналом",
+    command: ["infinity-open", "--app", "timer"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "timer countdown таймер обратный отсчёт минуты alarm",
+    icon: "infinity-timer",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-iplay.desktop",
+    name: "IPlay",
+    comment: "Windows games, Proton and DB compatibility",
+    command: ["infinity-open", "--app", "iplay"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "iplay istart games portproton proton wine steam windows exe db protondb configs",
+    icon: "infinity-iplay",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-decentralization.desktop",
+    name: "Infinity Social",
+    comment: "P2P friends, chat, feed and games",
+    command: ["infinity-open", "--app", "decentralization"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "decentralization decentralized p2p social chat friends messenger games invite chain mesh webRTC децентрализация друзья чат игры приглашение цепочка",
+    icon: "infinity-decentralization",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+];
+
+const FALLBACKS: readonly DesktopEntry[] = [
+  {
+    id: "foot.desktop",
+    name: "Terminal",
+    comment: "A terminal emulator",
+    command: ["foot"],
+    exec: "foot",
+    mimeTypes: [],
+    words: "terminal console shell foot",
+    icon: "utilities-terminal",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-files.desktop",
+    name: "Files",
+    comment: "Infinity file manager",
+    command: ["infinity-open", "--app", "files"],
+    exec: "infinity-open --app files",
+    mimeTypes: [],
+    words: "files folders manager",
+    icon: "infinity-files",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-monitor.desktop",
+    name: "Resource monitor",
+    comment: "Processes, CPU and memory",
+    command: ["infinity-open", "--app", "monitor"],
+    exec: "infinity-open --app monitor",
+    mimeTypes: [],
+    words: "monitor tasks processes cpu memory",
+    icon: "infinity-monitor",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-ai.desktop",
+    name: "AI Assistant",
+    comment: "Chat with the configured AI",
+    command: ["infinity-open", "--app", "ai"],
+    exec: "infinity-open --app ai",
+    mimeTypes: [],
+    words: "ai assistant chat agent llm",
+    icon: "infinity-ai",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-torrent.desktop",
+    name: "Torrents",
+    comment: "Download and seed torrents",
+    command: ["infinity-open", "--app", "torrent"],
+    exec: "infinity-open --app torrent",
+    mimeTypes: ["application/x-bittorrent"],
+    words: "torrent magnet download aria2 bittorrent yt-dlp media video music",
+    icon: "infinity-torrent",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-docker.desktop",
+    name: "Docker",
+    comment: "Containers, images and compose projects",
+    command: ["infinity-open", "--app", "docker"],
+    exec: "infinity-open --app docker",
+    mimeTypes: [],
+    words: "docker podman container image compose registry volume network",
+    icon: "infinity-docker",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-downloads.desktop",
+    name: "Downloads",
+    comment: "Download manager and torrent queue",
+    command: ["infinity-open", "--app", "downloads"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "downloads download manager torrent magnet files",
+    icon: "infinity-downloads",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-store.desktop",
+    name: "App Store",
+    comment: "Install and update applications",
+    command: ["infinity-open", "--app", "store"],
+    exec: "infinity-open --app store",
+    mimeTypes: [],
+    words: "store apps install update flatpak pacman aur",
+    icon: "infinity-store",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-snapshots.desktop",
+    name: "Snapshots",
+    comment: "System and configuration snapshots",
+    command: ["infinity-open", "--app", "snapshots"],
+    exec: "infinity-open --app snapshots",
+    mimeTypes: [],
+    words: "snapshots backup restore timeshift system",
+    icon: "infinity-snapshots",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-security.desktop",
+    name: "Security",
+    comment: "Antivirus, sandbox, integrity and audit",
+    command: ["infinity-open", "--app", "security"],
+    exec: "infinity-open --app security",
+    mimeTypes: [],
+    words: "security antivirus sandbox firejail integrity audit yara access",
+    icon: "infinity-security",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-optimizer.desktop",
+    name: "Optimization",
+    comment: "Cleanup, disk analysis and performance tuning",
+    command: ["infinity-open", "--app", "optimizer"],
+    exec: "infinity-open --app optimizer",
+    mimeTypes: [],
+    words: "optimization optimize cleanup bleachbit gdu fclones zram ananicy oomd performance speed",
+    icon: "infinity-optimizer",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-service.desktop",
+    name: "Service Center",
+    comment: "USB writer, data recovery and drive diagnostics",
+    command: ["infinity-open", "--app", "service"],
+    exec: "infinity-open --app service",
+    mimeTypes: [],
+    words: "service usb writer etcher iso image flash recovery foremost smart disk diagnostics",
+    icon: "infinity-service",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-vault.desktop",
+    name: "Passwords",
+    comment: "Encrypted local password vault",
+    command: ["infinity-open", "--app", "vault"],
+    exec: "infinity-open --app vault",
+    mimeTypes: [],
+    words: "passwords vault keepass secrets login encrypted",
+    icon: "infinity-vault",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "infinity-webapps.desktop",
+    name: "Web Apps",
+    comment: "Install a site or local HTML page as an app",
+    command: ["infinity-open", "--app", "webapps"],
+    exec: "infinity-open",
+    mimeTypes: [],
+    words: "web apps pwa site install application html local file",
+    icon: "infinity-webapps",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "zen-browser.desktop",
+    name: "Zen Browser",
+    comment: "Browse the web",
+    command: ["zen-browser"],
+    exec: "zen-browser",
+    mimeTypes: [],
+    words: "browser web internet zen firefox",
+    icon: "zen-browser",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+  {
+    id: "gnome-control-center.desktop",
+    name: "Settings",
+    comment: "Configure the system",
+    command: ["gnome-control-center"],
+    exec: "gnome-control-center",
+    mimeTypes: [],
+    words: "settings control center preferences",
+    icon: "infinity-settings",
+    preview: undefined,
+    terminal: undefined,
+    windowClass: undefined,
+  },
+];
+
+export const keyOf = (id: string): string => id.replace(/\.desktop$/i, "");
+
+export const sameApp = (first: string, second: string): boolean =>
+  keyOf(first).toLowerCase() === keyOf(second).toLowerCase();
+
+/**
+ * Apps that belong to Domicile's own reference shells.  InfinityOS ships its
+ * own launcher, Settings, history, screenshot, recorder and power controls, so
+ * the upstream copies would be duplicate or unusable entries in our menu.
+ * The files stay installed: Domicile's session and portals still need them.
+ */
+export const HIDDEN_APP_IDS: ReadonlySet<string> = new Set([
+  "domicile-settings.desktop",
+  "domicile-history.desktop",
+  "domicile-screenshot.desktop",
+  "domicile-screen-record.desktop",
+  "domicile-logout.desktop",
+  "domicile-reboot.desktop",
+  "domicile-shutdown.desktop",
+  "domicile-open-url.desktop",
+  "domicile-session.desktop",
+]);
+
+export const isHiddenApp = (id: string): boolean =>
+  HIDDEN_APP_IDS.has(id.toLowerCase()) || HIDDEN_APP_IDS.has(`${keyOf(id).toLowerCase()}.desktop`);
+
+/**
+ * System, configuration, diagnostic and duplicate apps that should not clutter
+ * the launcher's browse grid.  They stay in the catalog, so an explicit search
+ * still finds them, the shell can launch them from Settings, and a user can pin
+ * them if they want them on the dock.
+ */
+export const SEARCH_ONLY_APP_IDS: ReadonlySet<string> = new Set([
+  "nm-connection-editor.desktop",
+  "blueman-adapters.desktop",
+  "blueman-manager.desktop",
+  "system-config-printer.desktop",
+  "cups.desktop",
+  "fcitx5-configtool.desktop",
+  "qt6ct.desktop",
+  "yad-settings.desktop",
+  "yad-icon-browser.desktop",
+  "gparted.desktop",
+  "org.gnome.diskutility.desktop",
+  "org.gnome.systemmonitor.desktop",
+  "gnome-system-monitor-kde.desktop",
+  "timeshift-gtk.desktop",
+  "org.bleachbit.bleachbit.desktop",
+  "btop.desktop",
+  "lf.desktop",
+  "lstopo.desktop",
+  "qv4l2.desktop",
+  "qvidcap.desktop",
+  "footclient.desktop",
+  "foot-server.desktop",
+  "transmission-gtk.desktop",
+  "org.gnome.eog.desktop",
+  "calamares.desktop",
+]);
+
+export const isSearchOnlyApp = (id: string): boolean =>
+  SEARCH_ONLY_APP_IDS.has(id.toLowerCase()) ||
+  SEARCH_ONLY_APP_IDS.has(`${keyOf(id).toLowerCase()}.desktop`);
+
+/**
+ * Russian search aliases for the shell apps.  The SDK reads only unlocalized
+ * desktop keys, and several InfinityOS apps ship without a desktop file, so
+ * their names stay English.  Adding these aliases keeps the launcher findable
+ * in both UI languages without changing the visible app name.
+ */
+const RU_WORDS: Readonly<Record<string, string>> = {
+  "infinity-files": "файлы папки проводник",
+  "infinity-monitor": "монитор процессы память",
+  "infinity-ai": "ии ассистент чат",
+  "infinity-torrent": "торрент торренты раздача скачать загрузка magnet",
+  "infinity-store": "магазин приложения установка обновления",
+  "infinity-snapshots": "снимки резервные копии восстановление",
+  "infinity-security": "безопасность антивирус защита",
+  "infinity-optimizer": "оптимизация очистка ускорение",
+  "infinity-service": "сервис usb восстановление диски",
+  "infinity-vault": "пароли хранилище секреты",
+  "infinity-browser": "браузер интернет вкладки",
+  "infinity-webapps": "веб приложения сайты",
+  "infinity-tools": "инструменты диагностика утилиты",
+  "infinity-translator": "переводчик перевод картинка текст",
+  "infinity-pigment": "пигмент графика редактор рисование слои изображения",
+  "infinity-iplay": "игры windows proton protondb конфиги запуск",
+  "infinity-istart": "игры windows",
+  "infinity-decentralization": "социальная сеть друзья чат",
+};
+
+const withAliases = (entry: DesktopEntry): DesktopEntry => {
+  const extra = RU_WORDS[keyOf(entry.id)];
+  if (extra === undefined || extra === "") return entry;
+  return { ...entry, words: `${entry.words} ${extra}`.trim() };
+};
+
+/**
+ * Merge installed desktop entries with the shell's own apps.  Exported so a
+ * test can prove that Torrents and the other shell-only apps survive app
+ * discovery instead of silently disappearing from the launcher.
+ */
+export function mergeCatalogEntries(installed: readonly DesktopEntry[]): DesktopEntry[] {
+  const visible = installed.filter((entry) => !isHiddenApp(entry.id));
+  const found = visible.length > 0 ? visible : FALLBACKS;
+  const withShellApps = [...found];
+  for (const shellApp of SHELL_APPS) {
+    const id = shellApp.id.toLowerCase();
+    const marker = shellApp.command.join(" ").toLowerCase();
+    if (
+      !withShellApps.some(
+        (app) =>
+          app.id.toLowerCase() === id ||
+          app.command.join(" ").toLowerCase().includes(marker),
+      )
+    ) {
+      withShellApps.push(shellApp);
+    }
+  }
+  return withShellApps.map(withAliases);
+}
+
+/** Installed applications plus icon resolution, shared by the launcher and dock. */
+export class AppCatalog {
+  private apps: AppRecord[] = [];
+  private byKey = new Map<string, AppRecord>();
+  private iconLookup: ((name: string) => Promise<unknown>) | null = null;
+  private iconRetry = 0;
+  private iconCache = new Map<string, string | undefined>();
+  private readonly iconCacheLimit = 512;
+  private listeners = new Set<() => void>();
+  private loading: Promise<void> | null = null;
+  private dataDirs: string[] = [];
+  private readonly domicile: DomicileLike;
+  private readonly run: ((argv: string[]) => Promise<string>) | undefined;
+
+  constructor(domicile: DomicileLike, run?: (argv: string[]) => Promise<string>) {
+    this.domicile = domicile;
+    this.run = run;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  list(): readonly AppRecord[] {
+    return this.apps;
+  }
+
+  get(key: string): AppRecord | undefined {
+    return this.byKey.get(keyOf(key).toLowerCase());
+  }
+
+  /** Find by desktop-file ID, Wayland app_id or window class. */
+  findForWindow(desktopId: string | undefined, windowClass?: string): AppRecord | undefined {
+    for (const id of [desktopId, windowClass]) {
+      if (id === undefined || id === "") continue;
+      const direct = this.get(id);
+      if (direct !== undefined) return direct;
+      for (const app of this.apps) {
+        if (app.windowClass !== undefined && sameApp(app.windowClass, id)) return app;
+        if (sameApp(app.id, id)) return app;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Resolve the app behind a window. Domicile's own browser windows use the
+   * internal desktop id "browser"; app windows may omit desktopId but carry an
+   * appId. Both still deserve the real icon in the titlebar, dock and ring.
+   */
+  findForManagedWindow(window: { desktopId?: string; appId?: string }): AppRecord | undefined {
+    const desktopId = window.desktopId === "browser" ? "infinity-browser" : window.desktopId ?? "";
+    return this.findForWindow(
+      desktopId !== "" ? desktopId : window.appId,
+      window.appId ?? desktopId,
+    );
+  }
+
+  async load(): Promise<void> {
+    if (this.loading !== null) return this.loading;
+    // A rejected load must not poison this.loading for the rest of the
+    // session; the next launcher open is allowed to retry.
+    const loading = this.doLoad()
+      .catch((error) => {
+        console.warn("infinity-domicile: app catalog load failed", error);
+      })
+      .finally(() => {
+        if (this.loading === loading) this.loading = null;
+      });
+    this.loading = loading;
+    return loading;
+  }
+
+  private async doLoad(): Promise<void> {
+    let dirs: string[] = [];
+    try {
+      dirs = resultOr(await dataDirs(this.domicile as never), [] as string[]);
+    } catch (error) {
+      console.warn("infinity-domicile: data dirs failed, using defaults", error);
+    }
+    if (dirs.length === 0) {
+      dirs = [".local/share", "/usr/local/share", "/usr/share"];
+    }
+    this.dataDirs = dirs;
+
+    let installed: DesktopEntry[] = [];
+    try {
+      installed = resultOr(
+        await installedApps(this.domicile as never, dirs),
+        [] as DesktopEntry[],
+      );
+    } catch (error) {
+      console.warn("infinity-domicile: app discovery failed, using fallbacks", error);
+    }
+    this.apps = mergeCatalogEntries(installed)
+      .map((entry) => ({ ...entry, key: keyOf(entry.id) }))
+      .sort((first, second) => first.name.localeCompare(second.name));
+    this.byKey = new Map(this.apps.map((app) => [app.key.toLowerCase(), app]));
+    try {
+      this.iconLookup = appIcons(
+        this.domicile as never,
+        dirs,
+        ["apps", "places", "devices", "legacy", "categories"],
+        { size: 64, theme: "Adwaita" },
+      ) as unknown as (name: string) => Promise<unknown>;
+    } catch (error) {
+      console.warn("infinity-domicile: icon lookup failed", error);
+      this.iconLookup = null;
+    }
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch (error) {
+        // One broken dock/widget renderer must not stop the catalogue or
+        // reject the shared load promise for every later caller.
+        console.warn("infinity-domicile: app catalog listener failed", error);
+      }
+    }
+    // Icons are resolved in the background so the launcher opens at once.
+    void this.resolveIcons();
+  }
+
+  /**
+   * Resolve icons through the local shell API as well as the SDK.  The SDK's
+   * filesystem adapter is not available in every engine build; the API uses
+   * the same icon theme but always returns a data URL the page can draw.
+   */
+  private async resolveBackendIcons(): Promise<void> {
+    if (this.run === undefined) return;
+    const names = [...new Set(this.apps.map((app) => app.icon).filter(
+      (name): name is string => typeof name === "string" && name !== "",
+    ))];
+    if (names.length === 0) return;
+    const api = new ShellApi({ run: this.run });
+    for (let offset = 0; offset < names.length; offset += 8) {
+      const chunk = names.slice(offset, offset + 8);
+      try {
+        const response = await api.get<Record<string, unknown>>(
+          `/api/icons?names=${encodeURIComponent(chunk.join(","))}`,
+        );
+        if (!response.ok) continue;
+        const icons = response.value !== null && typeof response.value === "object"
+          ? (response.value as Record<string, unknown>).icons
+          : null;
+        if (icons === null || typeof icons !== "object") continue;
+        for (const app of this.apps) {
+          const url = (icons as Record<string, unknown>)[app.icon ?? ""];
+          if (typeof url !== "string" || url === "") continue;
+          this.cacheIcon(app.key, url);
+          app.iconUrl = url;
+        }
+      } catch {
+        // The shell server may still be starting. Retry below.
+      }
+    }
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Keep the icon cache bounded; icons are small but a long session can grow it. */
+  private cacheIcon(key: string, url: string | undefined): void {
+    this.iconCache.delete(key);
+    this.iconCache.set(key, url);
+    while (this.iconCache.size > this.iconCacheLimit) {
+      const oldest = this.iconCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.iconCache.delete(oldest);
+    }
+  }
+
+  /** Ask for icons again, for example when the launcher opens. */
+  ensureIcons(): void {
+    if (this.apps.every((app) => app.icon === undefined || app.icon === "" || app.iconUrl)) {
+      return;
+    }
+    this.iconRetry = 0;
+    void this.resolveIcons();
+  }
+
+  /** Re-resolve icons after the system icon theme changes. */
+  reloadIcons(): void {
+    this.iconCache.clear();
+    for (const app of this.apps) app.iconUrl = undefined;
+    for (const listener of this.listeners) listener();
+    void this.resolveIcons();
+  }
+
+  /** Resolve icons in parallel, informing the UI as each arrives. */
+  private scheduleIconRetry(): void {
+    const pending = this.apps.some(
+      (app) =>
+        app.icon !== undefined && app.icon !== "" &&
+        (app.iconUrl === undefined || app.iconUrl === ""),
+    );
+    if (!pending || this.iconRetry >= 15) return;
+    this.iconRetry += 1;
+    const delay = Math.min(5000, 1000 + this.iconRetry * 400);
+    window.setTimeout(() => void this.resolveIcons(), delay);
+  }
+
+  private async resolveIcons(): Promise<void> {
+    try {
+      await this.resolveBackendIcons();
+    } catch {
+      // A backend miss must not stop the SDK lookup or the retry timer.
+    }
+    if (this.iconLookup === null) {
+      this.scheduleIconRetry();
+      return;
+    }
+    const lookup = this.iconLookup;
+    await Promise.all(
+      this.apps.map(async (app) => {
+        const name = app.icon;
+        if (name === undefined || name === "" || this.iconCache.has(app.key)) return;
+        try {
+          const result = (await lookup(name)) as {
+            isOk?: () => boolean;
+            unwrap?: () => { isSome?: () => boolean; unwrap?: () => string } | null;
+          };
+          let url: string | undefined;
+          if (result?.isOk?.() === true && result.unwrap !== undefined) {
+            const option = result.unwrap();
+            if (option?.isSome?.() === true && option.unwrap !== undefined) {
+              url = option.unwrap();
+            }
+          }
+          this.cacheIcon(app.key, url);
+          app.iconUrl = url;
+          if (url !== undefined) {
+            for (const listener of this.listeners) listener();
+          }
+        } catch {
+          this.cacheIcon(app.key, undefined);
+        }
+      }),
+    );
+    this.scheduleIconRetry();
+  }
+
+  /** Trigger a resolve for an app that was not in the initial list. */
+  async iconFor(app: AppRecord): Promise<string | undefined> {
+    if (app.iconUrl !== undefined) return app.iconUrl;
+    const cached = this.iconCache.get(app.key);
+    if (cached !== undefined || this.iconCache.has(app.key)) return cached;
+    if (app.icon === undefined || app.icon === "" || this.iconLookup === null) return undefined;
+    try {
+      const result = (await this.iconLookup(app.icon)) as {
+        isOk?: () => boolean;
+        unwrap?: () => { isSome?: () => boolean; unwrap?: () => string } | null;
+      };
+      let url: string | undefined;
+      if (result?.isOk?.() === true && result.unwrap !== undefined) {
+        const option = result.unwrap();
+        if (option?.isSome?.() === true && option.unwrap !== undefined) url = option.unwrap();
+      }
+      this.cacheIcon(app.key, url);
+      app.iconUrl = url;
+      if (url !== undefined) {
+        for (const listener of this.listeners) listener();
+      }
+      return url;
+    } catch {
+      this.cacheIcon(app.key, undefined);
+      return undefined;
+    }
+  }
+}
+
+export const pinnedApps = (
+  catalog: AppCatalog,
+  pinned: readonly string[],
+): AppRecord[] =>
+  pinned
+    .map((key) => catalog.get(key))
+    .filter((app): app is AppRecord => app !== undefined);

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=InfinityOS
+Comment=InfinityOS desktop
+Exec=/usr/local/bin/infinity-domicile-session
+TryExec=/usr/bin/domicile
+Type=Application
+DesktopNames=InfinityOS;Infinity

@@ -1,0 +1,350 @@
+/* Live constructor layout: declarative zones on top of the native shell. */
+
+.constructor-layout-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.constructor-layout-layer.is-active {
+  pointer-events: none;
+}
+
+.constructor-layout-layer .cl-zone {
+  pointer-events: auto;
+}
+
+.desktop.constructor-layout-active .panel-layer,
+.desktop.constructor-layout-active .panel-extra-layer,
+.desktop.constructor-layout-active .dock-layer,
+.desktop.constructor-layout-active .dock-extra-layer {
+  display: none !important;
+}
+
+.constructor-popover-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 85;
+  pointer-events: none;
+}
+
+.constructor-launcher-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+
+.constructor-launcher-layer.is-open {
+  pointer-events: auto;
+}
+
+.cl-node {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cl-panel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  overflow: visible;
+}
+
+.cl-panel.cl-panel-left,
+.cl-panel.cl-panel-right {
+  flex-direction: column;
+  justify-content: center;
+}
+
+.cl-dock {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.cl-dock.cl-dock-left,
+.cl-dock.cl-dock-right {
+  flex-direction: column;
+}
+
+.cl-row {
+  display: flex;
+  align-items: center;
+}
+
+.cl-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.cl-grid {
+  display: grid;
+}
+
+.cl-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  flex: 0 0 auto;
+  border-style: solid;
+  border-width: 0;
+  transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+}
+
+.cl-button:hover {
+  filter: brightness(1.08);
+}
+
+.cl-button:active {
+  transform: scale(0.97);
+}
+
+.cl-button-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cl-button-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-button.is-on {
+  color: var(--accent, #7aa2ff);
+}
+
+.cl-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: #ff6b5e;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+}
+
+.cl-label {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.cl-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-slider {
+  display: grid;
+  grid-template-columns: minmax(46px, auto) 42px minmax(60px, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 150px;
+}
+
+.cl-slider-value {
+  color: var(--text-dim, rgba(238, 242, 255, 0.62));
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cl-slider-track {
+  position: relative;
+  height: 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text, #fff) 18%, transparent);
+  overflow: hidden;
+}
+
+.cl-slider-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  border-radius: inherit;
+  background: var(--accent, #7aa2ff);
+}
+
+.cl-separator {
+  width: 1px;
+  height: 55%;
+  flex: 0 0 auto;
+  background: var(--border, rgba(255, 255, 255, 0.12));
+}
+
+.cl-spacer {
+  flex: 1 1 auto;
+}
+
+.cl-has-overlay::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.constructor-popover-layer .cl-popover {
+  position: fixed;
+  pointer-events: auto;
+  top: 0;
+  left: 0;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  filter: drop-shadow(0 18px 50px rgba(0, 0, 0, 0.36));
+}
+
+.cl-launcher-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 5, 10, 0.46);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.cl-launcher-sheet {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  width: min(620px, 90vw);
+  max-height: min(80vh, 640px);
+  overflow: auto;
+  background: var(--surface-strong, #0c121e);
+}
+
+.cl-launcher-sheet .cl-button-content {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cl-launcher-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.cl-launcher-menu .cl-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .cl-launcher-sheet {
+    width: calc(100vw - 24px);
+  }
+
+  .cl-launcher-menu .cl-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.cl-launcher-search {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.cl-launcher-search::placeholder {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.cl-button[hidden] {
+  display: none !important;
+}
+
+.constructor-layout-layer [hidden],
+.constructor-popover-layer [hidden],
+.constructor-launcher-layer [hidden] {
+  display: none !important;
+}
+
+.constructor-launcher-layer [data-cl-search-hidden="true"] {
+  display: none !important;
+}
+
+.cl-free {
+  position: relative;
+}
+
+.cl-launcher-sheet {
+  max-width: calc(100vw - 24px) !important;
+}
+
+@media (max-width: 760px) {
+  .cl-launcher-menu .cl-grid {
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)) !important;
+  }
+}
+
+.cl-search-field {
+  padding: 0 12px !important;
+}
+
+.cl-search-field .cl-launcher-search {
+  height: 100%;
+}
+
+.cl-launcher-empty {
+  padding: 18px 12px;
+  color: inherit;
+  opacity: 0.72;
+  font-size: 12px;
+  text-align: center;
+}
+
+.cl-slider-track {
+  overflow: visible;
+}
+
+.cl-slider-track::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+
+.cl-button:focus-visible,
+.cl-slider-track:focus-visible,
+.cl-launcher-search:focus-visible {
+  outline: 2px solid var(--accent, #7aa2ff);
+  outline-offset: 2px;
+}
+
+.constructor-popover-layer .cl-popover .cl-slider {
+  width: 100% !important;
+}
+
+.cl-launcher-sheet > * {
+  max-width: 100%;
+  box-sizing: border-box;
+}

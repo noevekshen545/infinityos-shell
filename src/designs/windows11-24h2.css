@@ -1,0 +1,288 @@
+/* Windows 11 24H2 finish.
+   The taskbar is a centered icon bar, Start is a floating acrylic flyout
+   above it, and the window chrome follows the current Segoe / Mica language. */
+
+[data-shell-design="windows11"] {
+  --window-radius: 8px !important;
+  --titlebar-height: 32px !important;
+  --win11-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans", system-ui, sans-serif;
+}
+
+/* Taskbar: one centered group, with tray and clock pinned to the right. */
+
+[data-shell-design="windows11"] .panel {
+  display: flex !important;
+  align-items: center !important;
+  padding: 0 8px !important;
+}
+
+[data-shell-design="windows11"] .panel-left {
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  z-index: 2;
+  display: flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  height: 40px !important;
+  max-width: calc(100vw - 260px) !important;
+  transform: translate(-50%, -50%) !important;
+}
+
+/* Windows 11 normally centres Start + pinned apps.  This opt-in restores the
+   classic Windows 10/11-left taskbar without changing the right-side tray. */
+[data-shell-design="windows11"][data-win11-menu="left"] .panel-left,
+[data-win11-menu="left"] [data-shell-design="windows11"] .panel-left {
+  left: 8px !important;
+  transform: translateY(-50%) !important;
+  justify-content: flex-start !important;
+  max-width: calc(100vw - 260px) !important;
+}
+
+[data-shell-design="windows11"] .panel-left .panel-brand {
+  flex: none;
+}
+
+[data-shell-design="windows11"] .panel-left .workspaces {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  width: auto !important;
+  max-width: calc(100vw - 372px) !important;
+  height: 40px !important;
+  margin: 0 !important;
+  transform: none !important;
+}
+
+[data-shell-design="windows11"] .panel-left .workspace-overview {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  transform: none !important;
+}
+
+[data-shell-design="windows11"] .panel-left .panel-clock {
+  display: none !important;
+}
+
+[data-shell-design="windows11"] .panel-right {
+  order: 2;
+  margin-left: auto !important;
+}
+
+[data-shell-design="windows11"] .panel-center {
+  order: 3;
+  flex: none;
+  margin-left: 0 !important;
+}
+
+[data-shell-design="windows11"] .panel-clock {
+  min-width: 92px;
+  padding: 0 10px;
+}
+
+/* Running applications sit beside Start and the workspace strip. */
+[data-shell-design="windows11"] .panel-tasks {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 40px;
+  min-width: 0;
+  max-width: min(40vw, 560px);
+  overflow: hidden;
+}
+
+[data-shell-design="windows11"] .panel-task {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--win11-text);
+  transition: background 80ms ease, opacity 80ms ease;
+}
+
+[data-shell-design="windows11"] .panel-task:hover {
+  background: var(--win11-hover);
+}
+
+[data-shell-design="windows11"] .panel-task.active {
+  background: var(--win11-active);
+}
+
+[data-shell-design="windows11"] .panel-task.minimized {
+  opacity: 0.62;
+}
+
+[data-shell-design="windows11"] .panel-task img,
+[data-shell-design="windows11"] .panel-task .letter-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  object-fit: contain;
+  font-size: 10px;
+}
+
+[data-shell-design="windows11"] .panel-task::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--win11-logo);
+  transform: translateX(-50%);
+}
+
+[data-shell-design="windows11"] .panel-task.minimized::after {
+  width: 6px;
+}
+
+[data-shell-design="windows11"] .panel-task-count {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: var(--win11-logo);
+  color: #071018;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+}
+
+/* Start: a centered, floating acrylic panel with all four corners. */
+
+[data-shell-design="windows11"] .launcher {
+  align-items: flex-end !important;
+  justify-content: center !important;
+  padding: 0 8px 60px !important;
+}
+
+/* Left Start: the flyout follows the button instead of staying centered. */
+[data-shell-design="windows11"][data-win11-menu="left"] .launcher,
+[data-win11-menu="left"] [data-shell-design="windows11"] .launcher {
+  justify-content: flex-start !important;
+}
+
+[data-shell-design="windows11"][data-win11-menu="left"] .launcher-window,
+[data-win11-menu="left"] [data-shell-design="windows11"] .launcher-window {
+  transform-origin: bottom left;
+}
+
+[data-shell-design="windows11"] .launcher-window,
+[data-shell-design="windows11"] .desktop[data-launcher="compact"] .launcher-window {
+  width: min(640px, calc(100vw - 16px)) !important;
+  height: min(680px, calc(100vh - 76px)) !important;
+  max-height: calc(100vh - 76px) !important;
+  border: 1px solid var(--win11-border-strong) !important;
+  border-bottom: 1px solid var(--win11-border-strong) !important;
+  border-radius: 8px !important;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, #ffffff 3%, transparent), transparent 38%),
+    var(--launcher-bg, var(--win11-flyout-bg)) !important;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.38),
+    0 2px 12px rgba(0, 0, 0, 0.22) !important;
+  transform-origin: bottom center;
+}
+
+[data-shell-design="windows11"] .launcher-search {
+  margin-top: 16px;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: 2px 4px !important;
+}
+
+[data-shell-design="windows11"] .launcher-section:first-of-type .launcher-tile {
+  min-height: 86px;
+  padding: 10px 4px 8px;
+}
+
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 2px 8px !important;
+}
+
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-tile {
+  min-height: 52px;
+  padding: 8px;
+}
+
+[data-shell-design="windows11"] .launcher-section:not(:first-of-type) .launcher-app-text small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-shell-design="windows11"] .launcher-footer {
+  height: 60px;
+  padding: 0 24px;
+}
+
+/* Window chrome: Mica surface, flat 32px caption, 46px caption buttons. */
+
+[data-shell-design="windows11"] .window {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, #ffffff 4%, transparent), transparent 28%),
+    var(--window-bg, var(--win11-window-bg)) !important;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.38),
+    0 2px 12px rgba(0, 0, 0, 0.22) !important;
+}
+
+[data-shell-design="windows11"] .window .titlebar {
+  padding-left: 12px !important;
+  background: transparent !important;
+}
+
+[data-shell-design="windows11"] .window .window-title {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+[data-shell-design="windows11"] .window .window-button {
+  width: 46px;
+  height: 32px;
+}
+
+[data-shell-design="windows11"] .window .window-body,
+[data-shell-design="windows11"] .window .window-surface.shell-surface {
+  background: color-mix(in srgb, var(--win11-window-bg) 97%, transparent) !important;
+}
+
+/* Flyouts sit above the taskbar, not against the screen edge. */
+
+[data-shell-design="windows11"] .popover,
+[data-shell-design="windows11"] .popover-calendar {
+  bottom: 60px !important;
+  border-radius: 8px !important;
+}
+
+@media (max-width: 760px) {
+  [data-shell-design="windows11"] .panel-left {
+    max-width: calc(100vw - 190px) !important;
+  }
+
+  [data-shell-design="windows11"] .panel-left .workspaces {
+    max-width: calc(100vw - 300px) !important;
+  }
+
+  [data-shell-design="windows11"] .panel-clock {
+    min-width: 0;
+  }
+}

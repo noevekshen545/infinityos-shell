@@ -1,0 +1,531 @@
+/* Production store components that are not part of the standalone mockup. */
+.store-app {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.store-app::before {
+  position: absolute;
+}
+
+.store-app .workspace {
+  min-height: 0;
+}
+
+.store-app .store-status-wrap {
+  flex: none;
+  padding: 9px 28px 0;
+}
+
+.store-app .store-status {
+  margin: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-app .content {
+  padding-top: 18px;
+}
+
+/* Popular bento: the mockup uses fixed grid areas; production fills them
+   dynamically, so cards get spans instead. */
+.store-app .bento {
+  grid-template-areas: none;
+  grid-auto-rows: 92px;
+  grid-auto-flow: dense;
+}
+
+.store-app .bento-card {
+  grid-area: auto !important;
+}
+
+.store-app .bento-card.is-hero { grid-column: span 2; grid-row: span 3; }
+.store-app .bento-card.is-featured { grid-column: span 2; grid-row: span 2; }
+.store-app .bento-card.is-medium { grid-column: span 2; grid-row: span 1; }
+.store-app .bento-card.is-small,
+.store-app .bento-card.is-slim { grid-column: span 1; grid-row: span 1; }
+
+.store-app .bento-card.is-small .bento-bottom,
+.store-app .bento-card.is-slim .bento-bottom {
+  position: static;
+  display: flex;
+  align-items: flex-end;
+}
+
+.store-app .bento-card.is-small .bento-actions,
+.store-app .bento-card.is-slim .bento-actions {
+  position: static;
+  margin-left: auto;
+}
+
+.store-app .bento-card.is-hero .bento-bottom,
+.store-app .bento-card.is-featured .bento-bottom {
+  align-items: flex-end;
+}
+
+/* Cards ---------------------------------------------------------------- */
+.store-app .app-icon,
+.store-app .bento-icon {
+  position: relative;
+  overflow: hidden;
+}
+
+.store-app .app-icon .catalog-icon-img,
+.store-app .bento-icon .catalog-icon-img {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, .035);
+}
+
+.store-app .app-icon.has-icon .catalog-icon-letter,
+.store-app .bento-icon .catalog-icon-img + .catalog-icon-letter {
+  visibility: hidden;
+}
+
+.store-app .catalog-icon-letter {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.store-app .bento-icon .catalog-icon-letter { font-size: 21px; }
+.store-app .bento-card.is-hero .bento-icon .catalog-icon-letter { font-size: 27px; }
+
+.store-app .app-card,
+.store-app .bento-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 320px;
+}
+
+.store-app .app-card .bento-actions,
+.store-app .app-card .install-btn {
+  flex: none;
+}
+
+.store-app .app-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.store-app .install-btn[disabled] {
+  opacity: .48;
+  cursor: default;
+}
+
+.store-app .install-btn .ico {
+  width: 12px;
+  height: 12px;
+}
+
+/* Search results ------------------------------------------------------- */
+.store-app .search-results {
+  margin-top: 18px;
+}
+
+.store-app .search-results .catalog-grid {
+  margin-top: 12px;
+}
+
+.store-app .store-more {
+  display: flex;
+  justify-content: center;
+  padding: 26px 0 4px;
+}
+
+/* Updates -------------------------------------------------------------- */
+.store-app .update-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.store-app .update-row,
+.store-app .installed-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .028), rgba(255, 255, 255, .01));
+}
+
+.store-app .update-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--cyan);
+  background: rgba(103, 215, 232, .08);
+}
+
+.store-app .update-copy,
+.store-app .installed-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.store-app .update-copy b,
+.store-app .installed-copy b {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-app .update-copy span,
+.store-app .installed-copy span {
+  color: var(--faint);
+  font-size: 8.5px;
+}
+
+.store-app .installed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.store-app .installed-row .store-badge {
+  flex: none;
+}
+
+/* Repositories --------------------------------------------------------- */
+.store-app .repo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.store-app .repo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(18, 28, 47, .72), rgba(9, 15, 27, .93));
+}
+
+.store-app .repo-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.store-app .repo-head .ico {
+  color: var(--cyan);
+}
+
+.store-app .repo-list {
+  max-height: 150px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  color: var(--dim);
+  background: rgba(0, 0, 0, .22);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.store-app .repo-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 6px;
+}
+
+.store-app .store-input {
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  background: rgba(4, 8, 15, .55);
+  font-size: 9.5px;
+}
+
+.store-app .repo-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.store-app .store-hint {
+  margin: 0;
+  color: var(--faint);
+  font-size: 8.5px;
+  line-height: 1.5;
+}
+
+.store-app .store-status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.store-app .store-health {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 23px;
+  padding: 0 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  color: var(--faint);
+  background: rgba(255, 255, 255, .02);
+  font-size: 8px;
+}
+
+.store-app .store-health.good {
+  color: var(--green);
+  border-color: rgba(74, 222, 155, .2);
+  background: rgba(74, 222, 155, .05);
+}
+
+.store-app .store-health.warn {
+  color: var(--amber);
+  border-color: rgba(255, 191, 105, .2);
+  background: rgba(255, 191, 105, .05);
+}
+
+.store-app .store-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 21px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--faint);
+  font-size: 7.5px;
+  white-space: nowrap;
+}
+
+.store-app .store-badge.good {
+  color: var(--green);
+  border-color: rgba(74, 222, 155, .2);
+  background: rgba(74, 222, 155, .05);
+}
+
+/* Job panel ------------------------------------------------------------ */
+.store-app .store-job {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  left: 270px;
+  z-index: 8;
+  display: none;
+  padding: 10px 12px;
+  border: 1px solid rgba(103, 215, 232, .25);
+  border-radius: 12px;
+  background: rgba(8, 13, 22, .94);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .42);
+  backdrop-filter: blur(16px);
+}
+
+.store-app .store-job.active { display: block; }
+
+.store-app .store-job-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.store-app .store-job-head b { font-size: 10px; }
+.store-app .store-job-head span { color: var(--faint); font-size: 8px; }
+.store-app .store-job-head .text-btn { margin-left: auto; }
+
+.store-app .store-job-output {
+  max-height: 110px;
+  margin: 6px 0 0;
+  overflow: auto;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+/* Package details ------------------------------------------------------ */
+.store-app .store-detail-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(3, 7, 13, .68);
+  backdrop-filter: blur(8px);
+}
+
+.store-app .store-detail-panel {
+  width: min(680px, 100%);
+  max-height: min(720px, 88%);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(160deg, #0c1628, #080d18);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, .5);
+}
+
+.store-app .store-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.store-app .store-detail-head h3 { margin: 3px 0 0; font-size: 20px; letter-spacing: -.03em; }
+.store-app .store-detail-grid { display: grid; gap: 5px; }
+.store-app .store-detail-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 9px;
+}
+.store-app .store-detail-row span { color: var(--faint); }
+.store-app .store-detail-row b { overflow-wrap: anywhere; font-weight: 550; }
+.store-app .store-detail-actions { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+
+/* Responsive overrides for the dynamic grid. */
+@media (max-width: 1280px) {
+  .store-app .bento { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 158px; }
+  .store-app .bento-card.is-hero { grid-column: span 2 !important; grid-row: span 2 !important; }
+  .store-app .bento-card.is-featured { grid-column: span 1 !important; grid-row: span 2 !important; }
+  .store-app .bento-card.is-medium { grid-column: span 1 !important; grid-row: span 1 !important; }
+  .store-app .bento-card.is-small,
+  .store-app .bento-card.is-slim { grid-column: span 1 !important; grid-row: span 1 !important; }
+}
+
+@media (max-width: 1040px) {
+  .store-app .repo-grid,
+  .store-app .installed-grid { grid-template-columns: minmax(0, 1fr); }
+  .store-app .repo-form { grid-template-columns: minmax(0, 1fr); }
+  .store-app .store-status-wrap { padding: 8px 20px 0; }
+  .store-app .store-job { left: 18px; }
+}
+
+@media (max-width: 840px) {
+  .store-app .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 150px; }
+  .store-app .bento-card.is-hero { grid-column: span 2 !important; grid-row: span 2 !important; }
+  .store-app .bento-card.is-featured { grid-column: span 1 !important; grid-row: span 1 !important; }
+  .store-app .bento-card.is-medium { grid-column: span 1 !important; grid-row: span 1 !important; }
+}
+
+@media (max-width: 620px) {
+  .store-app .bento { grid-template-columns: minmax(0, 1fr); }
+  .store-app .bento-card.is-hero,
+  .store-app .bento-card.is-featured,
+  .store-app .bento-card.is-medium { grid-column: span 1 !important; grid-row: span 1 !important; }
+  .store-app .store-status-wrap { padding: 7px 14px 0; }
+  .store-app .store-job { right: 12px; bottom: 12px; left: 12px; }
+}
+
+/* AUR review, package policy and Flatpak permissions */
+.store-app .store-review-panel,
+.store-app .store-permissions-panel {
+  width: min(940px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.store-app .store-review-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.store-app .store-review-code {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.32);
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.55;
+  overflow: auto;
+  max-height: 48vh;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.store-app .store-review-srcinfo summary {
+  cursor: pointer;
+  color: var(--text-faint);
+  font-size: 11px;
+  margin-bottom: 8px;
+}
+.store-app .store-policy-select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 11px;
+  padding: 5px 7px;
+}
+.store-app .store-permission-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  overflow: auto;
+  padding-right: 4px;
+}
+.store-app .store-permission-group {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  display: grid;
+  gap: 8px;
+}
+.store-app .store-permission-group > b {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+.store-app .store-permission-values {
+  display: grid;
+  gap: 6px;
+}
+.store-app .store-permission-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.store-app .store-badge.warn {
+  color: #f4c56a;
+  border-color: rgba(244, 197, 106, 0.32);
+}

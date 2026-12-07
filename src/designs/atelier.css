@@ -1,0 +1,2989 @@
+/* =========================================================================
+   ATELIER — an editorial studio, not a control panel.
+   A bound index rail on the left, warm paper sheets, serif display type,
+   a bottom project stage instead of a dock and a full-height index launcher.
+   Scope: [data-shell-design="atelier"]. The pack deliberately forces a warm
+   light palette so app surfaces stay readable inside its paper sheets.
+   ========================================================================= */
+
+[data-shell-design="atelier"] {
+  --design-accent: #b35c3f;
+  --atelier-paper: #efe7da;
+  --atelier-paper-deep: #ddcfb9;
+  --atelier-sheet: #f8f2e8;
+  --atelier-sheet-strong: #fffaf1;
+  --atelier-well: #e9dfcf;
+  --atelier-ink: #211f1b;
+  --atelier-ink-dim: #5c554b;
+  --atelier-ink-faint: #7a7164;
+  --atelier-line: rgba(33, 31, 27, 0.16);
+  --atelier-line-strong: rgba(33, 31, 27, 0.32);
+  --atelier-terracotta: #b35c3f;
+  --atelier-ochre: #d9a05b;
+  --atelier-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino,
+    "DejaVu Serif", Georgia, "Times New Roman", serif;
+  --atelier-mono: "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
+
+  /* Geometry shared by the rail, the stage and the maximized titlebar. */
+  --atelier-rail: 188px;
+  --atelier-rail-pad: 18px;
+  --atelier-stage-left: 216px;
+  --atelier-stage-right: 26px;
+  --atelier-stage-bottom: 26px;
+  --atelier-stage-height: 102px;
+  --atelier-ease: cubic-bezier(0.16, 0.8, 0.24, 1);
+
+  /* Force app tokens onto paper; a dark shell theme must not leak in. */
+  --surface: var(--atelier-paper) !important;
+  --surface-strong: var(--atelier-sheet) !important;
+  --surface-soft: var(--atelier-well) !important;
+  --surface-hover: rgba(33, 31, 27, 0.065) !important;
+  --text: var(--atelier-ink) !important;
+  --text-dim: var(--atelier-ink-dim) !important;
+  --text-faint: var(--atelier-ink-faint) !important;
+  --border: var(--atelier-line) !important;
+  --border-strong: var(--atelier-line-strong) !important;
+  --border-soft: rgba(33, 31, 27, 0.09) !important;
+  --shadow: 0 18px 44px rgba(67, 52, 34, 0.16), 0 2px 6px rgba(67, 52, 34, 0.08) !important;
+  --glass: rgba(248, 242, 232, 0.94) !important;
+  --glass-strong: var(--atelier-sheet) !important;
+  --scrim: rgba(33, 31, 27, 0.3) !important;
+  --accent: var(--atelier-terracotta) !important;
+  --accent-soft: rgba(179, 92, 63, 0.14) !important;
+  --accent-softer: rgba(179, 92, 63, 0.07) !important;
+  --panel-color: var(--atelier-paper) !important;
+  --dock-color: var(--atelier-sheet) !important;
+  --window-color: var(--atelier-sheet-strong) !important;
+  --launcher-color: var(--atelier-sheet) !important;
+  --panel-bg: var(--atelier-paper) !important;
+  --dock-bg: transparent !important;
+  --window-bg: var(--atelier-sheet-strong) !important;
+  --launcher-bg: var(--atelier-sheet) !important;
+  --widget-radius: 2px !important;
+
+  --panel-height: 34px !important;
+  --panel-side-width: var(--atelier-rail) !important;
+  --panel-radius: 0 !important;
+  --panel-blur: 0 !important;
+  --dock-size: 74px !important;
+  --dock-radius: 0 !important;
+  --window-radius: 2px !important;
+  --window-border: 1px !important;
+  --window-blur: 0 !important;
+  --titlebar-height: 36px !important;
+  --launcher-width: 780px !important;
+  --launcher-columns: 2 !important;
+  --launcher-icon: 34px !important;
+  --launcher-blur: 0 !important;
+
+  color-scheme: light !important;
+  accent-color: var(--atelier-terracotta);
+}
+
+html[data-shell-design="atelier"],
+html[data-shell-design="atelier"] body {
+  background: var(--atelier-paper-deep);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] ::selection {
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] :is(
+  .panel,
+  .dock,
+  .launcher-window,
+  .popover,
+  .context-menu,
+  .window .titlebar,
+  .modal-card,
+  .portal-dialog
+) :focus-visible {
+  outline: 1px solid var(--atelier-terracotta);
+  outline-offset: 2px;
+}
+
+[data-shell-design="atelier"] :is(
+  .launcher-results,
+  .popover-body,
+  .control-content,
+  .notifications-content,
+  .calendar,
+  .tray-content,
+  .network-content,
+  .volume-content,
+  .widget-body
+) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--atelier-line-strong) transparent;
+}
+
+/* ------------------------------------------------------------------ */
+/* The desk                                                             */
+/* ------------------------------------------------------------------ */
+
+.desktop[data-shell-design="atelier"] {
+  background: var(--atelier-paper-deep);
+  color: var(--atelier-ink);
+}
+
+.desktop[data-shell-design="atelier"] .wallpaper {
+  background:
+    radial-gradient(44% 62% at 82% 6%, rgba(217, 160, 91, 0.48), transparent 70%),
+    radial-gradient(52% 58% at 2% 96%, rgba(179, 92, 63, 0.2), transparent 70%),
+    radial-gradient(120% 120% at 50% 50%, transparent 42%, rgba(66, 50, 31, 0.22) 100%),
+    linear-gradient(135deg, #f0e9dd 0%, #e8ddcc 48%, #d6c8b2 100%) !important;
+  filter: none;
+}
+
+.desktop[data-shell-design="atelier"] .wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(33, 31, 27, 0.045) 1px, transparent 1px),
+    linear-gradient(rgba(33, 31, 27, 0.045) 1px, transparent 1px);
+  background-size: 84px 84px;
+  mask-image: radial-gradient(130% 115% at 50% 45%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(130% 115% at 50% 45%, #000 30%, transparent 100%);
+  opacity: 0.54;
+}
+
+.desktop[data-shell-design="atelier"] .wallpaper-orb,
+.desktop[data-shell-design="atelier"] .wallpaper-vignette {
+  display: none;
+}
+
+.desktop[data-shell-design="atelier"] .wallpaper-grid {
+  opacity: 0;
+}
+
+/* The index rail owns the left edge; desktop icons start beside it. */
+.desktop[data-shell-design="atelier"] .desktop-icons-layer {
+  left: var(--atelier-rail);
+  padding: 22px 0 0 20px;
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon {
+  gap: 7px;
+  padding: 8px 6px 7px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--atelier-ink);
+  font-family: var(--atelier-serif);
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon:hover {
+  border-color: var(--atelier-line-strong);
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 62%, transparent);
+  box-shadow: 2px 2px 0 rgba(67, 52, 34, 0.08);
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon:focus-visible,
+.desktop[data-shell-design="atelier"] .desktop-icon.selected {
+  border-color: var(--atelier-ink);
+  background: var(--atelier-sheet-strong);
+  box-shadow: 2px 2px 0 rgba(67, 52, 34, 0.12);
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon-visual {
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--atelier-line);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--atelier-sheet) 92%, transparent);
+  box-shadow:
+    2px 2px 0 rgba(67, 52, 34, 0.07),
+    inset 0 0 0 1px rgba(255, 250, 241, 0.6);
+  filter: none;
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon-visual .ico {
+  width: 30px !important;
+  height: 30px !important;
+  color: var(--atelier-ink) !important;
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon[data-kind="folder"] .desktop-icon-visual .ico {
+  color: var(--atelier-ochre) !important;
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon[data-kind="image"] .desktop-icon-visual .ico,
+.desktop[data-shell-design="atelier"] .desktop-icon[data-kind="media"] .desktop-icon-visual .ico {
+  color: var(--atelier-terracotta) !important;
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon[data-kind="archive"] .desktop-icon-visual .ico,
+.desktop[data-shell-design="atelier"] .desktop-icon[data-kind="code"] .desktop-icon-visual .ico {
+  color: var(--atelier-ink-dim) !important;
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon-label {
+  width: 100%;
+  padding: 1px 3px;
+  border-radius: 1px;
+  color: var(--atelier-ink);
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 55%, transparent);
+  font-family: var(--atelier-serif);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-shadow: none;
+  text-wrap: balance;
+}
+
+.desktop[data-shell-design="atelier"] .desktop-icon.selected .desktop-icon-label {
+  color: var(--atelier-ink);
+}
+
+/* ------------------------------------------------------------------ */
+/* Index rail                                                           */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .panel,
+[data-shell-design="atelier"][data-panel="top"] .panel,
+[data-shell-design="atelier"][data-panel="bottom"] .panel,
+[data-shell-design="atelier"][data-panel="left"] .panel,
+[data-shell-design="atelier"][data-panel="right"] .panel,
+[data-shell-design="atelier"] .panel.panel-side-left,
+[data-shell-design="atelier"] .panel.panel-side-right {
+  left: 0 !important;
+  top: 0 !important;
+  right: auto !important;
+  bottom: 0 !important;
+  width: var(--atelier-rail) !important;
+  height: auto !important;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 20px var(--atelier-rail-pad) 14px !important;
+  border: 0 !important;
+  border-right: 1px solid var(--atelier-line-strong) !important;
+  border-radius: 0 !important;
+  background:
+    linear-gradient(180deg, rgba(255, 250, 241, 0.48) 0%, transparent 26%),
+    linear-gradient(180deg, var(--atelier-paper) 0%, #e9dfd0 100%) !important;
+  box-shadow:
+    1px 0 0 rgba(255, 255, 255, 0.38),
+    12px 0 44px rgba(67, 52, 34, 0.08) !important;
+  color: var(--atelier-ink);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: hidden;
+  z-index: 4;
+}
+
+/* A stitched binding at the gutter and a terracotta headband at the top. */
+[data-shell-design="atelier"] .panel::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  right: 7px;
+  bottom: 18px;
+  width: 1px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--atelier-line-strong) 0 2px,
+    transparent 2px 6px
+  );
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+[data-shell-design="atelier"] .panel::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--atelier-terracotta);
+  pointer-events: none;
+}
+
+[data-shell-design="atelier"] .panel-left {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+[data-shell-design="atelier"] .panel-left::-webkit-scrollbar {
+  display: none;
+}
+
+/* The masthead line above the wordmark. */
+[data-shell-design="atelier"] .panel-left::before {
+  content: "STUDIO INDEX / 01";
+  display: block;
+  margin-bottom: 11px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--atelier-line);
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.19em;
+  line-height: 1;
+}
+
+/* A low-contrast folio title fills the deliberate empty spine. */
+[data-shell-design="atelier"] .panel-left::after {
+  content: "ATELIER";
+  position: absolute;
+  top: clamp(158px, 29vh, 300px);
+  left: -1px;
+  color: rgba(33, 31, 27, 0.055);
+  font-family: var(--atelier-serif);
+  font-size: clamp(44px, 5.6vw, 68px);
+  font-weight: 400;
+  letter-spacing: 0.3em;
+  line-height: 1;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-shell-design="atelier"] .panel-left > * {
+  position: relative;
+  z-index: 1;
+}
+
+[data-shell-design="atelier"] .panel-brand {
+  justify-content: flex-start;
+  width: 100%;
+  height: 40px;
+  margin: 0 0 16px;
+  padding: 0 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--atelier-line);
+  border-radius: 0;
+  color: var(--atelier-ink);
+  background: transparent;
+  font-family: var(--atelier-serif);
+  font-size: 18px;
+  letter-spacing: -0.015em;
+}
+
+[data-shell-design="atelier"] .panel-brand:hover {
+  background: transparent;
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .panel-brand .ico {
+  width: 20px !important;
+  height: 20px !important;
+  margin-right: 8px;
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .panel-brand-text {
+  display: inline;
+  font-size: 18px;
+  font-weight: 500;
+  text-transform: lowercase;
+}
+
+[data-shell-design="atelier"] .panel-active-title {
+  position: relative;
+  display: -webkit-box;
+  width: calc(100% - 4px);
+  max-width: none;
+  margin: 26px 0 0;
+  padding: 24px 0 0 11px;
+  overflow: hidden;
+  border-top: 1px solid var(--atelier-line);
+  border-left: 2px solid var(--atelier-terracotta);
+  color: var(--atelier-ink-dim);
+  font-family: var(--atelier-serif);
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.38;
+  white-space: normal;
+  text-overflow: clip;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+[data-shell-design="atelier"] .panel-active-title::before {
+  content: "NOW OPEN";
+  position: absolute;
+  top: 8px;
+  left: 11px;
+  display: block;
+  margin: 0;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+}
+
+[data-shell-design="atelier"] .panel-active-title:empty {
+  display: none;
+}
+
+/* Workspace tab: one editorial index row in overview mode. */
+[data-shell-design="atelier"] .workspaces {
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-shell-design="atelier"] .workspaces::before {
+  content: "WORKSPACE INDEX";
+  display: block;
+  padding-bottom: 6px;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.19em;
+}
+
+[data-shell-design="atelier"] .workspace-overview {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 0 8px;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 52px;
+  padding: 6px 0 9px !important;
+  border: 0 !important;
+  border-top: 1px solid var(--atelier-line) !important;
+  border-bottom: 1px solid var(--atelier-line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--atelier-ink) !important;
+  box-shadow: none !important;
+  font-family: var(--atelier-mono);
+  text-align: left;
+}
+
+[data-shell-design="atelier"] .workspace-overview::before {
+  content: "WORKSPACE";
+  grid-column: 1 / -1;
+  padding: 0 0 5px;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.17em;
+  line-height: 1;
+}
+
+[data-shell-design="atelier"] .workspace-overview::after {
+  content: "ACTIVE";
+  grid-column: 3;
+  grid-row: 2;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7px;
+  letter-spacing: 0.14em;
+}
+
+[data-shell-design="atelier"] .workspace-overview:hover {
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 62%, transparent) !important;
+  color: var(--atelier-ink) !important;
+}
+
+[data-shell-design="atelier"] .workspace-overview.active {
+  background: var(--atelier-ink) !important;
+  color: var(--atelier-sheet) !important;
+  box-shadow: inset 4px 0 0 var(--atelier-terracotta) !important;
+}
+
+[data-shell-design="atelier"] .workspace-overview.active::before,
+[data-shell-design="atelier"] .workspace-overview.active::after {
+  color: color-mix(in srgb, var(--atelier-sheet) 64%, transparent);
+}
+
+/* The workspace overview can also be entered with Meta+Tab; reflect that in
+   the index even when the button's own active flag is out of step. */
+.desktop[data-shell-design="atelier"]:has(.wm-host.overview) .workspace-overview {
+  background: var(--atelier-ink) !important;
+  color: var(--atelier-sheet) !important;
+  box-shadow: inset 4px 0 0 var(--atelier-terracotta) !important;
+}
+
+.desktop[data-shell-design="atelier"]:has(.wm-host.overview) .workspace-overview::before,
+.desktop[data-shell-design="atelier"]:has(.wm-host.overview) .workspace-overview::after {
+  color: color-mix(in srgb, var(--atelier-sheet) 64%, transparent);
+}
+
+.desktop[data-shell-design="atelier"]:has(.wm-host.overview) .workspace-overview .ico {
+  color: var(--atelier-ochre) !important;
+}
+
+.desktop[data-shell-design="atelier"]:has(.wm-host.overview) .workspace-overview-num::before {
+  color: color-mix(in srgb, var(--atelier-sheet) 55%, transparent);
+}
+
+[data-shell-design="atelier"] .workspace-overview .ico {
+  display: inline-flex;
+  grid-column: 2;
+  grid-row: 2;
+  width: 12px !important;
+  height: 12px !important;
+  color: var(--atelier-terracotta) !important;
+}
+
+[data-shell-design="atelier"] .workspace-overview:hover .ico {
+  color: var(--atelier-terracotta) !important;
+}
+
+[data-shell-design="atelier"] .workspace-overview.active .ico {
+  color: var(--atelier-ochre) !important;
+}
+
+[data-shell-design="atelier"] .workspace-overview-num {
+  grid-column: 1;
+  grid-row: 2;
+  font-family: var(--atelier-serif);
+  font-size: 23px;
+  font-weight: 400;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+[data-shell-design="atelier"] .workspace-overview-num::before {
+  content: "0";
+  margin-right: 1px;
+  color: var(--atelier-ink-faint);
+  font-size: 0.55em;
+  vertical-align: 0.55em;
+}
+
+[data-shell-design="atelier"] .workspace-overview:hover .workspace-overview-num::before,
+[data-shell-design="atelier"] .workspace-overview.active .workspace-overview-num::before {
+  color: color-mix(in srgb, var(--atelier-sheet) 55%, transparent);
+}
+
+/* Numeric workspace mode shares the same index grammar. */
+[data-shell-design="atelier"] .workspace {
+  position: relative;
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 30px !important;
+  padding: 0 4px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--atelier-line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--atelier-ink-dim) !important;
+  box-shadow: none !important;
+  font-family: var(--atelier-mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+[data-shell-design="atelier"] .workspace::before {
+  content: "0";
+  margin-right: 0;
+  color: var(--atelier-ink-faint);
+  font-size: 8px;
+  opacity: 1;
+}
+
+[data-shell-design="atelier"] .workspace:hover {
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 55%, transparent) !important;
+  color: var(--atelier-ink) !important;
+}
+
+[data-shell-design="atelier"] .workspace.active {
+  background: var(--atelier-ink) !important;
+  color: var(--atelier-sheet) !important;
+  box-shadow: inset 3px 0 0 var(--atelier-terracotta) !important;
+}
+
+[data-shell-design="atelier"] .workspace.active::before {
+  color: color-mix(in srgb, var(--atelier-sheet) 55%, transparent);
+  opacity: 1;
+}
+
+[data-shell-design="atelier"] .workspace-number {
+  font-size: 9px;
+}
+
+[data-shell-design="atelier"] .workspace-dot {
+  position: static;
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+  background: var(--atelier-terracotta);
+  opacity: 1;
+  transform: none;
+}
+
+[data-shell-design="atelier"] .workspace.active .workspace-dot {
+  background: var(--atelier-ochre);
+}
+
+[data-shell-design="atelier"] .panel-center {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  height: auto;
+  margin-top: auto;
+}
+
+[data-shell-design="atelier"] .panel-clock {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  padding: 11px 0 10px;
+  border-top: 1px solid var(--atelier-line);
+  border-bottom: 1px solid var(--atelier-line);
+  border-radius: 0;
+}
+
+[data-shell-design="atelier"] .panel-clock::before {
+  content: "LOCAL TIME";
+  margin-bottom: 3px;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.19em;
+  line-height: 1;
+}
+
+[data-shell-design="atelier"] .panel-clock:hover {
+  background: transparent;
+}
+
+[data-shell-design="atelier"] .panel-clock:hover .clock-time,
+[data-shell-design="atelier"] .panel-clock.active .clock-time {
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .panel-clock.active {
+  box-shadow: inset 2px 0 0 var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .clock-time {
+  font-family: var(--atelier-serif);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .clock-date {
+  font-family: var(--atelier-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--atelier-ink-faint);
+}
+
+/* A disciplined four-column status plate at the foot of the index. */
+[data-shell-design="atelier"] .panel-right {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  height: auto;
+  margin: 8px 0 0;
+  gap: 0;
+}
+
+[data-shell-design="atelier"] .panel-right::before {
+  content: "SYSTEM";
+  grid-column: 1 / -1;
+  padding: 0 0 5px;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.19em;
+  line-height: 1;
+}
+
+[data-shell-design="atelier"] .panel-button {
+  position: relative;
+  width: 100%;
+  height: 32px;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  border-right: 1px solid var(--atelier-line);
+  border-bottom: 1px solid var(--atelier-line);
+  border-radius: 0;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .panel-button:nth-child(4n) {
+  border-right: 0;
+}
+
+/* Numeric workspace mode adds an overview button after the eight status
+   controls. A three-column plate keeps all nine controls on one grid. */
+[data-shell-design="atelier"] .panel-right:has(.overview-button) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+[data-shell-design="atelier"] .panel-right:has(.overview-button) .panel-button {
+  border-right: 1px solid var(--atelier-line);
+}
+
+[data-shell-design="atelier"] .panel-right:has(.overview-button) .panel-button:nth-child(3n) {
+  border-right: 0;
+}
+
+[data-shell-design="atelier"] .panel-button.overview-button {
+  justify-content: center;
+  padding: 0;
+  border-right: 1px solid var(--atelier-line);
+}
+
+[data-shell-design="atelier"] .panel-button.overview-button::after {
+  display: none;
+}
+
+[data-shell-design="atelier"] .panel-button .ico {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+[data-shell-design="atelier"] .panel-button:hover {
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 62%, transparent);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .panel-button.active {
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .panel-button.on {
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .panel-button.off {
+  color: var(--atelier-ink-faint);
+  opacity: 0.6;
+}
+
+[data-shell-design="atelier"] .panel-button.on::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  background: var(--atelier-terracotta);
+  transform: translateX(-50%);
+}
+
+[data-shell-design="atelier"] .panel-button.active::after {
+  background: var(--atelier-ochre);
+}
+
+[data-shell-design="atelier"] .panel-button.bell .badge,
+[data-shell-design="atelier"] .panel-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 2px;
+  border-radius: 1px;
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+  font-family: var(--atelier-mono);
+  font-size: 7px;
+  font-weight: 600;
+  line-height: 11px;
+  text-align: center;
+}
+
+[data-shell-design="atelier"] .panel-status-text {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Paper sheets (windows)                                               */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .window {
+  border-radius: 2px;
+  border: 1px solid var(--atelier-line-strong);
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-ink);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.45) inset,
+    0 18px 46px rgba(67, 52, 34, 0.18),
+    0 2px 5px rgba(67, 52, 34, 0.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .window.focused {
+  border-color: var(--atelier-ink);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.45) inset,
+    0 26px 62px rgba(67, 52, 34, 0.24),
+    0 0 0 1px var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .window.focused::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 4;
+  height: 2px;
+  background: var(--atelier-terracotta);
+  pointer-events: none;
+}
+
+[data-shell-design="atelier"] .window .titlebar {
+  height: 36px;
+  gap: 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--atelier-line);
+  background: linear-gradient(180deg, #f7eee1 0%, #efe5d5 100%);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .window.focused .titlebar {
+  background: linear-gradient(180deg, #f9f0e3 0%, #f0e5d4 100%);
+}
+
+[data-shell-design="atelier"] .window .window-appicon {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 70%, transparent);
+}
+
+[data-shell-design="atelier"] .window .window-appicon img,
+[data-shell-design="atelier"] .window .app-icon {
+  width: 16px !important;
+  height: 16px !important;
+  border-radius: 1px;
+  filter: saturate(0.85);
+}
+
+[data-shell-design="atelier"] .window .letter-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+  font-family: var(--atelier-serif);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+[data-shell-design="atelier"] .window .window-title {
+  max-width: 58%;
+  font-family: var(--atelier-serif);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .window:not(.focused) .window-title {
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .window .window-url {
+  max-width: 28%;
+  font-family: var(--atelier-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .window .window-button {
+  width: 20px;
+  height: 20px;
+  border: 1px solid transparent;
+  border-radius: 1px;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .window .window-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+[data-shell-design="atelier"] .window .window-button.close {
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .window .window-button:hover {
+  border-color: var(--atelier-line-strong);
+  background: var(--atelier-sheet);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .window .window-button.close:hover {
+  border-color: var(--atelier-terracotta);
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .window .window-body {
+  background: var(--atelier-sheet-strong) !important;
+}
+
+/* The rail overlaps the window work area by design. Keep the running head
+   clear of it when a sheet is expanded to the full work area. */
+[data-shell-design="atelier"] .window.maximized .titlebar {
+  padding-left: calc(var(--atelier-rail) + 14px);
+}
+
+[data-shell-design="atelier"] .window.overviewed {
+  border-color: var(--atelier-line-strong);
+  box-shadow: 0 16px 40px rgba(67, 52, 34, 0.2);
+}
+
+[data-shell-design="atelier"] .window.overviewed.overview-selected {
+  border-color: var(--atelier-terracotta);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--atelier-terracotta) 40%, transparent),
+    0 22px 54px rgba(67, 52, 34, 0.22);
+}
+
+[data-shell-design="atelier"] .window.overviewed.overview-selected .titlebar {
+  background: linear-gradient(180deg, #f7eee1 0%, #efe5d5 100%);
+}
+
+/* ------------------------------------------------------------------ */
+/* Bottom project stage                                                 */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .dock,
+[data-shell-design="atelier"] .dock.dock-left,
+[data-shell-design="atelier"] .dock.dock-bottom {
+  left: var(--atelier-stage-left) !important;
+  right: var(--atelier-stage-right) !important;
+  bottom: var(--atelier-stage-bottom) !important;
+  top: auto !important;
+  width: auto !important;
+  height: var(--atelier-stage-height) !important;
+  transform: none !important;
+  flex-direction: row;
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--atelier-line-strong);
+  border-bottom: 2px solid var(--atelier-ink);
+  border-radius: 0;
+  background: var(--atelier-sheet) !important;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.5) inset,
+    0 14px 34px rgba(67, 52, 34, 0.12) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  counter-reset: atelier-plate;
+}
+
+[data-shell-design="atelier"] .dock::before {
+  content: "PROJECT PLATES — DESKTOP 01";
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.19em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+[data-shell-design="atelier"] .dock::after {
+  content: "ATELIER / MMXXVI";
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-serif);
+  font-size: 9px;
+  font-style: italic;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  pointer-events: none;
+}
+
+[data-shell-design="atelier"] .dock-button {
+  position: relative;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  height: 100%;
+  padding: 30px 14px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 0;
+  border-right: 1px solid var(--atelier-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--atelier-ink);
+  box-shadow: none;
+  text-align: left;
+}
+
+[data-shell-design="atelier"] .dock-button:last-of-type {
+  border-right: 0;
+}
+
+[data-shell-design="atelier"] .dock-button.dock-app {
+  counter-increment: atelier-plate;
+}
+
+[data-shell-design="atelier"] .dock-button::before {
+  content: "PLATE " counter(atelier-plate, decimal-leading-zero);
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.17em;
+  line-height: 1;
+}
+
+[data-shell-design="atelier"] .dock-button::after {
+  content: attr(aria-label);
+  position: static;
+  display: block;
+  width: 100%;
+  max-height: 3.1em;
+  margin-top: auto;
+  padding-top: 7px;
+  overflow: hidden;
+  border-top: 1px solid var(--atelier-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--atelier-ink);
+  font-family: var(--atelier-serif);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.22;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: normal;
+  opacity: 1;
+}
+
+[data-shell-design="atelier"] .dock-button:hover {
+  border-color: var(--atelier-line);
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 58%, transparent);
+  transform: none;
+  box-shadow: inset 0 -2px 0 var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .dock-button.active {
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+  box-shadow: none;
+}
+
+[data-shell-design="atelier"] .dock-button.active::before {
+  color: var(--atelier-ochre);
+}
+
+[data-shell-design="atelier"] .dock-button.active::after {
+  border-top-color: color-mix(in srgb, var(--atelier-sheet) 28%, transparent);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .dock-button img,
+[data-shell-design="atelier"] .dock-button .letter-icon,
+[data-shell-design="atelier"] .dock-button .app-icon {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 1px;
+  font-size: 12px;
+}
+
+[data-shell-design="atelier"] .dock-button .app-icon {
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 80%, transparent);
+}
+
+[data-shell-design="atelier"] .dock-button.active .app-icon {
+  background: color-mix(in srgb, var(--atelier-sheet) 16%, transparent);
+}
+
+[data-shell-design="atelier"] .dock-button .letter-icon {
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .dock-button.active .letter-icon {
+  background: var(--atelier-ochre);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .dock-separator {
+  display: none;
+}
+
+[data-shell-design="atelier"] .dock-launcher {
+  flex: 0 0 164px;
+  background: var(--atelier-terracotta) !important;
+  border-color: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .dock-launcher::before {
+  content: "INDEX";
+  color: color-mix(in srgb, var(--atelier-sheet) 66%, transparent);
+}
+
+[data-shell-design="atelier"] .dock-launcher::after {
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .dock-launcher .ico {
+  width: 24px !important;
+  height: 24px !important;
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .dock-launcher:hover {
+  background: #9f4f35 !important;
+  box-shadow: inset 0 -2px 0 var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .dock-indicator {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  bottom: auto;
+  left: auto;
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--atelier-terracotta);
+  opacity: 0;
+  transform: none;
+}
+
+[data-shell-design="atelier"] .dock-app.running .dock-indicator {
+  opacity: 1;
+}
+
+[data-shell-design="atelier"] .dock-app.active .dock-indicator {
+  width: 12px;
+  height: 2px;
+  border-radius: 0;
+  background: var(--atelier-ochre);
+  opacity: 1;
+}
+
+[data-shell-design="atelier"] .dock-eq-slot {
+  display: none;
+}
+
+/* Dock preview media inherits the paper language. */
+[data-shell-design="atelier"] .dock-preview {
+  border: 1px solid var(--atelier-line-strong);
+  border-radius: 2px;
+  background: var(--atelier-sheet);
+  box-shadow: 4px 4px 0 rgba(67, 52, 34, 0.09), 0 18px 40px rgba(67, 52, 34, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .dock-preview-title b {
+  font-family: var(--atelier-serif);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+[data-shell-design="atelier"] .dock-preview-title span {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+}
+
+[data-shell-design="atelier"] .dock-preview-image {
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+}
+
+[data-shell-design="atelier"] .dock-preview-fallback-icon {
+  border-radius: 1px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Index launcher                                                       */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .launcher {
+  justify-content: flex-end;
+  align-items: stretch;
+  background: rgba(33, 31, 27, 0.3);
+  backdrop-filter: blur(5px) saturate(0.9);
+  -webkit-backdrop-filter: blur(5px) saturate(0.9);
+}
+
+[data-shell-design="atelier"] .launcher-window {
+  position: relative;
+  align-self: stretch;
+  width: min(var(--launcher-width), 86vw) !important;
+  max-height: none;
+  height: 100vh;
+  border: 0;
+  border-left: 1px solid var(--atelier-line-strong);
+  border-radius: 0;
+  background:
+    linear-gradient(90deg, rgba(255, 250, 241, 0.55), transparent 12%),
+    var(--atelier-sheet);
+  box-shadow:
+    1px 0 0 rgba(255, 255, 255, 0.35) inset,
+    -30px 0 72px rgba(67, 52, 34, 0.2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: atelier-sheet-in 260ms var(--atelier-ease);
+}
+
+[data-shell-design="atelier"] .launcher-window::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  width: 3px;
+  background: var(--atelier-terracotta);
+  pointer-events: none;
+}
+
+@keyframes atelier-sheet-in {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+[data-shell-design="atelier"] .launcher-search {
+  position: relative;
+  gap: 15px;
+  padding: 28px 28px 18px;
+  border-bottom: 1px solid var(--atelier-line-strong);
+  background: transparent;
+}
+
+[data-shell-design="atelier"] .launcher-search::after {
+  content: "ATELIER / INDEX";
+  position: absolute;
+  top: 11px;
+  right: 28px;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  font-weight: 500;
+  letter-spacing: 0.19em;
+}
+
+[data-shell-design="atelier"] .launcher-search .ico {
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .launcher-input {
+  height: 42px;
+  font-family: var(--atelier-serif);
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+
+[data-shell-design="atelier"] .launcher-input:focus-visible {
+  outline: none !important;
+}
+
+[data-shell-design="atelier"] .launcher-search:focus-within {
+  box-shadow: inset 0 -2px 0 var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .launcher-input::placeholder {
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .launcher-close,
+[data-shell-design="atelier"] .popover-close {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .launcher-close:hover,
+[data-shell-design="atelier"] .popover-close:hover {
+  border-color: var(--atelier-ink);
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .launcher-results {
+  padding: 20px 28px 26px;
+}
+
+[data-shell-design="atelier"] .launcher-section + .launcher-section {
+  margin-top: 24px;
+}
+
+[data-shell-design="atelier"] .launcher-section-head {
+  align-items: baseline;
+  padding: 0 2px 7px;
+  border-bottom: 1px solid var(--atelier-line-strong);
+}
+
+[data-shell-design="atelier"] .launcher-section-head h2 {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .launcher-note {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .launcher-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0;
+  counter-reset: atelier-app;
+}
+
+[data-shell-design="atelier"] .launcher-tile {
+  position: relative;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 64px;
+  padding: 14px 30px 14px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--atelier-line);
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  counter-increment: atelier-app;
+}
+
+[data-shell-design="atelier"] .launcher-tile::after {
+  content: counter(atelier-app, decimal-leading-zero);
+  position: absolute;
+  top: 15px;
+  right: 10px;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.12em;
+  opacity: 0.8;
+}
+
+[data-shell-design="atelier"] .launcher-tile:hover {
+  border-bottom-color: var(--atelier-line-strong);
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 72%, transparent);
+  box-shadow: inset 2px 0 0 var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .launcher-tile.selected {
+  border-bottom-color: var(--atelier-line-strong);
+  background: color-mix(in srgb, var(--atelier-ochre) 28%, var(--atelier-sheet));
+  box-shadow: inset 3px 0 0 var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .launcher-tile.selected .launcher-app-text b {
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .launcher-tile.selected .launcher-app-text small {
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .launcher-tile img,
+[data-shell-design="atelier"] .launcher-tile .letter-icon,
+[data-shell-design="atelier"] .launcher-tile .app-icon {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 1px;
+}
+
+[data-shell-design="atelier"] .launcher-tile .app-icon {
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 70%, transparent);
+}
+
+[data-shell-design="atelier"] .launcher-tile .launcher-url-icon {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 70%, transparent);
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .launcher-app-text b {
+  font-family: var(--atelier-serif);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+[data-shell-design="atelier"] .launcher-app-text small {
+  margin-top: 1px;
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.015em;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .launcher-pin {
+  top: 8px;
+  right: 24px;
+  border-radius: 1px;
+  background: var(--accent-soft);
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .launcher-footer {
+  padding: 12px 28px;
+  border-top: 1px solid var(--atelier-line-strong);
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.09em;
+  color: var(--atelier-ink-faint);
+  text-align: left;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ */
+/* Popovers                                                             */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .popover {
+  top: 22px !important;
+  bottom: auto !important;
+  right: 22px;
+  border: 1px solid var(--atelier-line-strong);
+  border-radius: 2px;
+  background: var(--atelier-sheet);
+  color: var(--atelier-ink);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.5) inset,
+    5px 5px 0 rgba(67, 52, 34, 0.08),
+    0 26px 56px rgba(67, 52, 34, 0.2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .popover-head {
+  padding: 15px 18px 13px;
+  border-bottom: 1px solid var(--atelier-line-strong);
+}
+
+[data-shell-design="atelier"] .popover-head h2 {
+  margin: 0;
+  font-family: var(--atelier-serif);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
+
+[data-shell-design="atelier"] .popover-head h2::before {
+  content: "ATELIER / PANEL";
+  display: block;
+  margin-bottom: 4px;
+  color: var(--atelier-terracotta);
+  font-family: var(--atelier-mono);
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  line-height: 1;
+}
+
+[data-shell-design="atelier"] .popover-body,
+[data-shell-design="atelier"] .control-content,
+[data-shell-design="atelier"] .notifications-content,
+[data-shell-design="atelier"] .calendar,
+[data-shell-design="atelier"] .tray-content,
+[data-shell-design="atelier"] .network-content,
+[data-shell-design="atelier"] .volume-content,
+[data-shell-design="atelier"] .power-content {
+  padding: 16px 18px 18px;
+}
+
+/* Control centre: a grid of printed switches. */
+[data-shell-design="atelier"] .quick-grid {
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+[data-shell-design="atelier"] .quick-toggle {
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid var(--atelier-line);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 40%, transparent);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .quick-toggle:hover {
+  border-color: var(--atelier-line-strong);
+  background: var(--atelier-sheet-strong);
+}
+
+[data-shell-design="atelier"] .quick-toggle.on {
+  border-color: color-mix(in srgb, var(--atelier-terracotta) 55%, var(--atelier-line));
+  background: var(--accent-softer);
+  box-shadow: inset 2px 0 0 var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .quick-toggle.off {
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .quick-icon {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  background: var(--atelier-sheet);
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .quick-toggle.on .quick-icon {
+  border-color: color-mix(in srgb, var(--atelier-terracotta) 35%, var(--atelier-line));
+  background: color-mix(in srgb, var(--atelier-terracotta) 12%, var(--atelier-sheet));
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .quick-toggle > span:nth-child(2) {
+  font-family: var(--atelier-serif);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+[data-shell-design="atelier"] .quick-state {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .control-media {
+  border: 1px solid var(--atelier-line);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 45%, transparent);
+}
+
+[data-shell-design="atelier"] .control-media-icon {
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .control-media-copy b {
+  font-family: var(--atelier-serif);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+[data-shell-design="atelier"] .control-media-copy span {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+}
+
+[data-shell-design="atelier"] .slider-row {
+  padding: 11px 0;
+  border-top: 1px solid var(--atelier-line);
+}
+
+[data-shell-design="atelier"] .slider-label {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .slider {
+  height: 2px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--atelier-ink) 16%, transparent);
+}
+
+[data-shell-design="atelier"] .slider::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--atelier-sheet);
+  border-radius: 1px;
+  background: var(--atelier-terracotta);
+  box-shadow: 0 0 0 1px var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--atelier-sheet);
+  border-radius: 1px;
+  background: var(--atelier-terracotta);
+  box-shadow: 0 0 0 1px var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .slider-value {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .control-actions {
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--atelier-line-strong);
+}
+
+[data-shell-design="atelier"] .wide-button,
+[data-shell-design="atelier"] .primary-button,
+[data-shell-design="atelier"] .secondary-button,
+[data-shell-design="atelier"] .text-button {
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 45%, transparent);
+  color: var(--atelier-ink);
+  font-family: var(--atelier-serif);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+[data-shell-design="atelier"] .wide-button:hover,
+[data-shell-design="atelier"] .secondary-button:hover,
+[data-shell-design="atelier"] .text-button:hover {
+  border-color: var(--atelier-ink);
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .wide-button.danger,
+[data-shell-design="atelier"] .primary-button,
+[data-shell-design="atelier"] .modal-confirm {
+  border-color: var(--atelier-terracotta);
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .icon-button {
+  border: 1px solid transparent;
+  border-radius: 1px;
+}
+
+[data-shell-design="atelier"] .icon-button:hover {
+  border-color: var(--atelier-line);
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-terracotta);
+}
+
+/* Notifications */
+[data-shell-design="atelier"] .notifications-content {
+  gap: 10px;
+}
+
+[data-shell-design="atelier"] .notif-head-actions {
+  order: -1;
+  justify-content: flex-start;
+  padding-bottom: 2px;
+}
+
+[data-shell-design="atelier"] .notification-card {
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid var(--atelier-line);
+  border-left: 2px solid var(--atelier-terracotta);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 52%, transparent);
+}
+
+[data-shell-design="atelier"] .notification-card.urgency-2 {
+  border-color: var(--atelier-terracotta);
+  border-left-color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .notif-icon,
+[data-shell-design="atelier"] .toast-icon {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .notif-meta {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .notif-meta b {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .notification-card h3 {
+  margin: 4px 0 2px;
+  font-family: var(--atelier-serif);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+[data-shell-design="atelier"] .notification-card p {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .notif-actions {
+  gap: 5px;
+  margin-top: 8px;
+}
+
+[data-shell-design="atelier"] .notif-actions .secondary-button,
+[data-shell-design="atelier"] .notif-actions .primary-button {
+  min-height: 26px;
+  padding: 0 8px;
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+}
+
+[data-shell-design="atelier"] .notif-dismiss {
+  border-radius: 1px;
+}
+
+/* Calendar opens as a folio above the rail clock. */
+[data-shell-design="atelier"] .popover-calendar {
+  top: auto !important;
+  right: auto !important;
+  bottom: 152px !important;
+  left: var(--atelier-stage-left) !important;
+  max-height: calc(100vh - 176px);
+  transform: none;
+  animation: atelier-folio-in 220ms var(--atelier-ease);
+}
+
+[data-shell-design="atelier"] .popover-calendar::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+  bottom: 22px;
+  left: 0;
+  width: 3px;
+  background: var(--atelier-terracotta);
+  pointer-events: none;
+}
+
+@keyframes atelier-folio-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-shell-design="atelier"] .calendar-head {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--atelier-line);
+}
+
+[data-shell-design="atelier"] .calendar-head b {
+  font-family: var(--atelier-serif);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+[data-shell-design="atelier"] .calendar-nav {
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  background: transparent;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .calendar-nav:hover {
+  border-color: var(--atelier-ink);
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .calendar-views {
+  gap: 0;
+  margin-bottom: 12px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--atelier-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-shell-design="atelier"] .calendar-view {
+  flex: 1;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--atelier-ink-faint);
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[data-shell-design="atelier"] .calendar-view:hover,
+[data-shell-design="atelier"] .calendar-view.active {
+  background: transparent;
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .calendar-view.active {
+  border-bottom-color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .calendar-weekday {
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .calendar-day {
+  border: 1px solid transparent;
+  border-radius: 0;
+  font-family: var(--atelier-mono);
+  font-size: 10.5px;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .calendar-day:hover {
+  border-color: var(--atelier-line-strong);
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .calendar-day.today {
+  border-color: var(--atelier-terracotta);
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .calendar-day.has-event::after {
+  background: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .calendar-day.today.has-event::after {
+  background: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .calendar-add,
+[data-shell-design="atelier"] .calendar-date,
+[data-shell-design="atelier"] .calendar-input,
+[data-shell-design="atelier"] .calendar-footer .secondary-button {
+  border-radius: 1px;
+}
+
+[data-shell-design="atelier"] .calendar-date,
+[data-shell-design="atelier"] .calendar-input {
+  border: 1px solid var(--atelier-line);
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-ink);
+  font-family: var(--atelier-mono);
+  font-size: 9px;
+}
+
+[data-shell-design="atelier"] .calendar-footer {
+  border-top-color: var(--atelier-line-strong);
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+}
+
+/* Power, tray, network and volume popovers */
+[data-shell-design="atelier"] .power-action,
+[data-shell-design="atelier"] .tray-row,
+[data-shell-design="atelier"] .network-row,
+[data-shell-design="atelier"] .volume-row {
+  border: 1px solid transparent;
+  border-radius: 1px;
+}
+
+[data-shell-design="atelier"] .power-action {
+  min-height: 42px;
+  border-color: var(--atelier-line);
+  background: color-mix(in srgb, var(--atelier-sheet-strong) 42%, transparent);
+  font-family: var(--atelier-serif);
+  font-size: 13px;
+}
+
+[data-shell-design="atelier"] .power-action:hover,
+[data-shell-design="atelier"] .tray-row:hover {
+  border-color: var(--atelier-line-strong);
+  background: var(--atelier-sheet-strong);
+}
+
+[data-shell-design="atelier"] .power-action.danger {
+  border-color: color-mix(in srgb, var(--atelier-terracotta) 65%, var(--atelier-line));
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .power-subtitle {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--atelier-ink-faint);
+}
+
+/* ------------------------------------------------------------------ */
+/* Toasts, notices, OSD                                                 */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .toast {
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid var(--atelier-ink);
+  border-left: 3px solid var(--atelier-ochre);
+  border-radius: 2px;
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+  box-shadow:
+    5px 5px 0 rgba(67, 52, 34, 0.16),
+    0 18px 38px rgba(33, 31, 27, 0.22);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .toast.urgency-2 {
+  border-left-color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .toast-icon {
+  border-color: color-mix(in srgb, var(--atelier-sheet) 24%, transparent);
+  background: color-mix(in srgb, var(--atelier-sheet) 10%, transparent);
+  color: var(--atelier-ochre);
+}
+
+[data-shell-design="atelier"] .toast-text b {
+  font-family: var(--atelier-mono);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--atelier-ochre);
+}
+
+[data-shell-design="atelier"] .toast-text span {
+  margin-top: 2px;
+  font-family: var(--atelier-serif);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+[data-shell-design="atelier"] .toast-text p {
+  margin-top: 3px;
+  color: color-mix(in srgb, var(--atelier-sheet) 68%, transparent);
+  font-size: 10.5px;
+}
+
+[data-shell-design="atelier"] .toast-close {
+  color: color-mix(in srgb, var(--atelier-sheet) 58%, transparent);
+}
+
+[data-shell-design="atelier"] .toast-close:hover {
+  background: color-mix(in srgb, var(--atelier-sheet) 12%, transparent);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .toast-progress {
+  background: color-mix(in srgb, var(--atelier-sheet) 12%, transparent);
+}
+
+[data-shell-design="atelier"] .toast-progress-fill {
+  background: var(--atelier-ochre);
+}
+
+/* Keep notification and OSD surfaces clear of the project stage/rail when
+   the user pins them to an edge. */
+.desktop[data-shell-design="atelier"][data-notifications="bottom-right"] .toast-layer {
+  right: 0;
+  bottom: calc(var(--atelier-stage-height) + var(--atelier-stage-bottom) + 10px);
+}
+
+.desktop[data-shell-design="atelier"][data-notifications="bottom-left"] .toast-layer {
+  left: var(--atelier-stage-left);
+  bottom: calc(var(--atelier-stage-height) + var(--atelier-stage-bottom) + 10px);
+  align-items: flex-start;
+}
+
+.desktop[data-shell-design="atelier"][data-notifications="top-left"] .toast-layer {
+  top: 22px;
+  left: var(--atelier-stage-left);
+  align-items: flex-start;
+}
+
+[data-shell-design="atelier"] .notice {
+  border: 1px solid var(--atelier-ink);
+  border-radius: 1px;
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+  font-family: var(--atelier-serif);
+  font-size: 12px;
+  font-weight: 400;
+  box-shadow: 4px 4px 0 rgba(67, 52, 34, 0.14);
+}
+
+[data-shell-design="atelier"] .osd {
+  min-width: 210px;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid var(--atelier-ink);
+  border-left: 3px solid var(--atelier-ochre);
+  border-radius: 2px;
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+  box-shadow:
+    5px 5px 0 rgba(67, 52, 34, 0.16),
+    0 20px 44px rgba(33, 31, 27, 0.24);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .osd-icon {
+  width: 34px;
+  height: 34px;
+  border: 1px solid color-mix(in srgb, var(--atelier-sheet) 24%, transparent);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--atelier-sheet) 10%, transparent);
+  color: var(--atelier-ochre);
+}
+
+[data-shell-design="atelier"] .osd-label {
+  font-family: var(--atelier-serif);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+[data-shell-design="atelier"] .osd-bar {
+  height: 2px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--atelier-sheet) 18%, transparent);
+}
+
+[data-shell-design="atelier"] .osd-fill {
+  border-radius: 0;
+  background: var(--atelier-ochre);
+}
+
+.desktop[data-shell-design="atelier"][data-osd="bottom"] .osd {
+  bottom: calc(var(--atelier-stage-height) + var(--atelier-stage-bottom) + 14px);
+}
+
+/* ------------------------------------------------------------------ */
+/* Workspace overview                                                   */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .wm-host.overview::before {
+  background:
+    radial-gradient(68% 62% at 50% 16%, rgba(217, 160, 91, 0.13), transparent 66%),
+    linear-gradient(180deg, rgba(33, 31, 27, 0.7), rgba(33, 31, 27, 0.8));
+  backdrop-filter: blur(10px) saturate(0.85);
+  -webkit-backdrop-filter: blur(10px) saturate(0.85);
+}
+
+[data-shell-design="atelier"] .overview-stage {
+  border: 1px solid var(--atelier-line-strong);
+  border-radius: 2px;
+  background:
+    linear-gradient(180deg, rgba(255, 250, 241, 0.48), transparent 30%),
+    var(--atelier-sheet);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.6) inset,
+    0 30px 76px rgba(15, 12, 9, 0.3);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .overview-border {
+  border-color: var(--atelier-ink);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px rgba(255, 250, 241, 0.2),
+    0 22px 60px rgba(15, 12, 9, 0.22);
+}
+
+[data-shell-design="atelier"] .overview-fade.left {
+  background: linear-gradient(
+    90deg,
+    rgba(33, 31, 27, 0.86) 0%,
+    rgba(33, 31, 27, 0.78) calc(100% - 72px),
+    rgba(33, 31, 27, 0) 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .overview-fade.right {
+  background: linear-gradient(
+    270deg,
+    rgba(33, 31, 27, 0.86) 0%,
+    rgba(33, 31, 27, 0.78) calc(100% - 72px),
+    rgba(33, 31, 27, 0) 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .overview-hud {
+  top: 26px;
+  gap: 2px;
+  padding: 11px 16px 10px;
+  border: 1px solid var(--atelier-line-strong);
+  border-radius: 2px;
+  background: var(--atelier-sheet);
+  box-shadow: 4px 4px 0 rgba(15, 12, 9, 0.12);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .overview-hud::before {
+  content: "ATELIER / WORKSPACE OVERVIEW";
+  margin-bottom: 4px;
+  color: var(--atelier-terracotta);
+  font-family: var(--atelier-mono);
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: 0.19em;
+  line-height: 1;
+}
+
+[data-shell-design="atelier"] .overview-hud b {
+  font-family: var(--atelier-serif);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+[data-shell-design="atelier"] .overview-hud span {
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.02em;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .overview-hud .overview-hud-selected {
+  font-family: var(--atelier-serif);
+  font-size: 10.5px;
+  font-style: italic;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .overview-scrollbar {
+  height: 4px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--atelier-sheet) 18%, transparent);
+  box-shadow: none;
+}
+
+[data-shell-design="atelier"] .overview-scrollbar-thumb {
+  border-radius: 0;
+  background: var(--atelier-ochre);
+  box-shadow: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Context menus                                                        */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .context-menu {
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--atelier-line-strong);
+  border-radius: 2px;
+  background: var(--atelier-sheet);
+  color: var(--atelier-ink);
+  box-shadow:
+    5px 5px 0 rgba(67, 52, 34, 0.09),
+    0 20px 42px rgba(67, 52, 34, 0.18);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .context-item {
+  min-height: 29px;
+  padding: 0 9px;
+  border-radius: 0;
+  color: var(--atelier-ink-dim);
+  font-family: var(--atelier-serif);
+  font-size: 12px;
+}
+
+[data-shell-design="atelier"] .context-item:hover {
+  background: var(--atelier-ink);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .context-item.danger {
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .context-item.danger:hover {
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .context-sep,
+[data-shell-design="atelier"] .rich-context-menu .context-sep {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--atelier-line);
+}
+
+[data-shell-design="atelier"] .context-shortcut {
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.05em;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .context-item:hover .context-shortcut {
+  color: color-mix(in srgb, var(--atelier-sheet) 62%, transparent);
+}
+
+[data-shell-design="atelier"] .context-menu > .context-label {
+  display: block;
+  padding: 6px 9px 4px;
+  font-family: var(--atelier-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--atelier-ink-faint);
+}
+
+/* Window menus put a context-label inside each item; keep those readable. */
+[data-shell-design="atelier"] .context-item > .context-label,
+[data-shell-design="atelier"] .context-item .context-label {
+  display: inline;
+  padding: 0;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Widgets                                                             */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .widget {
+  border: 1px solid var(--atelier-line-strong);
+  border-radius: 2px;
+  background:
+    linear-gradient(180deg, rgba(255, 250, 241, 0.68), transparent 36%),
+    var(--atelier-sheet);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.55) inset,
+    4px 4px 0 rgba(67, 52, 34, 0.07),
+    0 18px 44px rgba(67, 52, 34, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="atelier"] .widget::before {
+  display: none;
+}
+
+[data-shell-design="atelier"] .widget:hover {
+  border-color: var(--atelier-ink);
+  box-shadow:
+    4px 4px 0 rgba(67, 52, 34, 0.09),
+    0 22px 52px rgba(67, 52, 34, 0.18);
+}
+
+[data-shell-design="atelier"] .widget-head {
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--atelier-line);
+  background: transparent;
+  color: var(--atelier-ink-dim);
+}
+
+[data-shell-design="atelier"] .widget-head b {
+  font-family: var(--atelier-serif);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .widget-head-icon {
+  border: 1px solid var(--atelier-line);
+  border-radius: 1px;
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .widget-grip {
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .widget-btn {
+  border-radius: 1px;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .widget-btn:hover {
+  background: var(--atelier-sheet-strong);
+  color: var(--atelier-ink);
+}
+
+[data-shell-design="atelier"] .widget-btn.close:hover {
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .widget-body {
+  padding: 15px;
+}
+
+[data-shell-design="atelier"] .widget-clock {
+  font-family: var(--atelier-serif);
+  font-size: 36px;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+
+[data-shell-design="atelier"] .widget-big {
+  font-family: var(--atelier-serif);
+  font-weight: 400;
+}
+
+[data-shell-design="atelier"] .widget-sub {
+  font-family: var(--atelier-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--atelier-ink-faint);
+}
+
+[data-shell-design="atelier"] .widget-bar {
+  height: 3px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--atelier-ink) 12%, transparent);
+}
+
+[data-shell-design="atelier"] .widget-bar i {
+  border-radius: 0;
+  background: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .widget-calendar span.today {
+  border-radius: 1px;
+  background: var(--atelier-terracotta);
+  color: var(--atelier-sheet);
+}
+
+[data-shell-design="atelier"] .widget-resize {
+  border-radius: 0 0 2px 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dialogs and modals                                                   */
+/* ------------------------------------------------------------------ */
+
+[data-shell-design="atelier"] .modal-card,
+[data-shell-design="atelier"] .portal-dialog {
+  border: 1px solid var(--atelier-line-strong);
+  border-radius: 2px;
+  background: var(--atelier-sheet);
+  color: var(--atelier-ink);
+  box-shadow:
+    5px 5px 0 rgba(15, 12, 9, 0.1),
+    0 28px 64px rgba(15, 12, 9, 0.28);
+}
+
+[data-shell-design="atelier"] .modal-card::before {
+  background: var(--atelier-terracotta);
+}
+
+[data-shell-design="atelier"] .modal-head,
+[data-shell-design="atelier"] .portal-dialog-head {
+  border-bottom-color: var(--atelier-line);
+}
+
+[data-shell-design="atelier"] .modal-copy h2,
+[data-shell-design="atelier"] .portal-heading h2 {
+  font-family: var(--atelier-serif);
+  font-weight: 500;
+}
+
+[data-shell-design="atelier"] .modal-button {
+  border-radius: 1px;
+}
+
+[data-shell-design="atelier"] .modal-input,
+[data-shell-design="atelier"] .portal-file-path,
+[data-shell-design="atelier"] .portal-file-name-input,
+[data-shell-design="atelier"] .portal-file-select {
+  border-radius: 1px;
+  background: var(--atelier-sheet-strong);
+}
+
+[data-shell-design="atelier"] .modal-backdrop,
+[data-shell-design="atelier"] .portal-backdrop {
+  background: rgba(33, 31, 27, 0.34);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                           */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 1100px) {
+  [data-shell-design="atelier"] {
+    --atelier-rail: 176px;
+    --atelier-rail-pad: 16px;
+    --atelier-stage-left: 200px;
+    --atelier-stage-right: 20px;
+    --atelier-stage-bottom: 20px;
+  }
+
+  [data-shell-design="atelier"] .panel-left::after {
+    font-size: clamp(40px, 5.2vw, 58px);
+  }
+
+  [data-shell-design="atelier"] .dock-launcher {
+    flex-basis: 148px;
+  }
+}
+
+@media (max-width: 1260px) and (min-width: 901px) {
+  [data-shell-design="atelier"] .window .titlebar {
+    padding-left: calc(12px + (1260px - 100vw) * 0.5);
+  }
+}
+
+@media (max-width: 900px) {
+  [data-shell-design="atelier"] {
+    --atelier-rail: 156px;
+    --atelier-rail-pad: 14px;
+    --atelier-stage-left: 176px;
+    --atelier-stage-right: 16px;
+    --atelier-stage-bottom: 16px;
+    --atelier-stage-height: 100px;
+  }
+
+  [data-shell-design="atelier"] .window .titlebar {
+    position: relative;
+    padding-left: calc(var(--atelier-rail) + 2px);
+  }
+
+  [data-shell-design="atelier"] .window .titlebar::before {
+    content: "";
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    left: calc(var(--atelier-rail) - 8px);
+    width: 1px;
+    background: var(--atelier-line);
+    pointer-events: none;
+  }
+
+  [data-shell-design="atelier"] .panel-left::after {
+    top: clamp(150px, 27vh, 250px);
+    font-size: 46px;
+    letter-spacing: 0.24em;
+    opacity: 0.9;
+  }
+
+  [data-shell-design="atelier"] .panel-brand-text {
+    font-size: 16px;
+  }
+
+  [data-shell-design="atelier"] .panel-active-title {
+    margin-top: 20px;
+    font-size: 12px;
+  }
+
+  [data-shell-design="atelier"] .clock-time {
+    font-size: 25px;
+  }
+
+  [data-shell-design="atelier"] .dock-button {
+    padding: 27px 11px 10px;
+  }
+
+  [data-shell-design="atelier"] .dock-button::before {
+    top: 10px;
+    left: 11px;
+    font-size: 6.5px;
+  }
+
+  [data-shell-design="atelier"] .dock-button::after {
+    font-size: 12px;
+  }
+
+  [data-shell-design="atelier"] .dock-button img,
+  [data-shell-design="atelier"] .dock-button .letter-icon,
+  [data-shell-design="atelier"] .dock-button .app-icon {
+    width: 24px !important;
+    height: 24px !important;
+  }
+
+  [data-shell-design="atelier"] .dock-launcher {
+    flex-basis: 132px;
+  }
+
+  [data-shell-design="atelier"] .dock-launcher .ico {
+    width: 21px !important;
+    height: 21px !important;
+  }
+
+  [data-shell-design="atelier"] .dock-launcher::after {
+    padding-top: 5px;
+    font-size: 11.5px;
+    line-height: 1.15;
+  }
+
+  [data-shell-design="atelier"] .popover-calendar {
+    right: auto !important;
+    bottom: 126px !important;
+    left: 50% !important;
+    transform: translateX(-50%);
+    max-height: calc(100vh - 140px);
+    animation: atelier-folio-in-centered 220ms var(--atelier-ease);
+  }
+
+  @keyframes atelier-folio-in-centered {
+    from {
+      opacity: 0;
+      transform: translateX(-50%) translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  }
+
+  [data-shell-design="atelier"] .launcher-window {
+    width: min(720px, 92vw) !important;
+  }
+}
+
+@media (max-width: 700px) {
+  [data-shell-design="atelier"] {
+    --atelier-rail: 132px;
+    --atelier-rail-pad: 12px;
+    --atelier-stage-left: 148px;
+    --atelier-stage-right: 12px;
+    --atelier-stage-bottom: 12px;
+    --atelier-stage-height: 96px;
+  }
+
+  [data-shell-design="atelier"] .panel {
+    padding-top: 16px !important;
+  }
+
+  [data-shell-design="atelier"] .panel-left::before {
+    font-size: 6px;
+    letter-spacing: 0.14em;
+  }
+
+  [data-shell-design="atelier"] .panel-brand {
+    height: 34px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+  }
+
+  [data-shell-design="atelier"] .panel-brand-text {
+    font-size: 15px;
+  }
+
+  [data-shell-design="atelier"] .panel-active-title,
+  [data-shell-design="atelier"] .workspaces::before,
+  [data-shell-design="atelier"] .workspace-overview::before,
+  [data-shell-design="atelier"] .workspace-overview::after,
+  [data-shell-design="atelier"] .panel-right::before {
+    display: none;
+  }
+
+  [data-shell-design="atelier"] .workspace-overview {
+    grid-template-columns: auto 1fr;
+    min-height: 38px;
+    padding: 4px 0 6px !important;
+  }
+
+  [data-shell-design="atelier"] .workspace-overview-num {
+    grid-column: 1;
+    font-size: 19px;
+  }
+
+  [data-shell-design="atelier"] .workspace-overview .ico {
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  [data-shell-design="atelier"] .panel-clock {
+    padding: 8px 0;
+  }
+
+  [data-shell-design="atelier"] .panel-clock::before {
+    display: none;
+  }
+
+  [data-shell-design="atelier"] .clock-time {
+    font-size: 22px;
+  }
+
+  [data-shell-design="atelier"] .clock-date {
+    font-size: 7.5px;
+    letter-spacing: 0.05em;
+  }
+
+  [data-shell-design="atelier"] .panel-button {
+    height: 28px;
+  }
+
+  [data-shell-design="atelier"] .panel-button .ico {
+    width: 14px !important;
+    height: 14px !important;
+  }
+
+  [data-shell-design="atelier"] .dock::before {
+    content: "PROJECT PLATES";
+    font-size: 6.5px;
+    letter-spacing: 0.14em;
+  }
+
+  [data-shell-design="atelier"] .dock::after {
+    display: none;
+  }
+
+  [data-shell-design="atelier"] .dock-button {
+    padding: 24px 9px 9px;
+  }
+
+  [data-shell-design="atelier"] .dock-button::before {
+    top: 8px;
+    left: 9px;
+    font-size: 6px;
+    letter-spacing: 0.12em;
+  }
+
+  [data-shell-design="atelier"] .dock-button::after {
+    font-size: 11px;
+  }
+
+  [data-shell-design="atelier"] .dock-button img,
+  [data-shell-design="atelier"] .dock-button .letter-icon,
+  [data-shell-design="atelier"] .dock-button .app-icon {
+    width: 22px !important;
+    height: 22px !important;
+  }
+
+  [data-shell-design="atelier"] .dock-launcher {
+    flex-basis: 96px;
+  }
+
+  [data-shell-design="atelier"] .dock-launcher .ico {
+    width: 20px !important;
+    height: 20px !important;
+  }
+
+  [data-shell-design="atelier"] .desktop-icons-layer {
+    padding-left: 12px;
+  }
+
+  [data-shell-design="atelier"] .launcher-window {
+    width: 100vw !important;
+  }
+
+  [data-shell-design="atelier"] .launcher-search {
+    padding: 24px 18px 15px;
+  }
+
+  [data-shell-design="atelier"] .launcher-search::after {
+    top: 9px;
+    right: 18px;
+  }
+
+  [data-shell-design="atelier"] .launcher-input {
+    font-size: 21px;
+  }
+
+  [data-shell-design="atelier"] .launcher-results {
+    padding: 16px 18px 22px;
+  }
+
+  [data-shell-design="atelier"] .launcher-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  [data-shell-design="atelier"] .launcher-tile {
+    min-height: 58px;
+    padding: 12px 26px 12px 6px;
+  }
+
+  [data-shell-design="atelier"] .launcher-tile::after {
+    top: 13px;
+    right: 6px;
+  }
+
+  [data-shell-design="atelier"] .popover {
+    right: 12px;
+    width: calc(100vw - 24px) !important;
+  }
+
+  [data-shell-design="atelier"] .popover-calendar {
+    right: auto !important;
+    bottom: 112px !important;
+    width: min(460px, calc(100vw - 24px)) !important;
+    max-height: calc(100vh - 126px);
+  }
+
+  [data-shell-design="atelier"] .window .titlebar {
+    gap: 6px;
+    padding: 0 8px 0 calc(var(--atelier-rail) + 2px);
+  }
+
+  [data-shell-design="atelier"] .window .window-title {
+    max-width: 50%;
+    font-size: 12.5px;
+  }
+
+  [data-shell-design="atelier"] .window .window-url {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
+  [data-shell-design="atelier"] {
+    --atelier-rail: 112px;
+    --atelier-rail-pad: 10px;
+    --atelier-stage-left: 124px;
+    --atelier-stage-right: 10px;
+    --atelier-stage-bottom: 10px;
+    --atelier-stage-height: 94px;
+  }
+
+  [data-shell-design="atelier"] .panel-left::before {
+    content: "INDEX / 01";
+  }
+
+  [data-shell-design="atelier"] .panel-left::after {
+    font-size: 30px;
+    letter-spacing: 0.18em;
+  }
+
+  [data-shell-design="atelier"] .panel-brand {
+    gap: 5px;
+  }
+
+  [data-shell-design="atelier"] .panel-brand .ico {
+    width: 16px !important;
+    height: 16px !important;
+    margin-right: 2px;
+  }
+
+  [data-shell-design="atelier"] .panel-brand-text {
+    font-size: 13px;
+  }
+
+  [data-shell-design="atelier"] .workspace-overview {
+    grid-template-columns: auto 1fr;
+  }
+
+  [data-shell-design="atelier"] .workspace-overview-num {
+    font-size: 17px;
+  }
+
+  [data-shell-design="atelier"] .clock-time {
+    font-size: 19px;
+  }
+
+  [data-shell-design="atelier"] .clock-date {
+    display: none;
+  }
+
+  [data-shell-design="atelier"] .panel-button {
+    height: 26px;
+  }
+
+  [data-shell-design="atelier"] .panel-button .ico {
+    width: 13px !important;
+    height: 13px !important;
+  }
+
+  [data-shell-design="atelier"] .dock::before {
+    display: none;
+  }
+
+  [data-shell-design="atelier"] .dock-button {
+    padding: 22px 6px 8px;
+  }
+
+  [data-shell-design="atelier"] .dock-button::before {
+    display: none;
+  }
+
+  [data-shell-design="atelier"] .dock-button::after {
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  [data-shell-design="atelier"] .dock-launcher {
+    flex-basis: 72px;
+  }
+
+  [data-shell-design="atelier"] .dock-launcher::after {
+    font-size: 10px;
+  }
+
+  [data-shell-design="atelier"] .desktop-icon-visual {
+    width: 44px;
+    height: 44px;
+  }
+
+  [data-shell-design="atelier"] .desktop-icon-visual .ico {
+    width: 26px !important;
+    height: 26px !important;
+  }
+}
+
+@media (max-height: 700px) {
+  [data-shell-design="atelier"] .panel-left::after {
+    top: 138px;
+    font-size: 38px;
+    letter-spacing: 0.22em;
+  }
+
+  [data-shell-design="atelier"] .panel {
+    padding-top: 14px !important;
+    padding-bottom: 10px !important;
+  }
+
+  [data-shell-design="atelier"] .panel-left::before {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+  }
+
+  [data-shell-design="atelier"] .panel-brand {
+    height: 34px;
+    margin-bottom: 10px;
+    padding-bottom: 9px;
+  }
+
+  [data-shell-design="atelier"] .panel-active-title {
+    margin-top: 14px;
+    padding-top: 7px;
+    font-size: 11.5px;
+  }
+
+  [data-shell-design="atelier"] .panel-clock {
+    padding: 8px 0;
+  }
+
+  [data-shell-design="atelier"] .clock-time {
+    font-size: 24px;
+  }
+
+  [data-shell-design="atelier"] .panel-right {
+    margin-top: 6px;
+  }
+
+  [data-shell-design="atelier"] .panel-button {
+    height: 28px;
+  }
+}
+
+@media (max-height: 600px) {
+  [data-shell-design="atelier"] .panel-left::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-design="atelier"] .launcher-window,
+  [data-shell-design="atelier"] .popover-calendar {
+    animation: none;
+  }
+}

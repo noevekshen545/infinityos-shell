@@ -1,0 +1,739 @@
+/* Wallpaper quick picker and shell-owned file browser. */
+
+.wallpaper-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(2, 6, 14, 0.54);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.wallpaper-picker-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 48px));
+  max-height: min(680px, calc(100vh - 48px));
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  background: var(--glass-strong, rgba(16, 20, 31, 0.96));
+  color: var(--text);
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.5);
+}
+
+.wallpaper-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wallpaper-picker-head small {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text-faint);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.wallpaper-picker-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.wallpaper-picker-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.wallpaper-picker-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.wallpaper-picker-path:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.wallpaper-picker-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 180px;
+  overflow: auto;
+  padding: 8px;
+}
+
+.wallpaper-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wallpaper-picker-row:hover,
+.wallpaper-picker-row:focus-visible {
+  border-color: var(--border);
+  background: var(--surface-hover);
+  outline: none;
+}
+
+.wallpaper-picker-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-soft) 75%, transparent);
+  color: var(--text-dim);
+  flex: none;
+  overflow: hidden;
+  background-position: center;
+  background-size: cover;
+}
+
+.wallpaper-picker-row.is-folder .wallpaper-picker-row-icon {
+  color: var(--accent);
+}
+
+.wallpaper-picker-row.is-image .wallpaper-picker-row-icon {
+  color: var(--text-faint);
+}
+
+.wallpaper-picker-empty {
+  margin: auto;
+  padding: 28px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.wallpaper-picker-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.wallpaper-picker-status {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wallpaper-library-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 620px);
+  min-width: 0;
+}
+
+.wallpaper-library-path .custom-app-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wallpaper-library-path .secondary-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.wallpaper-library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+@media (max-width: 760px) {
+  .wallpaper-library-path {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Quick picker                                                        */
+/* ------------------------------------------------------------------ */
+
+.wallpaper-quick {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  z-index: 230;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(760px, calc(100vw - 32px));
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 5%, var(--glass-strong)),
+      var(--glass-strong)
+    );
+  color: var(--text);
+  box-shadow: 0 26px 80px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(28px) saturate(1.3);
+  -webkit-backdrop-filter: blur(28px) saturate(1.3);
+  transform: translateX(-50%);
+  animation: wallpaper-quick-in 180ms var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.wallpaper-quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wallpaper-quick-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.wallpaper-quick-brand .ico {
+  color: var(--accent);
+}
+
+.wallpaper-quick-hint {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.wallpaper-quick-swatches {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.wallpaper-quick-swatch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 112px;
+  height: 62px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  color: #fff;
+  cursor: pointer;
+  background-size: cover;
+  background-position: center;
+  transition:
+    transform var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.wallpaper-quick-swatch span {
+  position: absolute;
+  left: 7px;
+  bottom: 6px;
+  font-size: 9.5px;
+  font-weight: 650;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+}
+
+.wallpaper-quick-swatch:hover,
+.wallpaper-quick-swatch:focus-visible {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  outline: none;
+}
+
+.wallpaper-quick-swatch.selected {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent),
+    0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.wallpaper-quick-separator {
+  align-self: center;
+  flex: 0 0 auto;
+  padding: 0 4px;
+  color: var(--text-faint);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+}
+
+.wallpaper-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wallpaper-quick-actions .wide-button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.wallpaper-quick-actions .icon-button {
+  margin-left: auto;
+}
+
+@keyframes wallpaper-quick-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@media (max-width: 640px) {
+  .wallpaper-quick {
+    bottom: 80px;
+    padding: 9px;
+  }
+
+  .wallpaper-quick-hint {
+    display: none;
+  }
+
+  .wallpaper-quick-swatch {
+    width: 94px;
+    height: 54px;
+  }
+
+  .wallpaper-quick-actions .wide-button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wallpaper-quick {
+    animation: none;
+  }
+
+  .wallpaper-quick-swatch:hover {
+    transform: none;
+  }
+}
+
+/* Stock wallpapers in the shell's appearance page. */
+.wallpaper-stock-block {
+  margin-top: 16px;
+}
+
+.wallpaper-stock-block h3 {
+  margin: 0 0 8px;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.wallpaper-stock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+  gap: 8px;
+}
+
+.wallpaper-stock {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-soft) 55%, transparent);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease, background 120ms ease;
+}
+
+.wallpaper-stock img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.wallpaper-stock span {
+  padding: 6px 8px 7px;
+  overflow: hidden;
+  font-size: 9px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wallpaper-stock:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--surface-soft) 80%, transparent);
+  transform: translateY(-1px);
+}
+
+.wallpaper-stock.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* -------------------------------------------------------------------------
+   Quick wallpaper picker: a centred glass sheet with a live preview.
+   It stays open while swatches are tried; only Esc, the backdrop or the
+   close button dismiss it.
+   ------------------------------------------------------------------------- */
+
+.wallpaper-quick-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: auto;
+  background: color-mix(in srgb, #02040a 56%, transparent);
+  backdrop-filter: blur(10px) saturate(1.12);
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  animation: wallpaper-quick-backdrop-in 180ms ease both;
+}
+
+.wallpaper-quick {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(940px, 100%);
+  max-height: min(88vh, 900px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+  border-radius: 26px;
+  background:
+    radial-gradient(120% 100% at 18% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 55%),
+    color-mix(in srgb, var(--surface-strong) 96%, transparent);
+  box-shadow:
+    0 36px 110px color-mix(in srgb, #000 58%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent);
+  animation: wallpaper-quick-panel-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.wallpaper-quick-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 19px 22px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.wallpaper-quick-brand {
+  flex: none;
+  gap: 9px;
+  font-size: 13px;
+}
+
+.wallpaper-quick-brand b {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.wallpaper-quick-brand .ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.wallpaper-quick-hint {
+  max-width: 52%;
+  margin-left: auto;
+  color: var(--text-faint);
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", monospace;
+  font-size: 8px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.wallpaper-quick-preview {
+  position: relative;
+  flex: none;
+  height: min(27vh, 220px);
+  min-height: 132px;
+  background-color: #070b14;
+  background-position: center;
+  background-size: cover;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.wallpaper-quick-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 35%, rgba(0, 0, 0, 0.48) 100%);
+  pointer-events: none;
+}
+
+.wallpaper-quick-preview-label {
+  position: absolute;
+  left: 22px;
+  bottom: 14px;
+  z-index: 1;
+  max-width: 70%;
+  padding: 5px 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(5, 8, 14, 0.48);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  backdrop-filter: blur(6px);
+}
+
+.wallpaper-quick-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 22px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 20%, transparent) transparent;
+}
+
+.wallpaper-quick-section h3 {
+  margin: 0 0 8px;
+  color: var(--text-faint);
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", monospace;
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.wallpaper-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 10px;
+}
+
+.wallpaper-quick .wallpaper-quick-swatch {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 14px;
+  background-color: #0a0e17;
+  background-position: center;
+  background-size: cover;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent);
+}
+
+.wallpaper-quick .wallpaper-quick-swatch:hover,
+.wallpaper-quick .wallpaper-quick-swatch:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 10px 26px color-mix(in srgb, #000 38%, transparent);
+}
+
+.wallpaper-quick .wallpaper-quick-swatch.selected {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent),
+    0 8px 24px color-mix(in srgb, #000 35%, transparent);
+}
+
+.wallpaper-quick .wallpaper-quick-swatch.selected::after {
+  content: "?";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: var(--accent);
+  color: #07101c;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.wallpaper-quick-swatch .wallpaper-quick-name {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 7px;
+  overflow: hidden;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.85);
+}
+
+.wallpaper-quick-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 22px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.wallpaper-quick-actions .wide-button {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.wallpaper-quick-actions .icon-button {
+  margin-left: auto;
+}
+
+@keyframes wallpaper-quick-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes wallpaper-quick-panel-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 760px) {
+  .wallpaper-quick-overlay {
+    padding: 12px;
+  }
+
+  .wallpaper-quick {
+    max-height: 94vh;
+    border-radius: 20px;
+  }
+
+  .wallpaper-quick-head {
+    padding: 15px 16px 12px;
+  }
+
+  .wallpaper-quick-hint {
+    display: none;
+  }
+
+  .wallpaper-quick-preview {
+    height: 150px;
+    min-height: 120px;
+  }
+
+  .wallpaper-quick-body {
+    padding: 13px 16px 16px;
+    gap: 14px;
+  }
+
+  .wallpaper-quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .wallpaper-quick-actions {
+    flex-wrap: wrap;
+    padding: 10px 16px 14px;
+  }
+
+  .wallpaper-quick-actions .wide-button {
+    flex: 1 1 auto;
+  }
+
+  .wallpaper-quick-actions .icon-button {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wallpaper-quick-overlay,
+  .wallpaper-quick {
+    animation: none;
+  }
+}
+
+.wallpaper-quick .wallpaper-quick-swatch.is-start {
+  background-image: var(--start-wallpaper-image);
+  background-size: cover;
+  background-position: center;
+}
+
+.wallpaper-stock-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: #0a0e17;
+  background-position: center;
+  background-size: cover;
+}

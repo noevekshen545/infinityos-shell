@@ -1,0 +1,27 @@
+{
+  "name": "infinityos-domicile-shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "InfinityOS desktop shell for the Domicile compositor (experiment)",
+  "scripts": {
+    "postinstall": "node scripts/patch-domicile-sdk.mjs",
+    "patch:sdk": "node scripts/patch-domicile-sdk.mjs",
+    "build": "node scripts/patch-domicile-sdk.mjs && node build.mjs",
+    "dev": "node build.mjs",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "test": "node tests/run.mjs",
+    "check": "npm run patch:sdk && npm run typecheck && npm run test && npm run build"
+  },
+  "dependencies": {
+    "@cprussin/option-result": "^2.0.1",
+    "@domicile-desktop/sdk": "^3.0.0",
+    "@domicile-desktop/system-apps": "^1.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "typescript": "^5.9.0",
+    "vite": "^8.3.0"
+  }
+}

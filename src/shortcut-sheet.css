@@ -1,0 +1,229 @@
+/* =========================================================================
+   shortcut-sheet — Meta+K cheat sheet
+   ========================================================================= */
+
+.shortcut-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: auto;
+  background: color-mix(in srgb, #02040a 54%, transparent);
+  backdrop-filter: blur(10px) saturate(1.15);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  opacity: 0;
+  transition: opacity 140ms var(--ease, ease);
+}
+
+.shortcut-sheet.open {
+  opacity: 1;
+}
+
+.shortcut-sheet-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 100%);
+  max-height: min(86vh, 900px);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+  border-radius: 26px;
+  background:
+    radial-gradient(130% 100% at 18% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 52%),
+    color-mix(in srgb, var(--surface-strong) 96%, transparent);
+  box-shadow:
+    0 34px 100px color-mix(in srgb, #000 55%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent);
+  transform: translateY(8px) scale(0.99);
+  animation: shortcut-sheet-in 180ms var(--ease, ease) forwards;
+}
+
+@keyframes shortcut-sheet-in {
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.shortcut-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.shortcut-sheet-head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.shortcut-sheet-heading {
+  min-width: 0;
+}
+
+.shortcut-sheet-heading h2 {
+  margin: 1px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.shortcut-sheet-heading p {
+  margin: 3px 0 0;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.shortcut-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.shortcut-sheet-close:hover {
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+  color: var(--text);
+}
+
+.shortcut-sheet-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  margin: 14px 22px 0;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  color: var(--text-faint);
+}
+
+.shortcut-sheet-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.shortcut-sheet-search input::placeholder {
+  color: var(--text-faint);
+}
+
+.shortcut-sheet-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 20px 30px;
+  padding: 18px 22px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 20%, transparent) transparent;
+}
+
+.shortcut-sheet-group h3 {
+  margin: 0 0 6px;
+  color: var(--text-faint);
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", monospace;
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.shortcut-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px dashed color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.shortcut-sheet-row:last-child {
+  border-bottom: 0;
+}
+
+.shortcut-sheet-keys {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.shortcut-sheet-keys kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  min-height: 21px;
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", monospace;
+  font-size: 8.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.shortcut-sheet-empty {
+  grid-column: 1 / -1;
+  margin: 10px 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .shortcut-sheet {
+    padding: 12px;
+  }
+
+  .shortcut-sheet-panel {
+    max-height: 92vh;
+    border-radius: 20px;
+  }
+
+  .shortcut-sheet-body {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 14px 18px 20px;
+  }
+
+  .shortcut-sheet-head {
+    padding: 16px 18px 12px;
+  }
+
+  .shortcut-sheet-search {
+    margin: 12px 18px 0;
+  }
+}

@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""InfinityOS shell updater.
+
+Checks a signed release manifest and atomically installs a new shell.js.
+The repository is only a transport: trust comes from the Ed25519 signature
+and SHA256 recorded in the manifest.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+CONFIG_PATH = Path(os.environ.get("INFINITYOS_UPDATE_CONFIG", "/etc/infinityos/update.json"))
+USER_AGENT = "infinityos-update/1.0 (+https://infinityos.local)"
+MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+MAX_SHELL_BYTES = 64 * 1024 * 1024
+
+DEFAULT_CONFIG: dict[str, Any] = {
+    "channel": "stable",
+    "manifest_urls": [
+        "https://github.com/REPLACE_ME/infinityos-shell/releases/latest/download/manifest.json",
+    ],
+    "public_key": "/etc/infinityos/update-public.pem",
+    "shell_path": "/usr/share/infinityos/domicile/shell.js",
+    "version_path": "/usr/share/infinityos/domicile/shell.version",
+    "state_dir": "/var/lib/infinityos/shell",
+    "require_signature": True,
+}
+
+
+class UpdateError(RuntimeError):
+    pass
+
+
+def load_config() -> dict[str, Any]:
+    config = dict(DEFAULT_CONFIG)
+    if CONFIG_PATH.exists():
+        try:
+            raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise UpdateError(f"cannot read {CONFIG_PATH}: {error}") from error
+        if not isinstance(raw, dict):
+            raise UpdateError(f"{CONFIG_PATH} must contain a JSON object")
+        config.update(raw)
+    urls = config.get("manifest_urls")
+    if isinstance(urls, str):
+        config["manifest_urls"] = [urls]
+    if not isinstance(config.get("manifest_urls"), list) or not config["manifest_urls"]:
+        raise UpdateError("manifest_urls is empty")
+    return config
+
+
+def request_bytes(url: str, limit: int) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = response.read(limit + 1)
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        raise UpdateError(f"cannot fetch {url}: {error}") from error
+    if len(data) > limit:
+        raise UpdateError(f"{url} is larger than {limit} bytes")
+    return data
+
+
+def absolute_url(base: str, value: str) -> str:
+    return urllib.parse.urljoin(base, value)
+
+
+def verify_signature(manifest: bytes, signature: bytes, key: Path) -> None:
+    if not key.exists():
+        raise UpdateError(f"public key not found: {key}")
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        raise UpdateError("openssl is required to verify the manifest signature")
+    with tempfile.TemporaryDirectory(prefix="infinityos-update-") as directory:
+        manifest_path = Path(directory) / "manifest.json"
+        signature_path = Path(directory) / "manifest.sig"
+        manifest_path.write_bytes(manifest)
+        signature_path.write_bytes(signature)
+        result = subprocess.run(
+            [
+                openssl,
+                "pkeyutl",
+                "-verify",
+                "-pubin",
+                "-inkey",
+                str(key),
+                "-rawin",
+                "-in",
+                str(manifest_path),
+                "-sigfile",
+                str(signature_path),
+            ],
+            capture_output=True,
+            text=True,
+        )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise UpdateError(f"manifest signature is invalid{': ' + detail if detail else ''}")
+
+
+def fetch_manifest(config: dict[str, Any], override_url: str | None) -> tuple[dict[str, Any], str, bytes]:
+    urls = [override_url] if override_url else list(config["manifest_urls"])
+    errors: list[str] = []
+    for url in urls:
+        try:
+            manifest_bytes = request_bytes(str(url), MAX_MANIFEST_BYTES)
+            manifest = json.loads(manifest_bytes.decode("utf-8"))
+            if not isinstance(manifest, dict):
+                raise UpdateError("manifest is not a JSON object")
+            signature_url = manifest.get("signature_url")
+            if config.get("require_signature", True):
+                if not isinstance(signature_url, str) or signature_url == "":
+                    raise UpdateError("manifest has no signature_url")
+                signature = request_bytes(absolute_url(str(url), signature_url), MAX_MANIFEST_BYTES)
+                verify_signature(manifest_bytes, signature, Path(str(config["public_key"])))
+            return manifest, str(url), manifest_bytes
+        except (UpdateError, ValueError, UnicodeDecodeError) as error:
+            errors.append(f"{url}: {error}")
+    raise UpdateError("; ".join(errors) or "no manifest URL configured")
+
+
+def version_key(value: str) -> tuple[int, ...]:
+    parts: list[int] = []
+    for chunk in value.replace("-", ".").replace("+", ".").split("."):
+        digits = "".join(character for character in chunk if character.isdigit())
+        if digits == "":
+            break
+        parts.append(int(digits))
+    return tuple(parts) or (0,)
+
+
+def current_version(config: dict[str, Any]) -> str:
+    path = Path(str(config["version_path"]))
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "0.0.0"
+    return value or "0.0.0"
+
+
+def installed_engine() -> str:
+    pacman = shutil.which("pacman")
+    if pacman is not None:
+        try:
+            output = subprocess.run(
+                [pacman, "-Q", "domicile"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            output = ""
+        parts = output.split()
+        if len(parts) >= 2:
+            return parts[1]
+    return ""
+
+
+def check_manifest(manifest: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    schema = manifest.get("schema")
+    if schema != 1:
+        raise UpdateError(f"unsupported manifest schema: {schema!r}")
+    channel = manifest.get("channel", "stable")
+    if channel != config.get("channel", "stable") and config.get("channel") != "any":
+        raise UpdateError(f"manifest channel {channel!r} does not match {config.get('channel')!r}")
+    version = manifest.get("version")
+    if not isinstance(version, str) or version == "":
+        raise UpdateError("manifest has no version")
+    shell = manifest.get("shell")
+    if not isinstance(shell, dict):
+        raise UpdateError("manifest has no shell object")
+    for field in ("url", "sha256"):
+        if not isinstance(shell.get(field), str) or shell[field] == "":
+            raise UpdateError(f"manifest shell.{field} is missing")
+    minimum_engine = manifest.get("min_engine")
+    engine = installed_engine()
+    if isinstance(minimum_engine, str) and minimum_engine and engine:
+        if version_key(engine) < version_key(minimum_engine):
+            raise UpdateError(
+                f"shell {version} requires Domicile {minimum_engine}, installed {engine}"
+            )
+    current = current_version(config)
+    return {
+        "current": current,
+        "latest": version,
+        "available": version_key(version) > version_key(current),
+        "channel": channel,
+        "notes_url": manifest.get("notes_url", ""),
+        "size": shell.get("size"),
+        "sha256": shell.get("sha256"),
+        "engine": engine,
+        "min_engine": minimum_engine or "",
+    }
+
+
+def write_status(config: dict[str, Any], status: dict[str, Any]) -> None:
+    state = Path(str(config["state_dir"]))
+    try:
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "status.json").write_text(
+            json.dumps(status, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
+def require_root(argv: list[str]) -> None:
+    if os.geteuid() == 0:
+        return
+    for command in (["sudo", "-n"], ["pkexec"]):
+        if shutil.which(command[0]) is not None:
+            try:
+                os.execvp(command[0], [*command, sys.executable, str(Path(__file__).resolve()), *argv])
+            except OSError:
+                continue
+    raise UpdateError("root privileges are required; run with sudo")
+
+
+def apply_update(manifest: dict[str, Any], manifest_url: str, config: dict[str, Any]) -> None:
+    status = check_manifest(manifest, config)
+    if not status["available"]:
+        print(f"shell {status['current']} is already current")
+        return
+    shell = manifest["shell"]
+    url = absolute_url(manifest_url, str(shell["url"]))
+    data = request_bytes(url, MAX_SHELL_BYTES)
+    expected_size = shell.get("size")
+    if isinstance(expected_size, int) and expected_size >= 0 and len(data) != expected_size:
+        raise UpdateError(f"size mismatch: expected {expected_size}, got {len(data)}")
+    digest = hashlib.sha256(data).hexdigest()
+    if digest.lower() != str(shell["sha256"]).lower():
+        raise UpdateError("shell.js SHA256 mismatch")
+
+    shell_path = Path(str(config["shell_path"]))
+    version_path = Path(str(config["version_path"]))
+    state = Path(str(config["state_dir"]))
+    previous = state / "previous"
+    previous.mkdir(parents=True, exist_ok=True)
+    if shell_path.exists():
+        shutil.copy2(shell_path, previous / "shell.js")
+    if version_path.exists():
+        shutil.copy2(version_path, previous / "shell.version")
+
+    shell_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = shell_path.with_name(f".{shell_path.name}.new")
+    temporary.write_bytes(data)
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, shell_path)
+    version_path.write_text(status["latest"] + "\n", encoding="utf-8")
+    status["applied"] = status["latest"]
+    status["applied_at"] = int(__import__("time").time())
+    write_status(config, status)
+    print(f"shell {status['latest']} installed")
+    print("restart the Domicile session to load it")
+
+
+def rollback(config: dict[str, Any]) -> None:
+    shell_path = Path(str(config["shell_path"]))
+    version_path = Path(str(config["version_path"]))
+    previous = Path(str(config["state_dir"])) / "previous"
+    old_shell = previous / "shell.js"
+    old_version = previous / "shell.version"
+    if not old_shell.exists():
+        raise UpdateError("no previous shell to roll back to")
+    temporary = shell_path.with_name(f".{shell_path.name}.rollback")
+    shutil.copy2(old_shell, temporary)
+    os.replace(temporary, shell_path)
+    if old_version.exists():
+        shutil.copy2(old_version, version_path)
+    print("previous shell restored; restart the Domicile session")
+
+
+def format_status(status: dict[str, Any]) -> str:
+    lines = [
+        f"current:  {status['current']}",
+        f"latest:   {status['latest']}",
+        f"available:{' yes' if status['available'] else ' no'}",
+        f"channel:  {status['channel']}",
+    ]
+    if status.get("size") is not None:
+        lines.append(f"size:     {status['size']} bytes")
+    if status.get("notes_url"):
+        lines.append(f"notes:    {status['notes_url']}")
+    if status.get("min_engine"):
+        lines.append(f"engine:   {status.get('engine') or '?'} (needs {status['min_engine']})")
+    return "\n".join(lines)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="infinityos-update")
+    parser.add_argument("command", choices=("check", "apply", "rollback", "status"))
+    parser.add_argument("--manifest-url", default=None)
+    parser.add_argument("--channel", default=None)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--quiet", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        config = load_config()
+        if args.channel:
+            config["channel"] = args.channel
+        if args.command in ("check", "apply"):
+            manifest, manifest_url, _ = fetch_manifest(config, args.manifest_url)
+            status = check_manifest(manifest, config)
+            write_status(config, status)
+            if args.command == "apply":
+                require_root([*argv])
+                apply_update(manifest, manifest_url, config)
+                return 0
+            if not args.quiet:
+                if args.json:
+                    print(json.dumps(status, ensure_ascii=False, indent=2))
+                else:
+                    print(format_status(status))
+            return 0
+        if args.command == "rollback":
+            require_root([*argv])
+            rollback(config)
+            return 0
+        if args.command == "status":
+            current = current_version(config)
+            state = Path(str(config["state_dir"]))
+            previous = state / "previous" / "shell.version"
+            previous_version = previous.read_text(encoding="utf-8").strip() if previous.exists() else ""
+            data = {
+                "current": current,
+                "previous": previous_version,
+                "shell_path": str(config["shell_path"]),
+                "manifest_urls": config["manifest_urls"],
+            }
+            if args.json:
+                print(json.dumps(data, ensure_ascii=False, indent=2))
+            else:
+                for key, value in data.items():
+                    print(f"{key}: {value}")
+            return 0
+    except UpdateError as error:
+        print(f"infinityos-update: {error}", file=sys.stderr)
+        return 1
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

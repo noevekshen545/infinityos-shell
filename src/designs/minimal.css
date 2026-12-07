@@ -1,0 +1,2657 @@
+/* =========================================================================
+   minimal
+   Radical shell composition for :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).
+   A 26px hairline strip (or a 48px rail), a dock reduced to glyphs,
+   a command-palette launcher and flat paper sheets for everything else.
+   Everything is scoped; colours come from the active theme tokens so the
+   light, dark and custom palettes keep working.
+   ========================================================================= */
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) {
+  --mn-ui: var(--font, "Inter", system-ui, sans-serif);
+  --mn-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --mn-fg: var(--text);
+  --mn-dim: var(--text-dim);
+  --mn-faint: var(--text-faint);
+  --mn-fill: var(--surface);
+  --mn-sheet: var(--surface-strong);
+  --mn-hair: color-mix(in srgb, var(--text) 16%, transparent);
+  --mn-hair-strong: color-mix(in srgb, var(--text) 30%, transparent);
+  --mn-accent: var(--accent, #a7b0c0);
+  --mn-panel-h: 30px;
+  --mn-rail-w: 48px;
+  --mn-shadow: 0 1px 4px color-mix(in srgb, #000 18%, transparent);
+  /* The strip stays flat, but it must never vanish into a dark wallpaper. */
+  --mn-bar: color-mix(in srgb, var(--surface-strong) 94%, #000 6%);
+
+  /* Structural tokens: the shell writes these inline, so they need weight. */
+  --panel-height: 30px !important;
+  --panel-radius: 0px !important;
+  --panel-blur: 0px !important;
+  --dock-size: 30px !important;
+  --dock-radius: 0px !important;
+  --window-radius: 4px !important;
+  --window-blur: 0px !important;
+  --titlebar-height: 28px !important;
+  --launcher-width: 560px !important;
+  --launcher-columns: 1 !important;
+  --launcher-icon: 18px !important;
+  --launcher-blur: 0px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) ::selection {
+  background: var(--mn-fg);
+  color: var(--mn-sheet);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) button:focus-visible,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) input:focus-visible,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) select:focus-visible,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) textarea:focus-visible {
+  outline: 1px solid var(--mn-fg);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Panel: one hairline strip, or a vertical rail                       */
+/* ------------------------------------------------------------------ */
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel {
+  height: var(--mn-panel-h) !important;
+  padding: 0 8px !important;
+  gap: 0;
+  border: 0;
+  border-bottom: 1px solid var(--mn-hair-strong);
+  border-radius: 0 !important;
+  background: var(--mn-bar);
+  box-shadow: 0 1px 0 color-mix(in srgb, #000 24%, transparent) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--mn-fg);
+  font-family: var(--mn-ui);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  z-index: 3;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-top {
+  border-radius: 0 !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"])[data-panel="bottom"] .panel,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel.panel-bottom {
+  top: auto !important;
+  bottom: 0 !important;
+  border-top: 1px solid var(--mn-hair-strong);
+  border-bottom: 0;
+  box-shadow: 0 -1px 0 color-mix(in srgb, #000 24%, transparent) !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel > .panel-left,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel > .panel-right {
+  height: 100%;
+  min-width: 0;
+  gap: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel > .panel-left {
+  overflow: visible;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel > .panel-right {
+  flex: none;
+  gap: 0;
+  margin-right: 58px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:not(:has(.panel-clock)) > .panel-right {
+  margin-right: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel > .panel-center {
+  position: static;
+  width: 0;
+  height: 0;
+  overflow: visible;
+}
+
+/* Tiny mark only; no wordmark. */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-brand {
+  width: 26px;
+  height: 30px;
+  margin-right: 7px;
+  padding: 0 4px;
+  gap: 0;
+  border-radius: 0;
+  color: var(--mn-fg);
+  background: transparent;
+  flex: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-brand:hover {
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-brand .ico {
+  width: 14px !important;
+  height: 14px !important;
+  color: inherit;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-brand-text {
+  display: none;
+}
+
+/* Workspaces: numeric ticks divided by hairlines. */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspaces {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  flex: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace {
+  min-width: 22px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace + .workspace::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 11px;
+  width: 1px;
+  height: 8px;
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace:hover {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace.active {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 10px;
+  height: 1px;
+  transform: translateX(-50%);
+  background: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace-number {
+  position: relative;
+  z-index: 1;
+  line-height: 1;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace-dot {
+  left: 50%;
+  bottom: 5px;
+  width: 2px;
+  height: 2px;
+  border-radius: 0;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace.active .workspace-dot {
+  display: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace-overview {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  gap: 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace-overview:hover,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace-overview.active {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace-overview .ico {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .workspace-overview-num {
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  font-weight: 400;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-active-title {
+  max-width: 22vw;
+  margin-left: 12px;
+  color: var(--mn-dim);
+  font-size: 8.5px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-display-name {
+  max-width: 20vw;
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Clock: absolute at the right edge, monospaced. */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-clock {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  height: var(--mn-panel-h);
+  padding: 0 2px;
+  gap: 7px;
+  flex-direction: row;
+  border-radius: 0;
+  color: var(--mn-fg);
+  background: transparent;
+  z-index: 2;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-clock:hover {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clock-time {
+  font-family: var(--mn-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clock-date {
+  display: none;
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 8.5px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* Status buttons: bare glyphs on the strip. */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button {
+  min-width: 26px;
+  height: 30px;
+  padding: 0 4px;
+  gap: 4px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button .ico {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button:hover,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button.active {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button.on {
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button.off {
+  color: var(--mn-faint);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button.off:hover {
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-status-text {
+  max-width: 68px;
+  color: inherit;
+  font-family: var(--mn-mono);
+  font-size: 8.5px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-button {
+  gap: 2px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-icon {
+  width: 12px;
+  height: 12px;
+  filter: grayscale(1);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-more {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-badge,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button.bell .badge {
+  top: 3px;
+  right: 1px;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 2px;
+  border-radius: 0;
+  background: var(--mn-fg);
+  color: var(--mn-sheet);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+  font-weight: 400;
+  line-height: 11px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-recording {
+  gap: 5px;
+  height: 30px;
+  padding: 0 4px;
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.1em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-recording-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 0;
+  background: var(--mn-fg);
+}
+
+/* 48px rail when the panel is left/right (or explicitly marked). */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) {
+  top: 0 !important;
+  bottom: 0 !important;
+  width: var(--mn-rail-w) !important;
+  height: auto !important;
+  padding: 6px 0 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 0;
+  background: var(--mn-fill);
+  z-index: 3;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-side-left) {
+  left: 0 !important;
+  right: auto !important;
+  border-right: 1px solid var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-right, .panel-side-right) {
+  right: 0 !important;
+  left: auto !important;
+  border-left: 1px solid var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) > .panel-left,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) > .panel-right {
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  overflow: visible;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) > .panel-right {
+  margin-top: auto;
+  margin-right: 0;
+  padding-bottom: 42px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .panel-brand {
+  width: 26px;
+  height: 24px;
+  margin: 2px 0 4px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .workspaces {
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .workspace {
+  width: 30px;
+  height: 22px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .workspace + .workspace::before {
+  display: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .workspace.active::after {
+  left: auto;
+  right: 5px;
+  top: 50%;
+  bottom: auto;
+  width: 1px;
+  height: 10px;
+  transform: translateY(-50%);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .panel-active-title {
+  display: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .panel-button {
+  width: 26px;
+  min-width: 26px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .panel-status-text {
+  display: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .panel-clock {
+  left: 0;
+  right: auto;
+  top: auto;
+  bottom: 6px;
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel:is(.panel-left, .panel-right, .panel-side-left, .panel-side-right) .clock-date {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dock: glyphs on a line, one accent underline                        */
+/* ------------------------------------------------------------------ */
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock {
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-bar);
+  box-shadow: 0 2px 10px color-mix(in srgb, #000 24%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-bottom {
+  top: calc(100% - 8px) !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"])[data-panel="bottom"] .dock-bottom {
+  top: calc(100% - 38px) !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock.dock-auto-hide {
+  transition: opacity 120ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock.dock-auto-hide:not(.dock-visible) {
+  opacity: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button {
+  width: var(--dock-size);
+  height: var(--dock-size);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent) !important;
+  transform: none !important;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button .app-icon,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button img,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button .letter-icon {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  color: var(--mn-fg);
+  object-fit: contain;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button img {
+  filter: grayscale(1) contrast(1.05);
+  opacity: 0.62;
+  transition: opacity 120ms linear, filter 120ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button .letter-icon {
+  border: 1px solid var(--mn-hair);
+  border-radius: 1px;
+  background: transparent !important;
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 8px !important;
+  font-weight: 400;
+  opacity: 0.62;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button .app-icon-fallback {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mn-dim);
+  opacity: 0.62;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button .app-icon-fallback .ico {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button:hover img,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button:hover .letter-icon,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button:hover .app-icon-fallback,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button.running img,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button.running .letter-icon,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button.running .app-icon-fallback {
+  opacity: 1;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button.active img,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button.active .letter-icon,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-button.active .app-icon-fallback {
+  opacity: 1;
+  filter: grayscale(1) contrast(1.15);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-launcher {
+  background: transparent;
+  color: var(--mn-faint);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-launcher:hover {
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-launcher .ico {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-indicator {
+  left: 50%;
+  bottom: 1px;
+  width: 6px;
+  height: 1px;
+  transform: translateX(-50%);
+  border-radius: 0;
+  background: currentColor;
+  opacity: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-app.running .dock-indicator {
+  width: 8px;
+  opacity: 0.35;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-app.active .dock-indicator {
+  width: 18px;
+  height: 1px;
+  border-radius: 0;
+  background: var(--mn-fg);
+  opacity: 1;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-separator {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-left {
+  gap: 1px;
+  padding: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-left .dock-separator {
+  width: 14px;
+  height: 1px;
+  margin: 4px 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-left .dock-indicator {
+  left: 1px;
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  width: 1px;
+  height: 6px;
+  transform: translateY(-50%);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-left .dock-app.active .dock-indicator {
+  width: 1px;
+  height: 16px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-workspace {
+  top: 0;
+  right: 0;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-eq-slot {
+  top: -13px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-eq {
+  height: 13px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--mn-dim);
+  font-size: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-eq[data-visible="true"]:hover {
+  background: transparent;
+  transform: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-eq-bars {
+  height: 9px;
+  gap: 2px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-eq-bars i {
+  width: 1px;
+  border-radius: 0;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-preview {
+  width: 200px;
+  padding: 6px;
+  gap: 4px;
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-sheet);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-preview-title {
+  padding: 0;
+  gap: 1px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-preview-title b {
+  font-family: var(--mn-ui);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-preview-title span {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-preview-image {
+  height: 110px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* Launcher: narrow monochrome command palette                         */
+/* ------------------------------------------------------------------ */
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher {
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  background: var(--scrim);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: mn-fade 110ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-window {
+  width: min(var(--launcher-width), calc(100vw - 24px));
+  max-height: min(600px, calc(100vh - 96px));
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-sheet);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"])[data-launcher="compact"] .launcher-window {
+  align-self: center !important;
+  margin-top: 0 !important;
+  max-height: min(600px, calc(100vh - 96px)) !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-search {
+  flex: none;
+  height: 44px;
+  padding: 0 12px;
+  gap: 10px;
+  border-bottom: 1px solid var(--mn-hair);
+  background: transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-search .ico {
+  width: 13px !important;
+  height: 13px !important;
+  color: var(--mn-faint);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-input {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  outline: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-input::placeholder {
+  color: var(--mn-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-close,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover-close {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 0;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-close svg,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover-close svg {
+  width: 10px;
+  height: 10px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-close:hover,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover-close:hover {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-results {
+  padding: 3px 0 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mn-hair-strong) transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-section + .launcher-section {
+  margin-top: 3px;
+  border-top: 1px solid var(--mn-hair);
+  padding-top: 2px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-section-head {
+  align-items: center;
+  padding: 6px 12px 3px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-section-head h2 {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-note {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile {
+  min-height: 31px;
+  padding: 5px 12px;
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-fg);
+  text-align: left;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile:last-child {
+  border-bottom: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-color: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile.selected {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border-color: color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: inset 1px 0 0 var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile:active {
+  transform: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile img,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile .letter-icon {
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 2px;
+  object-fit: contain;
+  flex: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile img {
+  filter: grayscale(1) contrast(1.05);
+  opacity: 0.75;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile:hover img,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile.selected img {
+  opacity: 1;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile .letter-icon {
+  border: 1px solid var(--mn-hair);
+  border-radius: 1px;
+  background: transparent !important;
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 8px !important;
+  font-weight: 400;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile .app-icon-fallback {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mn-dim);
+  flex: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-tile .app-icon-fallback .ico {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-url-icon {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--mn-hair);
+  border-radius: 1px;
+  background: transparent;
+  color: var(--mn-dim);
+  flex: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-url-icon .ico {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-app-text {
+  gap: 1px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-app-text b {
+  font-family: var(--mn-ui);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-app-text small {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  letter-spacing: 0.03em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-pin {
+  position: static;
+  width: auto;
+  height: auto;
+  margin-left: auto;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-pin .ico {
+  width: 10px !important;
+  height: 10px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  height: 24px;
+  padding: 0 12px;
+  border-top: 1px solid var(--mn-hair);
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher .custom-empty {
+  padding: 16px 12px;
+  color: var(--mn-faint);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ */
+/* Windows: square-ish sheets with a tiny titlebar                     */
+/* ------------------------------------------------------------------ */
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window {
+  border: 1px solid var(--mn-hair);
+  border-image: none !important;
+  border-radius: 4px;
+  background: var(--mn-sheet);
+  box-shadow: var(--mn-shadow);
+  transition: border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.focused {
+  border-color: var(--mn-fg);
+  box-shadow: var(--mn-shadow);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.focused .titlebar {
+  box-shadow: inset 2px 0 0 var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window:not(.focused) .window-title {
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.tiled {
+  box-shadow: var(--mn-shadow);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.fullscreen {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.popup {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 24%, transparent);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.popup app {
+  border-radius: 4px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .titlebar {
+  height: var(--titlebar-height);
+  padding: 0 8px;
+  gap: 6px;
+  border-bottom: 1px solid var(--mn-hair);
+  background: var(--mn-sheet);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.titlebar-minimal .titlebar {
+  background: var(--mn-sheet);
+  border-bottom-color: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-appicon {
+  width: 14px;
+  height: 14px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-appicon img {
+  width: 14px;
+  height: 14px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .letter-icon {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--mn-hair);
+  border-radius: 1px;
+  background: transparent !important;
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+  font-weight: 400;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-title {
+  max-width: 52%;
+  color: var(--mn-fg);
+  font-family: var(--mn-ui);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.titlebar-minimal .window-title {
+  font-weight: 500;
+  opacity: 1;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-url {
+  max-width: 30%;
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  letter-spacing: 0.02em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 2px;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-button svg {
+  width: 10px;
+  height: 10px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-button:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-button.close:hover {
+  background: var(--mn-fg);
+  color: var(--mn-sheet);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-body {
+  background: var(--mn-sheet);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window app,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window webview {
+  border-radius: 0 0 3px 3px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .window-hit {
+  border-radius: 4px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window .resize-handle {
+  z-index: 8;
+}
+
+/* ------------------------------------------------------------------ */
+/* Popovers: flat paper sheets, no arrows, compact rows                */
+/* ------------------------------------------------------------------ */
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover {
+  top: 34px;
+  right: 8px;
+  width: min(336px, calc(100vw - 16px)) !important;
+  max-height: calc(100vh - 60px);
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-sheet);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: mn-fade 90ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover::before,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover::after {
+  content: none !important;
+  display: none !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover-calendar {
+  left: 50%;
+  right: auto;
+  width: min(372px, calc(100vw - 16px)) !important;
+  max-width: calc(100vw - 16px);
+  transform: translateX(-50%);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"])[data-panel="bottom"] .popover {
+  top: auto;
+  bottom: 34px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"])[data-panel="left"] .popover:not(.popover-calendar) {
+  top: 8px;
+  left: calc(var(--mn-rail-w) + 8px);
+  right: auto;
+  bottom: auto;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"])[data-panel="right"] .popover:not(.popover-calendar) {
+  top: 8px;
+  right: calc(var(--mn-rail-w) + 8px);
+  left: auto;
+  bottom: auto;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]):has(.panel.panel-side-left) .popover:not(.popover-calendar) {
+  top: 8px;
+  left: calc(var(--mn-rail-w) + 8px);
+  right: auto;
+  bottom: auto;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]):has(.panel.panel-side-right) .popover:not(.popover-calendar) {
+  top: 8px;
+  right: calc(var(--mn-rail-w) + 8px);
+  left: auto;
+  bottom: auto;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover-head {
+  height: 28px;
+  padding: 0 10px;
+  gap: 8px;
+  border-bottom: 1px solid var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover-head h2 {
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover-body,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-content,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notifications-content,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .settings-content,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-content,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-content,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .network-content,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .volume-content,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-content {
+  padding: 8px 10px 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mn-hair-strong) transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-content {
+  overflow-x: hidden;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover .empty {
+  margin: 0;
+  padding: 12px 2px;
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Quick settings: a hairline matrix, not capsules. */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin-bottom: 8px;
+  border: 1px solid var(--mn-hair);
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-toggle {
+  min-height: 32px;
+  padding: 4px 7px;
+  gap: 7px;
+  border: 0;
+  border-radius: 0;
+  background: var(--mn-sheet);
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-toggle:hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--mn-sheet));
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-toggle.on {
+  background: color-mix(in srgb, var(--text) 4%, var(--mn-sheet));
+  border-color: transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-toggle.off {
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-icon .ico {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-toggle.on .quick-icon {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-toggle > span:nth-child(2) {
+  font-family: var(--mn-ui);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-state {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-media {
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  gap: 8px;
+  border: 1px solid var(--mn-hair);
+  border-radius: 0;
+  background: transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-media-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-media-icon .ico {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-media-copy b {
+  font-size: 9.5px;
+  font-weight: 500;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-media-copy span {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .media-control {
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .media-control .ico {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .media-control:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--mn-fg);
+}
+
+/* Slider rows: one compact line. */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .slider-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .slider-label {
+  gap: 5px;
+  color: var(--mn-dim);
+  font-family: var(--mn-ui);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .slider-label .ico {
+  width: 11px !important;
+  height: 11px !important;
+  color: var(--mn-faint);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .slider {
+  height: 1px;
+  border-radius: 0;
+  background: var(--mn-hair-strong);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .slider::-webkit-slider-thumb {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--mn-sheet);
+  border-radius: 0;
+  background: var(--mn-fg);
+  box-shadow: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .slider::-moz-range-thumb {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--mn-sheet);
+  border-radius: 0;
+  background: var(--mn-fg);
+  box-shadow: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .slider-value {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  text-align: right;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .wide-button,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .primary-button,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .secondary-button {
+  min-height: 28px;
+  padding: 0 7px;
+  gap: 7px;
+  border: 1px solid var(--mn-hair);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+  font-family: var(--mn-ui);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .wide-button:hover,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .secondary-button:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .wide-button .ico,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .secondary-button .ico {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 6px;
+  border-top: 1px solid var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-actions .wide-button {
+  justify-content: flex-start;
+  border: 0;
+  border-bottom: 1px solid var(--mn-hair);
+  background: transparent;
+  flex: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .control-actions .wide-button:last-child {
+  border-bottom: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .wide-button.danger,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .primary-button.danger {
+  border-color: var(--mn-hair);
+  background: transparent;
+  color: color-mix(in srgb, #c05656 72%, var(--text));
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .text-button {
+  min-height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .text-button:hover {
+  background: transparent;
+  color: var(--mn-fg);
+  box-shadow: inset 0 -1px 0 var(--mn-fg);
+}
+
+/* Notifications */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notifications-content {
+  gap: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-head-actions {
+  margin-bottom: 2px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notification-card {
+  padding: 8px 0;
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--mn-hair);
+  border-radius: 0;
+  background: transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notification-card:last-child {
+  border-bottom: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notification-card.urgency-2 {
+  border-color: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-icon img {
+  width: 16px;
+  height: 16px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-icon .ico {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-meta {
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-meta b {
+  color: var(--mn-dim);
+  font-size: 8px;
+  font-weight: 500;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notification-card h3 {
+  margin: 2px 0 1px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notification-card p {
+  font-size: 8.5px;
+  line-height: 1.4;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-actions {
+  gap: 4px;
+  margin-top: 4px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-dismiss {
+  width: 18px;
+  height: 18px;
+  border-radius: 0;
+  color: var(--mn-faint);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-dismiss:hover {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-reply {
+  margin-top: 4px;
+  gap: 4px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-reply-input {
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--mn-hair);
+  border-radius: 0;
+  background: transparent;
+  font-size: 8.5px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notif-reply-input:focus {
+  border-color: var(--mn-hair-strong);
+}
+
+/* Calendar */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-head {
+  margin-bottom: 6px;
+  gap: 4px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-head b {
+  font-size: 9px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-title {
+  min-height: 22px;
+  padding: 0 4px;
+  border-radius: 0;
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-title:hover {
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-nav {
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-nav svg {
+  width: 11px;
+  height: 11px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-nav:hover {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-views {
+  gap: 1px;
+  margin-bottom: 6px;
+  border: 1px solid var(--mn-hair);
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-view {
+  min-height: 21px;
+  border-radius: 0;
+  background: var(--mn-sheet);
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-view:hover,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-view.active {
+  background: var(--mn-fg);
+  color: var(--mn-sheet);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-grid {
+  gap: 1px;
+  border: 1px solid var(--mn-hair);
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-weekday {
+  padding: 3px 0;
+  background: var(--mn-sheet);
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+  letter-spacing: 0.06em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-day {
+  height: 28px;
+  border-radius: 0;
+  background: var(--mn-sheet);
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 9px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-day.today {
+  background: var(--mn-fg);
+  color: var(--mn-sheet);
+  font-weight: 400;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-day.has-event {
+  box-shadow: inset 0 -1px 0 var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-year-grid {
+  gap: 1px;
+  border: 1px solid var(--mn-hair);
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-month {
+  min-height: 32px;
+  border: 0;
+  border-radius: 0;
+  background: var(--mn-sheet);
+  color: var(--mn-dim);
+  font-family: var(--mn-ui);
+  font-size: 9px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-month:hover,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-month.current {
+  background: var(--mn-fg);
+  border-color: transparent;
+  color: var(--mn-sheet);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-week {
+  gap: 1px;
+  border: 1px solid var(--mn-hair);
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-week-day {
+  min-height: 66px;
+  padding: 4px;
+  border: 0;
+  border-radius: 0;
+  background: var(--mn-sheet);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-week-day.today {
+  background: color-mix(in srgb, var(--text) 7%, var(--mn-sheet));
+  border-color: transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-week-day b {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+  letter-spacing: 0.06em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-week-day span {
+  margin: 1px 0 3px;
+  font-family: var(--mn-mono);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-week-day small {
+  font-size: 7.5px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-day-view {
+  gap: 4px;
+  min-height: 80px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-day-view > b {
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-events {
+  gap: 0;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-event {
+  min-height: 22px;
+  gap: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 9px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-event b {
+  min-width: 18px;
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-weight: 400;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-add {
+  grid-template-columns: 86px minmax(0, 1fr) auto;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-date,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-input {
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--mn-hair);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--mn-mono);
+  font-size: 8.5px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .calendar-footer {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--mn-hair);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Power */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-content {
+  gap: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-subtitle {
+  margin: 0 0 5px;
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-action {
+  min-height: 30px;
+  padding: 0 3px;
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--mn-hair);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+  font-family: var(--mn-ui);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-action:last-child {
+  border-bottom: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-action:hover {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-action .ico {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-action.danger {
+  border-color: var(--mn-hair);
+  color: color-mix(in srgb, #c05656 72%, var(--text));
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .power-action.danger:hover {
+  background: transparent;
+}
+
+/* Tray */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-content {
+  gap: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-row {
+  min-height: 28px;
+  padding: 0 2px;
+  gap: 8px;
+  border-bottom: 1px solid var(--mn-hair);
+  border-radius: 0;
+  color: var(--mn-dim);
+  font-family: var(--mn-ui);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-row:last-child {
+  border-bottom: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-row:hover {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-row-icon {
+  width: 14px;
+  height: 14px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .tray-row-icon .ico {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+/* Network + volume */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .network-state {
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  gap: 8px;
+  border: 1px solid var(--mn-hair);
+  border-radius: 0;
+  background: transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .network-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .network-icon .ico {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .network-state b {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .network-state small {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .network-content .wide-button,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .volume-content .wide-button {
+  margin-top: 0;
+  justify-content: flex-start;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .network-content .wide-button + .wide-button {
+  border-top: 0;
+}
+
+/* Clipboard */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-list {
+  gap: 0;
+  max-height: 260px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-row {
+  padding: 6px 2px;
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--mn-hair);
+  border-radius: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-row:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-icon .ico {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-thumb {
+  width: 30px;
+  height: 22px;
+  border-radius: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-preview {
+  max-height: 50px;
+  color: var(--mn-dim);
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clipboard-hint {
+  margin-top: 5px;
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Settings legacy popover */
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .settings-content {
+  gap: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .setting-row {
+  min-height: 28px;
+  gap: 8px;
+  border-bottom: 1px solid var(--mn-hair);
+  font-size: 9px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .settings-note,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .settings-about {
+  margin: 6px 0 0;
+  font-size: 8.5px;
+  line-height: 1.4;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .settings-about-title {
+  margin: 8px 0 3px;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .settings-footer {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .checkbox {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--mn-fg);
+}
+
+/* ------------------------------------------------------------------ */
+/* Context menus, toasts and OSD                                       */
+/* ------------------------------------------------------------------ */
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-menu {
+  min-width: 170px;
+  padding: 3px;
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-sheet);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: mn-fade 80ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-item {
+  min-height: 24px;
+  padding: 0 6px;
+  gap: 6px;
+  border-radius: 0;
+  color: var(--mn-dim);
+  font-family: var(--mn-ui);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-item:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-icon {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mn-faint);
+  flex: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-icon .ico {
+  width: 11px !important;
+  height: 11px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-shortcut {
+  margin-left: auto;
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-arrow {
+  color: var(--mn-faint);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-check {
+  width: 12px;
+  height: 12px;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-sep {
+  height: 1px;
+  margin: 3px 0;
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast {
+  width: min(300px, calc(100vw - 16px));
+  padding: 8px 10px;
+  gap: 8px;
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-sheet);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: mn-fade 120ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast.urgency-2 {
+  border-color: color-mix(in srgb, #c05656 60%, var(--mn-hair-strong));
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-icon img {
+  width: 16px;
+  height: 16px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-icon .ico {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-text b {
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-text span {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-text p {
+  margin-top: 1px;
+  font-size: 8.5px;
+  line-height: 1.4;
+  color: var(--mn-dim);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-close {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 0;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-close:hover {
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-progress {
+  height: 2px;
+  margin-top: 6px;
+  border-radius: 0;
+  background: var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast-progress-fill {
+  border-radius: 0;
+  background: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notice {
+  padding: 6px 10px;
+  border-radius: 2px;
+  background: var(--mn-fg);
+  color: var(--mn-sheet);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: none;
+  animation: mn-fade 120ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .osd {
+  min-width: 160px;
+  padding: 8px 10px;
+  gap: 8px;
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-sheet);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: mn-fade 100ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"])[data-osd="top"] .osd {
+  top: 36px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .osd-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .osd-icon .ico {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .osd-label {
+  margin-bottom: 5px;
+  font-family: var(--mn-mono);
+  font-size: 8.5px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .osd-bar {
+  height: 2px;
+  border-radius: 0;
+  background: var(--mn-hair-strong);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .osd-fill {
+  border-radius: 0;
+  background: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast.leaving,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notice.leaving {
+  animation: mn-fade-out 120ms linear forwards;
+}
+
+@keyframes mn-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Overviews: one hairline frame, never a rounded glass card            */
+/* ------------------------------------------------------------------ */
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .wm-host.overview::before {
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, #fff 2%, transparent) 0 1px, transparent 1px 3px),
+    color-mix(in srgb, #02040a 64%, transparent);
+  backdrop-filter: blur(8px) saturate(0.86);
+  -webkit-backdrop-filter: blur(8px) saturate(0.86);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .overview-stage {
+  border: 1px solid var(--mn-hair);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--mn-sheet) 28%, transparent);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .overview-border {
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .overview-hud {
+  top: calc(var(--mn-panel-h) + 10px);
+  gap: 3px;
+  max-width: min(620px, calc(100vw - 32px));
+  padding: 7px 12px;
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-bar);
+  box-shadow: none;
+  font-family: var(--mn-mono);
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .overview-hud b {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .overview-hud span {
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  color: var(--mn-faint);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .overview-hud .overview-hud-selected {
+  max-width: min(520px, calc(100vw - 48px));
+  font-size: 8px;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.overviewed:not(.overview-selected) {
+  opacity: 0.52;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.overviewed.overview-selected {
+  border-color: var(--mn-fg);
+  box-shadow:
+    0 0 0 1px var(--mn-fg),
+    0 18px 52px color-mix(in srgb, #000 42%, transparent);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window.overviewed.overview-selected .titlebar {
+  background: var(--mn-sheet);
+  box-shadow: inset 2px 0 0 var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .overview-scrollbar {
+  height: 2px;
+  border-radius: 0;
+  background: var(--mn-hair);
+  box-shadow: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .overview-scrollbar-thumb {
+  border-radius: 0;
+  background: var(--mn-fg);
+  box-shadow: none;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-overview {
+  background:
+    radial-gradient(80% 70% at 50% 20%, color-mix(in srgb, var(--text) 3%, transparent), transparent 68%),
+    color-mix(in srgb, #02040a 58%, transparent);
+  backdrop-filter: blur(9px) saturate(0.9);
+  -webkit-backdrop-filter: blur(9px) saturate(0.9);
+  animation: mn-fade 110ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-overview-panel {
+  width: min(880px, calc(100vw - 40px));
+  max-height: calc(100vh - 64px);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 2px;
+  background: var(--mn-bar);
+  box-shadow: 0 18px 50px color-mix(in srgb, #000 34%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: mn-fade 110ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-overview-header {
+  align-items: flex-end;
+  padding: 1px 2px 8px;
+  border-bottom: 1px solid var(--mn-hair);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-overview-title {
+  gap: 6px;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-overview-title b {
+  font-family: var(--mn-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-overview-title .ico {
+  width: 14px !important;
+  height: 14px !important;
+  color: var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-overview-hint {
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.03em;
+  color: var(--mn-faint);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-grid {
+  gap: 1px;
+  padding: 0;
+  background: var(--mn-hair);
+  scrollbar-width: thin;
+  scrollbar-color: var(--mn-hair-strong) transparent;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card {
+  min-height: 122px;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 0;
+  background: var(--mn-sheet);
+  color: var(--mn-fg);
+  transition: background 100ms linear, box-shadow 100ms linear;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card:hover,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card.selected {
+  transform: none;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 6%, var(--mn-sheet));
+  box-shadow: inset 0 0 0 1px var(--mn-hair-strong);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card.active {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 3%, var(--mn-sheet));
+  box-shadow: inset 0 0 0 1px var(--mn-fg);
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card-num {
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card-active {
+  padding: 1px 5px;
+  border: 1px solid var(--mn-hair-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-fg);
+  font-family: var(--mn-mono);
+  font-size: 7px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card-count {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card-window {
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card-empty {
+  color: var(--mn-faint);
+  font-family: var(--mn-mono);
+  font-size: 8px;
+  font-style: normal;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .ws-card-more {
+  border-radius: 0;
+  background: transparent;
+  color: var(--mn-dim);
+  font-family: var(--mn-mono);
+  font-size: 7.5px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion                                                              */
+/* ------------------------------------------------------------------ */
+
+@keyframes mn-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .launcher,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .launcher-window,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .popover,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .toast,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .notice,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .osd,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .context-menu,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .dock,
+:is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]).no-animations .window {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .launcher-window,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .popover,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .toast,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .notice,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .osd,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .context-menu,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .window,
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .dock-eq-bars i {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Narrow / short screens                                              */
+/* ------------------------------------------------------------------ */
+
+@media (min-width: 1000px) {
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel > .panel-right {
+    margin-right: 116px;
+  }
+
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clock-date {
+    display: inline;
+  }
+}
+
+@media (max-width: 999px) {
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel > .panel-right {
+    margin-right: 58px;
+  }
+
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .clock-date {
+    display: none;
+  }
+
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-button:not(.layout) .panel-status-text {
+    display: none;
+  }
+
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-active-title {
+    max-width: 20vw;
+  }
+}
+
+@media (max-width: 860px) {
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .panel-active-title {
+    max-width: 16vw;
+  }
+
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-toggle > span:nth-child(2) {
+    font-size: 8px;
+  }
+
+  :is([data-shell-design="minimal"],[data-shell-design="minimal-ring"]) .quick-state {
+    display: none;
+  }
+}

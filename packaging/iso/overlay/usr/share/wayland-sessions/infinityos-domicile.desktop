@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=InfinityOS (Domicile)
+Comment=InfinityOS desktop on the Domicile compositor (experiment)
+Exec=/usr/local/bin/infinity-domicile-session
+TryExec=/usr/bin/domicile
+Type=Application
+DesktopNames=InfinityOS;Domicile

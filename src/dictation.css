@@ -1,0 +1,348 @@
+/* =========================================================================
+   Domicile global dictation
+   A single compact glass pill, bottom centre, just above the dock. Only the
+   pill accepts pointer input; the host layer stays click-through so the
+   focused input keeps its caret and selection.
+   ========================================================================= */
+
+.dictation-overlay {
+  position: fixed;
+  bottom: calc(var(--dock-size, 56px) + 108px);
+  left: 50%;
+  z-index: 130;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  justify-content: center;
+  color: var(--text, #e9edf8);
+  font-family: var(--font, "Inter", "Noto Sans", "DejaVu Sans", system-ui, sans-serif);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: dictation-rise 180ms var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.dictation-overlay[hidden] {
+  display: none;
+}
+
+.dictation-pill {
+  display: flex;
+  max-width: 100%;
+  min-height: 54px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--accent, #7aa2ff) 14%, transparent),
+      transparent 46%
+    ),
+    color-mix(in srgb, var(--glass-strong, rgba(20, 25, 39, 0.94)) 92%, transparent);
+  box-shadow:
+    var(--shadow, 0 24px 70px rgba(0, 0, 0, 0.52), 0 2px 10px rgba(0, 0, 0, 0.3)),
+    0 0 0 1px color-mix(in srgb, var(--accent, #7aa2ff) 8%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #ffffff 10%, transparent);
+  backdrop-filter: blur(26px) saturate(1.4);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.dictation-overlay[data-state="error"] .dictation-pill {
+  border-color: color-mix(in srgb, #ff6b6b 46%, var(--border-strong, rgba(255, 255, 255, 0.2)));
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, #ff6b6b 16%, transparent),
+      transparent 48%
+    ),
+    color-mix(in srgb, var(--glass-strong, rgba(20, 25, 39, 0.94)) 92%, transparent);
+}
+
+.dictation-mic {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent, #7aa2ff) 18%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent, #7aa2ff) 26%, transparent),
+    0 4px 12px color-mix(in srgb, var(--accent, #7aa2ff) 12%, transparent);
+  color: color-mix(in srgb, var(--accent, #7aa2ff) 72%, #ffffff);
+}
+
+.dictation-overlay[data-state="recording"] .dictation-mic {
+  animation: dictation-pulse 1.6s ease-out infinite;
+}
+
+.dictation-overlay[data-state="error"] .dictation-mic {
+  background: color-mix(in srgb, #ff6b6b 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #ff6b6b 34%, transparent);
+  color: color-mix(in srgb, #ff6b6b 72%, #ffffff);
+}
+
+.dictation-bars {
+  display: inline-flex;
+  width: 34px;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.dictation-bars i {
+  width: 3px;
+  height: 64%;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent, #7aa2ff) 84%, #ffffff),
+    color-mix(in srgb, var(--accent, #7aa2ff) 66%, transparent)
+  );
+  transform-origin: center;
+  animation: dictation-level 900ms ease-in-out infinite;
+}
+
+.dictation-bars i:nth-child(1) {
+  height: 36%;
+  animation-delay: -180ms;
+}
+
+.dictation-bars i:nth-child(2) {
+  height: 62%;
+  animation-delay: -420ms;
+}
+
+.dictation-bars i:nth-child(3) {
+  height: 88%;
+  animation-delay: -80ms;
+}
+
+.dictation-bars i:nth-child(4) {
+  height: 54%;
+  animation-delay: -560ms;
+}
+
+.dictation-bars i:nth-child(5) {
+  height: 74%;
+  animation-delay: -300ms;
+}
+
+.dictation-hint {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--text, #e9edf8);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dictation-overlay[data-state="error"] .dictation-hint {
+  color: color-mix(in srgb, #ffb3b3 74%, var(--text, #e9edf8));
+}
+
+.dictation-time {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dictation-timer {
+  color: var(--text, #e9edf8);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.dictation-limit {
+  color: var(--text-faint, #7b879e);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.dictation-spinner {
+  display: none;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid color-mix(in srgb, var(--accent, #7aa2ff) 22%, transparent);
+  border-top-color: var(--accent, #7aa2ff);
+  border-radius: 50%;
+  animation: dictation-spin 800ms linear infinite;
+}
+
+.dictation-stop {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent, #7aa2ff) 20%, transparent);
+  color: color-mix(in srgb, var(--accent, #7aa2ff) 64%, #ffffff);
+  cursor: pointer;
+  transition:
+    background var(--fast, 140ms) var(--ease, ease),
+    transform var(--fast, 140ms) var(--ease, ease);
+}
+
+.dictation-stop:hover {
+  background: color-mix(in srgb, var(--accent, #7aa2ff) 32%, transparent);
+}
+
+.dictation-stop:active {
+  transform: scale(0.94);
+}
+
+.dictation-stop:focus-visible {
+  outline: 2px solid var(--accent, #7aa2ff);
+  outline-offset: 2px;
+}
+
+.dictation-overlay[data-state="transcribing"] .dictation-bars,
+.dictation-overlay[data-state="transcribing"] .dictation-time,
+.dictation-overlay[data-state="transcribing"] .dictation-stop,
+.dictation-overlay[data-state="error"] .dictation-bars,
+.dictation-overlay[data-state="error"] .dictation-time,
+.dictation-overlay[data-state="error"] .dictation-stop {
+  display: none;
+}
+
+.dictation-overlay[data-state="transcribing"] .dictation-spinner {
+  display: inline-block;
+}
+
+@keyframes dictation-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes dictation-pulse {
+  0% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--accent, #7aa2ff) 26%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--accent, #7aa2ff) 38%, transparent);
+  }
+  70% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--accent, #7aa2ff) 26%, transparent),
+      0 0 0 8px color-mix(in srgb, var(--accent, #7aa2ff) 0%, transparent);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--accent, #7aa2ff) 26%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--accent, #7aa2ff) 0%, transparent);
+  }
+}
+
+@keyframes dictation-level {
+  0%,
+  100% {
+    transform: scaleY(0.38);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes dictation-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Fallback for compositors without backdrop blur: keep the pill legible. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .dictation-pill {
+    background: var(--glass-strong, rgba(20, 25, 39, 0.96));
+  }
+}
+
+@media (max-width: 640px) {
+  .dictation-overlay {
+    bottom: calc(var(--dock-size, 56px) + 100px);
+    max-width: calc(100vw - 16px);
+  }
+
+  .dictation-pill {
+    gap: 8px;
+    padding: 7px 8px 7px 10px;
+  }
+
+  .dictation-bars {
+    display: none;
+  }
+
+  .dictation-limit {
+    display: none;
+  }
+
+  .dictation-hint {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .dictation-timer {
+    display: none;
+  }
+
+  .dictation-mic {
+    width: 28px;
+    height: 28px;
+  }
+
+  .dictation-stop {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* Short screens: stay above the dock without pushing the pill off-screen. */
+@media (max-height: 560px) {
+  .dictation-overlay {
+    bottom: calc(var(--dock-size, 56px) + 82px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictation-overlay,
+  .dictation-overlay[data-state="recording"] .dictation-mic,
+  .dictation-bars i,
+  .dictation-spinner {
+    animation: none;
+  }
+
+  .dictation-bars i {
+    transform: none;
+  }
+
+  .dictation-spinner {
+    border-color: color-mix(in srgb, var(--accent, #7aa2ff) 46%, transparent);
+    border-top-color: var(--accent, #7aa2ff);
+  }
+
+  .dictation-stop {
+    transition: none;
+  }
+}

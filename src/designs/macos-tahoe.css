@@ -1,0 +1,1373 @@
+/* macOS 27 Golden Gate finish.
+   Liquid Glass with a dark desktop, edge-to-edge glass surfaces, a
+   translucent menu bar, a floating dock and Spotlight-style app search. */
+
+[data-shell-design="macos"] {
+  --window-radius: 18px !important;
+  --titlebar-height: 42px !important;
+  --dock-size: clamp(48px, 5.2vw, 58px) !important;
+  --dock-radius: 26px !important;
+  --launcher-width: 760px !important;
+  --launcher-columns: 1 !important;
+  --launcher-icon: 38px !important;
+  --panel-height: 28px !important;
+
+  --macos-glass-line: rgba(255, 255, 255, 0.18);
+  --macos-glass-line-strong: rgba(255, 255, 255, 0.3);
+  --macos-window-shadow:
+    0 38px 96px rgba(0, 0, 0, 0.58),
+    0 8px 26px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  --macos-window-shadow-focused:
+    0 48px 120px rgba(0, 0, 0, 0.66),
+    0 10px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+  --macos-dock-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.5),
+    0 8px 20px rgba(0, 0, 0, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.54),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+  --macos-sheet: rgba(24, 24, 30, 0.52);
+  --macos-sheet-strong: rgba(18, 18, 24, 0.68);
+}
+
+/* Desktop ---------------------------------------------------------- */
+
+.desktop[data-shell-design="macos"] .wallpaper {
+  background:
+    radial-gradient(70% 86% at 14% -4%, rgba(236, 214, 180, 0.58) 0%, transparent 58%),
+    radial-gradient(56% 76% at 92% 10%, rgba(188, 193, 208, 0.36) 0%, transparent 62%),
+    radial-gradient(78% 88% at 58% 106%, rgba(52, 47, 44, 0.74) 0%, transparent 72%),
+    linear-gradient(145deg, #3b3632 0%, #1c1c21 55%, #07070a 100%) !important;
+  filter: none;
+}
+
+.desktop[data-shell-design="macos"] .wallpaper::before {
+  content: "";
+  position: absolute;
+  inset: -28%;
+  pointer-events: none;
+  background:
+    radial-gradient(62% 74% at 28% 28%, rgba(255, 255, 255, 0.34), transparent 54%),
+    radial-gradient(54% 68% at 76% 68%, rgba(178, 174, 255, 0.22), transparent 64%);
+  filter: blur(46px);
+  transform: rotate(-14deg);
+  opacity: 0.75;
+}
+
+.desktop[data-shell-design="macos"] .wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 86% at 22% 12%, transparent 46.5%, rgba(255, 255, 255, 0.28) 46.75%, transparent 47.15%),
+    radial-gradient(110% 90% at 82% 70%, transparent 55%, rgba(255, 255, 255, 0.16) 55.3%, transparent 55.7%),
+    radial-gradient(130% 110% at 42% 88%, transparent 62%, rgba(168, 183, 255, 0.14) 62.3%, transparent 62.7%);
+  filter: blur(0.6px);
+  transform: rotate(-8deg);
+  opacity: 0.9;
+}
+
+.desktop[data-shell-design="macos"] .wallpaper-grid,
+.desktop[data-shell-design="macos"] .wallpaper-orb {
+  display: none;
+}
+
+[data-shell-design="macos"] .desktop-icon-label {
+  color: rgba(255, 255, 255, 0.88);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+  font-size: 10px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.78);
+}
+
+[data-shell-design="macos"] .desktop-icon-visual .ico {
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.36));
+}
+
+/* Menu bar --------------------------------------------------------- */
+
+[data-shell-design="macos"] .panel {
+  height: 28px !important;
+  padding: 0 14px;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  /* Golden Gate's menu bar is just type and icons over the wallpaper. */
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: rgba(255, 255, 255, 0.94);
+  font-family: "Inter", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.62);
+}
+
+[data-shell-design="macos"] .panel::after {
+  display: none !important;
+}
+
+[data-shell-design="macos"] .panel-brand {
+  order: 0;
+  width: 26px;
+  height: 22px;
+}
+
+[data-shell-design="macos"] .panel-brand::before,
+[data-shell-design="macos"] .panel-brand::after {
+  display: none !important;
+}
+
+[data-shell-design="macos"] .panel-brand .ico {
+  display: inline-flex !important;
+  width: 17px;
+  height: 17px;
+  color: currentColor;
+}
+
+[data-shell-design="macos"] .panel-brand-text {
+  display: none !important;
+}
+
+[data-shell-design="macos"] .workspaces,
+[data-shell-design="macos"] .workspace-overview {
+  display: none !important;
+}
+
+[data-shell-design="macos"] .panel-active-title {
+  display: block !important;
+  order: 1;
+  max-width: 190px;
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+[data-shell-design="macos"] .panel-active-title:empty::before {
+  content: "Finder";
+}
+
+[data-shell-design="macos"] .panel-left::after {
+  content: none;
+}
+
+[data-shell-design="macos"] .mac-menus {
+  display: flex;
+  align-items: center;
+  order: 2;
+  gap: 0;
+  margin-left: 10px;
+  min-width: 0;
+}
+
+[data-shell-design="macos"] .mac-menu {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+[data-shell-design="macos"] .mac-menu:hover,
+[data-shell-design="macos"] .mac-menu:focus-visible {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  outline: 0;
+}
+
+[data-shell-design="macos"] .panel-clock {
+  flex-direction: row;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+}
+
+[data-shell-design="macos"] .clock-time,
+[data-shell-design="macos"] .clock-date {
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+[data-shell-design="macos"] .panel-button {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+[data-shell-design="macos"] .panel-button:hover,
+[data-shell-design="macos"] .panel-button.active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* Windows ---------------------------------------------------------- */
+
+[data-shell-design="macos"] .window {
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 18px !important;
+  background:
+    linear-gradient(140deg, rgba(255, 255, 255, 0.14), transparent 34%),
+    rgba(20, 20, 27, 0.46);
+  box-shadow:
+    0 38px 96px rgba(0, 0, 0, 0.58),
+    0 8px 26px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(64px) saturate(1.9) brightness(1.06);
+  -webkit-backdrop-filter: blur(64px) saturate(1.9) brightness(1.06);
+}
+
+[data-shell-design="macos"] .window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.1), transparent 24%),
+    radial-gradient(48% 38% at 10% 0%, rgba(255, 255, 255, 0.09), transparent 68%);
+}
+
+[data-shell-design="macos"] .window.focused {
+  border-color: var(--macos-glass-line-strong);
+  box-shadow: var(--macos-window-shadow-focused);
+}
+
+[data-shell-design="macos"] .window .titlebar {
+  position: relative;
+  z-index: 1;
+  height: 46px !important;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 20px;
+  gap: 8px;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="macos"] .window .titlebar .window-button {
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  border-width: 0.5px;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.3),
+    0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+[data-shell-design="macos"] .window .window-appicon {
+  display: none;
+}
+
+[data-shell-design="macos"] .window .window-title {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  flex: 0 1 auto;
+  max-width: calc(100% - 220px);
+  margin: 0 0 0 8px !important;
+  padding: 5px 11px;
+  text-align: left;
+  transform: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 11px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.045));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-shell-design="macos"] .window .window-url {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+[data-shell-design="macos"] .window app,
+[data-shell-design="macos"] .window webview {
+  border-radius: 0 0 17px 17px;
+}
+
+[data-shell-design="macos"] .window.maximized,
+[data-shell-design="macos"] .window.fullscreen {
+  border-radius: 0 !important;
+}
+
+[data-shell-design="macos"] .window.maximized app,
+[data-shell-design="macos"] .window.fullscreen app,
+[data-shell-design="macos"] .window.maximized webview,
+[data-shell-design="macos"] .window.fullscreen webview {
+  border-radius: 0;
+}
+
+/* Dock ------------------------------------------------------------- */
+
+[data-shell-design="macos"] .dock {
+  justify-content: center;
+  gap: 8px;
+  min-width: min(344px, calc(100vw - 32px));
+  padding: 10px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 26px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.07) 46%, rgba(255, 255, 255, 0.03) 68%, rgba(255, 255, 255, 0.15) 100%),
+    rgba(255, 255, 255, 0.055);
+  box-shadow: var(--macos-dock-shadow);
+  backdrop-filter: blur(86px) saturate(1.85) brightness(1.1);
+  -webkit-backdrop-filter: blur(86px) saturate(1.85) brightness(1.1);
+}
+
+[data-shell-design="macos"] .dock::before {
+  content: "";
+  position: absolute;
+  inset: 1px 8px auto;
+  height: 38%;
+  border-radius: 30px 30px 45% 45%;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32), transparent);
+  opacity: 0.75;
+  mix-blend-mode: screen;
+}
+
+[data-shell-design="macos"] .dock-button {
+  position: relative;
+  z-index: 1;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 25%;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.055));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 10px rgba(0, 0, 0, 0.16);
+}
+
+[data-shell-design="macos"] .dock-button img,
+[data-shell-design="macos"] .dock-button .letter-icon {
+  border-radius: 25%;
+}
+
+[data-shell-design="macos"] .dock-button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:hover {
+  transform: translateY(-14px) scale(1.32);
+}
+
+[data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:has(+ .dock-button:hover),
+[data-shell-design="macos"] .desktop:not(.dock-no-magnify) .dock-button:hover + .dock-button {
+  transform: translateY(-7px) scale(1.15);
+}
+
+[data-shell-design="macos"] .dock-indicator,
+[data-shell-design="macos"] .dock-app.active .dock-indicator {
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.76);
+}
+
+[data-shell-design="macos"] .dock-separator {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+[data-shell-design="macos"] .dock-launcher {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Spotlight-style app search --------------------------------------- */
+
+[data-shell-design="macos"] .launcher {
+  align-items: flex-start;
+  justify-content: center;
+  padding: 13vh 24px 120px;
+  background: rgba(4, 4, 8, 0.34);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+}
+
+[data-shell-design="macos"] .launcher-window {
+  width: min(760px, calc(100vw - 48px)) !important;
+  height: auto !important;
+  max-height: min(700px, calc(100vh - 180px)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 28px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), transparent 42%),
+    rgba(18, 18, 24, 0.74);
+  color: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 46px 120px rgba(0, 0, 0, 0.62),
+    0 6px 22px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(60px) saturate(1.8);
+  -webkit-backdrop-filter: blur(60px) saturate(1.8);
+}
+
+[data-shell-design="macos"] .launcher-search {
+  flex: none;
+  width: 100% !important;
+  max-width: none;
+  height: 64px;
+  margin: 0;
+  padding: 0 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 28px 28px 0 0;
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-shell-design="macos"] .launcher-search .ico {
+  width: 18px;
+  height: 18px;
+  color: rgba(255, 255, 255, 0.44);
+}
+
+[data-shell-design="macos"] .launcher-input {
+  height: 36px;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+[data-shell-design="macos"] .launcher-input::placeholder {
+  color: rgba(255, 255, 255, 0.34);
+}
+
+[data-shell-design="macos"] .launcher-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.6);
+}
+
+[data-shell-design="macos"] .launcher-results {
+  padding: 8px 10px 12px;
+}
+
+[data-shell-design="macos"] .launcher-section-head {
+  justify-content: flex-start;
+  padding: 7px 12px 3px;
+}
+
+[data-shell-design="macos"] .launcher-section-head h2 {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+[data-shell-design="macos"] .launcher-grid {
+  grid-template-columns: 1fr !important;
+  gap: 2px;
+}
+
+[data-shell-design="macos"] .launcher-tile {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+[data-shell-design="macos"] .launcher-tile:hover,
+[data-shell-design="macos"] .launcher-tile.selected {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+[data-shell-design="macos"] .launcher-tile img,
+[data-shell-design="macos"] .launcher-tile .letter-icon,
+[data-shell-design="macos"] .launcher-url-icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  filter: none;
+}
+
+[data-shell-design="macos"] .launcher-app-text {
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+}
+
+[data-shell-design="macos"] .launcher-app-text b {
+  font-size: 14px;
+  font-weight: 500;
+  text-shadow: none;
+}
+
+[data-shell-design="macos"] .launcher-app-text small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+[data-shell-design="macos"] .launcher-footer {
+  display: none;
+}
+
+/* Control Centre, notifications and popovers ------------------------ */
+
+[data-shell-design="macos"] .popover,
+[data-shell-design="macos"] .popover-calendar {
+  border: 1px solid var(--macos-glass-line);
+  border-radius: 28px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), transparent 46%),
+    var(--macos-sheet);
+  box-shadow:
+    0 32px 84px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(56px) saturate(1.7);
+  -webkit-backdrop-filter: blur(56px) saturate(1.7);
+}
+
+[data-shell-design="macos"] .popover-head {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-shell-design="macos"] .popover-head h2 {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+[data-shell-design="macos"] .popover-close {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.66);
+}
+
+[data-shell-design="macos"] .popover-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+[data-shell-design="macos"] .popover-control {
+  width: 360px !important;
+  padding: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 26px !important;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.14), transparent 58%),
+    rgba(28, 28, 35, 0.68) !important;
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  backdrop-filter: blur(38px) saturate(1.6) !important;
+  -webkit-backdrop-filter: blur(38px) saturate(1.6) !important;
+  overflow: hidden;
+}
+
+[data-shell-design="macos"] .popover-control .popover-head {
+  display: none;
+}
+
+[data-shell-design="macos"] .popover-control .control-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+[data-shell-design="macos"] .popover-control .quick-grid {
+  gap: 8px;
+  margin: 0;
+}
+
+[data-shell-design="macos"] .popover-control .control-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+[data-shell-design="macos"] .popover-control .control-actions .wide-button {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.075);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: left;
+  white-space: normal;
+}
+
+[data-shell-design="macos"] .popover-control .control-actions .wide-button:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+[data-shell-design="macos"] .popover-control .control-actions .wide-button span {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+[data-shell-design="macos"] .popover-control .quick-toggle {
+  min-height: 72px;
+  padding: 10px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.15), transparent 64%),
+    rgba(34, 34, 42, 0.68);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(50px) saturate(1.7);
+  -webkit-backdrop-filter: blur(50px) saturate(1.7);
+  color: rgba(255, 255, 255, 0.86);
+}
+
+[data-shell-design="macos"] .popover-control .quick-toggle:hover {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.2), transparent 64%),
+    rgba(44, 44, 54, 0.72);
+}
+
+[data-shell-design="macos"] .popover-control .quick-toggle.on {
+  border-color: rgba(120, 180, 255, 0.42);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.2), transparent 64%),
+    color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+[data-shell-design="macos"] .popover-control .quick-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+[data-shell-design="macos"] .popover-control .quick-toggle.on .quick-icon {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+[data-shell-design="macos"] .popover-control .quick-state {
+  color: rgba(255, 255, 255, 0.46);
+}
+
+[data-shell-design="macos"] .popover-control .control-media,
+[data-shell-design="macos"] .popover-control .slider-row {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.12), transparent 64%),
+    rgba(34, 34, 42, 0.68);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(50px) saturate(1.7);
+  -webkit-backdrop-filter: blur(50px) saturate(1.7);
+}
+
+[data-shell-design="macos"] .popover-control .control-media-icon {
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+[data-shell-design="macos"] .popover-control .slider-label {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+[data-shell-design="macos"] .popover-control .slider {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+[data-shell-design="macos"] .popover-control .slider::-webkit-slider-thumb {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+}
+
+[data-shell-design="macos"] .popover-control .slider::-moz-range-thumb {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+}
+
+[data-shell-design="macos"] .notification-card {
+  border-color: rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+[data-shell-design="macos"] .toast {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 24px;
+  background: var(--macos-sheet);
+  box-shadow:
+    0 28px 74px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(50px) saturate(1.7);
+  -webkit-backdrop-filter: blur(50px) saturate(1.7);
+}
+
+[data-shell-design="macos"] .osd {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 22px;
+  background: var(--macos-sheet-strong);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(46px) saturate(1.6);
+  -webkit-backdrop-filter: blur(46px) saturate(1.6);
+}
+
+[data-shell-design="macos"] .quick-toggle {
+  border-radius: 18px;
+}
+
+[data-shell-design="macos"] .quick-icon {
+  border-radius: 12px;
+}
+
+[data-shell-design="macos"] .calendar-day.today {
+  color: #ffffff;
+}
+
+[data-shell-design="macos"] .overview-stage {
+  border-radius: 28px;
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(20, 20, 26, 0.5);
+  backdrop-filter: blur(50px) saturate(1.6);
+  -webkit-backdrop-filter: blur(50px) saturate(1.6);
+}
+
+/* Menu bar menus and context menus are glass sheets too. */
+[data-shell-design="macos"] .context-menu {
+  min-width: 224px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(24, 24, 30, 0.97);
+  color: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(44px) saturate(1.6);
+  -webkit-backdrop-filter: blur(44px) saturate(1.6);
+}
+
+[data-shell-design="macos"] .context-menu .context-item {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+[data-shell-design="macos"] .context-menu .context-item:hover,
+[data-shell-design="macos"] .context-menu .context-item:focus-visible {
+  background: color-mix(in srgb, var(--accent) 72%, transparent);
+  color: #ffffff;
+  outline: 0;
+}
+
+[data-shell-design="macos"] .context-menu .context-item.danger {
+  color: #ff9a9e;
+}
+
+[data-shell-design="macos"] .context-menu .context-item.danger:hover {
+  background: rgba(220, 60, 70, 0.72);
+}
+
+[data-shell-design="macos"] .context-menu .context-item .context-label {
+  padding: 0;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-shell-design="macos"] .context-menu .context-shortcut {
+  color: rgba(255, 255, 255, 0.46);
+  font-size: 11px;
+}
+
+[data-shell-design="macos"] .context-menu .context-sep {
+  margin: 5px 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+[data-shell-design="macos"][data-theme="light"] .context-menu {
+  border-color: rgba(255, 255, 255, 0.9);
+  background: rgba(250, 250, 252, 0.97);
+  color: rgba(18, 18, 22, 0.94);
+  box-shadow:
+    0 24px 60px rgba(60, 64, 78, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+[data-shell-design="macos"][data-theme="light"] .context-menu .context-item {
+  color: rgba(18, 18, 22, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .context-menu .context-item:hover,
+[data-shell-design="macos"][data-theme="light"] .context-menu .context-item:focus-visible {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+[data-shell-design="macos"][data-theme="light"] .context-menu .context-item .context-label {
+  color: inherit;
+}
+
+[data-shell-design="macos"][data-theme="light"] .context-menu .context-shortcut {
+  color: rgba(18, 18, 22, 0.45);
+}
+
+[data-shell-design="macos"][data-theme="light"] .context-menu .context-sep {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+/* Desktop widgets use the same glass as windows. */
+[data-shell-design="macos"] .widget {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), transparent 46%),
+    rgba(28, 28, 34, 0.5);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(54px) saturate(1.7);
+  -webkit-backdrop-filter: blur(54px) saturate(1.7);
+}
+
+[data-shell-design="macos"] .widget::before {
+  opacity: 0.16;
+}
+
+[data-shell-design="macos"] .widget-head b {
+  font-weight: 600;
+}
+
+[data-shell-design="macos"] .widget-head-icon {
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* The Settings surface itself follows the same glass. */
+[data-shell-design="macos"] .customization {
+  background: rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+[data-shell-design="macos"] .custom-sidebar {
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 28px 0 0 28px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.08), transparent 42%),
+    rgba(28, 28, 34, 0.62);
+  backdrop-filter: blur(54px) saturate(1.6);
+  -webkit-backdrop-filter: blur(54px) saturate(1.6);
+}
+
+[data-shell-design="macos"] .custom-content {
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 0 28px 28px 0;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.06), transparent 42%),
+    rgba(22, 22, 28, 0.7);
+  backdrop-filter: blur(60px) saturate(1.55);
+  -webkit-backdrop-filter: blur(60px) saturate(1.55);
+}
+
+[data-shell-design="macos"] .custom-card {
+  border-color: rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+[data-shell-design="macos"] .custom-nav-item {
+  border-radius: 10px;
+}
+
+[data-shell-design="macos"] .custom-nav-item.active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+@media (max-width: 760px) {
+  [data-shell-design="macos"] .mac-menus {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  [data-shell-design="macos"] .panel-active-title {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-design="macos"] .dock-button,
+  [data-shell-design="macos"] .launcher-tile {
+    transition: none !important;
+  }
+}
+
+
+/* macOS 27 Golden Gate ? light appearance ------------------------- */
+
+.desktop[data-shell-design="macos"][data-theme="light"] .wallpaper {
+  background:
+    radial-gradient(70% 86% at 14% -4%, #f9e7c8 0%, transparent 58%),
+    radial-gradient(58% 76% at 92% 10%, #d1dcef 0%, transparent 62%),
+    radial-gradient(78% 86% at 58% 106%, #9da8c0 0%, transparent 72%),
+    linear-gradient(145deg, #ead5b6 0%, #d8d0c5 30%, #b3b8c7 68%, #8993a9 100%) !important;
+  filter: none;
+}
+
+.desktop[data-shell-design="macos"][data-theme="light"] .wallpaper::before {
+  opacity: 0.55;
+}
+
+.desktop[data-shell-design="macos"][data-theme="light"] .wallpaper::after {
+  opacity: 0.65;
+}
+
+[data-shell-design="macos"][data-theme="light"] .panel {
+  background: transparent !important;
+  color: rgba(18, 18, 22, 0.94);
+  font-weight: 500;
+  text-shadow: none;
+}
+
+[data-shell-design="macos"][data-theme="light"] .panel-active-title {
+  font-weight: 600;
+}
+
+[data-shell-design="macos"][data-theme="light"] .mac-menu {
+  color: rgba(18, 18, 22, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .mac-menu:hover,
+[data-shell-design="macos"][data-theme="light"] .mac-menu:focus-visible {
+  background: rgba(255, 255, 255, 0.52);
+  color: #000000;
+}
+
+[data-shell-design="macos"][data-theme="light"] .panel-active-title,
+[data-shell-design="macos"][data-theme="light"] .panel-left::after,
+[data-shell-design="macos"][data-theme="light"] .panel-brand,
+[data-shell-design="macos"][data-theme="light"] .panel-button {
+  color: rgba(20, 20, 25, 0.92);
+}
+
+[data-shell-design="macos"][data-theme="light"] .panel-clock {
+  color: rgba(20, 20, 25, 0.92);
+}
+
+[data-shell-design="macos"][data-theme="light"] .clock-time,
+[data-shell-design="macos"][data-theme="light"] .clock-date {
+  color: rgba(20, 20, 25, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .panel-button:hover,
+[data-shell-design="macos"][data-theme="light"] .panel-button.active {
+  background: rgba(0, 0, 0, 0.07);
+  color: #000000;
+}
+
+[data-shell-design="macos"][data-theme="light"] .desktop-icon-label {
+  color: rgba(20, 20, 25, 0.9);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.82);
+}
+
+[data-shell-design="macos"][data-theme="light"] .window {
+  border-color: rgba(255, 255, 255, 0.92);
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.74)),
+    rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 38px 96px rgba(60, 64, 78, 0.26),
+    0 8px 26px rgba(60, 64, 78, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.72);
+}
+
+[data-shell-design="macos"][data-theme="light"] .window.focused {
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 48px 120px rgba(38, 42, 56, 0.34),
+    0 10px 32px rgba(38, 42, 56, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.7);
+}
+
+[data-shell-design="macos"][data-theme="light"] .window .titlebar {
+  border: 0;
+  background: transparent;
+}
+
+[data-shell-design="macos"][data-theme="light"] .window .window-title {
+  border-color: rgba(255, 255, 255, 0.66);
+  background: rgba(255, 255, 255, 0.58);
+  color: rgba(20, 20, 25, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .window .window-url {
+  color: rgba(20, 20, 25, 0.45);
+}
+
+[data-shell-design="macos"][data-theme="light"] .dock {
+  border-color: rgba(255, 255, 255, 0.88);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.36) 58%, rgba(255, 255, 255, 0.52)),
+    rgba(255, 255, 255, 0.24);
+  box-shadow:
+    0 28px 70px rgba(60, 64, 78, 0.22),
+    0 8px 20px rgba(60, 64, 78, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.55);
+}
+
+[data-shell-design="macos"][data-theme="light"] .dock-button {
+  border-color: rgba(255, 255, 255, 0.78);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.28));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 4px 10px rgba(38, 42, 56, 0.12);
+}
+
+[data-shell-design="macos"][data-theme="light"] .dock-button:hover {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.4));
+}
+
+[data-shell-design="macos"][data-theme="light"] .dock-indicator,
+[data-shell-design="macos"][data-theme="light"] .dock-app.active .dock-indicator {
+  background: rgba(20, 20, 25, 0.5);
+}
+
+[data-shell-design="macos"][data-theme="light"] .dock-separator {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+[data-shell-design="macos"][data-theme="light"] .dock-launcher {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+[data-shell-design="macos"][data-theme="light"] .launcher {
+  background: rgba(32, 34, 42, 0.16);
+}
+
+[data-shell-design="macos"][data-theme="light"] .launcher-window {
+  border-color: rgba(255, 255, 255, 0.74);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.8), rgba(250, 250, 252, 0.44)),
+    rgba(248, 248, 251, 0.62);
+  color: rgba(20, 20, 25, 0.92);
+  box-shadow:
+    0 46px 120px rgba(38, 42, 56, 0.34),
+    0 6px 22px rgba(38, 42, 56, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+[data-shell-design="macos"][data-theme="light"] .launcher-search {
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+[data-shell-design="macos"][data-theme="light"] .launcher-search .ico,
+[data-shell-design="macos"][data-theme="light"] .launcher-input,
+[data-shell-design="macos"][data-theme="light"] .launcher-tile,
+[data-shell-design="macos"][data-theme="light"] .launcher-section-head h2 {
+  color: rgba(20, 20, 25, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .launcher-input::placeholder {
+  color: rgba(20, 20, 25, 0.38);
+}
+
+[data-shell-design="macos"][data-theme="light"] .launcher-close {
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(20, 20, 25, 0.55);
+}
+
+[data-shell-design="macos"][data-theme="light"] .launcher-tile:hover,
+[data-shell-design="macos"][data-theme="light"] .launcher-tile.selected {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+[data-shell-design="macos"][data-theme="light"] .launcher-app-text small {
+  color: rgba(20, 20, 25, 0.42);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover,
+[data-shell-design="macos"][data-theme="light"] .popover-calendar {
+  border-color: rgba(255, 255, 255, 0.76);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.76), rgba(250, 250, 252, 0.4)),
+    rgba(248, 248, 251, 0.68);
+  color: rgba(20, 20, 25, 0.92);
+  box-shadow:
+    0 32px 84px rgba(38, 42, 56, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-head {
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-close {
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(20, 20, 25, 0.55);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control {
+  border-color: rgba(255, 255, 255, 0.84) !important;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.82), transparent 58%),
+    rgba(246, 246, 250, 0.72) !important;
+  box-shadow:
+    0 28px 70px rgba(42, 48, 64, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control .control-actions .wide-button {
+  border-color: rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.52);
+  color: rgba(20, 20, 25, 0.86);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control .control-actions .wide-button:hover {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(0, 0, 0, 0.16);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control .quick-toggle,
+[data-shell-design="macos"][data-theme="light"] .popover-control .control-media,
+[data-shell-design="macos"][data-theme="light"] .popover-control .slider-row {
+  border-color: rgba(255, 255, 255, 0.76);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.28)),
+    rgba(246, 246, 249, 0.5);
+  color: rgba(20, 20, 25, 0.9);
+  box-shadow:
+    0 10px 28px rgba(38, 42, 56, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control .quick-icon {
+  background: rgba(0, 0, 0, 0.06);
+  color: rgba(20, 20, 25, 0.85);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control .quick-toggle.on {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control .quick-toggle.on .quick-icon {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control .quick-state,
+[data-shell-design="macos"][data-theme="light"] .popover-control .slider-label {
+  color: rgba(20, 20, 25, 0.52);
+}
+
+[data-shell-design="macos"][data-theme="light"] .popover-control .slider {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+[data-shell-design="macos"][data-theme="light"] .notification-card {
+  border-color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+[data-shell-design="macos"][data-theme="light"] .toast {
+  border-color: rgba(255, 255, 255, 0.74);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.78), rgba(250, 250, 252, 0.46)),
+    rgba(248, 248, 251, 0.7);
+  color: rgba(20, 20, 25, 0.92);
+  box-shadow:
+    0 28px 74px rgba(38, 42, 56, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .osd {
+  border-color: rgba(255, 255, 255, 0.74);
+  background: rgba(249, 249, 252, 0.84);
+  color: rgba(20, 20, 25, 0.92);
+  box-shadow:
+    0 24px 64px rgba(38, 42, 56, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .overview-stage {
+  border-color: rgba(255, 255, 255, 0.7);
+  background: rgba(245, 246, 250, 0.56);
+}
+
+[data-shell-design="macos"][data-theme="light"] .widget {
+  border-color: rgba(255, 255, 255, 0.74);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.76), rgba(250, 250, 252, 0.4)),
+    rgba(248, 248, 251, 0.62);
+  color: rgba(20, 20, 25, 0.92);
+  box-shadow:
+    0 24px 60px rgba(38, 42, 56, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-shell-design="macos"][data-theme="light"] .widget-head-icon {
+  background: rgba(0, 0, 0, 0.06);
+  color: rgba(20, 20, 25, 0.8);
+}
+
+[data-shell-design="macos"][data-theme="light"] .customization {
+  background: rgba(28, 30, 38, 0.2);
+}
+
+[data-shell-design="macos"][data-theme="light"] .custom-sidebar {
+  border-color: rgba(255, 255, 255, 0.72);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.62), rgba(250, 250, 252, 0.3)),
+    rgba(244, 245, 249, 0.68);
+}
+
+[data-shell-design="macos"][data-theme="light"] .custom-content {
+  border-color: rgba(255, 255, 255, 0.72);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.58), rgba(250, 250, 252, 0.28)),
+    rgba(247, 248, 251, 0.76);
+}
+
+[data-shell-design="macos"][data-theme="light"] .custom-card {
+  border-color: rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+[data-shell-design="macos"][data-theme="light"] .custom-nav-item.active {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* -------------------------------------------------------------------------
+   macOS window controls: side and optional standard appearance
+   ------------------------------------------------------------------------- */
+
+[data-shell-design="macos"] .window.macos-buttons-right .titlebar {
+  justify-content: flex-start;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-right .titlebar > .window-spacer {
+  display: block !important;
+  flex: 1 1 auto;
+}
+
+/* Traffic lights on the right: close, minimize, zoom from left to right. */
+[data-shell-design="macos"] .window.macos-buttons-right .titlebar .window-button.close {
+  order: 1;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-right .titlebar .window-button:nth-of-type(1) {
+  order: 2;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-right .titlebar .window-button:nth-of-type(2) {
+  order: 3;
+}
+
+/* Standard square buttons with visible glyphs instead of traffic lights. */
+[data-shell-design="macos"] .window.macos-buttons-standard .titlebar .window-button {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0.5px solid transparent;
+  border-radius: 8px;
+  background: transparent !important;
+  color: var(--text-dim) !important;
+  box-shadow: none;
+  overflow: visible;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-standard .titlebar .window-button svg,
+[data-shell-design="macos"] .window.macos-buttons-standard .titlebar .window-button img {
+  display: block;
+  width: 14px;
+  height: 14px;
+  opacity: 0.86;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-standard .titlebar .window-button::after {
+  content: none !important;
+  display: none !important;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-standard .titlebar .window-button:hover {
+  border-color: var(--border);
+  background: var(--surface-hover) !important;
+  color: var(--text) !important;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-standard .titlebar .window-button.close:hover {
+  border-color: transparent;
+  background: #e5484d !important;
+  color: #ffffff !important;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-standard .titlebar .window-button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-standard.macos-buttons-left .titlebar .window-button {
+  order: -2;
+}
+
+[data-shell-design="macos"] .window.macos-buttons-standard.macos-buttons-right .titlebar .window-button {
+  order: 2;
+}

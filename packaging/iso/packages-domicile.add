@@ -1,0 +1,6 @@
+domicile
+# X11 compatibility is provided by xwayland-satellite (a Domicile dependency).
+# Keep the old xorg-xwayland only while legacy scripts still reference it.
+xorg-xwayland
+# Media widget reads MPRIS through playerctl.
+playerctl

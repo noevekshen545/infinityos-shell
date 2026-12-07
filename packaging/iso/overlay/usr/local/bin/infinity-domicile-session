@@ -1,0 +1,32 @@
+﻿#!/bin/sh
+# InfinityOS Domicile session. Started by the display manager.
+set -eu
+
+export XDG_CURRENT_DESKTOP="InfinityOS:Domicile"
+export XDG_SESSION_DESKTOP="infinityos-domicile"
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_CLASS=user
+export INFINITY_SHELL=domicile
+export GTK_IM_MODULE="${GTK_IM_MODULE:-fcitx}"
+export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}"
+export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
+export XCURSOR_THEME="${XCURSOR_THEME:-InfinityOS}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+# Hyper-V and some virtual GPUs do not render a hardware cursor plane.
+export WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"
+export PATH="/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+export XDG_RUNTIME_DIR
+
+CONFIG="${INFINITY_DOMICILE_CONFIG:-/etc/infinityos/domicile.json}"
+
+# Domicile expects its config to exist. A missing one is an install error,
+# not a reason to start a second shell with different settings.
+if [ ! -r "$CONFIG" ]; then
+  echo "infinity-domicile: missing $CONFIG" >&2
+  exit 1
+fi
+
+exec /usr/bin/domicile --config "$CONFIG"
+

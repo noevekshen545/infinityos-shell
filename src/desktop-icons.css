@@ -1,0 +1,522 @@
+/* ------------------------------------------------------------------ */
+/* Desktop icons                                                       */
+/* ------------------------------------------------------------------ */
+
+.desktop-icons-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.desktop-icons-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.desktop-icon {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 7px 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  text-align: center;
+  pointer-events: auto;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: element;
+  touch-action: none;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease),
+    opacity var(--fast) var(--ease);
+}
+
+.desktop-icon:hover {
+  background: color-mix(in srgb, #fff 8%, transparent);
+  border-color: color-mix(in srgb, var(--border-strong) 55%, transparent);
+}
+
+.desktop-icon:focus-visible,
+.desktop-icon.selected {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent);
+}
+
+.desktop-icon:focus {
+  outline: none;
+}
+
+.desktop-icon.cut {
+  opacity: 0.5;
+}
+
+.desktop-icon.dragging-source {
+  opacity: 0.35;
+}
+
+.desktop-read-only .desktop-icon {
+  cursor: pointer;
+  -webkit-user-drag: none;
+}
+
+.desktop-icon-visual {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--desk-icon-size, 64px);
+  height: var(--desk-icon-size, 64px);
+  flex: none;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.42));
+  pointer-events: none;
+}
+
+.desktop-icon-visual .ico {
+  color: color-mix(in srgb, var(--text-dim) 72%, var(--accent));
+}
+
+.desktop-icon[data-kind="folder"] .desktop-icon-visual .ico {
+  color: color-mix(in srgb, var(--accent) 78%, #ffd479);
+}
+
+.desktop-icon[data-kind="image"] .desktop-icon-visual .ico {
+  color: #7fd1ff;
+}
+
+.desktop-icon[data-kind="media"] .desktop-icon-visual .ico {
+  color: #c79bff;
+}
+
+.desktop-icon[data-kind="archive"] .desktop-icon-visual .ico {
+  color: #ffc078;
+}
+
+.desktop-icon[data-kind="code"] .desktop-icon-visual .ico {
+  color: #7ce7c5;
+}
+
+.desktop-icon[data-kind="doc"] .desktop-icon-visual .ico {
+  color: #9fc4ff;
+}
+
+.desktop-icon-label {
+  display: -webkit-box;
+  width: 100%;
+  max-height: 2.55em;
+  overflow: hidden;
+  color: var(--desktop-label, var(--text));
+  font-size: 11px;
+  line-height: 1.28;
+  text-align: center;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.85),
+    0 0 8px rgba(0, 0, 0, 0.35);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  pointer-events: none;
+}
+
+.desktop-icon.selected .desktop-icon-label {
+  color: #fff;
+}
+
+.desktop-selection-band {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid color-mix(in srgb, var(--accent) 78%, #fff);
+  border-radius: 2px;
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  pointer-events: none;
+}
+
+.desktop-drop-highlight {
+  position: absolute;
+  inset: 12px;
+  z-index: 2;
+  border: 2px dashed color-mix(in srgb, var(--accent) 72%, #fff);
+  border-radius: 18px;
+  background: var(--accent-softer);
+  box-shadow: inset 0 0 80px color-mix(in srgb, var(--accent) 12%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fast) var(--ease);
+}
+
+.desktop-drop-highlight.visible {
+  opacity: 1;
+}
+
+.desktop-drag-ghost {
+  position: fixed;
+  left: -1000px;
+  top: -1000px;
+  z-index: 1000;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--glass-strong);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 11px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Rich context menus shared by the desktop and icons                  */
+/* ------------------------------------------------------------------ */
+
+.rich-context-menu {
+  min-width: 218px;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 6px;
+  overflow: visible;
+}
+
+.rich-context-menu .context-item {
+  position: relative;
+  gap: 8px;
+  min-height: 31px;
+  padding: 0 8px;
+}
+
+.context-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--accent);
+}
+
+.context-check .ico {
+  width: 12px;
+  height: 12px;
+}
+
+.context-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--text-faint);
+}
+
+.context-icon .ico {
+  width: 15px;
+  height: 15px;
+}
+
+.rich-context-menu .context-item:hover .context-icon {
+  color: var(--accent);
+}
+
+.context-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-shortcut {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+}
+
+.context-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.context-arrow .ico {
+  width: 12px;
+  height: 12px;
+}
+
+.rich-context-menu .context-item.submenu-open {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.context-menu.context-submenu {
+  position: absolute;
+  z-index: 310;
+  min-width: 190px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  animation: none;
+}
+
+.rich-context-menu .context-sep,
+.context-menu > .context-sep {
+  height: 1px;
+  margin: 5px 6px;
+  background: color-mix(in srgb, var(--border-strong) 72%, transparent);
+}
+
+.context-item.danger .context-icon {
+  color: #ff8f8f;
+}
+
+@media (max-width: 720px) {
+  .desktop-icon-label {
+    font-size: 10px;
+  }
+
+  .rich-context-menu {
+    min-width: 196px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-icon,
+  .desktop-drop-highlight {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Desktop properties card                                             */
+/* ------------------------------------------------------------------ */
+
+.desktop-props-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 340;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, #000 48%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity var(--fast) var(--ease);
+}
+
+.desktop-props-backdrop.visible {
+  opacity: 1;
+}
+
+.desktop-props-card {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(680px, calc(100vh - 48px));
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(var(--window-radius, 18px) + 2px);
+  background:
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--accent) 13%, var(--glass-strong)) 0%,
+      var(--glass-strong) 46%,
+      color-mix(in srgb, #000 12%, var(--glass-strong)) 100%
+    );
+  color: var(--text);
+  font-family: var(--font);
+  box-shadow:
+    0 40px 110px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent);
+  backdrop-filter: blur(30px) saturate(1.3);
+  -webkit-backdrop-filter: blur(30px) saturate(1.3);
+  transform: translateY(8px) scale(0.985);
+  transition: transform var(--fast) var(--ease);
+}
+
+.desktop-props-backdrop.visible .desktop-props-card {
+  transform: translateY(0) scale(1);
+}
+
+.desktop-props-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: color-mix(in srgb, #fff 4%, transparent);
+}
+
+.desktop-props-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.desktop-props-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-dim);
+  background: transparent;
+}
+
+.desktop-props-close:hover {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.desktop-props-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  overflow: auto;
+}
+
+.desktop-props-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.desktop-props-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
+  border-radius: 16px;
+  background: var(--accent-softer);
+  color: var(--accent);
+}
+
+.desktop-props-icon .ico {
+  width: 34px;
+  height: 34px;
+}
+
+.desktop-props-name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.desktop-props-name strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-props-name span {
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
+.desktop-props-grid {
+  display: grid;
+  grid-template-columns: minmax(98px, max-content) minmax(0, 1fr);
+  gap: 9px 16px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 66%, transparent);
+  border-radius: 13px;
+  background: color-mix(in srgb, #000 13%, transparent);
+}
+
+.desktop-props-label {
+  color: var(--text-faint);
+  font-size: 10.5px;
+}
+
+.desktop-props-value {
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.desktop-props-summary {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+  border-radius: 11px;
+  background: var(--accent-softer);
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.desktop-props-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.desktop-props-list-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #fff 3%, transparent);
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.desktop-props-list-row .ico {
+  grid-row: span 2;
+  align-self: center;
+}
+
+.desktop-props-list-row small {
+  color: var(--text-faint);
+  font-size: 9.5px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .desktop-props-grid {
+    grid-template-columns: minmax(80px, max-content) minmax(0, 1fr);
+  }
+}

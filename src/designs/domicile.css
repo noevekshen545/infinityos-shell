@@ -1,0 +1,131 @@
+/* Domicile — the original InfinityOS signature look.
+   Intentionally a no-op pack: the base shell styles in style.css are the
+   default design the user liked, and the other packs override them. */
+
+[data-shell-design="domicile"] {
+  --design-accent: #7aa2ff;
+}
+
+/* -------------------------------------------------------------------------
+   Small scoped repairs for base-class collisions and dark-wallpaper contrast.
+   These stay in the pack so the neutral stylesheet remains untouched.
+   ------------------------------------------------------------------------- */
+
+/* The widget frame and a few inner widgets share their class names in the
+   base sheet. Restore the frame so calendar, clock, notes, news, quote and
+   sysinfo widgets keep their own chrome. */
+[data-shell-design="domicile"] .widget.widget-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 0;
+}
+
+[data-shell-design="domicile"] .widget.widget-clock {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  font-variant-numeric: normal;
+}
+
+[data-shell-design="domicile"] .widget.widget-notes {
+  min-height: 80px;
+  border: 1px solid color-mix(in srgb, var(--widget-accent, var(--accent)) 28%, var(--border-strong));
+  background:
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--widget-accent, var(--accent)) 22%, var(--glass-strong)) 0%,
+      color-mix(in srgb, var(--glass-strong) 88%, transparent) 48%,
+      var(--glass-strong) 100%
+    );
+  color: var(--text);
+  font: inherit;
+  line-height: normal;
+  resize: none;
+  overflow: hidden;
+}
+
+[data-shell-design="domicile"] .widget.widget-news {
+  gap: 0;
+  max-height: none;
+  overflow: hidden;
+}
+
+[data-shell-design="domicile"] .widget.widget-quote {
+  color: var(--text);
+  font: inherit;
+  font-style: normal;
+  line-height: normal;
+}
+
+[data-shell-design="domicile"] .widget.widget-sysinfo {
+  gap: 0;
+}
+
+/* The wallpaper stays dark behind desktop icons, even in the light chrome
+   theme, so labels keep light ink and a stronger shadow there. */
+[data-shell-design="domicile"][data-theme="light"] .desktop-icon-label,
+[data-shell-design="domicile"] .desktop[data-theme="light"] .desktop-icon-label {
+  color: #f3f6fc;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.92),
+    0 0 9px rgba(0, 0, 0, 0.4);
+}
+
+[data-shell-design="domicile"][data-theme="light"] .desktop-icon-visual,
+[data-shell-design="domicile"] .desktop[data-theme="light"] .desktop-icon-visual {
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.55));
+}
+
+/* The dock equalizer reads as a small now-playing capsule above the shelf. */
+[data-shell-design="domicile"] .dock-eq-slot {
+  top: -25px;
+  right: auto;
+  left: 50%;
+  width: min(220px, 52vw);
+  height: 20px;
+  transform: translateX(-50%);
+}
+
+[data-shell-design="domicile"] .dock-eq {
+  height: 20px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glass-strong) 82%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 20px rgba(0, 0, 0, 0.26);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+
+[data-shell-design="domicile"] .dock-eq-bars i {
+  width: 2px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 20%, transparent),
+    color-mix(in srgb, var(--accent) 72%, #ffffff)
+  );
+}
+
+[data-shell-design="domicile"] .dock-eq-tip {
+  border-color: var(--border-strong);
+  border-radius: 999px;
+  background: var(--glass-strong);
+}
+
+[data-shell-design="domicile"] .dock-eq-tip::after {
+  border-color: var(--border-strong);
+  background: var(--glass-strong);
+}
+
+[data-shell-design="domicile"] .widget input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  [data-shell-design="domicile"] .dock-eq-slot {
+    width: min(190px, 46vw);
+  }
+}

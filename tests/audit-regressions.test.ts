@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { effectivePanelPosition } from "../src/core";
+import { designThemeMode } from "../src/design-packs";
+import { renderMarkdown } from "../src/notepad-markdown";
+
+const src = (name: string): string =>
+  readFileSync(path.join(process.cwd(), "src", name), "utf8");
+
+const iso = (name: string): string =>
+  readFileSync(
+    path.join(process.cwd(), "..", "..", "iso", "airootfs", name),
+    "utf8",
+  );
+
+test("the shell never reloads after a clipboard denial", () => {
+  const supervisor = src("shell-supervisor.ts");
+  assert.match(supervisor, /NotAllowedError/);
+  assert.match(supervisor, /clipboard/i);
+  assert.match(src("clipboard.ts"), /export const copyText/);
+});
+
+test("locking closes overlays that sit above the lock screen", () => {
+  const shell = src("shell.ts");
+  const lock = shell.slice(shell.indexOf("private renderLock"));
+  assert.match(lock, /this\.modal\.close\(\)/);
+  assert.match(lock, /this\.closeContextMenus\(\)/);
+  assert.match(lock, /this\.desktopIcons\?\.closeOverlays\(\)/);
+});
+
+test("desktop deletion only falls back to rm for the failed path", () => {
+  const icons = src("desktop-icons.ts");
+  assert.match(icons, /for \(const path of paths\)/);
+  assert.match(icons, /gio trash -- \$\{shq\(path\)\}/);
+  assert.doesNotMatch(icons, /rm -rf -- \$\{paths\.map/);
+});
+
+test("shrinking workspaces clamps the active workspace and windows", () => {
+  const wm = src("wm.ts");
+  assert.match(wm, /setWorkspaceCount\(count: number\)/);
+  assert.match(wm, /window\.workspace = limit/);
+  assert.match(src("shell.ts"), /this\.wm\.setWorkspaceCount\(settings\.workspaces\)/);
+});
+
+test("global shortcuts require a modifier", () => {
+  const core = src("core.ts");
+  assert.match(core, /export const isSafeShortcut/);
+  assert.match(core, /SAFE_SHORTCUT_ALONE/);
+  assert.match(src("customization.ts"), /isSafeShortcut\(chord\)/);
+});
+
+test("portal answers match SDK 3.0", () => {
+  const portal = src("portal-dialog.ts");
+  assert.match(portal, /Agent: 18/);
+  assert.match(portal, /Canceled: 20/);
+  assert.match(portal, /Refused: 21/);
+  assert.match(portal, /Agent: 15/);
+});
+
+test("settings changes only refresh widgets when widget inputs change", () => {
+  assert.match(src("shell.ts"), /this\.widgets\.refresh\(\)/);
+  assert.match(src("widgets.ts"), /refresh\(\): void/);
+});
+
+test("drag, resize and dock previews are cancelled cleanly", () => {
+  assert.match(src("wm.ts"), /pointercancel/);
+  assert.match(src("shell.ts"), /dockPreviewToken/);
+});
+
+test("backend idle defaults never re-enable blanking", () => {
+  const core = iso(path.join("usr", "lib", "infinityos", "shell", "core.py"));
+  const web = iso(path.join("usr", "share", "infinityos", "shell", "apps", "settings.js"));
+  assert.match(core, /"idle_minutes": 0/);
+  assert.match(web, /idle_minutes == null \? 0/);
+});
+
+test("LAN sharing and public media routes normalize and resolve before checks", () => {
+  const sharing = iso(path.join("usr", "lib", "infinityos", "shell", "sharing.py"));
+  const server = iso(path.join("usr", "lib", "infinityos", "shell", "server.py"));
+  assert.match(sharing, /posixpath\.normpath\(path\)/);
+  assert.match(server, /os\.path\.isabs\(str\(name\)\)/);
+  assert.match(server, /ext = resolved\.suffix\.lower\(\)/);
+  assert.match(server, /extension origin unavailable/);
+});
+
+test("MCP files_read cannot bypass settings_get masking", () => {
+  const mcp = iso(path.join("usr", "lib", "infinityos", "shell", "mcp_server.py"));
+  assert.match(mcp, /Config files are not readable through files_read/);
+});
+
+test("security passphrases never use the disk-backed cache", () => {
+  const client = src("security-client.ts");
+  assert.match(client, /\/dev\/shm\/infinityos-security/);
+  assert.doesNotMatch(client, /\.cache\/infinityos\/security-/);
+});
+
+test("files navigation ignores stale readDir results", () => {
+  assert.match(src("files-app.ts"), /navToken/);
+  assert.match(src("files-app.ts"), /token !== this\.navToken/);
+});
+
+test("closing MiniAgent during permission stops the microphone", () => {
+  assert.match(src("mini-agent.ts"), /if \(!this\.open\)/);
+  assert.match(src("mini-agent.ts"), /track\.stop\(\)/);
+});
+
+test("per-display panel slots keep each pack's own placement", () => {
+  const shell = src("shell.ts");
+  assert.match(shell, /class: "panel-slot"/);
+  assert.match(shell, /effectivePanelPosition\(settings\)/);
+  const render = shell.slice(
+    shell.indexOf("private renderPanels"),
+    shell.indexOf("private renderExtraPanels"),
+  );
+  assert.doesNotMatch(render, /panel\.style\.setProperty\("top"/);
+  assert.doesNotMatch(render, /panel\.style\.setProperty\("height"/);
+  assert.match(src("wm.ts"), /effectivePanelPosition\(/);
+});
+
+test("markdown never emits markup inside link attributes", () => {
+  const probe = renderMarkdown("[x](https://ok.com/`<img src=x onerror=alert(1)>`)");
+  assert.doesNotMatch(probe, /<img/i);
+  assert.doesNotMatch(probe, /<code/i);
+  assert.equal(renderMarkdown("[x](javascript:alert(1))"), "<p>x</p>");
+  assert.match(renderMarkdown("**bold**"), /<strong>bold<\/strong>/);
+});
+
+test("Domicile maps InfinityOS cursors to the DIP-hotspot twin", () => {
+  const system = iso(path.join("usr", "lib", "infinityos", "shell", "system.py"));
+  const sync = iso(path.join("usr", "lib", "infinityos", "shell", "theme_sync.py"));
+  assert.match(system, /def _engine_cursor_theme/);
+  assert.match(system, /cursor_theme.*_engine_cursor_theme/);
+  assert.match(system, /endswith\("-Domicile"\)/);
+  assert.match(sync, /def engine_cursor_name/);
+  assert.match(sync, /"cursor_theme": engine_cursor_name\(cursor\)/);
+});
+
+test("legacy custom themes resolve to a pack's real light or dark palette", () => {
+  assert.equal(designThemeMode("macos", "custom", "#f4f4f4"), "light");
+  assert.equal(designThemeMode("macos", "custom", "#101010"), "dark");
+  assert.equal(designThemeMode("windows11", "custom", "#f4f4f4"), "light");
+  assert.equal(designThemeMode("paper", "custom", "#101010"), "light");
+  assert.equal(designThemeMode("nordic", "custom", "#f4f4f4"), "dark");
+  assert.equal(designThemeMode("domicile", "custom", "#101010"), undefined);
+  const shell = src("shell.ts");
+  assert.match(shell, /designThemeMode\(/);
+  assert.match(
+    shell,
+    /const customTheme = settings\.themeMode === "custom" && forcedTheme === undefined/,
+  );
+});
+
+test("fixed design packs keep their panel edge", () => {
+  const base = {
+    shellDesign: "domicile" as const,
+    panelDesign: "inherit" as const,
+    panelPosition: "top" as const,
+  };
+  assert.equal(effectivePanelPosition({ ...base, shellDesign: "windows11" }), "bottom");
+  assert.equal(effectivePanelPosition({ ...base, shellDesign: "retro" }), "bottom");
+  assert.equal(effectivePanelPosition({ ...base, shellDesign: "nordic" }), "left");
+  assert.equal(effectivePanelPosition({ ...base, shellDesign: "atelier" }), "left");
+  assert.equal(effectivePanelPosition({ ...base, shellDesign: "macos" }), "top");
+  assert.equal(
+    effectivePanelPosition({ ...base, shellDesign: "macos", panelPosition: "bottom" }),
+    "bottom",
+  );
+  assert.equal(effectivePanelPosition({ ...base, panelDesign: "windows11" }), "bottom");
+  assert.equal(effectivePanelPosition({ ...base, panelPosition: "bottom" }), "bottom");
+});
+
+test("Windows 11 taskbar lists running applications", () => {
+  const shell = src("shell.ts");
+  assert.match(shell, /class: "panel-tasks"/);
+  assert.match(shell, /private renderPanelTasks/);
+  assert.match(shell, /panelTaskKey/);
+  assert.match(shell, /private panelTaskButton/);
+  const css = readFileSync(
+    path.join(process.cwd(), "src", "designs", "windows11-24h2.css"),
+    "utf8",
+  );
+  assert.match(css, /\.panel-tasks/);
+  assert.match(css, /\.panel-task-count/);
+});
+
+test("Windows 11 left Start also left-aligns the launcher", () => {
+  const css = readFileSync(
+    path.join(process.cwd(), "src", "designs", "windows11-24h2.css"),
+    "utf8",
+  );
+  assert.match(css, /data-win11-menu="left"[^{}]*\.launcher/);
+  assert.match(css, /transform-origin: bottom left/);
+});
+
+test("Windows 11 menu-left CSS also matches a panel-only design", () => {
+  const css = readFileSync(
+    path.join(process.cwd(), "src", "designs", "windows11-24h2.css"),
+    "utf8",
+  );
+  assert.match(
+    css,
+    /\[data-win11-menu="left"\] \[data-shell-design="windows11"\] \.panel-left/,
+  );
+});
+
+test("Power treats an absent idle timer as never", () => {
+  const settings = src("system-settings.ts");
+  assert.match(settings, /blank_after_seconds \?\? 0/);
+  assert.match(settings, /lock_after_seconds \?\? 0/);
+});
+
+test("personal wallpaper roots are served by the public image route", () => {
+  const server = iso(path.join("usr", "lib", "infinityos", "shell", "server.py"));
+  assert.match(server, /home \/ "Pictures"/);
+  assert.match(server, /home \/ "Wallpapers"/);
+});
+
+test("MCP is read-only by default and guards every write tool", () => {
+  const core = iso(path.join("usr", "lib", "infinityos", "shell", "core.py"));
+  const mcp = iso(path.join("usr", "lib", "infinityos", "shell", "mcp_server.py"));
+  assert.match(core, /"allow_write": False/);
+  assert.match(mcp, /"store_flatpak"/);
+  assert.match(mcp, /"docker_run"/);
+  assert.match(mcp, /"docker_remove_image"/);
+});

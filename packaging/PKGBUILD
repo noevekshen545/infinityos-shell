@@ -1,0 +1,20 @@
+# Maintainer: InfinityOS
+pkgname=infinityos-domicile-shell
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="InfinityOS desktop shell for the Domicile compositor (experiment)"
+arch=('any')
+url="https://example.invalid/infinityos"
+license=('MIT')
+depends=('domicile')
+source=("shell.js")
+sha256sums=('SKIP')
+
+package() {
+  install -Dm644 "$srcdir/shell.js" "$pkgdir/usr/share/infinityos/domicile/shell.js"
+  install -Dm644 "$srcdir/../packaging/domicile.json" "$pkgdir/etc/infinityos/domicile.json"
+  install -Dm755 "$srcdir/../packaging/infinity-domicile-session" \
+    "$pkgdir/usr/local/bin/infinity-domicile-session"
+  install -Dm644 "$srcdir/../packaging/infinityos-domicile.desktop" \
+    "$pkgdir/usr/share/wayland-sessions/infinityos-domicile.desktop"
+}

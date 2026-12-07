@@ -1,0 +1,68 @@
+name: release-shell
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build shell
+        run: npm run build
+
+      - name: Build manifest
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: node tools/make-manifest.mjs
+
+      - name: Sign manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "${UPDATE_SIGNING_KEY:-}" ]; then
+            echo "::error::UPDATE_SIGNING_KEY is not configured"
+            exit 1
+          fi
+          printf '%s' "$UPDATE_SIGNING_KEY" > /tmp/update-private.pem
+          chmod 600 /tmp/update-private.pem
+          openssl pkeyutl -sign -inkey /tmp/update-private.pem -rawin \
+            -in dist/manifest.json -out dist/manifest.json.sig
+          rm -f /tmp/update-private.pem
+
+      - name: Verify signature
+        run: |
+          openssl pkey -pubin -in update/update-public.pem -out /tmp/update-public.pem
+          openssl pkeyutl -verify -pubin -inkey /tmp/update-public.pem -rawin \
+            -in dist/manifest.json -sigfile dist/manifest.json.sig
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/shell.js
+            dist/manifest.json
+            dist/manifest.json.sig
+            dist/shell.js.sha256
+          generate_release_notes: true

@@ -1,0 +1,10 @@
+/* =========================================================================
+   BLANK — a neutral canvas for saved inspector parts.
+   It deliberately inherits the Infinity base shell: the same panel, dock,
+   launcher, windows, wallpaper and every manual appearance setting. Only the
+   accent is neutral until the user chooses another one.
+   ========================================================================= */
+
+[data-shell-design="blank"] {
+  --design-accent: #8aa0b8;
+}

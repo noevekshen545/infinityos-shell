@@ -1,0 +1,26 @@
+/* System Settings → Sharing: LAN URLs and module rows. */
+
+.sharing-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.sharing-url code {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  font: 9px var(--mono, monospace);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sharing-url .secondary-button {
+  flex: none;
+}

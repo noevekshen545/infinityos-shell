@@ -1,0 +1,331 @@
+/*
+ * Manual UI overrides.
+ *
+ * Design packs intentionally hard-code geometry with !important to keep their
+ * shape. When the user moves a Customization slider, the setting key is added
+ * to `manualUi` and the desktop gets `data-manual-ui="..."`. These rules then
+ * win over the pack for that one property, so manual changes always apply.
+ * Settings the user did not touch keep the pack's original look.
+ */
+
+.desktop[data-manual-ui~="panelPosition"][data-panel="top"] .panel {
+  top: 0 !important;
+  bottom: auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  transform: none !important;
+}
+
+.desktop[data-manual-ui~="panelPosition"][data-panel="bottom"] .panel {
+  top: auto !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  transform: none !important;
+}
+
+.desktop[data-manual-ui~="panelPosition"][data-panel="left"] .panel {
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: auto !important;
+  width: var(--manual-panel-side-width) !important;
+  height: 100% !important;
+  transform: none !important;
+}
+
+.desktop[data-manual-ui~="panelPosition"][data-panel="right"] .panel {
+  top: 0 !important;
+  bottom: 0 !important;
+  left: auto !important;
+  right: 0 !important;
+  width: var(--manual-panel-side-width) !important;
+  height: 100% !important;
+  transform: none !important;
+}
+
+.desktop[data-manual-ui~="dock"][data-dock="off"] .dock-layer {
+  display: none !important;
+}
+
+.desktop[data-manual-ui~="dock"]:not([data-dock="off"]):not(.launcher-open) .dock-layer {
+  display: block !important;
+}
+
+.desktop[data-manual-ui~="panelHeight"][data-panel="top"] .panel,
+.desktop[data-manual-ui~="panelHeight"][data-panel="bottom"] .panel {
+  height: var(--manual-panel-height) !important;
+  min-height: var(--manual-panel-height) !important;
+}
+
+.desktop[data-manual-ui~="panelSideWidth"][data-panel="left"] .panel,
+.desktop[data-manual-ui~="panelSideWidth"][data-panel="right"] .panel {
+  width: var(--manual-panel-side-width) !important;
+  min-width: var(--manual-panel-side-width) !important;
+  max-width: var(--manual-panel-side-width) !important;
+}
+
+.desktop[data-manual-ui~="panelRadius"] .panel {
+  border-radius: var(--manual-panel-radius) !important;
+}
+
+.desktop[data-manual-ui~="panelBlur"] .panel {
+  backdrop-filter: blur(var(--manual-panel-blur)) saturate(var(--panel-saturate, 1.3)) !important;
+  -webkit-backdrop-filter: blur(var(--manual-panel-blur)) saturate(var(--panel-saturate, 1.3)) !important;
+}
+
+.desktop[data-manual-ui~="panelOpacity"] .panel {
+  background: color-mix(
+    in srgb,
+    var(--custom-panel-color, var(--panel-color, var(--surface))) calc(var(--manual-panel-opacity) * 100%),
+    transparent
+  ) !important;
+}
+
+.desktop[data-manual-ui~="dockSize"] .dock-button {
+  width: var(--manual-dock-size) !important;
+  height: var(--manual-dock-size) !important;
+}
+
+.desktop[data-manual-ui~="dockSize"] .dock-button img,
+.desktop[data-manual-ui~="dockSize"] .dock-button .letter-icon,
+.desktop[data-manual-ui~="dockSize"] .dock-button .app-icon {
+  width: calc(var(--manual-dock-size) * 0.62) !important;
+  height: calc(var(--manual-dock-size) * 0.62) !important;
+}
+
+.desktop[data-manual-ui~="dockRadius"] .dock {
+  border-radius: var(--manual-dock-radius) !important;
+}
+
+.desktop[data-manual-ui~="dockOpacity"] .dock {
+  background: color-mix(
+    in srgb,
+    var(--custom-dock-color, var(--dock-color, var(--surface))) calc(var(--manual-dock-opacity) * 100%),
+    transparent
+  ) !important;
+}
+
+.desktop[data-manual-ui~="windowRadius"] .window {
+  border-radius: var(--manual-window-radius) !important;
+}
+
+.desktop[data-manual-ui~="windowRadius"] .window app,
+.desktop[data-manual-ui~="windowRadius"] .window webview,
+.desktop[data-manual-ui~="windowRadius"] .window .window-hit {
+  border-radius: 0 0 calc(var(--manual-window-radius) - 2px) calc(var(--manual-window-radius) - 2px) !important;
+}
+
+.desktop[data-manual-ui~="windowBorderWidth"] .window {
+  border-width: var(--manual-window-border) !important;
+}
+
+.desktop[data-manual-ui~="windowBlur"] .window .titlebar {
+  backdrop-filter: blur(var(--manual-window-blur)) saturate(1.25) !important;
+  -webkit-backdrop-filter: blur(var(--manual-window-blur)) saturate(1.25) !important;
+}
+
+.desktop[data-manual-ui~="titlebarHeight"] .window .titlebar {
+  height: var(--manual-titlebar-height) !important;
+  min-height: var(--manual-titlebar-height) !important;
+}
+
+.desktop[data-manual-ui~="windowOpacity"] .window,
+.desktop[data-manual-ui~="windowOpacity"] .window .titlebar,
+.desktop[data-manual-ui~="windowOpacity"] .window .window-body {
+  background: color-mix(
+    in srgb,
+    var(--custom-window-color, var(--window-color, var(--surface))) calc(var(--manual-window-opacity) * 100%),
+    transparent
+  ) !important;
+}
+
+.desktop[data-manual-ui~="launcherWidth"] .launcher-window {
+  width: min(var(--manual-launcher-width), calc(100vw - 48px)) !important;
+}
+
+.desktop[data-manual-ui~="launcherColumns"] .launcher-grid {
+  grid-template-columns: repeat(var(--manual-launcher-columns), minmax(0, 1fr)) !important;
+}
+
+.desktop[data-manual-ui~="launcherColumns"] .launcher-classic-main .launcher-grid {
+  grid-template-columns: repeat(var(--manual-launcher-columns), minmax(0, 1fr)) !important;
+}
+
+.desktop[data-manual-ui~="launcherIconSize"] .launcher-tile img,
+.desktop[data-manual-ui~="launcherIconSize"] .launcher-tile .letter-icon,
+.desktop[data-manual-ui~="launcherIconSize"] .launcher-tile .app-icon,
+.desktop[data-manual-ui~="launcherIconSize"] .launcher-url-icon {
+  width: var(--manual-launcher-icon) !important;
+  height: var(--manual-launcher-icon) !important;
+}
+
+.desktop[data-manual-ui~="launcherBlur"] .launcher-window {
+  backdrop-filter: blur(var(--manual-launcher-blur)) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(var(--manual-launcher-blur)) saturate(1.4) !important;
+}
+
+.desktop[data-manual-ui~="launcherOpacity"] .launcher-window {
+  background: color-mix(
+    in srgb,
+    var(--custom-launcher-color, var(--launcher-color, var(--surface))) calc(var(--manual-launcher-opacity) * 100%),
+    transparent
+  ) !important;
+}
+
+.desktop[data-manual-ui~="launcherOpacity"] .launcher.layout-classic .launcher-window {
+  background: color-mix(
+    in srgb,
+    var(--custom-launcher-color, var(--launcher-color, var(--surface))) calc(var(--manual-launcher-opacity) * 100%),
+    transparent
+  ) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Custom colour scheme over every design pack                          */
+/* ------------------------------------------------------------------ */
+
+.desktop[data-theme="custom"] {
+  --design-accent: var(--custom-accent, var(--accent)) !important;
+  --isl-accent: var(--custom-accent, var(--accent)) !important;
+  --isl-edge-accent: var(--custom-accent, var(--accent)) !important;
+  --lg-accent: var(--custom-accent, var(--accent)) !important;
+  --mn-accent: var(--custom-accent, var(--accent)) !important;
+  --win11-accent: var(--custom-accent, var(--accent)) !important;
+  --win11-logo: var(--custom-accent, var(--accent)) !important;
+}
+
+.desktop[data-theme="custom"] .panel {
+  border-color: var(--custom-border, var(--border)) !important;
+  color: var(--custom-text, var(--text)) !important;
+  background: var(
+    --custom-panel-bg,
+    color-mix(
+      in srgb,
+      var(--custom-panel-color, var(--panel-color, var(--surface))) calc(var(--manual-panel-opacity) * 100%),
+      transparent
+    )
+  ) !important;
+}
+
+.desktop[data-theme="custom"] .panel :where(
+  .panel-button,
+  .panel-clock,
+  .panel-brand,
+  .workspace,
+  .panel-active-title,
+  .panel-status-text,
+  .panel-recording
+) {
+  color: var(--custom-text, var(--text)) !important;
+}
+
+.desktop[data-theme="custom"] .dock {
+  border-color: var(--custom-border, var(--border)) !important;
+  color: var(--custom-text, var(--text)) !important;
+  background: var(
+    --custom-dock-bg,
+    color-mix(
+      in srgb,
+      var(--custom-dock-color, var(--dock-color, var(--surface))) calc(var(--manual-dock-opacity) * 100%),
+      transparent
+    )
+  ) !important;
+}
+
+.desktop[data-theme="custom"] .dock :where(.dock-button, .dock-tooltip) {
+  color: var(--custom-text, var(--text)) !important;
+}
+
+.desktop[data-theme="custom"] .window {
+  border-color: var(--custom-border, var(--border)) !important;
+  color: var(--custom-text, var(--text)) !important;
+  background: var(
+    --custom-window-bg,
+    color-mix(
+      in srgb,
+      var(--custom-window-color, var(--window-color, var(--surface))) calc(var(--manual-window-opacity) * 100%),
+      transparent
+    )
+  ) !important;
+}
+
+.desktop[data-theme="custom"] .window .titlebar {
+  border-color: var(--custom-border, var(--border)) !important;
+  background: var(
+    --custom-window-bg,
+    color-mix(
+      in srgb,
+      var(--custom-window-color, var(--window-color, var(--surface))) calc(var(--manual-window-opacity) * 100%),
+      transparent
+    )
+  ) !important;
+}
+
+.desktop[data-theme="custom"] .window .window-body {
+  border-color: var(--custom-border, var(--border)) !important;
+  color: var(--custom-text, var(--text)) !important;
+  background: var(
+    --custom-window-bg,
+    color-mix(
+      in srgb,
+      var(--custom-window-color, var(--window-color, var(--surface))) calc(var(--manual-window-opacity) * 100%),
+      transparent
+    )
+  ) !important;
+}
+
+.desktop[data-theme="custom"] .window .window-title {
+  color: var(--custom-text, var(--text)) !important;
+}
+
+.desktop[data-theme="custom"] .launcher-window {
+  border-color: var(--custom-border, var(--border)) !important;
+  color: var(--custom-text, var(--text)) !important;
+  background: var(
+    --custom-launcher-bg,
+    color-mix(
+      in srgb,
+      var(--custom-launcher-color, var(--launcher-color, var(--surface))) calc(var(--manual-launcher-opacity) * 100%),
+      transparent
+    )
+  ) !important;
+}
+
+.desktop[data-theme="custom"] .launcher :where(
+  .launcher-input,
+  .launcher-tile,
+  .launcher-app-text b,
+  .launcher-section-head h2,
+  .launcher-note,
+  .launcher-footer,
+  .launcher-classic-item,
+  .launcher-classic-folder
+) {
+  color: var(--custom-text, var(--text)) !important;
+}
+
+.desktop[data-theme="custom"] .launcher-app-text small {
+  color: var(--custom-text-dim, var(--text-dim)) !important;
+}
+
+.desktop[data-theme="custom"] .popover,
+.desktop[data-theme="custom"] .context-menu {
+  border-color: var(--custom-border, var(--border)) !important;
+  color: var(--custom-text, var(--text)) !important;
+  background: var(
+    --custom-popover-bg,
+    color-mix(
+      in srgb,
+      var(--custom-popover-color, var(--popover-tint, #10141f)) var(--popover-opacity, 92%),
+      transparent
+    )
+  ) !important;
+}
+
+.desktop[data-theme="custom"] .popover :where(h2, .popover-body, .settings-note),
+.desktop[data-theme="custom"] .context-menu :where(button, span) {
+  color: var(--custom-text, var(--text)) !important;
+}

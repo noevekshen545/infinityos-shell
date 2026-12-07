@@ -1,0 +1,217 @@
+/* Web Apps: a small manager around engine app windows. */
+
+.webapps-app {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  color: var(--text, #e9edf8);
+  background:
+    radial-gradient(800px 520px at 82% 0%, color-mix(in srgb, var(--accent, #7aa2ff) 10%, transparent), transparent 60%),
+    var(--surface, #10141f);
+  font: 12px/1.45 var(--font, "Inter", "Noto Sans", system-ui, sans-serif);
+}
+
+.webapps-app *,
+.webapps-app *::before,
+.webapps-app *::after {
+  box-sizing: border-box;
+}
+
+.webapps-shell {
+  width: min(880px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 34px 0 44px;
+}
+
+.webapps-head {
+  margin-bottom: 18px;
+}
+
+.webapps-kicker {
+  color: var(--accent, #7aa2ff);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.webapps-head h1 {
+  margin: 4px 0 5px;
+  font-size: 28px;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+}
+
+.webapps-head p {
+  margin: 0;
+  max-width: 620px;
+  color: var(--text-dim, #aab4c8);
+  font-size: 11px;
+}
+
+.webapps-card {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-soft, var(--border, rgba(255,255,255,.12)));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-strong, #171c2a) 54%, transparent);
+  box-shadow: 0 14px 38px rgba(0,0,0,.14);
+}
+
+.webapps-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.webapps-input {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: 9px;
+  outline: 0;
+  background: var(--surface, #10141f);
+  color: var(--text, #e9edf8);
+  font: inherit;
+  font-size: 11px;
+}
+
+.webapps-input:focus {
+  border-color: color-mix(in srgb, var(--accent, #7aa2ff) 56%, var(--border, rgba(255,255,255,.12)));
+}
+
+.webapps-url {
+  flex: 1 1 280px;
+  min-width: 180px;
+}
+
+.webapps-primary {
+  height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent, #7aa2ff) 48%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent, #7aa2ff) 20%, var(--surface-strong, #171c2a));
+  color: var(--text, #e9edf8);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.webapps-status {
+  margin: 9px 2px 0;
+  color: var(--text-faint, #7b879e);
+  font-size: 10px;
+}
+
+.webapps-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.webapps-card-head h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.webapps-card-head span {
+  color: var(--text-faint, #7b879e);
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+}
+
+.webapps-list {
+  display: grid;
+  gap: 4px;
+}
+
+.webapps-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.webapps-row:hover {
+  border-color: var(--border-soft, rgba(255,255,255,.12));
+  background: var(--surface-hover, rgba(255,255,255,.06));
+}
+
+.webapps-icon {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(145deg, var(--accent, #7aa2ff), #a06cff);
+}
+
+.webapps-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.webapps-copy b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.webapps-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint, #7b879e);
+  font-size: 9px;
+}
+
+.webapps-ghost {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-strong, #171c2a) 42%, transparent);
+  color: var(--text-dim, #aab4c8);
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.webapps-ghost:hover {
+  border-color: color-mix(in srgb, var(--accent, #7aa2ff) 42%, var(--border, rgba(255,255,255,.12)));
+  color: var(--text, #e9edf8);
+}
+
+.webapps-ghost.danger {
+  width: 28px;
+  padding: 0;
+  color: #ff9a9e;
+}
+
+.webapps-empty {
+  margin: 8px 2px;
+  color: var(--text-faint, #7b879e);
+  font-size: 10px;
+}
+
+@media (max-width: 640px) {
+  .webapps-shell { width: calc(100% - 24px); padding-top: 20px; }
+  .webapps-form { flex-direction: column; align-items: stretch; }
+  .webapps-primary { justify-content: center; }
+}

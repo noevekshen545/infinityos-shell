@@ -1,0 +1,226 @@
+.battery-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 3px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.9;
+  flex: 0 0 auto;
+}
+
+.battery-gauge i {
+  display: block;
+  width: 3px;
+  height: 9px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.18;
+}
+
+.battery-gauge i.on {
+  opacity: 0.95;
+}
+
+.battery-gauge.charging i.on {
+  background: #63e6a7;
+}
+
+.battery-gauge.low i.on {
+  background: #ff6b6b;
+}
+
+.battery-gauge.compact i {
+  width: 3px;
+  height: 8px;
+}
+
+.battery-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.battery-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 2px 0 6px;
+}
+
+.battery-hero .battery-gauge {
+  transform: scale(1.55);
+  transform-origin: left center;
+}
+
+.battery-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.battery-hero-copy strong {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.battery-hero-copy span {
+  opacity: 0.7;
+  font-size: 12px;
+}
+
+.battery-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.battery-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+
+.battery-stat span {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.battery-stat strong {
+  font-size: 13px;
+}
+
+.battery-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.battery-tab {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.65;
+}
+
+.battery-tab:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  opacity: 1;
+}
+
+.battery-tab.active {
+  border-color: color-mix(in srgb, currentColor 20%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  opacity: 1;
+}
+
+.battery-chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.battery-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.battery-chart-head span {
+  opacity: 0.8;
+}
+
+.battery-chart-head small {
+  opacity: 0.5;
+  font-size: 10px;
+}
+
+.battery-chart {
+  height: 74px;
+  border: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 8px;
+  padding: 3px 4px;
+  background: color-mix(in srgb, currentColor 2%, transparent);
+}
+
+.battery-chart-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  color: #63e6a7;
+}
+
+.battery-top-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.battery-top-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.battery-top-list li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battery-top-list li strong {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.battery-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.battery-action {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.battery-action:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.battery-empty {
+  margin: 0;
+  padding: 10px 0;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.battery-popover.expanded .battery-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.battery-popover.expanded .battery-chart {
+  height: 94px;
+}

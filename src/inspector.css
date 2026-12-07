@@ -1,0 +1,496 @@
+/* =========================================================================
+   Domicile inspector shell
+   The base layout lives in style.css. This file adds floating geometry,
+   the collapsed header, header actions and the editable-HTML controls.
+   ========================================================================= */
+
+/* Keep the panel inside the shell overlay. FloatingPanel stores left/top
+   relative to this host, so viewport-fixed positioning would drift. */
+.overlay-layer .shell-inspector {
+  position: absolute;
+  container-type: inline-size;
+}
+
+/* The header gained collapse and reset actions; drop the decorative subtitle
+   first once the panel is narrow, before truncating into the buttons. */
+@container (max-width: 430px) {
+  .shell-inspector .inspector-title small {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Floating / drag / resize                                           */
+/* ------------------------------------------------------------------ */
+
+body.inspector-active .shell-inspector .inspector-head {
+  gap: 6px;
+  cursor: grab !important;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.inspector-active .shell-inspector.is-dragging .inspector-head {
+  cursor: grabbing !important;
+}
+
+body.inspector-active .shell-inspector .inspector-head button,
+body.inspector-active .shell-inspector .inspector-head [role="button"] {
+  cursor: pointer !important;
+}
+
+body.inspector-active .shell-inspector .inspector-head button:disabled {
+  cursor: default !important;
+}
+
+body.inspector-active .shell-inspector input,
+body.inspector-active .shell-inspector textarea,
+body.inspector-active .shell-inspector [contenteditable="true"] {
+  cursor: text !important;
+}
+
+body.inspector-active .shell-inspector .floating-resize {
+  z-index: 12;
+  cursor: nwse-resize !important;
+}
+
+.shell-inspector .inspector-brand {
+  flex: 0 1 auto;
+}
+
+.shell-inspector .inspector-title,
+.shell-inspector .inspector-title b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-inspector .inspector-body {
+  overscroll-behavior: contain;
+}
+
+.shell-inspector.is-resizing .inspector-body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Header actions                                                     */
+/* ------------------------------------------------------------------ */
+
+.shell-inspector .inspector-inspect {
+  height: 28px;
+  padding: 0 9px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-soft) 45%, transparent);
+  color: var(--text-faint);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.shell-inspector .inspector-inspect:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.shell-inspector .inspector-inspect.is-active {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-soft));
+  color: var(--text);
+}
+
+.shell-inspector .inspector-constructor {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.shell-inspector .inspector-constructor:hover {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+
+@container (max-width: 520px) {
+  .shell-inspector .inspector-constructor .inspector-constructor-label {
+    display: none;
+  }
+
+  .shell-inspector .inspector-constructor {
+    width: 30px;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+.shell-inspector .inspector-reset {
+  height: 28px;
+  padding: 0 8px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-soft) 45%, transparent);
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.shell-inspector .inspector-reset:hover:not(:disabled) {
+  border-color: color-mix(in srgb, #ff9b9b 42%, var(--border));
+  background: rgba(255, 110, 110, 0.12);
+  color: #ff9b9b;
+}
+
+.shell-inspector .inspector-reset:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.shell-inspector .inspector-collapse-toggle[aria-expanded="false"] {
+  color: var(--accent);
+  background: var(--accent-softer);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border));
+}
+
+/* ------------------------------------------------------------------ */
+/* Selector bar actions                                               */
+/* ------------------------------------------------------------------ */
+
+.shell-inspector .inspector-selector-action {
+  flex: none;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-soft) 42%, transparent);
+  color: var(--text-dim);
+  font-size: 9.5px;
+  line-height: 1;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.shell-inspector .inspector-selector-action:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.shell-inspector .inspector-selector-action:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.shell-inspector .inspector-selector-action.is-active {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ */
+/* Style toolbar and HTML editor                                      */
+/* ------------------------------------------------------------------ */
+
+.shell-inspector .inspector-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.shell-inspector .inspector-toolbar-actions .inspector-text-button {
+  margin-left: 0;
+}
+
+.shell-inspector .inspector-code {
+  background: color-mix(in srgb, var(--surface-strong) 72%, transparent);
+  color: var(--text);
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease),
+    background var(--fast) var(--ease);
+}
+
+.shell-inspector .inspector-code:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--surface-strong) 82%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-softer);
+}
+
+.shell-inspector .inspector-html-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.shell-inspector .inspector-html-actions .inspector-spacer {
+  flex: 1;
+}
+
+.shell-inspector .inspector-html-apply {
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.shell-inspector .inspector-html-apply:hover {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.shell-inspector .inspector-html-count {
+  flex: none;
+  font: 9px/1.4 "JetBrains Mono", "Cascadia Code", monospace;
+  color: var(--text-faint);
+}
+
+/* ------------------------------------------------------------------ */
+/* Collapsed mode: only the compact brand header remains              */
+/* ------------------------------------------------------------------ */
+
+.shell-inspector.is-collapsed {
+  height: auto !important;
+  bottom: auto !important;
+  min-height: 0;
+}
+
+.shell-inspector.is-collapsed .inspector-selector-bar,
+.shell-inspector.is-collapsed .inspector-tabs,
+.shell-inspector.is-collapsed .inspector-body,
+.shell-inspector.is-collapsed .inspector-foot,
+.shell-inspector.is-collapsed .floating-resize {
+  display: none !important;
+}
+
+.shell-inspector.is-collapsed .inspector-head {
+  border-bottom-color: transparent;
+  border-radius: inherit;
+}
+
+body.inspector-active .shell-inspector.is-collapsed .inspector-head {
+  cursor: default !important;
+}
+
+body.inspector-active .shell-inspector.is-collapsed .inspector-head button {
+  cursor: pointer !important;
+}
+
+.shell-inspector.is-collapsed .inspector-mark {
+  width: 30px;
+  height: 30px;
+}
+
+/* Visual move/resize mode for the selected element. */
+.inspector-selection-box.is-visual {
+  pointer-events: auto;
+  cursor: move;
+  border-style: solid;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.inspector-selection-box.is-dragging {
+  cursor: grabbing;
+}
+
+.inspector-visual-handle {
+  position: absolute;
+  z-index: 2;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #0b1020;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.inspector-selection-box.is-visual .inspector-visual-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.inspector-visual-e {
+  top: 50%;
+  right: -6px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.inspector-visual-s {
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.inspector-visual-se {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+
+.inspector-text-button.is-active {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+
+/* DOM tree */
+.inspector-tree-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inspector-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px 10px;
+  overflow: auto;
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  font-size: 10px;
+}
+
+.inspector-tree-node {
+  min-width: 0;
+}
+
+.inspector-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding-right: 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.inspector-tree-row:hover {
+  background: var(--surface-hover);
+}
+
+.inspector-tree-row.selected {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+
+.inspector-tree-toggle {
+  width: 14px;
+  height: 16px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.inspector-tree-toggle.is-leaf {
+  cursor: default;
+  opacity: 0.35;
+  text-align: center;
+}
+
+.inspector-tree-label {
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-tree-row.selected .inspector-tree-label {
+  color: var(--text);
+}
+
+.inspector-tree-children {
+  min-width: 0;
+}
+
+.inspector-tree-more {
+  display: block;
+  padding: 3px 8px;
+  color: var(--text-faint);
+  font-size: 9px;
+}
+
+/* User style presets: capture the current colors and re-apply them later. */
+.inspector-preset-section {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 10px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-soft) 38%, transparent);
+}
+
+.inspector-preset-heading {
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.inspector-preset-save {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inspector-preset-save .inspector-input {
+  min-width: 0;
+  flex: 1;
+}
+
+.inspector-preset-list {
+  display: grid;
+  gap: 4px;
+}
+
+.inspector-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.inspector-preset-apply {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-preset-remove {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.inspector-preset-remove:hover {
+  color: var(--danger, #ff8d6b);
+}
