@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Pigment - InfinityOS">
+  <title>Pigment - InfinityOS</title>
+  <defs>
+    <linearGradient id="bg-pigment" x1="14" y1="8" x2="114" y2="122" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0a111d"/>
+      <stop offset="1" stop-color="#111b2b"/>
+    </linearGradient>
+    <linearGradient id="accent-pigment" x1="22" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#a78bfa" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#5d5ff0" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="glow-pigment" cx=".5" cy=".42" r=".55">
+      <stop stop-color="#a78bfa" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spec-pigment" cx=".3" cy=".2" r=".62">
+      <stop stop-color="#ffffff" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots-pigment" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r=".8" fill="#ffffff" fill-opacity=".05"/>
+    </pattern>
+    <clipPath id="card-pigment">
+      <rect x="4" y="4" width="120" height="120" rx="28"/>
+    </clipPath>
+    <filter id="shadow-pigment" x="-35%" y="-35%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#020610" flood-opacity=".55"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#card-pigment)">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg-pigment)"/>
+    <path d="M4 94 94 4h30v28L30 124H4Z" fill="url(#accent-pigment)" opacity=".11"/>
+    <ellipse cx="64" cy="58" rx="60" ry="54" fill="url(#glow-pigment)"/>
+    <rect x="4" y="4" width="120" height="120" fill="url(#dots-pigment)"/>
+    <ellipse cx="38" cy="24" rx="54" ry="30" fill="url(#spec-pigment)"/>
+  </g>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
+  <g fill="none" stroke="#f2f7ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#shadow-pigment)">
+
+    <path d="M64 30c-18 0-32 13-32 30 0 14 10 23 22 23 6 0 9-4 7-9-2-6 2-10 8-10h8c12 0 19-8 19-18 0-9-14-16-32-16Z" fill="#f2f7ff" fill-opacity=".08"/>
+    <circle cx="48" cy="48" r="4.5" fill="#a78bfa" stroke="none"/>
+    <circle cx="64" cy="42" r="4.5" fill="#a78bfa" stroke="none"/>
+    <circle cx="80" cy="50" r="4.5" fill="#a78bfa" stroke="none"/>
+    <circle cx="52" cy="66" r="4.5" fill="#f2f7ff" stroke="none"/>
+  </g>
+</svg>

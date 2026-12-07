@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Docker
+Comment=Контейнеры и образы без сетевых профилей
+Exec=infinity-open --app docker
+Icon=infinity-docker
+Terminal=false
+Categories=Development;System;
+StartupWMClass=infinity-docker
+Keywords=docker;контейнеры;образы;

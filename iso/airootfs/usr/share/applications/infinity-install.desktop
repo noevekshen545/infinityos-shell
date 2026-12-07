@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Установить Infinity OS
+Comment=Офлайн-установка на диск
+Exec=infinityos-launch-installer
+Icon=infinity-install
+Terminal=false
+Categories=System;

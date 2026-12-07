@@ -1,0 +1,70 @@
+# Curated InfinityOS process priority rules.
+# Games are intentionally not listed here: GameMode owns the foreground game
+# priority, and ananicy-cpp must not fight it.
+
+# Browsers: interactive but bursty.
+{ "name": "firefox", "type": "Doc-View" }
+{ "name": "firefox-bin", "type": "Doc-View" }
+{ "name": "zen", "type": "Doc-View" }
+{ "name": "zen-bin", "type": "Doc-View" }
+{ "name": "chromium", "type": "Doc-View" }
+{ "name": "chrome", "type": "Doc-View" }
+{ "name": "brave", "type": "Doc-View" }
+{ "name": "vivaldi", "type": "Doc-View" }
+{ "name": "opera", "type": "Doc-View" }
+{ "name": "librewolf", "type": "Doc-View" }
+
+# Chat and mail should stay responsive.
+{ "name": "telegram-desktop", "type": "Chat" }
+{ "name": "discord", "type": "Chat" }
+{ "name": "signal-desktop", "type": "Chat" }
+{ "name": "slack", "type": "Chat" }
+{ "name": "element-desktop", "type": "Chat" }
+{ "name": "thunderbird", "type": "Chat" }
+{ "name": "zoom", "type": "Chat" }
+
+# Media playback and capture.
+{ "name": "mpv", "type": "Player-Video" }
+{ "name": "vlc", "type": "Player-Video" }
+{ "name": "celluloid", "type": "Player-Video" }
+{ "name": "obs", "type": "Player-Video" }
+{ "name": "audacious", "type": "Player-Audio" }
+{ "name": "spotify", "type": "Player-Audio" }
+
+# Build and language tooling is heavy but belongs in the background.
+{ "name": "cc1plus", "type": "Heavy_CPU" }
+{ "name": "rustc", "type": "Heavy_CPU" }
+{ "name": "cargo", "type": "Heavy_CPU" }
+{ "name": "clang", "type": "Heavy_CPU" }
+{ "name": "gcc", "type": "Heavy_CPU" }
+{ "name": "make", "type": "Heavy_CPU" }
+{ "name": "ninja", "type": "Heavy_CPU" }
+{ "name": "node", "type": "Heavy_CPU" }
+{ "name": "npm", "type": "Heavy_CPU" }
+{ "name": "pnpm", "type": "Heavy_CPU" }
+{ "name": "yarn", "type": "Heavy_CPU" }
+{ "name": "webpack", "type": "Heavy_CPU" }
+{ "name": "rust-analyzer", "type": "BG_CPUIO" }
+{ "name": "typescript-language-server", "type": "BG_CPUIO" }
+
+# Sync, indexing and background maintenance.
+{ "name": "syncthing", "type": "BG_CPUIO" }
+{ "name": "rclone", "type": "BG_CPUIO" }
+{ "name": "restic", "type": "BG_CPUIO" }
+{ "name": "borg", "type": "BG_CPUIO" }
+{ "name": "tracker-miner-fs", "type": "BG_CPUIO" }
+{ "name": "baloo_file", "type": "BG_CPUIO" }
+{ "name": "clamscan", "type": "BG_CPUIO" }
+{ "name": "freshclam", "type": "BG_CPUIO" }
+{ "name": "yara", "type": "BG_CPUIO" }
+
+# Launchers and stores are background until they launch a game.
+{ "name": "steam", "type": "Launcher" }
+{ "name": "steamwebhelper", "type": "BG_CPUIO" }
+{ "name": "lutris", "type": "Launcher" }
+{ "name": "heroic", "type": "Launcher" }
+
+# Optimization tools are foreground but should never starve the desktop.
+{ "name": "fclones", "type": "Heavy_CPU" }
+{ "name": "gdu", "type": "Heavy_CPU" }
+{ "name": "bleachbit", "type": "Heavy_CPU" }

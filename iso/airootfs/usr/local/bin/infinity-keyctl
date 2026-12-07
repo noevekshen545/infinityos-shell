@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Клавиши звука и яркости без импорта GTK.
+
+Hyprland вызывает этот скрипт на XF86Audio*/XF86MonBrightness*. Один
+HTTP-запрос к оболочке меняет значение и показывает OSD. Скрипт намеренно
+не импортирует shell.ui: удержание клавиши не должно запускать GTK, иначе
+каждое повторение спawn'ило бы тяжёлый процесс.
+
+Если оболочка не запущена (или действие не удалось), команда выполняется
+напрямую через wpctl/brightnessctl — клавиши продолжают работать.
+"""
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+
+PORT = int(os.environ.get("INFINITY_PORT", "8787"))
+BASE = "http://127.0.0.1:%d" % PORT
+
+# имя: (маршрут API, тело, прямой fallback при недоступной оболочке)
+ACTIONS = {
+    "volume-up": (
+        "/api/system/audio", {"action": "up", "step": 5, "osd": True},
+        ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"]),
+    "volume-down": (
+        "/api/system/audio", {"action": "down", "step": 5, "osd": True},
+        ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]),
+    "volume-mute": (
+        "/api/system/audio", {"action": "mute-toggle", "osd": True},
+        ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]),
+    "brightness-up": (
+        "/api/system/brightness", {"action": "up", "step": 5, "osd": True},
+        ["brightnessctl", "set", "5%+"]),
+    "brightness-down": (
+        "/api/system/brightness", {"action": "down", "step": 5, "osd": True},
+        ["brightnessctl", "set", "5%-"]),
+}
+
+
+def _token():
+    """Тот же токен, что выпускает shell.core.api_token()."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        uid = getattr(os, "getuid", lambda: None)()
+        runtime = "/run/user/%s" % uid if uid is not None else "/tmp"
+    try:
+        with open(os.path.join(runtime, "infinityos", "api.token"),
+                  "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def _post(route, payload, timeout=2.5):
+    data = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        BASE + route, data=data, method="POST",
+        headers={"Content-Type": "application/json",
+                 "Origin": BASE,
+                 "X-Infinity-Token": _token()})
+    with urllib.request.urlopen(request, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8") or "{}")
+
+
+def main(argv):
+    if len(argv) != 1 or argv[0] not in ACTIONS:
+        print("usage: infinity-keyctl <%s>" % "|".join(sorted(ACTIONS)),
+              file=sys.stderr)
+        return 2
+    route, payload, fallback = ACTIONS[argv[0]]
+    try:
+        result = _post(route, payload)
+    except Exception:
+        result = {}
+    if result.get("ok"):
+        return 0
+    # Оболочка недоступна или железо не приняло команду — пробуем напрямую.
+    try:
+        subprocess.run(fallback, timeout=4, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

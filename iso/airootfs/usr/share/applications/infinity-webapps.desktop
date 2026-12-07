@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Веб-приложения
+Name[ru]=Веб-приложения
+Name[en]=Web Apps
+Comment=Установить сайт или локальную страницу как приложение
+Comment[ru]=Установить сайт или локальную страницу как приложение
+Comment[en]=Install a site or local page as an app
+Exec=infinity-open --app webapps
+Icon=infinity-webapps
+Terminal=false
+Categories=Network;Utility;
+StartupWMClass=infinity-webapps
+Keywords=web;apps;pwa;site;install;веб;приложения;сайт;установить;

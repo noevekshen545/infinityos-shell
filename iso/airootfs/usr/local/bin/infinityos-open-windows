@@ -1,0 +1,77 @@
+#!/bin/sh
+# Infinity OS: open Windows executables (.exe/.msi/.bat/.cmd/.lnk).
+# A double-click starts the program with IPlay's saved/default settings
+# through PortProton (Proton/Wine, DXVK, etc.) without opening any IPlay
+# window or dialog. The running Domicile shell receives a D-Bus signal and
+# launches the game silently; without a running shell, or when the signal is
+# not acknowledged, the wrapper falls back to a direct `portproton cli --launch`.
+set -u
+
+if [ "$#" -eq 0 ]; then
+    exec infinity-open --app iplay
+fi
+
+if ! command -v portproton >/dev/null 2>&1; then
+    exec infinity-open --app iplay
+fi
+
+case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+    *.exe|*.msi|*.lnk|*.bat|*.cmd|*.com|*.reg)
+        ;;
+    *)
+        exec portproton "$1"
+        ;;
+esac
+
+# D-Bus carries the path to the shell, which resolves it against its own
+# working directory. Always send an absolute path.
+target=$1
+case "$target" in
+    /*) ;;
+    *) target="$PWD/$target" ;;
+esac
+if command -v realpath >/dev/null 2>&1; then
+    target=$(realpath -m -- "$target" 2>/dev/null || printf '%s' "$target")
+fi
+
+# PortProton reads PW_PREFIX_NAME from the game's .ppdb, not the environment
+# (its start.sh unsets the variable). A freshly downloaded .exe has no .ppdb,
+# so seed the default prefix before the direct fallback launches it.
+if [ ! -f "$target.ppdb" ] && command -v portproton >/dev/null 2>&1; then
+    portproton cli --edit-db "$target" PW_PREFIX_NAME=DEFAULT >/dev/null 2>&1 || true
+fi
+
+ack_dir="${XDG_STATE_HOME:-$HOME/.local/state}/infinityos"
+ack_file="$ack_dir/iplay-open.ack"
+stamp=$(date +%s%N 2>/dev/null || printf '0')
+
+# A D-Bus signal has no reply, so the shell writes a monotonically increasing
+# timestamp after it has accepted the request. Wait briefly for that ack; if
+# the shell is not listening (old build, restarted compositor), fall back to a
+# direct launch instead of silently doing nothing.
+if command -v dbus-send >/dev/null 2>&1 && { pgrep -x domicile >/dev/null 2>&1 || pgrep -f '/usr/bin/domicile' >/dev/null 2>&1; }; then
+    sent=0
+    if dbus-send --session --type=signal /org/infinityos/IPlay \
+        org.infinityos.IPlay.Open "string:$target" 2>/dev/null; then
+        sent=1
+    elif dbus-send --session --type=signal /org/infinityos/iStart \
+        org.infinityos.iStart.Open "string:$target" 2>/dev/null; then
+        sent=1
+    fi
+    if [ "$sent" -eq 1 ]; then
+        i=0
+        while [ "$i" -lt 30 ]; do
+            ack=$(cat "$ack_file" 2>/dev/null || printf '0')
+            case "$ack" in
+                ''|*[!0-9]*) ack=0 ;;
+            esac
+            if [ "$ack" -ge "$stamp" ] 2>/dev/null; then
+                exit 0
+            fi
+            i=$((i + 1))
+            sleep 0.1
+        done
+    fi
+fi
+
+exec portproton cli --launch "$target"

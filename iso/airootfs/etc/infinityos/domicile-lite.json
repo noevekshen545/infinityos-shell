@@ -1,0 +1,60 @@
+{
+  "shell": "/usr/share/infinityos/domicile/shell.js",
+  "shell_options": {
+    "language": "ru",
+    "themeMode": "dark",
+    "accent": "#7aa2ff",
+    "wallpaper": "start",
+    "panelPosition": "top",
+    "panelHeight": 44,
+    "panelOpacity": 1,
+    "panelBlur": 0,
+    "panelRadius": 12,
+    "panelShadow": false,
+    "dock": "bottom",
+    "dockSize": 48,
+    "dockAutoHide": false,
+    "dockMagnify": false,
+    "gaps": 4,
+    "windowRadius": 8,
+    "windowOpacity": 1,
+    "windowBlur": 0,
+    "windowBorderWidth": 1,
+    "windowEffect": "none",
+    "windowCloseEffect": "none",
+    "windowMinimizeEffect": "none",
+    "animations": false,
+    "reducedMotion": true,
+    "workspaces": 6,
+    "overviewColumns": 3,
+    "launcherStyle": "full",
+    "launcherColumns": 4,
+    "notificationPosition": "top-right",
+    "notificationTimeout": 4,
+    "osdPosition": "center",
+    "clockFormat": "24h",
+    "weekStart": "monday",
+    "tilingMode": false,
+    "tilingLayout": "dwindle",
+    "tilingRatio": 0.6
+  },
+  "theme": {
+    "mode": "dark",
+    "cursor_theme": "InfinityOS-Domicile",
+    "cursor_size": 24,
+    "cursor_hide_after_ms": 86400000,
+    "cursor_hide_when_typing": false
+  },
+  "idle": {},
+  "files": {
+    "omit": ["**/.*", "PortProton", "PortProton/**"]
+  },
+  "input": {
+    "keyboard": {
+      "keymaps": [
+        { "name": "us", "xkb_layout": "us" },
+        { "name": "ru", "xkb_layout": "ru" }
+      ]
+    }
+  }
+}

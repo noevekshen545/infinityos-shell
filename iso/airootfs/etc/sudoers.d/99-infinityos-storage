@@ -1,0 +1,2 @@
+# InfinityOS Storage (compression and encrypted folders) operations.
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/infinityos-storage *

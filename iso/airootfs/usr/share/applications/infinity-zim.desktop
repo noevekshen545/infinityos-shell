@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ZIM-библиотека
+Comment=Офлайн-энциклопедии Kiwix
+Exec=infinity-open --app zim
+Icon=infinity-zim
+Terminal=false
+Categories=Education;Reference;
+StartupWMClass=infinity-zim
+Keywords=zim;kiwix;энциклопедия;вики;

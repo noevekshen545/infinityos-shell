@@ -1,0 +1,111 @@
+#!/bin/sh
+# Early GPU/input module probe for InfinityOS.
+#
+# udev normally loads the right DRM driver from the PCI modalias.  Some old
+# laptops (and a few kernels with staging drivers) miss that coldplug step, so
+# the live session ends up without /dev/dri/card0.  Loading the common drivers
+# explicitly is harmless when the hardware does not match, and the log makes
+# the failure visible from a text console.
+set -u
+
+LOG=/tmp/infinityos-gpu-load.log
+: >"$LOG" 2>/dev/null || true
+
+# NVIDIA: try the open modules first on real NVIDIA hardware, before udev or
+# nouveau can bind the card.  The modules come from nvidia-open-dkms and exist
+# for the standard, Zen and LTS kernels.  If they do not bind, fall back to
+# nouveau below.
+nvidia_loaded=0
+skip_nouveau=0
+if lspci -nn 2>/dev/null | grep -qi '10de:'; then
+    echo "NVIDIA GPU detected" >>"$LOG"
+    if modprobe nvidia >>"$LOG" 2>&1; then
+        modprobe nvidia_modeset >>"$LOG" 2>&1 || true
+        modprobe nvidia_drm modeset=1 >>"$LOG" 2>&1 || true
+        modprobe nvidia_uvm >>"$LOG" 2>&1 || true
+        if [ -d /proc/driver/nvidia/gpus ] && \
+           [ -n "$(ls -A /proc/driver/nvidia/gpus 2>/dev/null)" ]; then
+            nvidia_loaded=1
+            skip_nouveau=1
+            echo "NVIDIA open modules bound" >>"$LOG"
+        else
+            echo "NVIDIA modules loaded but no GPU bound" >>"$LOG"
+        fi
+    else
+        echo "NVIDIA open modules failed to load" >>"$LOG"
+    fi
+fi
+
+# Domicile opens card0.  If nvidia-drm did not take it over before the session
+# starts, it can steal the firmware framebuffer later and leave the desktop
+# black until a VT switch.  Wait for the takeover; if it does not come, unload
+# NVIDIA and keep simpledrm stable instead of handing the card over mid-session.
+if [ "$nvidia_loaded" -eq 1 ]; then
+    _wait=0
+    while [ "$_wait" -lt 60 ]; do
+        _driver=$(basename "$(readlink -f /sys/class/drm/card0/device/driver 2>/dev/null)" 2>/dev/null || true)
+        case "$_driver" in nvidia*) break ;; esac
+        sleep 0.5
+        _wait=$((_wait + 1))
+    done
+    udevadm settle --timeout=10 >/dev/null 2>&1 || true
+    _driver=$(basename "$(readlink -f /sys/class/drm/card0/device/driver 2>/dev/null)" 2>/dev/null || true)
+    case "$_driver" in
+        nvidia*)
+            echo "card0 driver: $_driver" >>"$LOG"
+            ;;
+        "")
+            echo "card0 driver: none yet" >>"$LOG"
+            ;;
+        *)
+            echo "card0 is $_driver, not nvidia; unloading NVIDIA to keep simpledrm" >>"$LOG"
+            modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null || true
+            nvidia_loaded=0
+            ;;
+    esac
+fi
+
+for module in \
+    i915 amdgpu radeon gma500_gfx \
+    virtio-gpu vmwgfx qxl bochs hyperv_drm \
+    hid_hyperv hyperv_keyboard; do
+    if modinfo "$module" >/dev/null 2>&1; then
+        if modprobe "$module" >>"$LOG" 2>&1; then
+            echo "modprobe $module: ok" >>"$LOG"
+        else
+            echo "modprobe $module: failed" >>"$LOG"
+        fi
+    else
+        echo "$module: not present in this kernel" >>"$LOG"
+    fi
+done
+
+if [ "$nvidia_loaded" -eq 0 ] && [ "$skip_nouveau" -eq 0 ]; then
+    if modinfo nouveau >/dev/null 2>&1; then
+        if modprobe nouveau >>"$LOG" 2>&1; then
+            echo "modprobe nouveau: fallback ok" >>"$LOG"
+        else
+            echo "modprobe nouveau: fallback failed" >>"$LOG"
+        fi
+    else
+        echo "nouveau: not present in this kernel" >>"$LOG"
+    fi
+elif [ "$skip_nouveau" -eq 1 ]; then
+    echo "nouveau: skipped, NVIDIA hardware owns the card" >>"$LOG"
+fi
+
+{
+    echo "=== InfinityOS GPU/input probe $(date '+%Y-%m-%d %H:%M:%S') ==="
+    echo "kernel: $(uname -r)"
+    echo "cmdline: $(tr '\n' ' ' </proc/cmdline 2>/dev/null)"
+    echo "--- pci display devices"
+    lspci -nn 2>/dev/null | grep -Ei 'vga|3d|display' || echo "none"
+    echo "--- /dev/dri"
+    ls -l /dev/dri 2>&1 || true
+    echo "--- loaded modules"
+    lsmod 2>/dev/null | grep -Ei 'i915|amdgpu|radeon|nouveau|gma500|drm|hyperv|hid_hyperv' || true
+    echo "--- kernel messages"
+    dmesg 2>/dev/null | grep -Ei 'i915|amdgpu|radeon|nouveau|gma500|drm|simpledrm|efifb|hyperv' | tail -80 || true
+} >>"$LOG" 2>&1
+
+exit 0

@@ -1,0 +1,13 @@
+[Unit]
+Description=Infinity OS resource monitor daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/infinityos/monitor/infinity-monitor --out %t/infinity-monitor.json
+Restart=always
+RestartSec=2
+Nice=5
+
+[Install]
+WantedBy=default.target

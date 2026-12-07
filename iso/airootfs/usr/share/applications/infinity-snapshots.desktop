@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Снимки системы
+Comment=Снимки и восстановление конфигурации InfinityOS
+Exec=infinity-open --app snapshots
+Icon=infinity-snapshots
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=infinity-snapshots
+Keywords=snapshots;снимки;резервные;timeshift;

@@ -1,0 +1,41 @@
+---
+componentName: infinityos
+
+slideshow: "show.qml"
+slideshowAPI: 2
+
+# Оформление окна: размер как в демо, по центру экрана.
+windowExpanding: normal
+windowSize: 1200px,780px
+windowPlacement: center
+
+# Слева — фирменная панель шагов на QML, снизу — своя панель навигации:
+# счётчик шага, прогресс и кнопки как в демо.
+sidebar: qml
+navigation: qml
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+
+strings:
+    productName: "Infinity OS"
+    shortProductName: "Infinity OS"
+    version: "0.1"
+    shortVersion: "0.1"
+    versionedName: "Infinity OS 0.1"
+    shortVersionedName: "Infinity OS 0.1"
+    bootloaderEntryName: "Infinity OS"
+    productUrl: ""
+    supportUrl: ""
+    releaseNotesUrl: ""
+
+images:
+    productLogo: "logo.png"
+    productIcon: "logo.png"
+    productWelcome: "welcome.png"
+
+style:
+    SidebarBackground: "#0a0e15"
+    SidebarText: "#8b98ab"
+    SidebarTextCurrent: "#ffffff"
+    SidebarBackgroundCurrent: "#171f30"

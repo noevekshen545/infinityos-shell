@@ -1,0 +1,11 @@
+#!/bin/sh
+# InfinityOS polkit authentication agent for Domicile.
+set -u
+if [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
+    exec /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+fi
+if command -v polkit-mate-authentication-agent-1 >/dev/null 2>&1; then
+    exec polkit-mate-authentication-agent-1
+fi
+echo "infinityos: polkit agent not installed" >&2
+exit 0

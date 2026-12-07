@@ -1,0 +1,15 @@
+[Unit]
+Description=InfinityOS NVIDIA open driver loader
+ConditionKernelCommandLine=infinityos.nvidia=1
+After=systemd-udevd.service infinityos-gpu-load.service
+Before=getty@tty1.service display-manager.service
+ConditionPathExists=/usr/local/bin/infinityos-nvidia-load
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/infinityos-nvidia-load
+RemainAfterExit=yes
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

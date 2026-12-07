@@ -1,0 +1,5 @@
+#!/bin/sh
+# H2: отдельный backend Settings; PYTHONPATH указывает на /usr/lib.
+set -u
+export PYTHONPATH="/usr/lib${PYTHONPATH:+:$PYTHONPATH}"
+exec /usr/bin/python3 -m infinityos.shell.portal_settings

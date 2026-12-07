@@ -1,0 +1,10 @@
+#!/bin/sh
+# XEmbed → SNI мост для Steam/Wine/старых приложений (J1).
+set -u
+if command -v xembedsniproxy >/dev/null 2>&1; then
+    exec xembedsniproxy
+fi
+# Пакет может отсутствовать в минимальной сборке: сервис не должен
+# перезапускаться каждые 2 секунды.
+echo "infinityos: xembedsniproxy not installed" >&2
+exit 0

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Центр оптимизации
+Comment=Очистка, анализ диска, дубликаты и производительность
+Exec=infinity-open --app optimizer
+Icon=infinity-optimizer
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=infinity-optimizer
+Keywords=optimize;cleanup;bleachbit;gdu;fclones;zram;ananicy;oomd;performance;

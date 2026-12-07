@@ -1,0 +1,1089 @@
+#!/usr/bin/env python3
+"""Privileged helper for the InfinityOS Service Center.
+
+Actions:
+  devices                     list block devices and partitions (JSON)
+  state                       current operation state
+  write --image --device --mode raw|windows
+  recover --device --destination
+  cancel                      stop the current write/recovery
+  smart                       SMART health for physical disks
+  smart-test --device         start a SMART short self-test
+  cleanup-journal             vacuum the systemd journal to 200 MB
+  cleanup-pacman              remove unused pacman cache entries
+  checksum --image            SHA256 of an image
+  eject --device              unmount and power off a USB disk
+
+Every mutating action validates the device against lsblk.  The helper refuses
+to write to the disk hosting the live system and refuses non-USB targets for
+image writing.  The web UI never passes a raw command line.
+"""
+
+import json
+import os
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import time
+import fcntl
+from pathlib import Path
+
+STATE_DIR = Path("/run/infinityos-service")
+STATE_FILE = STATE_DIR / "state.json"
+ISO_DIR = STATE_DIR / "iso"
+USB_DIR = STATE_DIR / "usb"
+LOG_PATH = "/var/log/infinityos-service.log"
+FAT32_LIMIT = 3_800_000_000
+IMAGE_EXT = (".iso", ".img", ".raw", ".dd")
+
+
+def emit(payload, code=0):
+    print(json.dumps(payload, ensure_ascii=False))
+    return code
+
+
+def problem(message, **extra):
+    payload = {"ok": False, "error": str(message)}
+    payload.update(extra)
+    return payload
+
+
+def fail(message, code=1, **extra):
+    return emit(problem(message, **extra), code)
+
+
+def log(message):
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(LOG_PATH, "a", encoding="utf-8") as handle:
+            handle.write("[%s] %s\n" % (stamp, message))
+    except OSError:
+        pass
+
+
+def run(args, timeout=120):
+    try:
+        proc = subprocess.run(
+            list(args), capture_output=True, timeout=max(3, int(timeout)),
+            text=True, errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc), "output": "", "stdout": ""}
+    output = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        return {"ok": False, "error": output or ("exit %d" % proc.returncode),
+                "output": output, "stdout": proc.stdout or ""}
+    return {"ok": True, "output": output, "stdout": proc.stdout or ""}
+
+
+def read_text(path, fallback=""):
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return fallback
+
+
+def read_json(path, fallback):
+    try:
+        value = json.loads(read_text(path) or "null")
+    except ValueError:
+        return fallback
+    return fallback if value is None else value
+
+
+def write_state(**fields):
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        current = read_json(STATE_FILE, {})
+        if not isinstance(current, dict):
+            current = {}
+        current.update(fields)
+        tmp = STATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(current, ensure_ascii=False), encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, STATE_FILE)
+    except OSError:
+        pass
+
+
+def state():
+    data = read_json(STATE_FILE, {})
+    return data if isinstance(data, dict) else {}
+
+
+def reset_state(action, phase, **extra):
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    write_state(active=True, action=action, phase=phase, percent=0,
+                bytes=0, total=0, speed="", error="", done=False,
+                started=time.time(), finished=0, pid=0, **extra)
+
+
+def finish_state(error="", **extra):
+    write_state(active=False, done=True, error=error, finished=time.time(),
+                phase=("Ошибка" if error else "Готово"), pid=0, **extra)
+
+
+# ---------------------------------------------------------------- devices
+def _lsblk():
+    result = run([
+        "lsblk", "-J", "-b", "-o",
+        "NAME,PATH,SIZE,TYPE,TRAN,RM,RO,MODEL,SERIAL,MOUNTPOINTS,FSTYPE,LABEL",
+    ], timeout=15)
+    if not result.get("ok"):
+        return []
+    try:
+        data = json.loads(result.get("stdout") or "{}")
+    except ValueError:
+        return []
+    devices = data.get("blockdevices") or []
+    return devices if isinstance(devices, list) else []
+
+
+def _int(value, default=0):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _mountpoints(item):
+    points = item.get("mountpoints")
+    if isinstance(points, list):
+        return [point for point in points if point]
+    mount = item.get("mountpoint")
+    return [mount] if mount else []
+
+
+def _part_info(item):
+    return {
+        "name": str(item.get("name") or ""),
+        "path": str(item.get("path") or ""),
+        "size": _int(item.get("size")),
+        "type": str(item.get("type") or ""),
+        "fstype": str(item.get("fstype") or ""),
+        "label": str(item.get("label") or ""),
+        "mountpoints": _mountpoints(item),
+    }
+
+
+def _parent_disk(source):
+    current = str(source or "").split("[")[0].strip()
+    seen = set()
+    while current.startswith("/dev/") and current not in seen:
+        seen.add(current)
+        parent = (run(["lsblk", "-no", "PKNAME", current], timeout=8)
+                  .get("stdout") or "").strip().splitlines()
+        if not parent:
+            return current
+        current = "/dev/" + parent[0].strip()
+    return ""
+
+
+def _root_disks():
+    protected = set()
+    for mount in ("/", "/run/archiso/bootmnt", "/run/archiso/copytoram"):
+        source = (run(["findmnt", "-n", "-o", "SOURCE", mount], timeout=8)
+                  .get("stdout") or "").strip()
+        disk = _parent_disk(source)
+        if disk:
+            protected.add(disk)
+    return sorted(protected)
+
+
+def device_tree():
+    protected = _root_disks()
+    root_source = (run(["findmnt", "-n", "-o", "SOURCE", "/"], timeout=8)
+                   .get("stdout") or "").strip()
+    disks = []
+    for item in _lsblk():
+        if str(item.get("type")) not in ("disk", "loop"):
+            continue
+        children = item.get("children") or []
+        parts = [_part_info(child) for child in children
+                 if str(child.get("type")) in ("part", "crypt", "lvm")]
+        path = str(item.get("path") or "")
+        disks.append({
+            "name": str(item.get("name") or ""),
+            "path": path,
+            "size": _int(item.get("size")),
+            "model": str(item.get("model") or "").strip(),
+            "serial": str(item.get("serial") or "").strip(),
+            "tran": str(item.get("tran") or "").strip(),
+            "rm": bool(item.get("rm")),
+            "ro": bool(item.get("ro")),
+            "removable": bool(item.get("rm")) or str(item.get("tran") or "").lower() == "usb",
+            "mountpoints": _mountpoints(item),
+            "parts": parts,
+            "root": path in protected,
+        })
+    return {"ok": True, "disks": disks, "root_source": root_source,
+            "root_disk": protected[0] if protected else "",
+            "protected": protected}
+
+
+def _find_disk(device):
+    device = os.path.abspath(device)
+    info = device_tree()
+    for disk in info.get("disks") or []:
+        if disk.get("path") == device:
+            return disk, info
+    return None, info
+
+
+def _unmount(device):
+    info = device_tree()
+    errors = []
+    for disk in info.get("disks") or []:
+        if disk.get("path") != os.path.abspath(device):
+            continue
+        for point in disk.get("mountpoints") or []:
+            result = run(["umount", point], timeout=20)
+            if not result.get("ok"):
+                errors.append(result.get("error") or ("umount %s" % point))
+        for part in disk.get("parts") or []:
+            if str(part.get("fstype") or "").lower() == "swap":
+                result = run(["swapoff", part.get("path") or ""], timeout=30)
+                if not result.get("ok"):
+                    errors.append(result.get("error") or ("swapoff %s" % part.get("path")))
+            for point in part.get("mountpoints") or []:
+                result = run(["umount", point], timeout=20)
+                if not result.get("ok"):
+                    errors.append(result.get("error") or ("umount %s" % point))
+    run(["sync"], timeout=30)
+    return "; ".join(errors)
+
+
+def _validate_image(image):
+    path = os.path.abspath(os.path.expanduser(str(image or "")))
+    if not os.path.isfile(path):
+        return None, "образ не найден: %s" % path
+    if os.path.getsize(path) <= 0:
+        return None, "образ пустой"
+    if not path.lower().endswith(IMAGE_EXT):
+        return None, "поддерживаются .iso, .img, .raw и .dd"
+    return path, ""
+
+
+def _validate_write(image, device):
+    path, error = _validate_image(image)
+    if error:
+        return None, None, error
+    device = os.path.abspath(str(device or ""))
+    disk, info = _find_disk(device)
+    if disk is None:
+        return None, None, "устройство не найдено"
+    if not disk.get("removable"):
+        return None, None, "запись разрешена только на USB-накопитель"
+    if disk.get("ro"):
+        return None, None, "устройство доступно только для чтения"
+    if disk.get("root") or device == str(info.get("root_disk") or ""):
+        return None, None, "нельзя писать на диск с работающей системой"
+    image_size = os.path.getsize(path)
+    if image_size >= int(disk.get("size") or 0):
+        return None, None, "образ больше устройства"
+    return path, disk, ""
+
+
+def _first_partition(device):
+    for attempt in range(15):
+        info = device_tree()
+        for disk in info.get("disks") or []:
+            if disk.get("path") == os.path.abspath(device):
+                for part in disk.get("parts") or []:
+                    if part.get("type") == "part":
+                        return part
+        try:
+            run(["partprobe", device], timeout=20)
+        except Exception:
+            pass
+        time.sleep(1)
+    return None
+
+
+def _split_wim(src, destination):
+    result = run(["wimlib-imagex", "split", str(src), str(destination), "3800"],
+                 timeout=7200)
+    return result
+
+
+# ---------------------------------------------------------------- raw write
+def _parse_dd(line, total):
+    match = re.search(r"(\d+)\s+bytes", line)
+    if not match:
+        return
+    copied = int(match.group(1))
+    percent = min(99.9, copied * 100.0 / total) if total else 0
+    speed = ""
+    speed_match = re.search(r"([0-9.]+\s*[KMG]?B/s)", line)
+    if speed_match:
+        speed = speed_match.group(1)
+    write_state(percent=round(percent, 1), bytes=copied, total=total, speed=speed)
+
+
+def _raw_write(image, disk):
+    total = os.path.getsize(image)
+    unmount_error = _unmount(disk["path"])
+    if unmount_error:
+        return problem("Не удалось отмонтировать диск: %s" % unmount_error)
+    reset_state("write", "Запись образа", image=image, device=disk["path"],
+                mode="raw")
+    write_state(percent=0, bytes=0, total=total)
+    command = ["dd", "if=" + image, "of=" + disk["path"], "bs=4M",
+               "conv=fsync", "status=progress"]
+    try:
+        proc = subprocess.Popen(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            text=True, errors="replace", start_new_session=True,
+        )
+    except OSError as exc:
+        finish_state(str(exc))
+        return problem(str(exc))
+    write_state(pid=proc.pid)
+    buffer = ""
+    try:
+        while True:
+            chunk = proc.stderr.read(4096)
+            if not chunk:
+                break
+            buffer += chunk
+            lines = re.split(r"[\r\n]+", buffer)
+            buffer = lines.pop()
+            for line in lines:
+                _parse_dd(line, total)
+        code = proc.wait()
+    except Exception as exc:  # noqa: BLE001
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        finish_state(str(exc))
+        return problem(str(exc))
+    run(["sync"], timeout=120)
+    if code != 0:
+        finish_state("dd завершился с ошибкой")
+        return problem("dd завершился с ошибкой")
+    finish_state("", percent=100, bytes=total, total=total, speed="")
+    log("raw write %s -> %s" % (image, disk["path"]))
+    return {"ok": True, "mode": "raw", "image": image, "device": disk["path"],
+            "bytes": total}
+
+
+# ------------------------------------------------------------ windows write
+def _copy_progress(argv, phase, total_marker=None):
+    try:
+        proc = subprocess.Popen(
+            argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors="replace", start_new_session=True,
+        )
+    except OSError as exc:
+        return problem(str(exc))
+    write_state(pid=proc.pid, phase=phase)
+    percent = 0
+    try:
+        for line in proc.stdout:
+            match = re.search(r"(\d{1,3})%", line)
+            if match:
+                percent = max(percent, min(99, int(match.group(1))))
+                write_state(phase=phase, percent=percent)
+        code = proc.wait()
+    except Exception as exc:  # noqa: BLE001
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        return problem(str(exc))
+    if code != 0:
+        return problem("%s завершился с ошибкой" % phase)
+    return {"ok": True}
+
+
+def _windows_write(image, disk):
+    if not shutil.which("wimlib-imagex"):
+        return problem("wimlib-imagex не установлен")
+    if not shutil.which("mkfs.vfat"):
+        return problem("dosfstools не установлен")
+    reset_state("write", "Подготовка устройства", image=image,
+                device=disk["path"], mode="windows")
+    unmount_error = _unmount(disk["path"])
+    if unmount_error:
+        return problem("Не удалось отмонтировать диск: %s" % unmount_error)
+    for directory in (ISO_DIR, USB_DIR):
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+    mounted_iso = False
+    mounted_usb = False
+    try:
+        run(["wipefs", "-a", disk["path"]], timeout=60)
+        parted = run([
+            "parted", "-s", disk["path"], "mklabel", "msdos",
+            "mkpart", "primary", "fat32", "1MiB", "100%",
+            "set", "1", "boot", "on",
+        ], timeout=120)
+        if not parted.get("ok"):
+            raise RuntimeError(parted.get("error") or "не удалось разметить устройство")
+        run(["partprobe", disk["path"]], timeout=60)
+        run(["udevadm", "settle", "--timeout=10"], timeout=20)
+        if shutil.which("partx"):
+            run(["partx", "-u", disk["path"]], timeout=30)
+        part = _first_partition(disk["path"])
+        if part is None:
+            raise RuntimeError("раздел на устройстве не появился")
+        write_state(phase="Форматирование FAT32", percent=8)
+        format_result = run(["mkfs.vfat", "-F32", "-n", "INFINITYOS",
+                             part["path"]], timeout=300)
+        if not format_result.get("ok"):
+            raise RuntimeError(format_result.get("error") or "mkfs.vfat завершился с ошибкой")
+        write_state(phase="Монтирование образа", percent=15)
+        mounted_iso = run(["mount", "-o", "loop,ro", image, str(ISO_DIR)],
+                          timeout=120).get("ok", False)
+        if not mounted_iso:
+            raise RuntimeError("не удалось смонтировать ISO")
+        mounted_usb = run(["mount", part["path"], str(USB_DIR)],
+                          timeout=120).get("ok", False)
+        if not mounted_usb:
+            raise RuntimeError("не удалось смонтировать USB-раздел")
+        write_state(phase="Копирование файлов", percent=20)
+        copied = _copy_progress([
+            "rsync", "-a", "--no-owner", "--no-perms", "--info=progress2",
+            "--exclude=sources/install.wim", "--exclude=sources/install.esd",
+            str(ISO_DIR) + "/", str(USB_DIR) + "/",
+        ], "Копирование файлов")
+        if not copied.get("ok"):
+            raise RuntimeError(copied.get("error") or "rsync завершился с ошибкой")
+        sources = ISO_DIR / "sources"
+        target_sources = USB_DIR / "sources"
+        target_sources.mkdir(parents=True, exist_ok=True)
+        wim = sources / "install.wim"
+        esd = sources / "install.esd"
+        if wim.is_file():
+            if wim.stat().st_size > FAT32_LIMIT:
+                write_state(phase="Разделение install.wim", percent=80)
+                split = _split_wim(wim, target_sources / "install.swm")
+                if not split.get("ok"):
+                    raise RuntimeError(split.get("error") or "не удалось разделить install.wim")
+            else:
+                shutil.copy2(wim, target_sources / "install.wim")
+        elif esd.is_file():
+            if esd.stat().st_size > FAT32_LIMIT:
+                write_state(phase="Конвертация install.esd", percent=70)
+                temp_wim = STATE_DIR / "install.wim"
+                export = run([
+                    "wimlib-imagex", "export", str(esd), "all",
+                    str(temp_wim), "--compress=LZX",
+                ], timeout=7200)
+                if not export.get("ok"):
+                    raise RuntimeError(export.get("error") or "не удалось конвертировать install.esd")
+                write_state(phase="Разделение install.wim", percent=82)
+                split = _split_wim(temp_wim, target_sources / "install.swm")
+                try:
+                    temp_wim.unlink()
+                except OSError:
+                    pass
+                if not split.get("ok"):
+                    raise RuntimeError(split.get("error") or "не удалось разделить install.wim")
+            else:
+                shutil.copy2(esd, target_sources / "install.esd")
+        write_state(phase="Синхронизация", percent=95)
+        run(["sync"], timeout=600)
+        write_state(phase="Готово", percent=100)
+    except Exception as exc:  # noqa: BLE001
+        finish_state(str(exc))
+        return problem(str(exc))
+    finally:
+        if mounted_usb:
+            run(["umount", str(USB_DIR)], timeout=120)
+        if mounted_iso:
+            run(["umount", str(ISO_DIR)], timeout=120)
+    finish_state("", percent=100)
+    log("windows write %s -> %s" % (image, disk["path"]))
+    return {"ok": True, "mode": "windows", "image": image,
+            "device": disk["path"]}
+
+
+def cmd_write(image, device, mode):
+    if mode not in ("raw", "windows"):
+        return problem("неизвестный режим записи")
+    reset_state("write", "Проверка устройства", image=str(image or ""),
+                device=str(device or ""), mode=mode)
+    path, disk, error = _validate_write(image, device)
+    if error:
+        finish_state(error)
+        return problem(error)
+    if mode == "windows" and not path.lower().endswith(".iso"):
+        finish_state("режим Windows требует ISO-образ")
+        return problem("режим Windows требует ISO-образ")
+    return _raw_write(path, disk) if mode == "raw" else _windows_write(path, disk)
+
+
+# ---------------------------------------------------------------- disks
+def _disk_for(device):
+    device = os.path.abspath(str(device or ""))
+    info = device_tree()
+    for disk in info.get("disks") or []:
+        if disk.get("path") == device:
+            return disk, None, info
+        for part in disk.get("parts") or []:
+            if part.get("path") == device:
+                return disk, part, info
+    return None, None, info
+
+
+def _mutable_disk(device):
+    disk, part, info = _disk_for(device)
+    if disk is None:
+        return None, None, "устройство не найдено"
+    if disk.get("name", "").startswith("loop"):
+        return None, None, "loop-устройства не изменяются через сервисный центр"
+    if disk.get("root"):
+        return None, None, "нельзя изменять диск с работающей системой"
+    if disk.get("ro"):
+        return None, None, "устройство доступно только для чтения"
+    return disk, part, ""
+
+
+def _partition_number(part):
+    match = re.search(r"(\d+)$", str(part.get("name") or ""))
+    return int(match.group(1)) if match else 0
+
+
+def _unmount_part(part):
+    errors = []
+    for point in part.get("mountpoints") or []:
+        result = run(["umount", point], timeout=30)
+        if not result.get("ok"):
+            errors.append(result.get("error") or ("umount %s" % point))
+    run(["sync"], timeout=20)
+    return "; ".join(errors)
+
+
+def _refresh_partitions(device):
+    run(["partprobe", device], timeout=30)
+    run(["udevadm", "settle", "--timeout=10"], timeout=20)
+    if shutil.which("partx"):
+        run(["partx", "-u", device], timeout=20)
+
+
+def disk_wipe(device, table="gpt"):
+    disk, part, error = _mutable_disk(device)
+    if error:
+        return problem(error)
+    if part is not None:
+        return problem("выберите весь диск, а не раздел")
+    if table not in ("gpt", "msdos"):
+        return problem("некорректная таблица разделов")
+    unmount_error = _unmount(disk["path"])
+    if unmount_error:
+        return problem("Не удалось отмонтировать диск: %s" % unmount_error)
+    log("disk wipe %s %s" % (disk["path"], table))
+    wiped = run(["wipefs", "-a", disk["path"]], timeout=60)
+    if not wiped.get("ok"):
+        return problem(wiped.get("error") or "wipefs завершился с ошибкой")
+    result = run(["parted", "-s", disk["path"], "mklabel", table], timeout=60)
+    if not result.get("ok"):
+        return problem(result.get("error") or "parted не смог создать таблицу")
+    _refresh_partitions(disk["path"])
+    return {"ok": True, "devices": device_tree()}
+
+
+def _mkfs(part, fstype, label):
+    target = part["path"]
+    if fstype not in ("ext4", "btrfs", "xfs", "vfat", "exfat", "ntfs"):
+        return problem("неподдерживаемая файловая система")
+    safe_label = re.sub(r"[^A-Za-z0-9 _.-]+", "", str(label or ""))[:16].strip()
+    commands = {
+        "ext4": (["mkfs.ext4", "-F"], "-L"),
+        "btrfs": (["mkfs.btrfs", "-f"], "-L"),
+        "xfs": (["mkfs.xfs", "-f"], "-L"),
+        "vfat": (["mkfs.vfat", "-F32"], "-n"),
+        "exfat": (["mkfs.exfat"], "-n"),
+        "ntfs": (["mkfs.ntfs", "-F"], "-L"),
+    }
+    base, label_flag = commands[fstype]
+    if not shutil.which(base[0]):
+        return problem("%s не установлен" % base[0])
+    argv = base + [label_flag, safe_label[:11] if fstype == "vfat" else safe_label, target]
+    unmount_error = _unmount_part(part)
+    if unmount_error:
+        return problem("Не удалось отмонтировать раздел: %s" % unmount_error)
+    log("disk format %s %s" % (target, fstype))
+    result = run(argv, timeout=1800)
+    if not result.get("ok"):
+        return problem(result.get("error") or "форматирование завершилось с ошибкой",
+                       output=(result.get("output") or "")[-1000:])
+    return {"ok": True, "device": target, "fstype": fstype}
+
+
+def disk_create_partition(device, table, fstype, label):
+    disk, part, error = _mutable_disk(device)
+    if error:
+        return problem(error)
+    if part is not None:
+        return problem("выберите весь диск")
+    if table and table not in ("gpt", "msdos"):
+        return problem("некорректная таблица разделов")
+    if fstype and fstype not in ("ext4", "btrfs", "xfs", "vfat", "exfat", "ntfs"):
+        return problem("неподдерживаемая файловая система")
+    if disk.get("parts"):
+        return problem("На диске уже есть разделы. Создание нового раздела "
+                       "в свободном месте через этот экран отключено — "
+                       "используйте GParted, чтобы не повредить данные.")
+    unmount_error = _unmount(disk["path"])
+    if unmount_error:
+        return problem("Не удалось отмонтировать диск: %s" % unmount_error)
+    if table and not disk.get("table"):
+        made = run(["parted", "-s", disk["path"], "mklabel", table], timeout=60)
+        if not made.get("ok"):
+            return problem(made.get("error") or "parted не смог создать таблицу")
+    result = run(["parted", "-s", disk["path"], "mkpart", "primary",
+                  {"vfat": "fat32", "exfat": "fat32"}.get(fstype, fstype or "ext4"),
+                  "1MiB", "100%"], timeout=120)
+    if not result.get("ok"):
+        return problem(result.get("error") or "не удалось создать раздел")
+    _refresh_partitions(disk["path"])
+    info = device_tree()
+    created = None
+    for item in info.get("disks") or []:
+        if item.get("path") == disk["path"]:
+            parts = item.get("parts") or []
+            if parts:
+                created = parts[-1]
+    if created is None:
+        return problem("раздел не появился")
+    if fstype:
+        formatted = _mkfs(created, fstype, label)
+        if not formatted.get("ok"):
+            return formatted
+    return {"ok": True, "devices": device_tree(), "partition": created}
+
+
+def disk_delete_partition(partition):
+    disk, part, error = _mutable_disk(partition)
+    if error:
+        return problem(error)
+    if part is None:
+        return problem("выберите раздел")
+    number = _partition_number(part)
+    if number <= 0:
+        return problem("не удалось определить номер раздела")
+    unmount_error = _unmount_part(part)
+    if unmount_error:
+        return problem("Не удалось отмонтировать раздел: %s" % unmount_error)
+    log("disk delete partition %s #%d" % (part["path"], number))
+    result = run(["parted", "-s", disk["path"], "rm", str(number)], timeout=60)
+    if not result.get("ok"):
+        return problem(result.get("error") or "не удалось удалить раздел")
+    _refresh_partitions(disk["path"])
+    return {"ok": True, "devices": device_tree()}
+
+
+def disk_format(partition, fstype, label):
+    disk, part, error = _mutable_disk(partition)
+    if error:
+        return problem(error)
+    if part is None:
+        return problem("выберите раздел")
+    result = _mkfs(part, fstype, label)
+    if result.get("ok"):
+        result["devices"] = device_tree()
+    return result
+
+
+def disk_fsck(partition, mode="check"):
+    disk, part, error = _mutable_disk(partition)
+    if error:
+        return problem(error)
+    if part is None:
+        return problem("выберите раздел")
+    if mode not in ("check", "repair"):
+        return problem("режим: check или repair")
+    fstype = str(part.get("fstype") or "").lower()
+    target = part["path"]
+    if fstype.startswith("ext"):
+        command = ["e2fsck", "-f", "-p" if mode == "repair" else "-n", target]
+    elif fstype == "btrfs":
+        if mode == "repair":
+            return problem("btrfs check --repair не поддерживается из UI")
+        command = ["btrfs", "check", "--readonly", target]
+    elif fstype == "xfs":
+        command = ["xfs_repair"] + ([] if mode == "repair" else ["-n"]) + [target]
+    else:
+        return problem("проверка ФС %s не поддерживается" % (fstype or "?"))
+    if not shutil.which(command[0]):
+        return problem("%s не установлен" % command[0])
+    unmount_error = _unmount_part(part)
+    if unmount_error:
+        return problem("не удалось отмонтировать раздел: %s" % unmount_error)
+    log("fsck %s %s %s" % (target, fstype, mode))
+    result = run(command, timeout=7200)
+    if not result.get("ok"):
+        return problem(result.get("error") or "проверка завершилась ошибкой",
+                       output=(result.get("output") or "")[-2000:])
+    return {"ok": True, "device": target, "fstype": fstype,
+            "mode": mode, "output": (result.get("output") or "")[-4000:]}
+
+
+# --------------------------------------------------------------- recovery
+def _validate_recovery(device, destination):
+    device = os.path.abspath(str(device or ""))
+    info = device_tree()
+    found = None
+    for disk in info.get("disks") or []:
+        if disk.get("path") == device:
+            found = disk
+            break
+        for part in disk.get("parts") or []:
+            if part.get("path") == device:
+                found = part
+                break
+    if found is None:
+        return None, None, "устройство или раздел не найдены"
+    destination = os.path.abspath(os.path.expanduser(str(destination or "")))
+    if not destination:
+        return None, None, "не указана папка назначения"
+    if destination == "/" or destination.startswith(("/proc", "/sys", "/dev", "/run")):
+        return None, None, "недопустимая папка назначения"
+    try:
+        os.makedirs(destination, exist_ok=True)
+    except OSError as exc:
+        return None, None, "не удалось создать папку: %s" % exc
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target = os.path.join(destination, "recovered-" + stamp)
+    try:
+        os.makedirs(target, exist_ok=True)
+    except OSError as exc:
+        return None, None, "не удалось создать папку: %s" % exc
+    return device, target, ""
+
+
+def _count_files(path):
+    total = 0
+    size = 0
+    try:
+        for root, dirs, files in os.walk(path):
+            for name in files:
+                if name == "audit.txt":
+                    continue
+                total += 1
+                try:
+                    size += os.path.getsize(os.path.join(root, name))
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return total, size
+
+
+def cmd_recover(device, destination):
+    if not shutil.which("foremost"):
+        return problem("foremost не установлен")
+    reset_state("recover", "Проверка источника", device=str(device or ""),
+                destination=str(destination or ""))
+    source, target, error = _validate_recovery(device, destination)
+    if error:
+        finish_state(error)
+        return problem(error)
+    reset_state("recover", "Поиск удалённых файлов", device=source,
+                destination=target, indeterminate=True)
+    log("recover %s -> %s" % (source, target))
+    try:
+        proc = subprocess.Popen(
+            ["foremost", "-t", "all", "-i", source, "-o", target],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors="replace", start_new_session=True,
+        )
+    except OSError as exc:
+        finish_state(str(exc))
+        return problem(str(exc))
+    write_state(pid=proc.pid)
+    last_write = 0.0
+    try:
+        for line in proc.stdout:
+            now = time.time()
+            if now - last_write > 1.5:
+                count, size = _count_files(target)
+                write_state(phase=(line.strip()[:100] or "Сканирование"),
+                            recovered=count, recovered_bytes=size)
+                last_write = now
+        code = proc.wait()
+    except Exception as exc:  # noqa: BLE001
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        finish_state(str(exc))
+        return problem(str(exc))
+    count, size = _count_files(target)
+    uid = int(os.environ.get("SUDO_UID") or 1000)
+    gid = int(os.environ.get("SUDO_GID") or 1000)
+    try:
+        os.chown(target, uid, gid)
+        for root, dirs, files in os.walk(target):
+            for name in dirs + files:
+                try:
+                    os.chown(os.path.join(root, name), uid, gid)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    if code != 0 and count == 0:
+        finish_state("foremost завершился с ошибкой")
+        return problem("foremost завершился с ошибкой")
+    finish_state("", percent=100, recovered=count, recovered_bytes=size)
+    log("recover finished: %d files" % count)
+    return {"ok": True, "device": source, "destination": target,
+            "files": count, "bytes": size}
+
+
+# ------------------------------------------------------------------ cancel
+def cmd_cancel():
+    current = state()
+    pid = int(current.get("pid") or 0)
+    if pid > 0:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except OSError:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        time.sleep(0.5)
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    finish_state("Отменено пользователем")
+    log("operation cancelled")
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------- smart
+def _smart_one(disk):
+    path = disk["path"]
+    result = None
+    for extra in ([], ["-d", "sat"], ["-d", "usbjmicron"], ["-d", "usbcypress"]):
+        try:
+            attempt = subprocess.run(
+                ["smartctl", "-j", "-H", "-A", "-i"] + extra + [path],
+                capture_output=True, text=True, errors="replace", timeout=20,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        text = (attempt.stdout or "").strip()
+        if text.startswith("{"):
+            try:
+                result = json.loads(text)
+                break
+            except ValueError:
+                pass
+    output = {
+        "path": path, "name": disk.get("name"), "model": disk.get("model"),
+        "serial": disk.get("serial"), "size": disk.get("size"),
+        "removable": disk.get("removable"), "available": False,
+        "health": "unknown", "temperature": None, "hours": None,
+    }
+    if result is None:
+        return output
+    output["available"] = True
+    status = result.get("smart_status") or {}
+    output["health"] = "passed" if status.get("passed") is True else "failed"
+    if status.get("passed") is None:
+        output["health"] = "unknown"
+    temperature = result.get("temperature") or {}
+    output["temperature"] = temperature.get("current")
+    power = result.get("power_on_time") or {}
+    output["hours"] = power.get("hours")
+    output["model"] = result.get("model_name") or output["model"]
+    output["serial"] = result.get("serial_number") or output["serial"]
+    capacity = result.get("user_capacity") or {}
+    if capacity.get("bytes"):
+        output["size"] = capacity["bytes"]
+    attributes = (result.get("ata_smart_attributes") or {}).get("table") or []
+    output["attributes"] = [
+        {
+            "id": item.get("id"),
+            "name": item.get("name"),
+            "value": item.get("value"),
+            "worst": item.get("worst"),
+            "threshold": item.get("thresh"),
+            "raw": (item.get("raw") or {}).get("string")
+                   or (item.get("raw") or {}).get("value"),
+            "when_failed": item.get("when_failed") or "",
+        }
+        for item in attributes if isinstance(item, dict)
+    ][:32]
+    output["nvme"] = result.get("nvme_smart_health_information_log") or {}
+    error_log = result.get("ata_smart_error_log") or {}
+    output["error_count"] = (error_log.get("summary") or {}).get("count")
+    selftest = result.get("ata_smart_self_test_log") or {}
+    output["selftest"] = [
+        {
+            "type": item.get("type"),
+            "status": item.get("status"),
+            "remaining": item.get("remaining_percent"),
+            "lifetime_hours": item.get("lifetime_hours"),
+        }
+        for item in ((selftest.get("standard") or {}).get("table") or [])
+        if isinstance(item, dict)
+    ][:8]
+    output["messages"] = [
+        item.get("string") for item in (result.get("smartctl") or {}).get("messages") or []
+        if isinstance(item, dict)
+    ][:8]
+    return output
+
+
+def cmd_smart():
+    info = device_tree()
+    return {"ok": True, "disks": [_smart_one(disk)
+                                  for disk in (info.get("disks") or [])]}
+
+
+def cmd_smart_test(device):
+    path = os.path.realpath(str(device or ""))
+    if not re.fullmatch(r"/dev/(sd[a-z]|nvme\d+n\d+|vd[a-z]|mmcblk\d+)", path):
+        return problem("Некорректное устройство")
+    if not os.path.exists(path):
+        return problem("Устройство не найдено")
+    result = run(["smartctl", "-t", "short", path], timeout=30)
+    return {
+        "ok": bool(result.get("ok")),
+        "device": path,
+        "output": (result.get("output") or result.get("error") or "")[-2000:],
+    }
+
+
+def cmd_cleanup_journal():
+    result = run(["journalctl", "--vacuum-size=200M"], timeout=60)
+    return {
+        "ok": bool(result.get("ok")),
+        "output": (result.get("output") or result.get("error") or "")[-2000:],
+    }
+
+
+def cmd_cleanup_pacman():
+    result = run(["pacman", "-Sc", "--noconfirm"], timeout=180)
+    return {
+        "ok": bool(result.get("ok")),
+        "output": (result.get("output") or result.get("error") or "")[-2000:],
+    }
+
+
+# --------------------------------------------------------------- checksum
+def cmd_checksum(image):
+    path, error = _validate_image(image)
+    if error:
+        return problem(error)
+    reset_state("checksum", "Проверка SHA256", image=path)
+    result = run(["sha256sum", path], timeout=7200)
+    if not result.get("ok"):
+        finish_state(result.get("error") or "sha256sum завершился с ошибкой")
+        return problem(result.get("error") or "sha256sum завершился с ошибкой")
+    digest = (result.get("stdout") or "").split()[0]
+    finish_state("", percent=100, sha256=digest,
+                 size=os.path.getsize(path))
+    return {"ok": True, "image": path, "sha256": digest,
+            "size": os.path.getsize(path)}
+
+
+# ------------------------------------------------------------------- eject
+def cmd_eject(device):
+    disk, _info = _find_disk(device)
+    if disk is None:
+        return problem("устройство не найдено")
+    if disk.get("root"):
+        return problem("нельзя извлечь диск с работающей системой")
+    unmount_error = _unmount(disk["path"])
+    if unmount_error:
+        return problem("Не удалось отмонтировать диск: %s" % unmount_error)
+    result = run(["udisksctl", "power-off", "-b", disk["path"]], timeout=30)
+    if not result.get("ok"):
+        result = run(["eject", disk["path"]], timeout=30)
+    log("eject %s" % disk["path"])
+    return {"ok": True, "output": result.get("output") or ""}
+
+
+def main(argv):
+    if len(argv) < 2:
+        return fail("Не указано действие", 2)
+    action = argv[1]
+    mutating = {"write", "recover", "cancel", "eject",
+                "disk-wipe", "disk-partition", "disk-delete", "disk-format",
+                "disk-fsck", "smart-test", "cleanup-journal", "cleanup-pacman"}
+    if action in mutating and os.geteuid() != 0:
+        return fail("Для этой операции нужны права root", 77)
+    if action in mutating and action != "cancel":
+        try:
+            os.makedirs("/run/lock", exist_ok=True)
+            lock = open("/run/lock/infinityos-service.lock", "w")
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return fail("Другая операция Service Center уже выполняется", 75)
+    if action == "devices":
+        return emit(device_tree())
+    if action == "state":
+        return emit({"ok": True, **state()})
+    if action == "write":
+        if len(argv) < 3:
+            return fail("Не указан образ", 2)
+        image = argv[2]
+        device = argv[3] if len(argv) > 3 else ""
+        mode = argv[4] if len(argv) > 4 else "raw"
+        return emit(cmd_write(image, device, mode))
+    if action == "disk-wipe":
+        if len(argv) < 4:
+            return fail("Не указано устройство", 2)
+        return emit(disk_wipe(argv[2], argv[3]))
+    if action == "disk-partition":
+        if len(argv) < 4:
+            return fail("Не указано устройство", 2)
+        return emit(disk_create_partition(
+            argv[2], argv[3], argv[4] if len(argv) > 4 else "",
+            argv[5] if len(argv) > 5 else ""))
+    if action == "disk-delete":
+        if len(argv) < 3:
+            return fail("Не указан раздел", 2)
+        return emit(disk_delete_partition(argv[2]))
+    if action == "disk-format":
+        if len(argv) < 4:
+            return fail("Не указан раздел", 2)
+        return emit(disk_format(argv[2], argv[3],
+                                argv[4] if len(argv) > 4 else ""))
+    if action == "disk-fsck":
+        if len(argv) < 3:
+            return fail("Не указан раздел", 2)
+        return emit(disk_fsck(argv[2], argv[3] if len(argv) > 3 else "check"))
+    if action == "recover":
+        if len(argv) < 4:
+            return fail("Не указаны устройство и папка", 2)
+        return emit(cmd_recover(argv[2], argv[3]))
+    if action == "cancel":
+        return emit(cmd_cancel())
+    if action == "smart":
+        return emit(cmd_smart())
+    if action == "smart-test":
+        if len(argv) < 3:
+            return fail("Не указано устройство", 2)
+        return emit(cmd_smart_test(argv[2]))
+    if action == "cleanup-journal":
+        return emit(cmd_cleanup_journal())
+    if action == "cleanup-pacman":
+        return emit(cmd_cleanup_pacman())
+    if action == "checksum":
+        if len(argv) < 3:
+            return fail("Не указан образ", 2)
+        return emit(cmd_checksum(argv[2]))
+    if action == "eject":
+        if len(argv) < 3:
+            return fail("Не указано устройство", 2)
+        return emit(cmd_eject(argv[2]))
+    return fail("Неизвестное действие: %s" % action, 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

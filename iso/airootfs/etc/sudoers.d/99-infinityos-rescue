@@ -1,0 +1,4 @@
+# InfinityOS live rescue shell.  The live user may run it without a password;
+# the script itself only kills the user's own compositor.  Root is used, when
+# available, to stop the tty1 autologin before starting a replacement session.
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/infinityos-rescue-shell *

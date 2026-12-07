@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Образование
+Comment=Курсы и обучение с локальным ИИ, книгами и базой знаний
+Exec=infinity-open --app education
+Icon=infinity-education
+Terminal=false
+Categories=Education;
+StartupWMClass=infinity-education
+Keywords=education;образование;курсы;обучение;учёба;уроки;

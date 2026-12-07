@@ -1,0 +1,11 @@
+[Unit]
+Description=InfinityOS API socket (optional, api_socket_activation)
+Documentation=file:///usr/share/doc/infinityos/de-integration.md
+
+[Socket]
+ListenStream=127.0.0.1:8787
+Accept=no
+NoDelay=yes
+
+[Install]
+WantedBy=infinityos-session.target

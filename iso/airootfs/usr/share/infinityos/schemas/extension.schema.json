@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://infinityos.local/schemas/extension.schema.json",
+  "title": "Infinity OS extension manifest",
+  "description": "Единый контракт extension.json. Валидатор оболочки (shell/extensions.py) использует те же правила; агент получает эту схему через GET /api/extensions/schema.",
+  "type": "object",
+  "required": ["id", "name", "version", "api_version", "entry"],
+  "additionalProperties": true,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$",
+      "description": "Совпадает с именем папки расширения."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+([-+][0-9A-Za-z.-]+)?$"
+    },
+    "api_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Версия API расширений Infinity OS."
+    },
+    "min_shell": { "type": "string" },
+    "description": { "type": "string", "maxLength": 420 },
+    "author": { "type": "string", "maxLength": 120 },
+    "icon": { "type": "string", "maxLength": 64 },
+    "languages": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["html", "css", "js", "python"] }
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["storage", "notifications", "apps", "settings", "files", "network", "ai"]
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ui": { "type": "string" },
+        "python": { "type": "string" }
+      }
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "type"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$" },
+          "label": { "type": "string" },
+          "type": { "type": "string", "enum": ["text", "number", "bool", "select", "color", "password"] },
+          "default": {},
+          "options": { "type": "array" }
+        }
+      }
+    }
+  }
+}

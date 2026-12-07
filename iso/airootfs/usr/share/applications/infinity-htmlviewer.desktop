@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=HTML-просмотрщик
+Name[ru]=HTML-просмотрщик
+Name[en]=HTML Viewer
+Comment=Просмотр и редактирование локальных HTML-страниц
+Comment[ru]=Просмотр и редактирование локальных HTML-страниц
+Comment[en]=Browse and edit local HTML pages
+Exec=infinity-open --app htmlviewer
+Icon=infinity-htmlviewer
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=infinity-htmlviewer
+Keywords=html;viewer;web;editor;страницы;просмотр;редактор;

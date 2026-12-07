@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Infinity OS: резервная копия и восстановление брендинга и пользовательских
+# настроек оболочки перед обновлением системы.
+#
+#   infinityos-preserve backup [--force]   снять копию (раз в сутки)
+#   infinityos-preserve restore            вернуть недостающие файлы
+#   infinityos-preserve status             что и когда сохранено
+#
+# Пользовательские настройки в ~/.config/infinityos и ~/.config/hypr
+# обновлением не перезаписываются. Скрипт дополнительно архивирует их,
+# чтобы их можно было вернуть после сбоя или переустановки.
+set -u
+
+BACKUP_ROOT="${INFINITY_PRESERVE_DIR:-/var/lib/infinityos/preserve}"
+STAMP_FILE="$BACKUP_ROOT/.last-backup"
+KEEP=5
+
+SYSTEM_TARGETS=(
+  /usr/share/infinityos
+  /usr/share/sddm/themes
+  /usr/share/plymouth/themes
+  /usr/share/grub/themes
+  /usr/share/backgrounds/infinityos
+  /etc/skel/.config/infinityos
+  /etc/skel/.config/hypr
+  /etc/default/grub
+)
+
+log() { printf '[infinityos-preserve] %s\n' "$*"; }
+
+# Пользователь, от имени которого запущена оболочка (для sudo/pkexec).
+real_user() {
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    printf '%s' "$SUDO_USER"; return
+  fi
+  if [ -n "${PKEXEC_UID:-}" ] && command -v getent >/dev/null 2>&1; then
+    getent passwd "$PKEXEC_UID" | cut -d: -f1; return
+  fi
+  printf '%s' "${USER:-root}"
+}
+
+do_backup() {
+  force="${1:-}"
+  today="$(date +%Y-%m-%d)"
+  if [ "$force" != "--force" ] && [ -f "$STAMP_FILE" ] && [ "$(cat "$STAMP_FILE" 2>/dev/null)" = "$today" ]; then
+    log "копия за $today уже есть — пропускаю (--force чтобы повторить)"
+    return 0
+  fi
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  dest="$BACKUP_ROOT/$stamp"
+  mkdir -p "$dest" 2>/dev/null || { log "нет прав на $BACKUP_ROOT"; return 1; }
+
+  existing=()
+  for target in "${SYSTEM_TARGETS[@]}"; do
+    [ -e "$target" ] && existing+=("$target")
+  done
+  if [ ${#existing[@]} -gt 0 ]; then
+    log "сохраняю брендинг: ${#existing[@]} путей"
+    tar -cpf "$dest/system-branding.tar" --absolute-names --ignore-failed-read \
+      "${existing[@]}" 2>/dev/null || true
+  fi
+
+  user="$(real_user)"
+  if [ -n "$user" ] && [ "$user" != "root" ]; then
+    home="$(getent passwd "$user" | cut -d: -f6)"
+    if [ -n "$home" ] && [ -d "$home/.config" ]; then
+      user_paths=()
+      for item in ".config/infinityos" ".config/hypr" ".zen" ".local/share/infinityos"; do
+        [ -e "$home/$item" ] && user_paths+=("$item")
+      done
+      if [ ${#user_paths[@]} -gt 0 ]; then
+        log "сохраняю настройки пользователя $user"
+        tar -cpf "$dest/user-config.tar" -C "$home" --ignore-failed-read \
+          "${user_paths[@]}" 2>/dev/null || true
+      fi
+    fi
+  fi
+
+  printf '%s\n' "$stamp" > "$BACKUP_ROOT/.last-backup"
+  printf '%s\n' "$today" > "$STAMP_FILE"
+  cat > "$dest/manifest.txt" <<EOF
+Infinity OS preserve
+created: $(date -Iseconds)
+host: $(uname -n)
+kernel: $(uname -r)
+system: ${existing[*]:-none}
+user: $user
+EOF
+
+  # оставляем только последние KEEP копий
+  count=0
+  for dir in $(ls -1dt "$BACKUP_ROOT"/*/ 2>/dev/null); do
+    count=$((count + 1))
+    [ "$count" -gt "$KEEP" ] && rm -rf "$dir"
+  done
+
+  log "готово: $dest"
+}
+
+do_restore() {
+  latest="$(ls -1dt "$BACKUP_ROOT"/*/ 2>/dev/null | head -n1)"
+  if [ -z "$latest" ]; then
+    log "копий нет — восстанавливать нечего"
+    return 1
+  fi
+  log "восстанавливаю недостающие файлы из $latest"
+  # --skip-old-files: существующие (более новые) файлы не трогаем.
+  if [ -f "$latest/system-branding.tar" ]; then
+    tar -xpf "$latest/system-branding.tar" --absolute-names --skip-old-files -C / 2>/dev/null || true
+  fi
+  user="$(real_user)"
+  if [ -f "$latest/user-config.tar" ] && [ -n "$user" ] && [ "$user" != "root" ]; then
+    home="$(getent passwd "$user" | cut -d: -f6)"
+    if [ -n "$home" ]; then
+      tar -xpf "$latest/user-config.tar" --skip-old-files -C "$home" 2>/dev/null || true
+    fi
+  fi
+  log "готово. Перезапустите оболочку: infinity-open --app settings"
+}
+
+do_status() {
+  printf 'Каталог копий: %s\n' "$BACKUP_ROOT"
+  if [ -f "$STAMP_FILE" ]; then
+    printf 'Последняя копия: %s\n' "$(cat "$STAMP_FILE")"
+  else
+    printf 'Копий пока нет\n'
+  fi
+  latest="$(ls -1dt "$BACKUP_ROOT"/*/ 2>/dev/null | head -n1)"
+  if [ -n "$latest" ]; then
+    printf '\nСодержимое %s:\n' "$latest"
+    ls -lh "$latest" 2>/dev/null
+    [ -f "$latest/manifest.txt" ] && { printf '\n'; cat "$latest/manifest.txt"; }
+  fi
+  printf '\nПользовательские настройки:\n'
+  for path in "$HOME/.config/infinityos/shell.json" "$HOME/.config/hypr/infinityos-binds.lua"; do
+    [ -e "$path" ] && printf '  есть   %s\n' "$path" || printf '  нет    %s\n' "$path"
+  done
+}
+
+case "${1:-status}" in
+  backup) do_backup "${2:-}" ;;
+  restore) do_restore ;;
+  status) do_status ;;
+  *)
+    echo "Использование: infinityos-preserve {backup [--force]|restore|status}" >&2
+    exit 2
+    ;;
+esac

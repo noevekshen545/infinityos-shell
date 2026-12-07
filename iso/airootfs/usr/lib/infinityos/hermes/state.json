@@ -1,0 +1,9 @@
+{
+  "gateway_pid": 63924,
+  "ui_pid": 57100,
+  "gw_port": 8642,
+  "ui_port": 9120,
+  "engine": "http://127.0.0.1:8281/openai/v1",
+  "python": "E:\\compilinfinity\\dist\\InfinitySearch\\hermes\\HermesAgent.exe",
+  "started_at": 1793894471.3543549
+}

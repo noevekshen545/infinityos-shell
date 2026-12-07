@@ -1,0 +1,34 @@
+[Unit]
+Description=Qdrant vector database (InfinityOS knowledge base)
+Documentation=https://qdrant.tech/documentation/
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=qdrant
+Group=qdrant
+WorkingDirectory=/var/lib/qdrant
+Environment=QDRANT__SERVICE__HOST=127.0.0.1
+Environment=QDRANT__SERVICE__HTTP_PORT=6333
+Environment=QDRANT__SERVICE__GRPC_PORT=6334
+Environment=QDRANT__STORAGE__STORAGE_PATH=/var/lib/qdrant/storage
+Environment=QDRANT__STORAGE__SNAPSHOTS_PATH=/var/lib/qdrant/snapshots
+Environment=QDRANT__TELEMETRY_DISABLED=true
+Environment=QDRANT__LOG_LEVEL=WARN
+ExecStart=/usr/bin/qdrant
+# Каталоги из пакета могут остаться root:root (например, после распаковки
+# вручную). Возвращаем владельца до старта, иначе Qdrant не откроет storage.
+ExecStartPre=+/usr/bin/chown -R qdrant:qdrant /var/lib/qdrant
+Restart=on-failure
+RestartSec=3
+StateDirectory=qdrant
+StateDirectoryMode=0750
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

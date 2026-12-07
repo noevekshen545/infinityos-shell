@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Infinity OS — ZIM
+Comment=Открыть офлайн-архив ZIM
+Exec=infinity-open --open-file %f
+Icon=infinity-zim
+Terminal=false
+NoDisplay=true
+MimeType=application/x-infinity-zim;
+StartupWMClass=infinity-zim

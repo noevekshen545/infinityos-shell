@@ -1,0 +1,1941 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/assets/widgets.css">
+<style>
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  #infinityCustomHome:empty { display: none; }
+  /* Виджеты — свободное полотно поверх страницы: место под колонку не резервируем. */
+  body::before {
+    content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 80% 50% at 20% -10%, var(--accent-glow), transparent),
+      radial-gradient(ellipse 60% 40% at 85% 85%, rgba(168,85,247,0.07), transparent),
+      radial-gradient(ellipse 50% 50% at 50% 50%, rgba(59,130,246,0.04), transparent);
+  }
+  #loader {
+    position: fixed; inset: 0; z-index: 10000; background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity .5s ease, visibility .5s ease;
+  }
+  #loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  /* Loader скрыт, но CSS-анимации pulse/spin продолжали крутиться и жгли CPU
+     (особенно на llvmpipe). Останавливаем их после скрытия. */
+  #loader.hidden .loader-logo,
+  #loader.hidden .loader-spinner { animation: none; }
+  .loader-logo {
+    font-size: 44px; font-weight: 800; letter-spacing: -1px; margin-bottom: 22px;
+    background: linear-gradient(135deg, var(--accent), var(--purple), #f472b6, var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .loader-spinner {
+    width: 54px; height: 54px; border: 4px solid rgba(255,255,255,0.12);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 1s linear infinite; box-shadow: 0 0 20px var(--accent-glow);
+  }
+
+  .toolbar {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 1000; border-radius: var(--radius-xl); padding: 6px 8px;
+    display: flex; align-items: center; gap: 3px;
+    box-shadow: var(--shadow-lg); transition: var(--tr);
+  }
+  .toolbar:hover { box-shadow: var(--shadow-lg), 0 0 60px var(--accent-glow); }
+  .brand {
+    display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+    font-size: 15px; font-weight: 800; color: var(--accent);
+    padding: 6px 12px; border-radius: 10px; letter-spacing: -0.3px;
+    transition: var(--tr);
+  }
+  .brand:hover { background: var(--accent-light); transform: scale(1.05); }
+  .brand-mark { font-size: 21px; line-height: 1; }
+  .sep { width: 1px; height: 20px; margin: 0 4px; flex-shrink: 0;
+    background: linear-gradient(to bottom, transparent, var(--border2), transparent); }
+  .search-pill {
+    display: flex; align-items: center; gap: 7px; color: var(--text3);
+    background: var(--hover); border: 1px solid transparent;
+    border-radius: 999px; padding: 0 12px; height: 34px;
+    transition: var(--tr); width: 210px;
+  }
+  .search-pill:focus-within { border-color: var(--accent); background: var(--bg3); width: 260px; }
+  .search-pill input { background: none; border: none; font-size: 12.5px; width: 100%; }
+  .search-pill .i { font-size: 14px; }
+  .tbtn {
+    width: 36px; height: 36px; border-radius: 10px; display: flex;
+    align-items: center; justify-content: center; color: var(--text2);
+    font-size: 16px; transition: var(--tr);
+  }
+  .tbtn:hover { background: var(--hover); color: var(--text); transform: translateY(-1px); }
+  .tbtn.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; box-shadow: 0 2px 12px var(--accent-glow); }
+
+  .theme-pop {
+    position: fixed; top: 66px; left: 50%; transform: translateX(-50%) translateY(-8px);
+    z-index: 1001; border-radius: var(--radius-lg); padding: 12px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    box-shadow: var(--shadow-lg); opacity: 0; visibility: hidden;
+    transition: var(--tr); width: 300px;
+  }
+  .theme-pop.open { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+  .theme-item {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    border-radius: 8px; font-size: 11px; color: var(--text2); text-align: left;
+    transition: var(--tr);
+  }
+  .theme-item:hover { background: var(--hover); color: var(--text); }
+  .theme-item.active { background: var(--accent-light); color: var(--accent); }
+  .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border2); flex-shrink: 0; }
+
+  .hero {
+    position: relative; z-index: 10; flex: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    padding: 76px 20px 92px; max-width: 980px; margin: 0 auto; width: 100%;
+  }
+  #logo {
+    display: block; width: 100%; max-width: 360px; height: 118px;
+    /* Без CSS filter: drop-shadow(...) канвас не становится отдельным
+       композиционным слоем. На llvmpipe такой слой при каждой перерисовке
+       страницы (ховер по «Все приложения», сворачивание панели, смена
+       темы) на кадр исчезал — логотип «моргал». Свечение рисуется внутри
+       канваса через shadowBlur. */
+  }
+  .subtitle {
+    font-size: 16px; color: var(--text2); margin: -2px 0 34px;
+    text-align: center; max-width: 560px; opacity: .9; font-weight: 500;
+  }
+  .nav-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 13px; width: 100%; max-width: 820px; position: relative;
+  }
+  .nav-card {
+    position: relative; background: var(--glass); border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px) saturate(180%); -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border-radius: var(--radius); padding: 20px 14px 16px; cursor: pointer;
+    transition: var(--tr); text-align: center; overflow: hidden;
+    min-height: 108px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; color: inherit;
+  }
+  .nav-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--purple), #f472b6);
+    opacity: 0; transition: opacity .3s ease;
+  }
+  .nav-card:hover, .nav-card:focus-visible {
+    border-color: var(--accent); transform: translateY(-4px);
+    box-shadow: 0 12px 40px var(--accent-glow); outline: none;
+  }
+  .nav-card:hover::before, .nav-card:focus-visible::before { opacity: 1; }
+  .nav-card .icon { display: flex; align-items: center; justify-content: center;
+    margin-bottom: 9px; color: var(--accent); height: 34px; }
+  .nav-card .icon img { width: 32px; height: 32px; object-fit: contain; }
+  .nav-card .icon .i { width: 30px; height: 30px; }
+  .nav-card .label { font-size: 13.5px; font-weight: 600; color: var(--text);
+    display: block; margin-bottom: 3px; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-card .desc { font-size: 11px; color: var(--text2); opacity: .85;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Вкладки «Все приложения» больше нет — полный список живёт в меню
+     (док → кнопка Infinity), как в эталонном доке. */
+  .stats { color: var(--text3); font-size: 12.5px; text-align: center; margin-top: 18px; opacity: .85; }
+  .stats b { color: var(--accent); font-weight: 700; }
+  .hidden-by-search { display: none !important; }
+
+  /* N1: результаты поиска по всем приложениям — отдельная сетка под
+     закреплёнными плитками, чтобы было видно, что это не «свои» модули. */
+  .search-grid { margin-top: 16px; }
+  .nav-card .badge {
+    position: absolute; top: 7px; right: 8px; padding: 1px 7px;
+    border-radius: 999px; font-size: 9px; font-weight: 600; letter-spacing: .2px;
+    color: var(--accent); background: var(--accent-light);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  .search-empty {
+    width: 100%; max-width: 820px; margin: 14px auto 0; text-align: center;
+    font-size: 12.5px; color: var(--text3);
+  }
+  .search-empty.hidden-by-search { display: none !important; }
+
+  @media (max-width: 720px) {
+    .search-pill { width: 130px; }
+    .search-pill:focus-within { width: 160px; }
+    #logo { height: 130px; }
+    .nav-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .nav-card { min-height: 92px; padding: 16px 10px 12px; }
+  }
+
+  /* ── Режим «только рабочий стол» ─────────────────────────────────── */
+  body.desktop-mode .hero { display: none !important; }
+  body.desktop-mode::before { display: none; }
+  /* ── Слой обоев: картинка, видео, HTML и слайд-шоу ───────────────── */
+  #wallpaperLayer {
+    position: fixed; inset: 0; z-index: 0; overflow: hidden;
+    pointer-events: none; background: var(--bg); display: none;
+  }
+  body.desktop-mode #wallpaperLayer { display: block; }
+  /* C11: обои конкретного рабочего стола — отдельный слой с crossfade. */
+  #workspaceWall {
+    position: fixed; inset: 0; z-index: 2; overflow: hidden;
+    pointer-events: none; display: none;
+  }
+  body.desktop-mode #workspaceWall { display: block; }
+  /* K3: первый запуск — один пропускаемый тур. */
+  #oobe { position: fixed; inset: 0; z-index: 300; display: grid;
+    place-items: center; background: rgba(4, 8, 16, .64);
+    backdrop-filter: blur(10px); }
+  #oobe[hidden] { display: none; }
+  .oobe-card { width: min(560px, calc(100vw - 32px)); padding: 26px;
+    border-radius: 20px; background: var(--bg2); color: var(--text);
+    border: 1px solid var(--border2); box-shadow: 0 24px 80px rgba(0,0,0,.35); }
+  .oobe-card h2 { margin: 0 0 8px; font-size: 22px; }
+  .oobe-card p, .oobe-card li { color: var(--text2); line-height: 1.55; }
+  .oobe-card ul { margin: 10px 0 16px; padding-left: 20px; }
+  .oobe-row { display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+  .oobe-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  #workspaceWall .ww-slide {
+    position: absolute; inset: 0; opacity: 1;
+    background-position: center center; background-repeat: no-repeat;
+    background-size: cover; will-change: opacity;
+  }
+  #wallpaperLayer .wp-slide {
+    position: absolute; inset: 0; opacity: 1;
+    background-position: center center; background-repeat: no-repeat;
+    background-size: cover; will-change: opacity, transform, filter;
+  }
+  #wallpaperLayer .wp-slide[data-mode="fill"] { background-size: cover; }
+  #wallpaperLayer .wp-slide[data-mode="fit"] { background-size: contain; }
+  #wallpaperLayer .wp-slide[data-mode="stretch"] { background-size: 100% 100%; }
+  #wallpaperLayer .wp-slide[data-mode="center"] { background-size: auto; background-repeat: no-repeat; }
+  #wallpaperLayer .wp-slide[data-mode="repeat"] { background-size: auto; background-repeat: repeat; }
+  #wallpaperLayer .wp-slide[data-mode="repeat-x"] { background-size: auto; background-repeat: repeat-x; background-position: center top; }
+  #wallpaperLayer .wp-slide[data-mode="repeat-y"] { background-size: auto; background-repeat: repeat-y; background-position: left center; }
+  #wallpaperLayer .wp-media {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    border: 0; display: block; object-fit: cover;
+  }
+  #wallpaperLayer video[data-mode="fill"] { object-fit: cover; }
+  #wallpaperLayer video[data-mode="fit"] { object-fit: contain; }
+  #wallpaperLayer video[data-mode="stretch"] { object-fit: fill; }
+  #wallpaperLayer video[data-mode="center"] { object-fit: none; }
+  #wallpaperLayer .wp-html {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    border: 0; display: block; background: var(--bg);
+  }
+  .desktop-layer {
+    position: fixed; inset: 0; z-index: 5; padding: 78px 18px 100px;
+    /* Слой принимает клики по пустому рабочему столу (контекстное меню,
+       снятие выделения), значки обрабатывают события сами. */
+    pointer-events: auto;
+  }
+  .desktop-layer[hidden] { display: none; }
+  .desktop-icons {
+    position: absolute; inset: 78px 18px 100px; pointer-events: none;
+    --desk-cell: 92px;
+  }
+  .desktop-icon {
+    position: absolute; width: var(--desk-cell); min-height: var(--desk-cell);
+    padding: 7px 5px 5px; border-radius: 12px; pointer-events: auto;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    color: #fff; text-align: center; cursor: pointer; box-sizing: border-box;
+    border: 1px solid transparent; transition: background .14s ease, border-color .14s ease;
+    text-shadow: 0 1px 3px rgba(0,0,0,.7); user-select: none;
+  }
+  .desktop-icon:hover { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.16); }
+  .desktop-icon.selected {
+    background: rgba(138,122,224,.42); border-color: var(--accent);
+    outline: 2px solid var(--accent); outline-offset: 2px;
+    box-shadow: 0 4px 18px rgba(70,55,160,.35), inset 0 0 0 1px rgba(255,255,255,.16);
+  }
+  .desktop-icon.drag-source { opacity: .45; }
+  .desktop-icon .ico {
+    width: calc(var(--desk-cell) * .46); height: calc(var(--desk-cell) * .46);
+    display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+    position: relative;
+  }
+  .desktop-icon .ico .i { width: calc(var(--desk-cell) * .42); height: calc(var(--desk-cell) * .42); }
+  .desktop-icon .ico .pack-ico {
+    width: 100%; height: 100%; object-fit: contain; display: block;
+  }
+  .desktop-icon .ico .ico-builtin {
+    width: 100%; height: 100%; display: none;
+    align-items: center; justify-content: center;
+  }
+  .desktop-icon .ico .ico-builtin .i {
+    width: calc(var(--desk-cell) * .42); height: calc(var(--desk-cell) * .42);
+  }
+  .desktop-icon .nm {
+    font-size: clamp(9px, calc(var(--desk-cell) * .115), 13px);
+    line-height: 1.22; max-width: calc(var(--desk-cell) - 10px); word-break: break-word;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .desktop-marquee {
+    position: absolute; z-index: 3500; pointer-events: none;
+    border: 1px solid var(--accent); border-radius: 4px;
+    background: rgba(138,122,224,.16); box-shadow: 0 0 0 1px rgba(255,255,255,.15) inset;
+  }
+  .desktop-ctx-sep { height: 1px; margin: 5px 6px; background: var(--border); }
+  .desktop-size-row {
+    display: flex; align-items: center; gap: 7px; padding: 7px 8px 5px;
+    color: var(--text3); font-size: 10px;
+  }
+  .desktop-size-row .lbl { flex: 1; white-space: nowrap; }
+  .desktop-size-chips { display: flex; gap: 3px; }
+  .desktop-ctx .desktop-size-chip {
+    width: auto; min-width: 28px; height: 22px; padding: 0 5px;
+    border-radius: 6px; border: 1px solid var(--border); background: var(--bg3);
+    color: var(--text2); font-size: 9px; justify-content: center; gap: 0;
+  }
+  .desktop-ctx .desktop-size-chip.active {
+    border-color: var(--accent); background: var(--accent-light); color: var(--accent);
+  }
+  .desktop-ctx button:disabled { opacity: .45; cursor: default; }
+  .desktop-ctx button.checked { color: var(--accent); }
+  .desktop-ctx .ctx-check { width: 13px; flex: 0 0 13px; text-align: center; }
+  .desktop-hint {
+    position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+    z-index: 6; font-size: 11.5px; color: rgba(255,255,255,.72);
+    background: rgba(0,0,0,.34); border-radius: 10px; padding: 6px 12px;
+    pointer-events: none; backdrop-filter: blur(8px);
+  }
+  .desktop-hint[hidden] { display: none; }
+  .desktop-ctx {
+    position: fixed; z-index: 4000; min-width: 196px; padding: 6px;
+    border-radius: 12px; display: none;
+    background: var(--bg2); border: 1px solid var(--border);
+    box-shadow: 0 18px 44px rgba(0,0,0,.45);
+  }
+  .desktop-ctx.open { display: block; }
+  .desktop-ctx button {
+    width: 100%; display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+    border-radius: 8px; color: var(--text2); font-size: 12px; text-align: left;
+  }
+  .desktop-ctx button:hover { background: var(--hover); color: var(--text); }
+  .desktop-ctx button .i { width: 15px; height: 15px; }
+  .desktop-ctx button.danger:hover { background: var(--red-light); color: var(--red); }
+  .desktop-drop-active { outline: 2px dashed var(--accent); outline-offset: -18px; }
+  .ow-overlay {
+    position: fixed; inset: 0; z-index: 5000; display: flex; align-items: center;
+    justify-content: center; background: rgba(0,0,0,.5); backdrop-filter: blur(4px);
+  }
+  .ow-overlay[hidden] { display: none; }
+  .ow-box {
+    width: min(520px, 92vw); background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px; box-shadow: 0 30px 70px rgba(0,0,0,.45);
+  }
+  .ow-box h2 { margin: 0 0 6px; font-size: 14px; color: var(--text); }
+  .ow-box p { color: var(--text3); font-size: 11px; margin: 0 0 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ow-box input {
+    width: 100%; background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text); padding: 8px 10px; font-size: 12px;
+    outline: 0; margin-bottom: 10px;
+  }
+  .ow-list { max-height: 330px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+  .ow-item {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px;
+    border: 1px solid transparent; border-radius: 9px; background: transparent;
+    color: var(--text2); cursor: pointer; text-align: left; font-size: 12px;
+  }
+  .ow-item:hover { background: var(--hover); border-color: var(--border); color: var(--text); }
+  .ow-item img { width: 24px; height: 24px; object-fit: contain; flex: none; }
+  .ow-item .ow-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ow-empty { color: var(--text3); font-size: 11.5px; padding: 14px; text-align: center; }
+  .ow-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+  .ow-cancel {
+    padding: 7px 14px; border-radius: 8px; background: var(--bg3);
+    border: 1px solid var(--border); color: var(--text2); font-size: 12px;
+  }
+  .ow-cancel:hover { background: var(--hover); color: var(--text); }
+  /* A2: мини-чат «Спросить AI» — база знаний + локальная модель */
+  .ai-chat {
+    /* Док — отдельная поверхность над главной. Если чат прижать к низу,
+       его форма («Спросить») уходит под док и торчит фиолетовым огрызком.
+       Поднимаем над доком (62 px + отступы) — как в эталоне.
+       z-index выше .widget-rail (900): иначе прозрачный слой виджетов
+       перехватывал клики по полю ввода, и в чат нельзя было печатать. */
+    position: fixed; right: 22px; bottom: 96px; z-index: 1200;
+    width: min(430px, calc(100vw - 44px));
+    height: min(400px, calc(100vh - 140px));
+    max-height: min(400px, calc(100vh - 140px));
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+  }
+  /* Атрибут hidden должен побеждать display:flex выше: иначе мини-чат
+     висел открытым при каждом входе на главную. */
+  .ai-chat[hidden] { display: none !important; }
+  .ai-chat-head {
+    display: flex; align-items: center; gap: 8px; padding: 12px 14px;
+    border-bottom: 1px solid var(--border); font-size: 12.5px; font-weight: 600;
+  }
+  .ai-chat-head .sub { color: var(--text3); font-weight: 400; font-size: 11px; }
+  .ai-chat-head button {
+    margin-left: auto; width: 26px; height: 26px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg3); color: var(--text2);
+    font-size: 15px; line-height: 1; cursor: pointer;
+  }
+  .ai-chat-head button:hover { color: var(--text); border-color: var(--accent); }
+  .ai-chat-log {
+    flex: 1; min-height: 120px; overflow-y: auto; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 10px;
+    font-size: 12.5px; line-height: 1.55;
+  }
+  .ai-msg { padding: 9px 11px; border-radius: 12px; max-width: 92%; white-space: pre-wrap; word-break: break-word; }
+  .ai-msg.user { align-self: flex-end; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .ai-msg.bot { align-self: flex-start; background: var(--bg3); }
+  .ai-msg.err { align-self: flex-start; background: color-mix(in srgb, var(--red, #ef4444) 20%, transparent); }
+  .ai-src { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .ai-src span {
+    font-size: 10px; padding: 2px 8px; border-radius: 999px;
+    background: var(--bg3); color: var(--text3); max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ai-chat-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+  .ai-chat-form input {
+    flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); border-radius: 10px; padding: 9px 11px; font: inherit; font-size: 12.5px;
+  }
+  .ai-chat-form input:focus { outline: none; border-color: var(--accent); }
+  .ai-chat-form button {
+    padding: 0 14px; border-radius: 10px; border: 1px solid transparent;
+    background: var(--accent); color: #fff; font: inherit; font-size: 12.5px; cursor: pointer;
+  }
+  .ai-chat-form button:disabled { opacity: .5; cursor: default; }
+</style>
+<script src="/static/js/i18n.js"></script>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div id="wallpaperLayer" aria-hidden="true"></div>
+<div id="workspaceWall" aria-hidden="true"></div>
+<div id="oobe" hidden>
+  <div class="oobe-card" role="dialog" aria-modal="true" aria-labelledby="oobeTitle">
+    <h2 id="oobeTitle">Добро пожаловать в Infinity OS</h2>
+    <p>Рабочий стол, док, меню и панель уже готовы. Пара решений — и можно работать.</p>
+    <ul>
+      <li><b>Super+D</b> — меню, <b>Super+K</b> — палитра, <b>Print</b> — скриншот.</li>
+      <li>Правый клик по рабочему столу открывает действия.</li>
+      <li>Настройки: тема, сеть, питание, доступность и ShojiWM.</li>
+    </ul>
+    <div class="oobe-row"><span>Тема</span>
+      <select class="field" id="oobeTheme" style="width:150px">
+        <option value="light">Светлая</option>
+        <option value="dark">Тёмная</option>
+      </select>
+    </div>
+    <div class="oobe-row"><span>Быстрый индекс файлов</span>
+      <label class="switch"><input type="checkbox" id="oobeIndex" checked><span></span></label>
+    </div>
+    <div class="oobe-row"><span>История буфера обмена</span>
+      <label class="switch"><input type="checkbox" id="oobeClipboard"><span></span></label>
+    </div>
+    <div class="oobe-actions">
+      <button class="btn" id="oobeSkip">Пропустить</button>
+      <button class="btn primary" id="oobeDone">Начать</button>
+    </div>
+  </div>
+</div>
+<div id="loader">
+  <div class="loader-logo">✦ Infinity</div>
+  <div class="loader-spinner"></div>
+</div>
+
+<div class="toolbar glass" id="toolbar">
+  <button class="brand" id="brand" title="Главная"><span class="brand-mark">∞</span><span>Infinity</span></button>
+  <div class="sep"></div>
+  <label class="search-pill" id="searchPill">
+    <span id="searchIco"></span>
+    <input id="q" placeholder="Поиск приложений…" autocomplete="off" spellcheck="false">
+  </label>
+  <div class="sep"></div>
+  <button class="tbtn" id="themeBtn" title="Оформление"></button>
+  <button class="tbtn" id="aiBtn" title="Спросить AI (база знаний)"></button>
+  <button class="tbtn" id="menuBtn" title="Меню (Super+D)"></button>
+</div>
+
+<div class="theme-pop glass" id="themePop"></div>
+
+<div class="widget-rail" id="widgetRail"></div>
+
+<div class="desktop-layer" id="desktopLayer" hidden>
+  <div class="desktop-icons" id="desktopIcons"></div>
+</div>
+<div class="desktop-hint" id="desktopHint" hidden>Перетащите файлы сюда или нажмите правую кнопку мыши</div>
+<div class="desktop-ctx" id="desktopCtx"></div>
+
+<div class="ow-overlay" id="owOverlay" hidden>
+  <div class="ow-box">
+    <h2 id="owTitle">Открыть с помощью</h2>
+    <p id="owHint"></p>
+    <input id="owSearch" placeholder="Поиск приложения" autocomplete="off">
+    <div class="ow-list" id="owList"></div>
+    <div class="ow-foot"><button class="ow-cancel" id="owCancel">Отмена</button></div>
+  </div>
+</div>
+
+<div class="hero">
+  <canvas id="logo" width="560" height="170"></canvas>
+  <div class="subtitle" id="subtitle"></div>
+  <div class="nav-grid" id="pinned"></div>
+  <div class="nav-grid search-grid" id="searchResults" hidden></div>
+  <div class="stats" id="stats"></div>
+</div>
+
+<div class="ai-chat" id="aiChat" hidden>
+  <div class="ai-chat-head">
+    <span>Спросить AI</span>
+    <span class="sub">по вашим материалам</span>
+    <button type="button" id="aiChatClose" title="Закрыть">×</button>
+  </div>
+  <div class="ai-chat-log" id="aiChatLog"></div>
+  <form class="ai-chat-form" id="aiChatForm">
+    <input id="aiChatInput" placeholder="Например: что я писал про zram?" autocomplete="off">
+    <button type="submit" id="aiChatSend">Спросить</button>
+  </form>
+</div>
+
+<!-- Свой HTML на главной: ~/.config/infinityos/custom/home.html -->
+<div id="infinityCustomHome" data-infinity-custom="home.html"></div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/assets/widgets.js"></script>
+<script src="/static/js/dialogs.js"></script>
+<script>
+(function () {
+  const pinnedEl = $('#pinned');
+  const resultsEl = $('#searchResults');
+  const q = $('#q');
+  const themePop = $('#themePop');
+  let apps = [];
+  let pinnedApps = [];
+  let pinnedIds = new Set();
+  let homeCfg = {};
+  let homeStamp = '';
+  // Подпись набора закреплённых: смена темы/оформления не должна заново
+  // собирать карточки (replaceChildren на прозрачной поверхности мигает).
+  let homePinnedSig = '';
+
+  $('#searchIco').innerHTML = ico('search');
+  $('#themeBtn').innerHTML = ico('palette');
+  $('#aiBtn').innerHTML = ico('robot');
+  $('#menuBtn').innerHTML = ico('menu');
+
+  function card(app, badge) {
+    const el = document.createElement('button');
+    el.className = 'nav-card';
+    el.dataset.id = app.id;
+    el.innerHTML = `<span class="icon">${appIcon(app)}</span>
+      <span class="label">${esc(app.name)}</span>
+      <span class="desc">${esc(app.comment || 'Приложение')}</span>`;
+    if (badge) {
+      const tag = document.createElement('span');
+      tag.className = 'badge';
+      tag.textContent = badge;
+      el.appendChild(tag);
+    }
+    el.addEventListener('click', () => launchApp(app));
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); launchApp(app); } });
+    return el;
+  }
+
+  function render(cfg) {
+    homeCfg = (cfg && cfg.home) || {};
+    // Различаем «конфиг недоступен» и «пользователь открепил всё»: явно
+    // пустой home.pinned не должен снова показывать стандартные иконки.
+    const saved = Array.isArray(homeCfg.pinned) ? homeCfg.pinned : null;
+    const ids = saved || [];
+    pinnedApps = ids.map(id => apps.find(a => a.id === id)).filter(Boolean);
+    if (!pinnedApps.length && !saved) {
+      pinnedApps = ['infinity-notes', 'infinity-media', 'infinity-agent']
+        .map(id => apps.find(a => a.id === id)).filter(Boolean);
+    }
+    pinnedIds = new Set(pinnedApps.map(a => a.id));
+    const pinnedSig = pinnedApps.map(a =>
+      [a.id, a.icon_url || a.icon || ''].join('|')).join(';');
+    if (pinnedSig !== homePinnedSig) {
+      homePinnedSig = pinnedSig;
+      pinnedEl.replaceChildren(...pinnedApps.map(card));
+    }
+    // Вкладки «Все приложения» на главной больше нет: полный список
+    // приложений живёт в меню (док → кнопка Infinity), как в эталоне.
+    $('#stats').innerHTML = `Закреплено: <b>${pinnedApps.length}</b> · Установлено приложений: <b>${apps.length}</b>`;
+    // Поиск мог быть активен в момент перерисовки — обновляем результаты
+    // под новый список, иначе они останутся от старой конфигурации.
+    if (q.value.trim()) applyFilter(q.value);
+  }
+
+  function matches(app, term) {
+    if (!app) return false;
+    return (app.name + ' ' + (app.comment || '') + ' ' + app.id)
+      .toLowerCase().includes(term);
+  }
+
+  function applyFilter(term) {
+    const t = term.trim().toLowerCase();
+    $$('.nav-card', pinnedEl).forEach(el => {
+      const app = apps.find(a => a.id === el.dataset.id);
+      el.classList.toggle('hidden-by-search', !!t && !matches(app, t));
+    });
+    if (!t || homeCfg.search_all_apps === false) {
+      resultsEl.hidden = true;
+      resultsEl.replaceChildren();
+      return;
+    }
+    // N1: незакреплённые приложения из /api/apps — с иконкой и пометкой
+    // «Приложение». Ограничиваем 24 результатами, чтобы не строить сотни
+    // карточек на лету.
+    const found = apps
+      .filter(a => !pinnedIds.has(a.id) && matches(a, t))
+      .slice(0, 24);
+    if (!found.length && t.length >= 3) {
+      // A2: приложение не нашлось — предлагаем спросить базу знаний.
+      const ask = document.createElement('button');
+      ask.className = 'nav-card';
+      ask.innerHTML = `<span class="icon">${ico('robot')}</span>
+        <span class="label">Спросить AI</span>
+        <span class="desc">${esc(term.trim())}</span>`;
+      ask.addEventListener('click', () => {
+        q.value = '';
+        applyFilter('');
+        openAiChat(term.trim());
+      });
+      resultsEl.replaceChildren(ask);
+      resultsEl.hidden = false;
+      return;
+    }
+    resultsEl.replaceChildren(...found.map(a => card(a, 'Приложение')));
+    resultsEl.hidden = found.length === 0;
+  }
+
+  $('#brand').addEventListener('click', () => { q.value = ''; applyFilter(''); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('#menuBtn').addEventListener('click', toggleMenu);
+
+  q.addEventListener('input', () => applyFilter(q.value));
+  q.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { q.value = ''; applyFilter(''); q.blur(); }
+    if (e.key === 'Enter') {
+      const first = $$('.nav-card', pinnedEl).find(el => !el.classList.contains('hidden-by-search')) ||
+        $('.nav-card', resultsEl);
+      if (first) first.click();
+    }
+  });
+
+  // ---- A2: мини-чат «Спросить AI» (база знаний + локальная модель) ----
+  const aiChat = $('#aiChat');
+  const aiLog = $('#aiChatLog');
+  const aiForm = $('#aiChatForm');
+  const aiInput = $('#aiChatInput');
+  const aiSend = $('#aiChatSend');
+  let aiBusy = false;
+
+  function aiAppend(kind, text) {
+    const node = document.createElement('div');
+    node.className = 'ai-msg ' + kind;
+    node.textContent = text;
+    aiLog.appendChild(node);
+    aiLog.scrollTop = aiLog.scrollHeight;
+    return node;
+  }
+
+  function openAiChat(text) {
+    aiChat.hidden = false;
+    if (text) aiInput.value = text;
+    // Оболочка отдаёт клавиатурный фокус WebView: окно главной живёт на
+    // слое BACKGROUND, и без явного запроса ввод оставался без фокуса.
+    bridge({ t: 'chat-open' });
+    setTimeout(() => { aiInput.focus(); bridge({ t: 'chat-focus' }); }, 40);
+  }
+
+  function closeAiChat() {
+    if (aiChat.hidden) return;
+    aiChat.hidden = true;
+    bridge({ t: 'chat-close' });
+  }
+
+  function askAi(question) {
+    if (!question || aiBusy) return;
+    aiBusy = true;
+    aiSend.disabled = true;
+    aiAppend('user', question);
+    const answer = aiAppend('bot', '…');
+    const sources = document.createElement('div');
+    sources.className = 'ai-src';
+    aiLog.appendChild(sources);
+    let buffer = '';
+    let got = false;
+
+    const url = '/api/ask-stream?kb=1&question=' + encodeURIComponent(question);
+    fetch(url, { cache: 'no-store' }).then(res => {
+      if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = '';
+      function pump() {
+        return reader.read().then(({ done, value }) => {
+          if (done) return;
+          pending += decoder.decode(value, { stream: true });
+          const blocks = pending.split('\n\n');
+          pending = blocks.pop();
+          blocks.forEach(block => {
+            const line = block.split('\n').find(x => x.startsWith('data: '));
+            if (!line) return;
+            let msg;
+            try { msg = JSON.parse(line.slice(6)); } catch (err) { return; }
+            if (msg.sources) {
+              msg.sources.slice(0, 5).forEach(src => {
+                const chip = document.createElement('span');
+                chip.textContent = src.title || src.source || 'материал';
+                chip.title = (src.source || '') + ' · ' + (src.score || '');
+                sources.appendChild(chip);
+              });
+            }
+            if (msg.delta) {
+              buffer += msg.delta;
+              got = true;
+              answer.textContent = buffer;
+              aiLog.scrollTop = aiLog.scrollHeight;
+            }
+            if (msg.error) {
+              answer.className = 'ai-msg err';
+              answer.textContent = 'Ошибка: ' + msg.error;
+            }
+          });
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(err => {
+      answer.className = 'ai-msg err';
+      answer.textContent = 'Не удалось получить ответ: ' + (err.message || err) +
+        '. Проверьте, что запущен llama-server (Настройки → AI).';
+    }).finally(() => {
+      if (!got && answer.textContent === '…') answer.textContent = '(пустой ответ)';
+      if (!sources.childNodes.length) sources.remove();
+      aiBusy = false;
+      aiSend.disabled = false;
+      aiInput.focus();
+    });
+  }
+
+  $('#aiBtn').addEventListener('click', () => openAiChat(''));
+  $('#aiChatClose').addEventListener('click', closeAiChat);
+  // Повторный клик по полю/логу возвращает фокус, даже если первый клик
+  // перехватил слой виджетов или окно потеряло клавиатурную фокусировку.
+  aiChat.addEventListener('pointerdown', () => {
+    bridge({ t: 'chat-focus' });
+    if (document.activeElement !== aiInput) setTimeout(() => aiInput.focus(), 20);
+  });
+  aiForm.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const text = aiInput.value.trim();
+    if (!text) return;
+    aiInput.value = '';
+    askAi(text);
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && !aiChat.hidden) closeAiChat();
+  });
+
+  function buildThemePop() {
+    themePop.innerHTML = THEMES.map(t =>
+      `<button class="theme-item" data-theme="${t.id}">
+        <span class="sw" style="background:${t.sw}"></span><span>${t.label}</span>
+      </button>`).join('');
+    themePop.addEventListener('click', e => {
+      const btn = e.target.closest('[data-theme]');
+      if (!btn) return;
+      setTheme(btn.dataset.theme);
+      markTheme(btn.dataset.theme);
+      themePop.classList.remove('open');
+      setTimeout(draw, 50);
+    });
+  }
+  function markTheme(id) {
+    $$('.theme-item', themePop).forEach(el => el.classList.toggle('active', el.dataset.theme === id));
+  }
+  $('#themeBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    themePop.classList.toggle('open');
+    markTheme(typeof currentThemeId === 'function' ? currentThemeId() : 'light');
+  });
+  document.addEventListener('click', e => {
+    if (!themePop.contains(e.target) && !$('#themeBtn').contains(e.target)) themePop.classList.remove('open');
+  });
+
+  // ---- анимированный логотип ----
+  const cv = $('#logo');
+  const ctx = cv.getContext('2d');
+
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.body).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+
+  function sizeCanvas() {
+    const rect = cv.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pw = Math.max(1, Math.round(rect.width * dpr));
+    const ph = Math.max(1, Math.round(rect.height * dpr));
+    // Присвоение width/height очищает canvas и сбрасывает растр. Делаем это
+    // только при реальном изменении размера: иначе каждая перерисовка
+    // начинается с пустого буфера, и логотип «дёргается».
+    if (cv.width !== pw || cv.height !== ph) {
+      cv.width = pw;
+      cv.height = ph;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return rect;
+  }
+
+  function draw() {
+    const rect = sizeCanvas();
+    const w = rect.width, h = rect.height;
+    // Фаза постоянная, а не performance.now(): при повторной отрисовке
+    // (смена темы, resize, fonts.ready) пиксели должны совпадать, иначе
+    // градиент и свечение «прыгают» и логотип выглядит трясущимся.
+    const t = 0.35;
+    const accent = cssVar('--accent', '#6366f1');
+    const accent2 = cssVar('--accent2', '#4f46e5');
+    const purple = cssVar('--purple', '#a855f7');
+    const glow = cssVar('--accent-glow', 'rgba(99,102,241,.25)');
+    ctx.clearRect(0, 0, w, h);
+
+    const grad = ctx.createLinearGradient(w * 0.12, 0, w * 0.88, 0);
+    const shift = (Math.sin(t * 0.6) + 1) / 2;
+    grad.addColorStop(0, accent);
+    grad.addColorStop(Math.max(0.05, 0.34 * shift + 0.12), purple);
+    grad.addColorStop(Math.min(0.92, 0.56 + 0.16 * shift), '#f472b6');
+    grad.addColorStop(1, accent2);
+
+    const size = Math.min(w * 0.46, h * 0.80);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${size}px Inter, sans-serif`;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 34 + 12 * Math.sin(t * 1.4);
+    ctx.fillStyle = grad;
+    ctx.fillText('∞', w / 2, h * 0.48);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = grad;
+    ctx.fillText('∞', w / 2, h * 0.48);
+    ctx.restore();
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 12px Inter, sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
+    ctx.fillStyle = cssVar('--text3', '#6b7280');
+    ctx.fillText('INFINITY OS', w / 2 + 3, h * 0.9, w * 0.9);
+    ctx.restore();
+  }
+
+  // Логотип статичный: непрерывная перерисовка canvas на llvmpipe заставляет
+  // композитор перерисовывать весь экран, из-за чего мигают док и меню.
+  function renderLogo() { draw(performance.now()); }
+
+  window.addEventListener('resize', renderLogo);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) renderLogo();
+  });
+
+  // ---- режим «только рабочий стол» ----
+  const desktopLayer = $('#desktopLayer');
+  const desktopIconsEl = $('#desktopIcons');
+  const desktopCtx = $('#desktopCtx');
+  const desktopHintEl = $('#desktopHint');
+  let desktopMode = false;
+  let desktopIconsOn = true;
+  let desktopItems = [];
+  let desktopSelection = new Set();
+  let desktopLastSelected = '';
+  let desktopPositions = {};
+  let desktopIconSize = 92;
+  let desktopSort = { key: 'name', asc: true };
+  let desktopClipboard = null;
+  let desktopDrag = null;
+  let desktopMarquee = null;
+  let desktopMarqueeMoved = false;
+  let desktopSig = '';
+
+  const DESKTOP_LAYOUT_KEY = 'infinity_desktop_layout_v1';
+  const DESKTOP_SIZES = [48, 64, 80, 96, 112, 128];
+  const DESKTOP_ICONS = {
+    folder: 'folder', image: 'image', video: 'film', audio: 'music',
+    book: 'bookOpen', archive: 'database', file: 'note'
+  };
+  // Имена стандартных иконок темы для папок/файлов. Если в выбранном паке
+  // их нет, /api/icon?probe=1 вернёт 404 и останется встроенный SVG.
+  const DESKTOP_THEME_ICONS = {
+    folder: 'folder', image: 'image-x-generic', video: 'video-x-generic',
+    audio: 'audio-x-generic', book: 'x-office-document',
+    archive: 'package-x-generic', file: 'text-x-generic'
+  };
+  let desktopPackEnabled = true;
+
+  function desktopIconKind(item) {
+    if (item.dir) return 'folder';
+    return DESKTOP_ICONS[item.kind] ? item.kind : 'file';
+  }
+
+  function desktopIconMarkup(item) {
+    const kind = desktopIconKind(item);
+    const builtin = ico(DESKTOP_ICONS[kind] || 'note');
+    if (!desktopPackEnabled) return builtin;
+    const themed = DESKTOP_THEME_ICONS[kind] || 'text-x-generic';
+    return `<img class="pack-ico" src="/api/icon?name=${encodeURIComponent(themed)}&probe=1" alt="">` +
+      `<span class="ico-builtin">${builtin}</span>`;
+  }
+
+  function bindDesktopPackIcons(el) {
+    el.querySelectorAll('img.pack-ico').forEach(img => {
+      const fallback = img.parentElement.querySelector('.ico-builtin');
+      const showFallback = () => {
+        if (img.parentElement) img.remove();
+        if (fallback) fallback.style.display = 'inline-flex';
+      };
+      img.addEventListener('error', showFallback);
+      img.addEventListener('load', () => {
+        if (fallback) fallback.style.display = 'none';
+      });
+    });
+  }
+
+  function loadDesktopPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(DESKTOP_LAYOUT_KEY) || '{}');
+      if (raw.positions && typeof raw.positions === 'object') desktopPositions = raw.positions;
+      if (Number.isFinite(Number(raw.iconSize))) {
+        desktopIconSize = Math.max(48, Math.min(128, Number(raw.iconSize)));
+      }
+      if (raw.sort && ['name', 'mtime', 'kind'].indexOf(raw.sort.key) !== -1) {
+        desktopSort = { key: raw.sort.key, asc: raw.sort.asc !== false };
+      }
+    } catch (e) { /* повреждённый localStorage не должен ломать рабочий стол */ }
+  }
+
+  function saveDesktopPrefs() {
+    try {
+      localStorage.setItem(DESKTOP_LAYOUT_KEY, JSON.stringify({
+        positions: desktopPositions,
+        iconSize: desktopIconSize,
+        sort: desktopSort
+      }));
+    } catch (e) { /* ignore */ }
+  }
+
+  loadDesktopPrefs();
+
+  function desktopSorted() {
+    const arr = desktopItems.slice();
+    const dir = desktopSort.asc ? 1 : -1;
+    arr.sort((a, b) => {
+      if (!!a.dir !== !!b.dir) return a.dir ? -1 : 1;
+      if (desktopSort.key === 'mtime') {
+        return ((Number(a.mtime) || 0) - (Number(b.mtime) || 0)) * dir;
+      }
+      if (desktopSort.key === 'kind') {
+        const ak = String(a.kind || ''), bk = String(b.kind || '');
+        const c = ak.localeCompare(bk, 'ru', { sensitivity: 'base' });
+        if (c) return c * dir;
+      }
+      return String(a.name || '').localeCompare(
+        String(b.name || ''), 'ru', { numeric: true, sensitivity: 'base' }) * dir;
+    });
+    return arr;
+  }
+
+  function desktopAutoPosition(index) {
+    const cell = desktopIconSize;
+    const gap = 10;
+    const areaW = desktopIconsEl.clientWidth || Math.max(320, window.innerWidth - 36);
+    const areaH = desktopIconsEl.clientHeight || Math.max(240, window.innerHeight - 178);
+    const rows = Math.max(1, Math.floor((areaH + gap) / (cell + gap)));
+    const maxCols = Math.max(1, Math.floor((areaW + gap) / (cell + gap)));
+    const col = Math.min(maxCols - 1, Math.floor(index / rows));
+    const row = index % rows;
+    return { x: col * (cell + gap), y: row * (cell + gap) };
+  }
+
+  function applyDesktopGeometry() {
+    const cell = desktopIconSize;
+    desktopIconsEl.style.setProperty('--desk-cell', cell + 'px');
+    const items = desktopSorted();
+    let changed = false;
+    items.forEach((item, index) => {
+      const el = Array.from(desktopIconsEl.children)
+        .find(node => node.dataset && node.dataset.path === item.path);
+      if (!el) return;
+      let pos = desktopPositions[item.path];
+      if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.y))) {
+        pos = desktopAutoPosition(index);
+        desktopPositions[item.path] = pos;
+        changed = true;
+      }
+      el.style.left = Math.max(0, Math.round(Number(pos.x))) + 'px';
+      el.style.top = Math.max(0, Math.round(Number(pos.y))) + 'px';
+    });
+    if (changed) saveDesktopPrefs();
+  }
+
+  function updateDesktopSelection() {
+    desktopIconsEl.querySelectorAll('.desktop-icon').forEach(el => {
+      el.classList.toggle('selected', desktopSelection.has(el.dataset.path));
+    });
+  }
+
+  function rangeDesktopSelection(from, to) {
+    const paths = desktopSorted().map(item => item.path);
+    const a = paths.indexOf(from), b = paths.indexOf(to);
+    if (a < 0 || b < 0) return;
+    const start = Math.min(a, b), end = Math.max(a, b);
+    desktopSelection.clear();
+    for (let i = start; i <= end; i++) desktopSelection.add(paths[i]);
+  }
+
+  function renderDesktopItems(items) {
+    desktopItems = items || [];
+    const sig = JSON.stringify(desktopSorted().map(item =>
+      [item.path, item.name, item.kind, !!item.dir])) + '|' + desktopIconSize;
+    if (sig === desktopSig) {
+      applyDesktopGeometry();
+      updateDesktopSelection();
+      return;
+    }
+    desktopSig = sig;
+    desktopIconsEl.replaceChildren();
+    desktopSorted().forEach(item => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'desktop-icon';
+      el.draggable = true;
+      el.title = item.name;
+      el.dataset.path = item.path;
+      el.innerHTML = `<span class="ico">${desktopIconMarkup(item)}</span>` +
+        `<span class="nm">${esc(item.name)}</span>`;
+      bindDesktopPackIcons(el);
+      el.addEventListener('click', e => {
+        e.stopPropagation();
+        if (e.shiftKey && desktopLastSelected) {
+          rangeDesktopSelection(desktopLastSelected, item.path);
+        } else if (e.ctrlKey || e.metaKey) {
+          if (desktopSelection.has(item.path)) desktopSelection.delete(item.path);
+          else desktopSelection.add(item.path);
+          desktopLastSelected = item.path;
+        } else {
+          desktopSelection.clear();
+          desktopSelection.add(item.path);
+          desktopLastSelected = item.path;
+        }
+        updateDesktopSelection();
+      });
+      el.addEventListener('dblclick', e => {
+        e.stopPropagation();
+        if (item.dir) {
+          postJson('/api/open', { app: 'files', params: '?path=' + encodeURIComponent(item.path) }).catch(() => {});
+        } else {
+          postJson('/api/files/open', { path: item.path }).catch(() => {});
+        }
+      });
+      el.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!desktopSelection.has(item.path)) {
+          desktopSelection.clear();
+          desktopSelection.add(item.path);
+          desktopLastSelected = item.path;
+          updateDesktopSelection();
+        }
+        showDesktopMenu(e.clientX, e.clientY, item);
+      });
+      el.addEventListener('dragstart', e => {
+        if (!desktopSelection.has(item.path)) {
+          desktopSelection.clear();
+          desktopSelection.add(item.path);
+          desktopLastSelected = item.path;
+          updateDesktopSelection();
+        }
+        const paths = Array.from(desktopSelection);
+        desktopDrag = { paths, startX: e.clientX, startY: e.clientY };
+        e.dataTransfer.effectAllowed = 'copyMove';
+        e.dataTransfer.setData('application/x-infinity-paths', JSON.stringify(paths));
+        e.dataTransfer.setData('application/x-infinity-desktop-move', JSON.stringify(paths));
+        e.dataTransfer.setData('text/plain', paths.join('\n'));
+        paths.forEach(path => {
+          const node = Array.from(desktopIconsEl.children)
+            .find(n => n.dataset && n.dataset.path === path);
+          if (node) node.classList.add('drag-source');
+        });
+      });
+      el.addEventListener('dragend', () => {
+        desktopIconsEl.querySelectorAll('.desktop-icon.drag-source')
+          .forEach(node => node.classList.remove('drag-source'));
+        desktopDrag = null;
+      });
+      desktopIconsEl.appendChild(el);
+    });
+    applyDesktopGeometry();
+    updateDesktopSelection();
+  }
+
+  async function loadDesktop() {
+    if (!desktopMode) return;
+    try {
+      const data = await api('/api/desktop/list');
+      renderDesktopItems((data && data.items) || []);
+    } catch (e) { /* ignore */ }
+  }
+
+  function showDesktopMenu(x, y, item) {
+    const rows = [];
+    if (item) {
+      rows.push({ id: 'open', icon: 'folder', label: 'Открыть' });
+      if (!item.dir) rows.push({ id: 'openwith', icon: 'link', label: 'Открыть с помощью…' });
+      rows.push(
+        { id: 'copy', icon: 'clipboard', label: 'Копировать' },
+        { id: 'cut', icon: 'cut', label: 'Вырезать' },
+        { id: 'rename', icon: 'edit', label: 'Переименовать' },
+        { id: 'delete', icon: 'trash', label: 'В корзину', danger: true }
+      );
+    } else {
+      rows.push(
+        { id: 'folder', icon: 'folder', label: 'Создать папку' },
+        { id: 'file', icon: 'plus', label: 'Создать файл' },
+        { sep: true },
+        { id: 'sort-name', icon: 'list', label: 'Сортировать по имени', checked: desktopSort.key === 'name' },
+        { id: 'sort-mtime', icon: 'clock', label: 'Сортировать по дате', checked: desktopSort.key === 'mtime' },
+        { id: 'sort-kind', icon: 'grid', label: 'Сортировать по типу', checked: desktopSort.key === 'kind' },
+        { id: 'sort-asc', icon: 'refresh', label: desktopSort.asc ? 'По возрастанию' : 'По убыванию' },
+        { sep: true },
+        { type: 'size' },
+        { id: 'align', icon: 'grid', label: 'Выровнять значки' },
+        { id: 'select-all', icon: 'list', label: 'Выделить всё' },
+        { sep: true },
+        { id: 'paste', icon: 'clipboard', label: 'Вставить', disabled: !desktopClipboard },
+        { id: 'home', icon: 'folder', label: 'Домашняя папка' },
+        { id: 'terminal', icon: 'terminal', label: 'Открыть терминал' },
+        { id: 'display', icon: 'display', label: 'Параметры экрана' },
+        { id: 'refresh', icon: 'refresh', label: 'Обновить' },
+        { id: 'wallpaper', icon: 'image', label: 'Сменить обои' }
+      );
+    }
+    desktopCtx.innerHTML = rows.map(r => {
+      if (r.sep) return '<div class="desktop-ctx-sep"></div>';
+      if (r.type === 'size') {
+        return '<div class="desktop-size-row"><span class="lbl">Размер значков</span>' +
+          '<span class="desktop-size-chips">' + DESKTOP_SIZES.map(size =>
+            `<button class="desktop-size-chip${size === desktopIconSize ? ' active' : ''}" ` +
+            `data-act="size-${size}" title="${size} px">${size}</button>`).join('') +
+          '</span></div>';
+      }
+      return `<button data-act="${r.id}" class="${r.danger ? 'danger' : ''} ` +
+        `${r.checked ? 'checked' : ''}" ${r.disabled ? 'disabled' : ''}>` +
+        `<span class="ctx-check">${r.checked ? '✓' : ''}</span>` +
+        `${ico(r.icon)}<span>${esc(r.label)}</span></button>`;
+    }).join('');
+    desktopCtx.classList.add('open');
+    const width = 238;
+    const height = rows.reduce((sum, r) => sum + (r.sep ? 11 : 34), 12);
+    desktopCtx.style.left = Math.min(x, window.innerWidth - width - 8) + 'px';
+    desktopCtx.style.top = Math.min(y, window.innerHeight - height - 8) + 'px';
+    desktopCtx.dataset.path = item ? item.path : '';
+    desktopCtx.dataset.dir = item && item.dir ? '1' : '';
+  }
+
+  function hideDesktopMenu() { desktopCtx.classList.remove('open'); }
+
+  async function runDesktopAction(act, path) {
+    hideDesktopMenu();
+    const selected = desktopSelection.size
+      ? Array.from(desktopSelection)
+      : (path ? [path] : []);
+    const paths = selected.length ? selected : (path ? [path] : []);
+    const notify = text => {
+      try { if (typeof toast === 'function') toast(text); } catch (e) { /* ignore */ }
+    };
+    try {
+      if (act === 'open') {
+        if (desktopCtx.dataset.dir) {
+          postJson('/api/open', { app: 'files', params: '?path=' + encodeURIComponent(path) });
+        } else {
+          postJson('/api/files/open', { path: path });
+        }
+      } else if (act === 'openwith' && !desktopCtx.dataset.dir) {
+        showDesktopOpenWith(path);
+      } else if (act === 'folder' || act === 'file') {
+        const name = await InfinityDialogs.prompt({
+          title: act === 'folder' ? 'Новая папка' : 'Новый файл',
+          label: act === 'folder' ? 'Имя новой папки' : 'Имя нового файла',
+          placeholder: act === 'folder' ? 'Например, Проекты' : 'Например, заметка.txt',
+          okText: 'Создать', required: true
+        });
+        if (!name) return;
+        await postJson(act === 'folder' ? '/api/desktop/mkdir' : '/api/desktop/newfile', { name: name });
+        loadDesktop();
+      } else if (act === 'copy' || act === 'cut') {
+        desktopClipboard = { paths: paths.slice(), cut: act === 'cut' };
+        notify(act === 'cut' ? 'Вырезано: ' + paths.length : 'Скопировано: ' + paths.length);
+      } else if (act === 'paste' && desktopClipboard) {
+        const res = await postJson('/api/files/transfer', {
+          paths: desktopClipboard.paths,
+          dest: '~/Desktop',
+          move: desktopClipboard.cut
+        });
+        if (desktopClipboard.cut) desktopClipboard = null;
+        await loadDesktop();
+        notify(res && res.ok === false ? 'Не всё удалось вставить' : 'Вставлено');
+      } else if (act === 'rename') {
+        const next = await InfinityDialogs.prompt({
+          title: 'Переименовать',
+          label: 'Новое имя',
+          value: path.split(/[\\/]/).pop(),
+          okText: 'Переименовать', required: true
+        });
+        if (!next) return;
+        await postJson('/api/desktop/rename', { path: path, name: next });
+        loadDesktop();
+      } else if (act === 'delete') {
+        const ok = await InfinityDialogs.confirm({
+          title: paths.length > 1 ? 'Удалить выбранные файлы?' : 'Удалить файл?',
+          text: paths.length > 1
+            ? 'Переместить выбранные элементы (' + paths.length + ') в корзину?'
+            : 'Переместить «' + path.split(/[\\/]/).pop() + '» в корзину?',
+          okText: 'В корзину', danger: true
+        });
+        if (!ok) return;
+        await postJson('/api/desktop/delete', { paths: paths });
+        desktopSelection.clear();
+        loadDesktop();
+      } else if (act === 'refresh') {
+        loadDesktop();
+      } else if (act.startsWith('size-')) {
+        const size = parseInt(act.slice(5), 10);
+        if (DESKTOP_SIZES.indexOf(size) !== -1) {
+          desktopIconSize = size;
+          saveDesktopPrefs();
+          desktopSig = '';
+          renderDesktopItems(desktopItems);
+        }
+      } else if (act.startsWith('sort-')) {
+        const key = act.slice(5);
+        if (key === 'asc') desktopSort.asc = !desktopSort.asc;
+        else if (key === 'name' || key === 'mtime' || key === 'kind') {
+          desktopSort.key = key;
+          desktopSort.asc = true;
+        }
+        desktopPositions = {};
+        saveDesktopPrefs();
+        desktopSig = '';
+        renderDesktopItems(desktopItems);
+      } else if (act === 'wallpaper') {
+        if (!bridge({ t: 'open', app: 'wallpaper' })) {
+          postJson('/api/open', { app: 'wallpaper' }).catch(() => {});
+        }
+      }
+    } catch (e) {
+      notify('Не удалось выполнить действие');
+    }
+  }
+
+  desktopCtx.addEventListener('click', e => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    runDesktopAction(btn.dataset.act, desktopCtx.dataset.path || '');
+  });
+
+  // ---- «Открыть с помощью» на рабочем столе ----
+  const owOverlay = $('#owOverlay');
+  let owPath = '';
+  let owApps = [];
+
+  function renderOwList() {
+    const q = $('#owSearch').value.trim().toLowerCase();
+    const list = owApps.filter(a => !q ||
+      String(a.name || a.id || '').toLowerCase().includes(q));
+    if (!list.length) {
+      $('#owList').innerHTML = '<div class="ow-empty">Ничего не найдено</div>';
+      return;
+    }
+    $('#owList').innerHTML = list.map(a => {
+      const icon = a.icon_url || ('/api/icon?name=' + encodeURIComponent(a.icon || a.id || ''));
+      return `<button class="ow-item" data-app="${esc(a.id)}">` +
+        `<img src="${esc(icon)}" alt="">` +
+        `<span class="ow-name">${esc(a.name || a.id)}</span></button>`;
+    }).join('');
+  }
+
+  async function showDesktopOpenWith(path) {
+    owPath = path;
+    const name = String(path).split(/[\\/]/).pop();
+    $('#owTitle').textContent = 'Открыть «' + name + '» с помощью';
+    $('#owHint').textContent = path;
+    $('#owSearch').value = '';
+    $('#owList').innerHTML = '<div class="ow-empty">Загрузка…</div>';
+    owOverlay.hidden = false;
+    setTimeout(() => $('#owSearch').focus(), 40);
+    try {
+      const data = await api('/api/apps');
+      owApps = (data && data.apps) || [];
+      renderOwList();
+    } catch (e) {
+      $('#owList').innerHTML = '<div class="ow-empty">Не удалось загрузить приложения</div>';
+    }
+  }
+
+  function closeOw() { owOverlay.hidden = true; owApps = []; }
+  $('#owCancel').addEventListener('click', closeOw);
+  owOverlay.addEventListener('click', e => { if (e.target === owOverlay) closeOw(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !owOverlay.hidden) closeOw();
+  });
+  $('#owSearch').addEventListener('input', renderOwList);
+  $('#owSearch').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const first = $('#owList [data-app]');
+    if (first) first.click();
+  });
+  $('#owList').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-app]');
+    if (!btn) return;
+    closeOw();
+    try {
+      await postJson('/api/files/openwith', { path: owPath, app: btn.dataset.app });
+    } catch (err) { /* ignore */ }
+  });
+  document.addEventListener('click', hideDesktopMenu);
+
+  // Меню приложений — отдельная layer-shell поверхность: клик по любой части
+  // главной (кнопка темы, карточка, поле поиска) должен его закрывать.
+  // Подложка меню обычно перехватывает клик сама; этот обработчик — страховка
+  // и заодно закрывает меню, когда клик доходит до главной (например, если
+  // композитор не отдал ввод прозрачной подложке).
+  document.addEventListener('pointerdown', () => {
+    try { bridge({ t: 'menu-close' }); } catch (e) { /* ignore */ }
+  }, true);
+
+  desktopLayer.addEventListener('click', e => {
+    if (desktopMarqueeMoved) { desktopMarqueeMoved = false; return; }
+    if (e.target.closest('.desktop-icon')) return;
+    desktopSelection.clear();
+    desktopLastSelected = '';
+    updateDesktopSelection();
+    hideDesktopMenu();
+    // Меню приложений — отдельная layer-shell поверхность. Клик по обоям
+    // не передаёт ей focus-out, поэтому закрываем меню явно мостом.
+    bridge({ t: 'menu-close' });
+  });
+  desktopLayer.addEventListener('contextmenu', e => {
+    if (e.target.closest('.desktop-icon')) return;
+    e.preventDefault();
+    bridge({ t: 'menu-close' });
+    showDesktopMenu(e.clientX, e.clientY, null);
+  });
+
+  // Рамка выделения, как в Windows: тянем по пустому месту, а значки,
+  // попавшие в прямоугольник, выделяются. Ctrl/Shift добавляют к выбору.
+  function startDesktopMarquee(event) {
+    if (event.button !== 0 || !desktopMode) return;
+    if (event.target.closest('.desktop-icon, .desktop-ctx, .desktop-hint')) return;
+    const layerRect = desktopLayer.getBoundingClientRect();
+    const startX = event.clientX - layerRect.left;
+    const startY = event.clientY - layerRect.top;
+    const base = (event.ctrlKey || event.metaKey)
+      ? new Set(desktopSelection) : new Set();
+    const box = document.createElement('div');
+    box.className = 'desktop-marquee';
+    desktopLayer.appendChild(box);
+    let moved = false;
+    const move = ev => {
+      const x = ev.clientX - layerRect.left;
+      const y = ev.clientY - layerRect.top;
+      const left = Math.min(startX, x);
+      const top = Math.min(startY, y);
+      const width = Math.abs(x - startX);
+      const height = Math.abs(y - startY);
+      if (width > 3 || height > 3) moved = true;
+      box.style.left = left + 'px';
+      box.style.top = top + 'px';
+      box.style.width = width + 'px';
+      box.style.height = height + 'px';
+      if (!moved) return;
+      desktopSelection = new Set(base);
+      desktopIconsEl.querySelectorAll('.desktop-icon').forEach(node => {
+        const r = node.getBoundingClientRect();
+        const hit = r.left < layerRect.left + left + width &&
+          r.right > layerRect.left + left &&
+          r.top < layerRect.top + top + height &&
+          r.bottom > layerRect.top + top;
+        if (hit) desktopSelection.add(node.dataset.path);
+      });
+      updateDesktopSelection();
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      box.remove();
+      desktopMarqueeMoved = moved;
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up, { once: true });
+  }
+  desktopLayer.addEventListener('pointerdown', startDesktopMarquee);
+
+  // Перетаскивание файлов из файлового менеджера и проводника.
+  async function desktopDrop(event) {
+    event.preventDefault();
+    document.body.classList.remove('desktop-drop-active');
+    desktopHintEl.hidden = true;
+    const dt = event.dataTransfer;
+    const internal = dt.getData('application/x-infinity-desktop-move');
+    if (internal && desktopDrag) {
+      const dx = event.clientX - desktopDrag.startX;
+      const dy = event.clientY - desktopDrag.startY;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+        desktopDrag.paths.forEach(path => {
+          const current = desktopPositions[path];
+          if (!current) return;
+          desktopPositions[path] = {
+            x: Math.max(0, Number(current.x) + dx),
+            y: Math.max(0, Number(current.y) + dy)
+          };
+        });
+        saveDesktopPrefs();
+        applyDesktopGeometry();
+      }
+      return;
+    }
+    const raw = dt.getData('application/x-infinity-paths');
+    let paths = [];
+    if (raw) {
+      try { paths = JSON.parse(raw); } catch (e) { paths = []; }
+    }
+    if (!paths.length) {
+      const text = dt.getData('text/plain');
+      if (text) paths = text.split(/\r?\n/).filter(Boolean);
+    }
+    if (paths && paths.length) {
+      const res = await postJson('/api/desktop/transfer', {
+        paths: paths,
+        move: !event.ctrlKey
+      }).catch(() => ({}));
+      await loadDesktop();
+      try {
+        if (typeof toast === 'function') {
+          toast(res && res.ok === false ? 'Не всё удалось переместить' : 'Готово');
+        }
+      } catch (e) { /* ignore */ }
+      return;
+    }
+    const files = Array.from(dt.files || []);
+    for (const file of files) {
+      try {
+        await fetch('/api/files/upload?dest=' + encodeURIComponent('~/Desktop') +
+          '&name=' + encodeURIComponent(file.name), {
+          method: 'POST', body: file
+        });
+      } catch (e) { /* ignore */ }
+    }
+    if (files.length) loadDesktop();
+  }
+
+  function bindDesktopDrop() {
+    ['dragenter', 'dragover'].forEach(name => {
+      desktopLayer.addEventListener(name, e => {
+        if (!desktopMode) return;
+        e.preventDefault();
+        const types = Array.from((e.dataTransfer && e.dataTransfer.types) || []);
+        if (types.indexOf('application/x-infinity-desktop-move') !== -1) {
+          document.body.classList.remove('desktop-drop-active');
+          desktopHintEl.hidden = true;
+          return;
+        }
+        document.body.classList.add('desktop-drop-active');
+        desktopHintEl.hidden = false;
+      });
+    });
+    ['dragleave', 'drop'].forEach(name => {
+      desktopLayer.addEventListener(name, e => {
+        if (name === 'drop') { desktopDrop(e); return; }
+        if (e.relatedTarget && desktopLayer.contains(e.relatedTarget)) return;
+        document.body.classList.remove('desktop-drop-active');
+        desktopHintEl.hidden = true;
+      });
+    });
+    desktopLayer.addEventListener('drop', e => e.preventDefault());
+  }
+  bindDesktopDrop();
+  window.addEventListener('resize', applyDesktopGeometry);
+
+  // ── Обои: картинка/видео/HTML, режимы и слайд-шоу ─────────────────
+  const wallpaperLayer = $('#wallpaperLayer');
+  const WALLPAPER_VIDEO_EXT = ['mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv'];
+  const WALLPAPER_HTML_EXT = ['html', 'htm'];
+  let slideshowTimer = 0;
+  let slideshowItems = [];
+  let slideshowIndex = 0;
+  let wallpaperEpoch = 0;
+  let wallpaperSig = '';
+
+  function wallpaperKind(path) {
+    const ext = String(path || '').split('.').pop().toLowerCase();
+    if (WALLPAPER_VIDEO_EXT.indexOf(ext) !== -1) return 'video';
+    if (WALLPAPER_HTML_EXT.indexOf(ext) !== -1) return 'html';
+    return 'image';
+  }
+
+  function wallpaperFileUrl(path) {
+    return '/api/wallpaper/file?path=' + encodeURIComponent(path || '');
+  }
+
+  function wallpaperHtmlUrl(path) {
+    return '/wallpaper-fs/' + String(path || '').replace(/^\/+/, '')
+      .split('/').map(encodeURIComponent).join('/');
+  }
+
+  function wallpaperPathOf(cfg) {
+    return String(((cfg.home || {}).desktop_wallpaper) ||
+      ((cfg.appearance || {}).wallpaper) || '').trim();
+  }
+
+  function wallpaperModeOf(cfg) {
+    return String(((cfg.appearance || {}).wallpaper_mode) || 'fill');
+  }
+
+  function wallpaperNum(value, lo, hi, dflt) {
+    const n = Number(value);
+    return Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : dflt));
+  }
+
+  function wallpaperModeImage(el, mode) {
+    const sizes = {
+      fill: 'cover', fit: 'contain', stretch: '100% 100%',
+      center: 'auto', repeat: 'auto', 'repeat-x': 'auto', 'repeat-y': 'auto'
+    };
+    const repeats = {
+      repeat: 'repeat', 'repeat-x': 'repeat-x', 'repeat-y': 'repeat-y'
+    };
+    el.style.backgroundSize = sizes[mode] || 'cover';
+    el.style.backgroundRepeat = repeats[mode] || 'no-repeat';
+    el.style.backgroundPosition = mode === 'repeat-x' ? 'center top'
+      : mode === 'repeat-y' ? 'left center' : 'center center';
+  }
+
+  function wallpaperModeVideo(el, mode) {
+    const fits = { fill: 'cover', fit: 'contain', stretch: 'fill', center: 'none' };
+    el.style.objectFit = fits[mode] || 'cover';
+  }
+
+  function makeWallpaperSlide(path, mode) {
+    const el = document.createElement('div');
+    el.className = 'wp-slide';
+    el.dataset.mode = mode;
+    el.style.backgroundImage = 'url("' + wallpaperFileUrl(path) + '")';
+    wallpaperModeImage(el, mode);
+    return el;
+  }
+
+  function stopSlideshow() {
+    if (slideshowTimer) clearInterval(slideshowTimer);
+    slideshowTimer = 0;
+    slideshowItems = [];
+    slideshowIndex = 0;
+  }
+
+  function clearWallpaper() {
+    wallpaperEpoch += 1;
+    stopSlideshow();
+    if (wallpaperLayer) wallpaperLayer.replaceChildren();
+  }
+
+  function preloadWallpaper(path) {
+    try {
+      const img = new Image();
+      img.src = wallpaperFileUrl(path);
+    } catch (e) { /* ignore */ }
+  }
+
+  function swapWallpaperSlide(el, transition, ms, animate) {
+    if (!wallpaperLayer) return;
+    const old = wallpaperLayer.querySelector('.wp-slide');
+    if (!animate || !old || ms <= 0) {
+      wallpaperLayer.replaceChildren(el);
+      el.style.opacity = '1';
+      return;
+    }
+    el.style.opacity = '0';
+    el.style.transition = 'none';
+    el.style.transform = transition === 'slide' ? 'translateX(100%)'
+      : transition === 'zoom' ? 'scale(1.08)' : 'none';
+    el.style.filter = transition === 'dissolve' ? 'blur(14px)' : 'none';
+    wallpaperLayer.appendChild(el);
+    void el.offsetWidth;
+    el.style.transition = 'opacity ' + ms + 'ms ease, transform ' + ms +
+      'ms cubic-bezier(.22,.61,.36,1), filter ' + ms + 'ms ease';
+    old.style.transition = 'opacity ' + ms + 'ms ease, transform ' + ms +
+      'ms ease, filter ' + ms + 'ms ease';
+    requestAnimationFrame(function () {
+      el.style.opacity = '1';
+      el.style.transform = 'none';
+      el.style.filter = 'none';
+      old.style.opacity = '0';
+      if (transition === 'slide') old.style.transform = 'translateX(-12%)';
+      else if (transition === 'zoom') old.style.transform = 'scale(.96)';
+      else if (transition === 'dissolve') old.style.filter = 'blur(14px)';
+    });
+    setTimeout(function () {
+      try { old.remove(); } catch (e) { /* ignore */ }
+    }, ms + 100);
+  }
+
+  function showStaticWallpaper(cfg) {
+    const path = wallpaperPathOf(cfg);
+    if (!wallpaperLayer || !path) return;
+    const kind = wallpaperKind(path);
+    const mode = wallpaperModeOf(cfg);
+    if (kind === 'video') {
+      const video = document.createElement('video');
+      video.className = 'wp-media';
+      video.dataset.mode = mode;
+      video.muted = true;
+      video.loop = true;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.src = wallpaperFileUrl(path);
+      wallpaperModeVideo(video, mode);
+      wallpaperLayer.replaceChildren(video);
+      const play = function () {
+        const p = video.play();
+        if (p && p.catch) p.catch(function () {});
+      };
+      video.addEventListener('canplay', play, { once: true });
+      play();
+    } else if (kind === 'html') {
+      const frame = document.createElement('iframe');
+      frame.className = 'wp-html';
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.setAttribute('scrolling', 'no');
+      frame.src = wallpaperHtmlUrl(path);
+      wallpaperLayer.replaceChildren(frame);
+    } else {
+      swapWallpaperSlide(makeWallpaperSlide(path, mode), 'fade', 0, false);
+    }
+  }
+
+  async function startWallpaperSlideshow(cfg) {
+    stopSlideshow();
+    const epoch = wallpaperEpoch;
+    const show = (cfg.appearance || {}).slideshow || {};
+    const mode = wallpaperModeOf(cfg);
+    const anim = (cfg.appearance || {}).animations !== false;
+    const transition = anim ? String(show.transition || 'fade') : 'fade';
+    const ms = anim ? wallpaperNum(show.transition_ms, 0, 5000, 900) : 0;
+    const interval = wallpaperNum(show.interval, 5, 86400, 300);
+    try {
+      const data = await api('/api/wallpapers');
+      if (epoch !== wallpaperEpoch) return;
+      slideshowItems = ((data && data.slideshow_items) || [])
+        .filter(function (item) {
+          return item && item.path && (item.kind || 'image') === 'image';
+        });
+    } catch (e) {
+      slideshowItems = [];
+    }
+    if (epoch !== wallpaperEpoch) return;
+    if (!slideshowItems.length) {
+      showStaticWallpaper(cfg);
+      return;
+    }
+    if (show.shuffle) {
+      for (let i = slideshowItems.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = slideshowItems[i];
+        slideshowItems[i] = slideshowItems[j];
+        slideshowItems[j] = tmp;
+      }
+    }
+    slideshowIndex = 0;
+    swapWallpaperSlide(makeWallpaperSlide(slideshowItems[0].path, mode),
+      'fade', 0, false);
+    if (slideshowItems.length < 2) return;
+    preloadWallpaper(slideshowItems[1].path);
+    slideshowTimer = setInterval(function () {
+      if (document.hidden || !slideshowItems.length) return;
+      slideshowIndex = (slideshowIndex + 1) % slideshowItems.length;
+      const item = slideshowItems[slideshowIndex];
+      preloadWallpaper(
+        slideshowItems[(slideshowIndex + 1) % slideshowItems.length].path);
+      swapWallpaperSlide(makeWallpaperSlide(item.path, mode),
+        transition, ms, ms > 0);
+    }, interval * 1000);
+  }
+
+  // C11: обои на рабочем столе. Смена — crossfade поверх базовых обоев.
+  const workspaceWall = $('#workspaceWall');
+  let workspaceWallPath = '';
+  window.infinityWorkspaceWallpaper = function (path, ms) {
+    if (!workspaceWall) return;
+    path = path || '';
+    if (!desktopMode || !path) {
+      workspaceWallPath = '';
+      const old = workspaceWall.querySelector('.ww-slide');
+      if (old) {
+        old.style.opacity = '0';
+        setTimeout(function () { workspaceWall.replaceChildren(); }, 250);
+      }
+      return;
+    }
+    if (path === workspaceWallPath) return;
+    workspaceWallPath = path;
+    const wait = Math.max(0, Number(ms) || 0);
+    const next = document.createElement('div');
+    next.className = 'ww-slide';
+    next.style.backgroundImage = 'url("' + wallpaperFileUrl(path) + '")';
+    const previous = workspaceWall.querySelector('.ww-slide');
+    if (!previous || wait <= 0) {
+      workspaceWall.replaceChildren(next);
+      return;
+    }
+    next.style.opacity = '0';
+    next.style.transition = 'none';
+    workspaceWall.appendChild(next);
+    void next.offsetWidth;
+    next.style.transition = 'opacity ' + wait + 'ms ease';
+    previous.style.transition = 'opacity ' + wait + 'ms ease';
+    requestAnimationFrame(function () {
+      next.style.opacity = '1';
+      previous.style.opacity = '0';
+    });
+    setTimeout(function () {
+      try { previous.remove(); } catch (e) { /* ignore */ }
+    }, wait + 100);
+  };
+
+  function applyWallpaper(cfg) {
+    if (!wallpaperLayer) return;
+    clearWallpaper();
+    wallpaperLayer.style.display = desktopMode ? 'block' : 'none';
+    if (!desktopMode) return;
+    const show = (cfg.appearance || {}).slideshow || {};
+    if (show.enabled) startWallpaperSlideshow(cfg);
+    else showStaticWallpaper(cfg);
+  }
+
+  function wallpaperSignature(cfg) {
+    const app = cfg.appearance || {};
+    const home = cfg.home || {};
+    return JSON.stringify({
+      desktop: !!home.desktop_only,
+      home_wallpaper: home.desktop_wallpaper || '',
+      wallpaper: app.wallpaper || '',
+      mode: app.wallpaper_mode || '',
+      slideshow: app.slideshow || {},
+      animations: app.animations !== false
+    });
+  }
+
+  function applyDesktopMode(cfg) {
+    const home = (cfg && cfg.home) || {};
+    desktopMode = !!home.desktop_only;
+    desktopIconsOn = home.desktop_icons !== false;
+    const packEnabled = !(cfg && cfg.appearance && cfg.appearance.icon_pack_files === false);
+    if (packEnabled !== desktopPackEnabled) {
+      desktopPackEnabled = packEnabled;
+      desktopSig = '';
+    }
+    document.body.classList.toggle('desktop-mode', desktopMode);
+    const topbar = $('#toolbar');
+    if (topbar) topbar.style.display = home.show_toolbar === false ? 'none' : '';
+    desktopLayer.hidden = !desktopMode;
+    if (!desktopMode) {
+      // Перерисовываем логотип один раз при возврате из режима рабочего стола.
+      renderLogo();
+      desktopIconsEl.replaceChildren();
+      desktopHintEl.hidden = true;
+      workspaceWallPath = '';
+      if (workspaceWall) workspaceWall.replaceChildren();
+      applyWallpaper(cfg);
+      return;
+    }
+    applyWallpaper(cfg);
+    // Если слой ещё не получил пуш (первый вход), берём активный стол.
+    if (desktopMode && !workspaceWallPath && home.workspace_wallpapers &&
+        Object.keys(home.workspace_wallpapers).length) {
+      api('/api/workspaces').then(function (ws) {
+        const path = (home.workspace_wallpapers || {})[String((ws && ws.active) || 1)];
+        if (path) window.infinityWorkspaceWallpaper(path, home.workspace_crossfade_ms || 700);
+      }).catch(function () { /* ignore */ });
+    }
+    if (desktopIconsOn) loadDesktop();
+    else desktopIconsEl.replaceChildren();
+  }
+
+  // ---- виджеты ----
+  if (window.InfinityWidgets) window.InfinityWidgets.init('#widgetRail');
+
+  // ---- запуск ----
+  (async function main() {
+    // A5: загрузчик не должен держать экран, если тема или список приложений
+    // не ответили. Через 4 с показываем рабочий стол в любом случае.
+    const loaderBail = setTimeout(() => $('#loader').classList.add('hidden'), 4000);
+    buildThemePop();
+    const cfg = await initTheme();
+    homeStamp = JSON.stringify(cfg.appearance || {}) + '|' + (cfg.theme || '') +
+      '|' + JSON.stringify(cfg.home || {});
+    markTheme(typeof currentThemeId === 'function' ? currentThemeId() : 'light');
+    $('#subtitle').textContent = (cfg.home && cfg.home.subtitle) || 'Рабочее пространство — запускайте приложения и работайте';
+    try {
+      apps = await loadApps();
+      render(cfg);
+    } catch (e) {
+      $('#stats').textContent = 'Не удалось загрузить список приложений';
+    }
+    applyDesktopMode(cfg);
+    wallpaperSig = wallpaperSignature(cfg);
+    // Закрепление приложений приходит пушем (server → ui.py → сюда). Раньше
+    // главная узнавала о нём только на минутном опросе, и новый значок
+    // появлялся с заметной задержкой. Обновляем только при смене конфига,
+    // чтобы пуш темы не пересобирал карточки без необходимости.
+    let lastFullCfg = cfg;
+    const shellApplyTheme = window.infinityApplyTheme;
+    window.infinityApplyTheme = function (theme, next) {
+      if (typeof shellApplyTheme === 'function') shellApplyTheme(theme, next);
+      if (next && typeof next === 'object' && apps && apps.length) {
+        const stamp = JSON.stringify(next.appearance || {}) + '|' +
+          (next.theme || '') + '|' + JSON.stringify(next.home || {});
+        if (stamp === homeStamp) return;
+        homeStamp = stamp;
+        lastFullCfg = next;
+        try {
+          render(next);
+          applyDesktopMode(next);
+        } catch (e) { /* ignore */ }
+      }
+    };
+    // Лёгкий пуш закреплённых: приходит из shell при /api/config/pin. Не
+    // переприменяем тему — только пересобираем карточки закреплённых, иначе
+    // каждое закрепление вызывало лишнюю перерисовку рабочего стола.
+    window.infinityPinned = function (ids) {
+      if (!Array.isArray(ids) || !apps || !apps.length || !lastFullCfg) return;
+      const next = Object.assign({}, lastFullCfg, {
+        home: Object.assign({}, lastFullCfg.home, { pinned: ids })
+      });
+      lastFullCfg = next;
+      homeStamp = JSON.stringify(next.appearance || {}) + '|' +
+        (next.theme || '') + '|' + JSON.stringify(next.home || {});
+      try { render(next); } catch (e) { /* ignore */ }
+    };
+    // 3.3: FileMonitor в оболочке присылает изменение сразу; редкий скан
+    // остаётся страховкой (сетевые/чужие ФС не всегда шлют inotify).
+    window.infinityDesktopRefresh = loadDesktop;
+    setInterval(() => { if (desktopMode && !document.hidden) loadDesktop(); }, 60000);
+    // A5: тема/обои/конфиг приходят пушем из ui.py (FileMonitor +
+    // infinityConfigChanged). Опрос — только редкий fallback ≥120 с.
+    window.infinityConfigChanged = async function () {
+      if (document.hidden) return;
+      try {
+        const next = await api('/api/config');
+        homeStamp = JSON.stringify(next.appearance || {}) + '|' +
+          (next.theme || '') + '|' + JSON.stringify(next.home || {});
+        wallpaperSig = wallpaperSignature(next);
+        lastFullCfg = next;
+        applyThemeAndLook(next, next.theme);
+        render(next);
+        if (!!(next.home && next.home.desktop_only) !== desktopMode) {
+          applyDesktopMode(next);
+        } else {
+          applyWallpaper(next);
+        }
+      } catch (e) { /* ignore */ }
+    };
+    let homePaused = false;
+    window.infinityHomePause = function (paused) {
+      paused = !!paused;
+      if (paused === homePaused) return;
+      homePaused = paused;
+      if (paused) {
+        if (slideshowTimer) {
+          clearInterval(slideshowTimer);
+          slideshowTimer = 0;
+        }
+        if (wallpaperLayer) {
+          wallpaperLayer.querySelectorAll('video').forEach(function (video) {
+            try { video.pause(); } catch (e) { /* ignore */ }
+          });
+        }
+      } else if (lastFullCfg && typeof applyWallpaper === 'function') {
+        applyWallpaper(lastFullCfg);
+      }
+    };
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const next = await api('/api/config');
+        const stamp = JSON.stringify(next.appearance || {}) + '|' + (next.theme || '') +
+          '|' + JSON.stringify(next.home || {});
+        if (stamp === homeStamp) return;
+        homeStamp = stamp;
+        applyThemeAndLook(next, next.theme);
+        render(next);
+        applyDesktopMode(next);
+      } catch (e) { /* ignore */ }
+    }, 120000);
+    // Обои меняются из мини-приложения; пуш приходит сразу, fallback — 120 с.
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const next = await api('/api/config');
+        const sig = wallpaperSignature(next);
+        if (sig === wallpaperSig) return;
+        wallpaperSig = sig;
+        lastFullCfg = next;
+        if (!!(next.home && next.home.desktop_only) !== desktopMode) {
+          applyDesktopMode(next);
+        } else {
+          applyWallpaper(next);
+        }
+      } catch (e) { /* ignore */ }
+    }, 120000);
+    document.fonts.ready.then(renderLogo);
+    clearTimeout(loaderBail);
+    $('#loader').classList.add('hidden');
+  })();
+})();
+</script>
+  <script>
+(function () {
+  const box = document.getElementById('oobe');
+  if (!box) return;
+  function close() { box.hidden = true; }
+  function finish(skip) {
+    const payload = {
+      theme: (document.getElementById('oobeTheme') || {}).value || '',
+      file_index: !skip && !!(document.getElementById('oobeIndex') || {}).checked,
+      clipboard: !skip && !!(document.getElementById('oobeClipboard') || {}).checked
+    };
+    fetch('/api/oobe', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).catch(function () {}).then(close);
+  }
+  fetch('/api/oobe').then(function (r) { return r.json(); }).then(function (st) {
+    if (!st || st.done) return;
+    box.hidden = false;
+    const done = document.getElementById('oobeDone');
+    const skip = document.getElementById('oobeSkip');
+    if (done) done.addEventListener('click', function () { finish(false); });
+    if (skip) skip.addEventListener('click', function () { finish(true); });
+  }).catch(function () {});
+})();
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

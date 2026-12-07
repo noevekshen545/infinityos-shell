@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+      <stop offset="0%" stop-color="#171728"/>
+      <stop offset="55%" stop-color="#0d0d16"/>
+      <stop offset="100%" stop-color="#06060a"/>
+    </radialGradient>
+    <linearGradient id="inf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7ce7ff"/>
+      <stop offset="50%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#ff5cc8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <g transform="translate(960 480) scale(5.6) translate(-60 -40)" opacity="0.95">
+    <path d="M 20 40 C 20 16, 42 16, 60 40 C 78 64, 100 64, 100 40 C 100 16, 78 16, 60 40 C 42 64, 20 64, 20 40 Z"
+          fill="none" stroke="url(#inf)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="960" y="800" text-anchor="middle" font-family="DejaVu Sans, sans-serif"
+        font-size="86" font-weight="300" letter-spacing="26" fill="#e6e6f0">INFINITY OS</text>
+</svg>

@@ -1,0 +1,11 @@
+# InfinityOS security centre: the live user may run these audit and access
+# commands without a password prompt. The list is deliberately narrow.
+Cmnd_Alias INFINITYOS_SECURITY = \
+    /usr/bin/freshclam --stdout, \
+    /usr/bin/lynis audit system --quick --no-colors, \
+    /usr/bin/aa-enforce *, \
+    /usr/bin/aa-complain *, \
+    /usr/bin/aa-disable *, \
+    /usr/bin/systemctl reload apparmor
+
+%wheel ALL=(root) NOPASSWD: INFINITYOS_SECURITY

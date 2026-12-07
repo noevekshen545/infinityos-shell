@@ -1,0 +1,16 @@
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=5
+GRUB_TIMEOUT_STYLE=menu
+GRUB_DISTRIBUTOR="Infinity OS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 zswap.enabled=0"
+GRUB_CMDLINE_LINUX=""
+
+GRUB_PRELOAD_MODULES="part_gpt part_msdos"
+
+GRUB_GFXMODE=1920x1080,1366x768,auto
+GRUB_GFXPAYLOAD_LINUX=keep
+GRUB_THEME="/usr/share/grub/themes/infinityos/theme.txt"
+GRUB_BACKGROUND="/usr/share/grub/themes/infinityos/background.png"
+
+GRUB_DISABLE_RECOVERY=false
+GRUB_DISABLE_OS_PROBER=false

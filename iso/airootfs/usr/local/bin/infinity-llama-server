@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+"""Start llama-server from the saved AI tab settings for systemd."""
+import sys
+
+sys.path.insert(0, "/usr/lib/infinityos")
+
+from shell import agent  # noqa: E402
+
+raise SystemExit(agent.run_engine_foreground())

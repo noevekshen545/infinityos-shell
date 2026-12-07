@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Заметки
+Comment=Личная библиотека заметок
+Exec=infinity-open --app notes
+Icon=infinity-notes
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/markdown;text/x-markdown;
+StartupWMClass=infinity-notes
+Keywords=notes;заметки;текст;

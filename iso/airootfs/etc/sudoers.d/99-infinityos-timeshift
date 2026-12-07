@@ -1,0 +1,6 @@
+# Timeshift operations for the InfinityOS snapshots app.
+#
+# The helper only exposes a fixed list of Timeshift actions (status, list,
+# configure, create, delete, restore, check, log) and validates every
+# argument.  Keep the allow-list narrow: the app never needs full root.
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/infinityos-timeshift *

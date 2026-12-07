@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Privileged helper for InfinityOS Plymouth boot-splash themes.
+
+Only the built-in themes listed in /usr/share/infinityos/splash/themes.json
+are accepted.  Applying a theme writes Theme= in plymouthd.conf, rebuilds every
+initramfs and verifies that the selected theme reached the image.  The actual
+rebuild runs in a detached worker; `status` reports its job state so the shell
+never blocks for several minutes.
+"""
+from __future__ import annotations
+
+import configparser
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+THEMES_DIR = Path("/usr/share/plymouth/themes")
+CONF = Path("/etc/plymouth/plymouthd.conf")
+REGISTRY = Path("/usr/share/infinityos/splash/themes.json")
+STATE_DIR = Path("/var/lib/infinityos/splash")
+JOB = STATE_DIR / "job.json"
+PREVIOUS = STATE_DIR / "previous"
+BACKUP_DIR = STATE_DIR / "backup"
+LOG = Path("/var/log/infinityos-splash.log")
+LOCK = Path("/run/infinityos-splash.lock")
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
+DEFAULT = "infinityos"
+SAFE = "text"
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def emit(value, code=0):
+    print(json.dumps(value, ensure_ascii=False))
+    return code
+
+
+def fail(message, code=1, **extra):
+    value = {"ok": False, "error": str(message)}
+    value.update(extra)
+    return emit(value, code)
+
+
+def log(line: str) -> None:
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a", encoding="utf-8") as handle:
+            handle.write(f"[{now()}] {line}\n")
+    except OSError:
+        pass
+
+
+def is_live() -> bool:
+    if Path("/run/archiso/bootmnt").is_dir():
+        return True
+    try:
+        cmdline = Path("/proc/cmdline").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        cmdline = ""
+    return "archisobasedir=" in cmdline or "infinityos.live=1" in cmdline
+
+
+def registry() -> list[dict]:
+    try:
+        data = json.loads(REGISTRY.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    items = data.get("themes") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    result = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        theme_id = str(item.get("id") or "")
+        if ID_RE.fullmatch(theme_id) and (THEMES_DIR / theme_id).is_dir():
+            result.append(item)
+    return result
+
+
+def current_theme() -> str:
+    parser = configparser.ConfigParser()
+    try:
+        parser.read(CONF)
+    except (OSError, configparser.Error):
+        return ""
+    return (parser.get("Daemon", "Theme", fallback="") or "").strip()
+
+
+def theme_path(theme_id: str) -> Path:
+    if not ID_RE.fullmatch(theme_id):
+        raise ValueError("invalid theme id")
+    if theme_id not in {str(item.get("id")) for item in registry()}:
+        raise ValueError("theme is not built in")
+    path = THEMES_DIR / theme_id
+    if not path.is_dir() or path.is_symlink():
+        raise ValueError("theme directory is missing or a symlink")
+    if not (path / f"{theme_id}.plymouth").is_file():
+        raise ValueError("theme metadata is missing")
+    return path
+
+
+def read_job() -> dict:
+    try:
+        value = json.loads(JOB.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_json(path: Path, value: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def free_bytes() -> int:
+    try:
+        return shutil.disk_usage("/boot").free
+    except OSError:
+        try:
+            return shutil.disk_usage("/").free
+        except OSError:
+            return 0
+
+
+def preflight() -> None:
+    if is_live():
+        raise RuntimeError("available after installation")
+    for command in ("plymouth-set-default-theme", "mkinitcpio"):
+        if shutil.which(command) is None:
+            raise RuntimeError(f"{command} is missing")
+    if not any(Path("/etc/mkinitcpio.d").glob("*.preset")):
+        raise RuntimeError("no mkinitcpio presets")
+    # mkinitcpio writes a temporary image when /boot has 1.25x the current size.
+    images = list(Path("/boot").glob("initramfs-*.img"))
+    current = sum(image.stat().st_size for image in images if image.is_file())
+    if current > 0 and free_bytes() < current + current // 4 + 64 * 1024 * 1024:
+        raise RuntimeError("not enough free space in /boot for an initramfs rebuild")
+    if Path("/var/lib/pacman/db.lck").exists():
+        raise RuntimeError("pacman is running")
+
+
+def verify(theme_id: str) -> None:
+    images = list(Path("/boot").glob("initramfs-*.img"))
+    if not images:
+        return
+    wanted = f"usr/share/plymouth/themes/{theme_id}/{theme_id}.script"
+    lsinitcpio = shutil.which("lsinitcpio")
+    if lsinitcpio is None:
+        return
+    for image in images:
+        result = subprocess.run(
+            [lsinitcpio, str(image)], capture_output=True, text=True, timeout=120,
+            errors="replace",
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"cannot read {image.name}")
+        if wanted not in result.stdout:
+            raise RuntimeError(f"{image.name} does not contain {theme_id}")
+
+
+def apply_now(theme_id: str) -> None:
+    theme_path(theme_id)
+    preflight()
+
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup = BACKUP_DIR / f"plymouthd.conf.{stamp}"
+    try:
+        shutil.copy2(CONF, backup)
+    except OSError:
+        backup = None
+    previous = current_theme()
+    if previous and previous != theme_id:
+        PREVIOUS.write_text(previous + "\n", encoding="utf-8")
+
+    try:
+        result = subprocess.run(
+            ["plymouth-set-default-theme", theme_id],
+            capture_output=True, text=True, timeout=60, errors="replace",
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stdout + result.stderr).strip() or "plymouth-set-default-theme failed")
+        if current_theme() != theme_id:
+            raise RuntimeError("Theme= was not written")
+        result = subprocess.run(
+            ["mkinitcpio", "-P"], capture_output=True, text=True, timeout=900,
+            errors="replace",
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stdout + result.stderr)[-4000:] or "mkinitcpio failed")
+        verify(theme_id)
+    except Exception as error:  # noqa: BLE001 - rollback below
+        rollback_ok = False
+        if backup and backup.exists():
+            try:
+                shutil.copy2(backup, CONF)
+                rebuild = subprocess.run(
+                    ["mkinitcpio", "-P"], capture_output=True, text=True,
+                    timeout=900, errors="replace",
+                )
+                rollback_ok = rebuild.returncode == 0
+            except Exception:  # noqa: BLE001
+                rollback_ok = False
+        log(f"apply theme={theme_id} prev={previous} failed: {error} rollback={rollback_ok}")
+        suffix = " (previous theme restored)" if rollback_ok else " (rollback failed)"
+        raise RuntimeError(f"{error}{suffix}") from error
+
+    log(f"apply theme={theme_id} prev={previous} ok")
+
+
+def worker(theme_id: str) -> None:
+    with LOCK.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        write_json(JOB, {
+            "active": True, "phase": "rebuilding initramfs",
+            "theme": theme_id, "started": now(), "ok": None,
+        })
+        code = 0
+        message = ""
+        try:
+            apply_now(theme_id)
+        except Exception as error:  # noqa: BLE001 - reported through the job file
+            code = 6
+            message = str(error)
+        finally:
+            job = read_job()
+            job["active"] = False
+            job["finished"] = now()
+            job["ok"] = code == 0
+            if code != 0:
+                job["error"] = message or job.get("error") or "theme apply failed"
+            write_json(JOB, job)
+
+
+def cmd_status():
+    themes = []
+    selected = current_theme()
+    for item in registry():
+        theme_id = str(item.get("id"))
+        themes.append({
+            **item,
+            "installed": (THEMES_DIR / theme_id).is_dir(),
+            "current": theme_id == selected,
+        })
+    job = read_job()
+    return emit({
+        "ok": True,
+        "current": selected,
+        "selected": selected,
+        "default": DEFAULT,
+        "safe": SAFE,
+        "live": is_live(),
+        "can_apply": not is_live(),
+        "themes": themes,
+        "job": job,
+        "free_bytes": free_bytes(),
+    })
+
+
+def cmd_list():
+    return emit({"ok": True, "themes": registry(), "current": current_theme()})
+
+
+def cmd_apply(theme_id: str, confirm: bool):
+    if os.geteuid() != 0:
+        return fail("root required", 5)
+    if not confirm:
+        return fail("--confirm is required", 2)
+    if is_live():
+        return fail("available after installation", 4, live=True)
+    try:
+        theme_path(theme_id)
+        preflight()
+    except Exception as error:  # noqa: BLE001
+        return fail(str(error), 3)
+    job = read_job()
+    if job.get("active"):
+        return fail("another splash job is running", 8)
+    try:
+        JOB.parent.mkdir(parents=True, exist_ok=True)
+        write_json(JOB, {
+            "active": True, "phase": "starting", "theme": theme_id,
+            "started": now(), "ok": None,
+        })
+        subprocess.Popen(
+            [sys.executable, __file__, "_worker", theme_id],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError as error:
+        return fail(str(error), 6)
+    return emit({"ok": True, "accepted": True, "theme": theme_id,
+                 "job": read_job()})
+
+
+def cmd_rollback(confirm: bool):
+    if os.geteuid() != 0:
+        return fail("root required", 5)
+    if not confirm:
+        return fail("--confirm is required", 2)
+    try:
+        theme_id = PREVIOUS.read_text(encoding="utf-8").strip()
+    except OSError:
+        theme_id = DEFAULT
+    if not theme_id:
+        theme_id = DEFAULT
+    return cmd_apply(theme_id, True)
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        return fail("usage: infinityos-splash <status|list|apply|reset|rollback>", 2)
+    action = argv[1]
+    if action == "status":
+        return cmd_status()
+    if action == "list":
+        return cmd_list()
+    if action == "apply":
+        if len(argv) < 3:
+            return fail("theme id required", 2)
+        return cmd_apply(argv[2], "--confirm" in argv[3:])
+    if action == "reset":
+        return cmd_apply(DEFAULT, "--confirm" in argv[2:])
+    if action == "rollback":
+        return cmd_rollback("--confirm" in argv[2:])
+    if action == "_worker":
+        if len(argv) < 3:
+            return 2
+        worker(argv[2])
+        return 0
+    return fail("unknown action", 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Infinity OS — книги
+Comment=Открыть книгу во встроенном читателе
+Exec=infinity-open --open-file %f
+Icon=infinity-books
+Terminal=false
+NoDisplay=true
+MimeType=application/epub+zip;application/x-fictionbook+xml;application/pdf;application/x-mobipocket-ebook;application/vnd.amazon.ebook;image/vnd.djvu;application/x-cbz;
+StartupWMClass=infinity-books

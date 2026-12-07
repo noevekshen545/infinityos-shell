@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=InfinityOS Aurora
+Description=InfinityOS Aurora boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/infinityos-aurora
+ScriptFile=/usr/share/plymouth/themes/infinityos-aurora/infinityos-aurora.script

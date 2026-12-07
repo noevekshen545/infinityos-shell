@@ -1,0 +1,75 @@
+# Infinity OS — тёмная стеклянная тема GRUB
+
+desktop-image: "background.png"
+desktop-color: "#06060a"
+desktop-image-scale-method: "stretch"
+title-text: ""
+
++ image {
+    left = 700
+    top = 92
+    width = 520
+    height = 280
+    file = "logo.png"
+}
+
++ label {
+    left = 0
+    top = 374
+    width = 1920
+    align = "center"
+    text = "INFINITY OS"
+    color = "#e6e6f0"
+}
+
++ label {
+    left = 0
+    top = 406
+    width = 1920
+    align = "center"
+    text = "Загрузка системы"
+    color = "#7c879f"
+}
+
++ boot_menu {
+    left = 510
+    top = 472
+    width = 900
+    height = 300
+    item_height = 42
+    item_padding = 12
+    item_spacing = 6
+    item_color = "#a7b0c8"
+    selected_item_color = "#ffffff"
+    scrollbar = false
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 510
+    top = 822
+    width = 900
+    height = 8
+    show_text = false
+    fg_color = "#8b5cf6"
+    bg_color = "#141a2a"
+    border_color = "#2a3247"
+}
+
++ label {
+    left = 0
+    top = 862
+    width = 1920
+    align = "center"
+    text = "↑/↓ — выбор   ·   Enter — загрузка   ·   e — параметры"
+    color = "#6d7488"
+}
+
++ label {
+    left = 0
+    top = 900
+    width = 1920
+    align = "center"
+    text = "Infinity OS"
+    color = "#8b5cf6"
+}

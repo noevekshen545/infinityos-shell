@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Блокнот
+Name[en]=Notepad
+Name[ru]=Блокнот
+Comment=Текст и Markdown в минималистичном редакторе
+Comment[en]=Plain text and Markdown in a minimal editor
+Comment[ru]=Текст и Markdown в минималистичном редакторе
+Exec=infinity-open --app notepad %f
+Icon=infinity-notepad
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;text/markdown;text/x-markdown;
+StartupWMClass=infinity-notepad
+Keywords=notepad;text;markdown;editor;блокнот;текст;маркдаун;заметки;

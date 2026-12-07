@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Install - InfinityOS">
+  <title>Install - InfinityOS</title>
+  <defs>
+    <linearGradient id="bg-install" x1="14" y1="8" x2="114" y2="122" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0a111d"/>
+      <stop offset="1" stop-color="#111b2b"/>
+    </linearGradient>
+    <linearGradient id="accent-install" x1="22" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67d7e8" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#2f9fbd" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="glow-install" cx=".5" cy=".42" r=".55">
+      <stop stop-color="#67d7e8" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#67d7e8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spec-install" cx=".3" cy=".2" r=".62">
+      <stop stop-color="#ffffff" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots-install" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r=".8" fill="#ffffff" fill-opacity=".05"/>
+    </pattern>
+    <clipPath id="card-install">
+      <rect x="4" y="4" width="120" height="120" rx="28"/>
+    </clipPath>
+    <filter id="shadow-install" x="-35%" y="-35%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#020610" flood-opacity=".55"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#card-install)">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg-install)"/>
+    <path d="M4 94 94 4h30v28L30 124H4Z" fill="url(#accent-install)" opacity=".11"/>
+    <ellipse cx="64" cy="58" rx="60" ry="54" fill="url(#glow-install)"/>
+    <rect x="4" y="4" width="120" height="120" fill="url(#dots-install)"/>
+    <ellipse cx="38" cy="24" rx="54" ry="30" fill="url(#spec-install)"/>
+  </g>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
+  <g fill="none" stroke="#f2f7ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#shadow-install)">
+
+    <path d="M64 28v36M52 52l12 12 12-12" stroke="#67d7e8" stroke-width="6"/>
+    <path d="M32 74h64v14a6 6 0 0 1-6 6H38a6 6 0 0 1-6-6Z" fill="#f2f7ff" fill-opacity=".08"/>
+    <circle cx="44" cy="84" r="3.5" fill="#67d7e8" stroke="none"/>
+    <path d="M56 84h22" opacity=".65" stroke-width="5"/>
+  </g>
+</svg>

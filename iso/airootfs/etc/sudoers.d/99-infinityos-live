@@ -1,0 +1,26 @@
+# Live-сессия Infinity OS.
+#
+# В установленной системе этот файл удаляет infinityos-postinstall.sh, а sudo
+# настраивает Calamares через /etc/sudoers.d/10-installer (%wheel ALL=(ALL) ALL).
+#
+# Здесь намеренно НЕТ ALL. Оболочка получает root только для перечисленных
+# абсолютных путей и аргументов. Это не даёт уязвимости в веб-интерфейсе или
+# агенте превратиться в полный root: список покрывает ровно те операции,
+# которые выполняют system.py и docker.py.
+Defaults env_keep += "WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP QT_QPA_PLATFORM LANG LANGUAGE"
+
+Cmnd_Alias INFINITYOS_LIVE = \
+    /usr/bin/timedatectl set-timezone *, \
+    /usr/bin/hostnamectl set-hostname *, \
+    /usr/bin/localectl set-locale *, \
+    /usr/bin/powerprofilesctl set *, \
+    /usr/bin/bluetoothctl power *, \
+    /usr/bin/pacman -Syu --noconfirm, \
+    /usr/bin/dockerd *, \
+    /opt/infinityos/docker/dockerd *, \
+    /usr/bin/kill -TERM *, \
+    /usr/bin/pkill -TERM -f dockerd, \
+    /usr/bin/chmod 0666 /home/*, \
+    /usr/bin/calamares
+
+%wheel ALL=(root) NOPASSWD: INFINITYOS_LIVE

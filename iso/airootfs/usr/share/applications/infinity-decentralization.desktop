@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Infinity Social
+Name[ru]=Infinity Social
+Comment=P2P friends, chat, feed and games without a server
+Comment[ru]=P2P-друзья, чат, лента и игры без сервера
+Exec=infinity-open --app decentralization
+Icon=infinity-decentralization
+Terminal=false
+Categories=Network;Chat;Game;Utility;
+StartupWMClass=infinity-decentralization
+Keywords=decentralization;decentralized;p2p;social;chat;friends;messenger;games;invite;chain;mesh;webRTC;децентрализация;друзья;чат;игры;приглашение;цепочка;

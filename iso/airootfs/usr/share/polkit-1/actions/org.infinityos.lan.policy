@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>InfinityOS</vendor>
+  <vendor_url>https://infinityos.local</vendor_url>
+
+  <action id="org.infinityos.lan.manage">
+    <description>Manage the InfinityOS virtual LAN</description>
+    <description xml:lang="ru">Управление виртуальной локальной сетью InfinityOS</description>
+    <message>Infinity Social needs permission to create and configure the virtual LAN interface for local games.</message>
+    <message xml:lang="ru">Infinity Social требуется разрешение на создание и настройку виртуального сетевого интерфейса для локальных игр.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/infinity-lan-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+</policyconfig>

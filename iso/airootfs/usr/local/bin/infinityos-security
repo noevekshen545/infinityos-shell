@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+"""Privileged helper for the InfinityOS Security Center.
+
+Only the fixed actions below are exposed.  Each argument is validated here
+before a command runs; the web UI never supplies a raw command line.  The
+helper is called through the narrow sudoers rule in
+/etc/sudoers.d/99-infinityos-security.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+LOG_PATH = "/var/log/infinityos-security.log"
+RKHUNTER_LOG = "/var/log/infinityos-rkhunter.log"
+RKHUNTER_REPORT = "/var/lib/infinityos/security/rootkits.json"
+USB_POLICY = "/etc/usbguard/rules.conf"
+ONACCESS_QUARANTINE = "/var/lib/infinityos/security/onaccess-quarantine"
+ONACCESS_DB = ("/var/lib/clamav/main.cvd", "/var/lib/clamav/main.cld",
+               "/var/lib/clamav/daily.cvd", "/var/lib/clamav/daily.cld")
+
+
+def emit(payload, code=0):
+    print(json.dumps(payload, ensure_ascii=False))
+    return code
+
+
+def problem(message, **extra):
+    payload = {"ok": False, "error": str(message)}
+    payload.update(extra)
+    return payload
+
+
+def fail(message, code=1, **extra):
+    return emit(problem(message, **extra), code)
+
+
+def log(message):
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(LOG_PATH, "a", encoding="utf-8") as handle:
+            handle.write("[%s] %s\n" % (stamp, message))
+    except OSError:
+        pass
+
+
+def run(args, timeout=120):
+    try:
+        proc = subprocess.run(
+            list(args),
+            capture_output=True,
+            timeout=max(3, int(timeout)),
+            text=True,
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc), "output": "", "stdout": ""}
+    output = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        return {"ok": False, "error": output or ("exit %d" % proc.returncode),
+                "output": output, "stdout": proc.stdout or ""}
+    return {"ok": True, "output": output, "stdout": proc.stdout or ""}
+
+
+def service_state(unit):
+    active = run(["systemctl", "is-active", unit], timeout=8)
+    enabled = run(["systemctl", "is-enabled", unit], timeout=8)
+    return {
+        "active": (active.get("stdout") or "").strip() == "active",
+        "enabled": (enabled.get("stdout") or "").strip() == "enabled",
+        "state": (active.get("stdout") or "").strip() or "unknown",
+    }
+
+
+def read_text(path, fallback=""):
+    try:
+        return open(path, "r", encoding="utf-8", errors="replace").read()
+    except OSError:
+        return fallback
+
+
+def read_json(path, fallback):
+    try:
+        value = json.loads(read_text(path) or "null")
+    except ValueError:
+        return fallback
+    return fallback if value is None else value
+
+
+# ---------------------------------------------------------------- rootkits
+def rkhunter_version():
+    exe = shutil.which("rkhunter")
+    if not exe:
+        return {"installed": False, "version": "", "path": ""}
+    result = run([exe, "--version"], timeout=10)
+    first = (result.get("output") or "").strip().splitlines()
+    return {"installed": True, "version": first[0].strip() if first else "",
+            "path": exe}
+
+
+BENIGN_WARNINGS = (
+    "has been replaced by a script: /usr/bin/egrep",
+    "has been replaced by a script: /usr/bin/fgrep",
+    "has been replaced by a script: /usr/bin/ldd",
+    "No running system logging daemon has been found",
+    "No system startup files found",
+)
+
+
+def _rkhunter_warnings(text):
+    warnings = []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line.startswith("Warning:") or line.startswith("WARNING:"):
+            if any(part in line for part in BENIGN_WARNINGS):
+                continue
+            if line not in warnings:
+                warnings.append(line[:400])
+    return warnings
+
+
+def rkhunter_status():
+    info = rkhunter_version()
+    report = read_json(RKHUNTER_REPORT, {})
+    log_lines = read_text(RKHUNTER_LOG, "").splitlines()
+    return {
+        "ok": True,
+        **info,
+        "last": {"time": float(report.get("time") or 0),
+                 "warnings": int(report.get("warnings") or 0)} if report else {},
+        "warnings": report.get("warning_lines") or [],
+        "log": log_lines[-60:],
+        "baseline": os.path.isfile("/var/lib/rkhunter/db/rkhunter.dat"),
+    }
+
+
+def rkhunter_scan():
+    info = rkhunter_version()
+    if not info["installed"]:
+        return problem("rkhunter не установлен")
+    os.makedirs(os.path.dirname(RKHUNTER_REPORT), exist_ok=True)
+    if not os.path.isfile("/var/lib/rkhunter/db/rkhunter.dat"):
+        run(["rkhunter", "--propupd", "--nocolors"], timeout=300)
+    log("rkhunter scan started")
+    result = run([
+        "rkhunter", "--check", "--skip-keypress", "--nocolors", "--rwo",
+        "--logfile", RKHUNTER_LOG,
+    ], timeout=1800)
+    output = result.get("output") or ""
+    warnings = _rkhunter_warnings(output)
+    report = {
+        "time": time.time(),
+        "warnings": len(warnings),
+        "warning_lines": warnings[:120],
+        "ok_run": bool(result.get("ok")),
+        "error": "" if result.get("ok") else (result.get("error") or "")[-800:],
+    }
+    try:
+        with open(RKHUNTER_REPORT, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, ensure_ascii=False, indent=2)
+        os.chmod(RKHUNTER_REPORT, 0o644)
+    except OSError:
+        pass
+    log("rkhunter scan finished: %d warnings" % len(warnings))
+    if not result.get("ok") and not warnings:
+        return problem(result.get("error") or "rkhunter завершился с ошибкой",
+                       output=output[-2000:])
+    return {"ok": True, "time": report["time"], "warnings": len(warnings),
+            "warning_lines": warnings[:120], "output": output[-2000:]}
+
+
+def rkhunter_update():
+    if not shutil.which("rkhunter"):
+        return problem("rkhunter не установлен")
+    log("rkhunter update")
+    result = run(["rkhunter", "--update", "--nocolors"], timeout=300)
+    return {"ok": bool(result.get("ok")),
+            "output": (result.get("output") or "")[-2000:],
+            "error": "" if result.get("ok") else result.get("error") or ""}
+
+
+# ---------------------------------------------------------------- usbguard
+def _parse_usbguard(text):
+    devices = []
+    pattern = re.compile(
+        r"^(\d+):\s+(allow|block)\s+id\s+([0-9a-fA-F]{4}:[0-9a-fA-F]{4})\s*(.*)$")
+    for line in (text or "").splitlines():
+        match = pattern.match(line.strip())
+        if not match:
+            continue
+        rest = match.group(4) or ""
+        serial = re.search(r'serial\s+"([^"]*)"', rest)
+        name = re.search(r'name\s+"([^"]*)"', rest)
+        devices.append({
+            "id": int(match.group(1)),
+            "state": match.group(2),
+            "vendor_product": match.group(3),
+            "serial": serial.group(1) if serial else "",
+            "name": name.group(1) if name else "",
+        })
+    return devices
+
+
+def usbguard_status():
+    installed = bool(shutil.which("usbguard"))
+    state = service_state("usbguard.service")
+    devices = []
+    if installed:
+        result = run(["usbguard", "list-devices"], timeout=15)
+        if result.get("ok"):
+            devices = _parse_usbguard(result.get("stdout") or "")
+    allowed = sum(1 for item in devices if item["state"] == "allow")
+    blocked = sum(1 for item in devices if item["state"] == "block")
+    policy_lines = [line for line in read_text(USB_POLICY).splitlines()
+                    if line.strip() and not line.strip().startswith("#")]
+    return {
+        "ok": True,
+        "installed": installed,
+        "active": state["active"],
+        "enabled": state["enabled"],
+        "state": state["state"],
+        "policy": bool(policy_lines),
+        "rules": len(policy_lines),
+        "devices": devices[:40],
+        "count": len(devices),
+        "allowed": allowed,
+        "blocked": blocked,
+    }
+
+
+def usbguard_generate():
+    if not shutil.which("usbguard"):
+        return problem("USBGuard не установлен")
+    log("usbguard generate policy")
+    result = run(["usbguard", "generate-policy"], timeout=60)
+    if not result.get("ok"):
+        return problem(result.get("error") or "не удалось сгенерировать политику",
+                       output=(result.get("output") or "")[-1000:])
+    policy = result.get("stdout") or ""
+    if not policy.strip():
+        return problem("USBGuard вернул пустую политику")
+    try:
+        os.makedirs(os.path.dirname(USB_POLICY), exist_ok=True)
+        if os.path.isfile(USB_POLICY):
+            shutil.copy2(USB_POLICY, USB_POLICY + ".bak")
+        with open(USB_POLICY, "w", encoding="utf-8") as handle:
+            handle.write(policy)
+        os.chmod(USB_POLICY, 0o600)
+    except OSError as exc:
+        return problem("не удалось записать политику: %s" % exc)
+    state = service_state("usbguard.service")
+    if state["active"]:
+        run(["systemctl", "restart", "usbguard.service"], timeout=30)
+    count = len([line for line in policy.splitlines()
+                 if line.strip() and not line.strip().startswith("#")])
+    return {"ok": True, "rules": count, "status": usbguard_status()}
+
+
+def usbguard_service(action):
+    action = str(action or "")
+    if action not in ("start", "stop", "restart", "enable", "disable"):
+        return problem("некорректное действие")
+    if not shutil.which("usbguard"):
+        return problem("USBGuard не установлен")
+    log("usbguard service %s" % action)
+    result = run(["systemctl", action, "usbguard.service"], timeout=45)
+    if not result.get("ok"):
+        return problem(result.get("error") or "systemctl завершился с ошибкой",
+                       output=(result.get("output") or "")[-1000:])
+    return {"ok": True, "action": action, "status": usbguard_status()}
+
+
+def usbguard_device(device_id, action):
+    action = str(action or "")
+    if action not in ("allow", "block"):
+        return problem("некорректное действие")
+    try:
+        number = int(device_id)
+    except (TypeError, ValueError):
+        return problem("некорректный идентификатор устройства")
+    if number < 0 or number > 100000:
+        return problem("некорректный идентификатор устройства")
+    if not shutil.which("usbguard"):
+        return problem("USBGuard не установлен")
+    log("usbguard %s device %d" % (action, number))
+    command = "allow-device" if action == "allow" else "block-device"
+    result = run(["usbguard", command, "--permanent", str(number)], timeout=20)
+    if not result.get("ok"):
+        return problem(result.get("error") or "USBGuard отклонил операцию",
+                       output=(result.get("output") or "")[-800:])
+    return {"ok": True, "action": action, "id": number,
+            "status": usbguard_status()}
+
+
+# ---------------------------------------------------------------- on-access
+def onaccess_status():
+    installed = bool(shutil.which("clamonacc"))
+    daemon = service_state("clamav-daemon.service")
+    scanner = service_state("clamav-clamonacc.service")
+    database = any(os.path.isfile(path) for path in ONACCESS_DB)
+    quarantine = 0
+    try:
+        quarantine = len([name for name in os.listdir(ONACCESS_QUARANTINE)
+                          if os.path.isfile(os.path.join(ONACCESS_QUARANTINE, name))])
+    except OSError:
+        pass
+    config = read_text("/etc/clamav/clamd.conf")
+    prevention = bool(re.search(r"(?m)^\s*OnAccessPrevention\s+yes", config))
+    include = bool(re.search(r"(?m)^\s*OnAccessIncludePath\s+/home", config))
+    return {
+        "ok": True,
+        "installed": installed,
+        "daemon": daemon,
+        "scanner": scanner,
+        "running": daemon["active"] and scanner["active"],
+        "database": database,
+        "prevention": prevention,
+        "include_home": include,
+        "quarantine": quarantine,
+        "quarantine_path": ONACCESS_QUARANTINE,
+    }
+
+
+def onaccess_action(action):
+    action = str(action or "")
+    if action not in ("start", "stop"):
+        return problem("некорректное действие")
+    if not shutil.which("clamonacc"):
+        return problem("ClamAV on-access сканер не установлен")
+    if action == "start":
+        if not any(os.path.isfile(path) for path in ONACCESS_DB):
+            return problem("Базы ClamAV не загружены. Сначала обновите сигнатуры.")
+        os.makedirs(ONACCESS_QUARANTINE, mode=0o700, exist_ok=True)
+        log("on-access start")
+        daemon = run(["systemctl", "start", "clamav-daemon.service"], timeout=120)
+        if not daemon.get("ok"):
+            return problem(daemon.get("error") or "clamd не запустился",
+                           output=(daemon.get("output") or "")[-1500:])
+        socket = "/run/clamav/clamd.ctl"
+        for _ in range(60):
+            if os.path.exists(socket):
+                break
+            time.sleep(1)
+        scanner = run(["systemctl", "start", "clamav-clamonacc.service"], timeout=60)
+        if not scanner.get("ok"):
+            return problem(scanner.get("error") or "clamonacc не запустился",
+                           output=(scanner.get("output") or "")[-1500:])
+        return {"ok": True, "action": action, "status": onaccess_status()}
+    log("on-access stop")
+    run(["systemctl", "stop", "clamav-clamonacc.service"], timeout=45)
+    run(["systemctl", "stop", "clamav-daemon.service"], timeout=60)
+    return {"ok": True, "action": action, "status": onaccess_status()}
+
+
+def onaccess_config(key, value):
+    """Edit the two safe OnAccess* keys in clamd.conf and restart clamd."""
+    key = str(key or "")
+    enabled = str(value or "").lower() in ("1", "yes", "true", "on")
+    lines = {
+        "prevention": ("OnAccessPrevention", "yes" if enabled else "no"),
+        "include_home": ("OnAccessIncludePath", "/home" if enabled else ""),
+    }
+    if key not in lines:
+        return problem("некорректный параметр on-access")
+    path = "/etc/clamav/clamd.conf"
+    current = read_text(path, "")
+    setting, rendered = lines[key]
+    output = []
+    replaced = False
+    for line in current.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(setting + " ") or stripped == setting:
+            if not replaced:
+                if rendered:
+                    output.append("%s %s" % (setting, rendered))
+                else:
+                    output.append("# %s" % line)
+                replaced = True
+            continue
+        output.append(line)
+    if not replaced and rendered:
+        output.append("%s %s" % (setting, rendered))
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(output) + "\n")
+    except OSError as exc:
+        return problem(str(exc))
+    if service_state("clamav-daemon.service").get("active"):
+        run(["systemctl", "restart", "clamav-daemon.service"], timeout=120)
+    log("on-access config: %s=%s" % (key, rendered or "off"))
+    return {"ok": True, "key": key, "value": rendered, "status": onaccess_status()}
+
+
+def main(argv):
+    if len(argv) < 2:
+        return fail("Не указано действие", 2)
+    group = argv[1]
+    action = argv[2] if len(argv) > 2 else ""
+    mutating = {
+        ("rootkits", "scan"), ("rootkits", "update"),
+        ("usbguard", "generate"), ("usbguard", "service"),
+        ("usbguard", "device"), ("onaccess", "start"), ("onaccess", "stop"),
+        ("onaccess", "config"),
+    }
+    if (group, action) in mutating and os.geteuid() != 0:
+        return fail("Для этой операции нужны права root", 77)
+    if group == "rootkits":
+        if action == "status":
+            return emit(rkhunter_status())
+        if action == "scan":
+            return emit(rkhunter_scan())
+        if action == "update":
+            return emit(rkhunter_update())
+        return fail("Неизвестное действие rootkits", 2)
+    if group == "usbguard":
+        if action == "status":
+            return emit(usbguard_status())
+        if action == "generate":
+            return emit(usbguard_generate())
+        if action == "service":
+            return emit(usbguard_service(argv[3] if len(argv) > 3 else ""))
+        if action == "device":
+            return emit(usbguard_device(argv[3] if len(argv) > 3 else "",
+                                        argv[4] if len(argv) > 4 else ""))
+        return fail("Неизвестное действие usbguard", 2)
+    if group == "onaccess":
+        if action == "status":
+            return emit(onaccess_status())
+        if action in ("start", "stop"):
+            return emit(onaccess_action(action))
+        if action == "config":
+            return emit(onaccess_config(
+                argv[3] if len(argv) > 3 else "",
+                argv[4] if len(argv) > 4 else ""))
+        return fail("Неизвестное действие on-access", 2)
+    return fail("Неизвестная группа: %s" % group, 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

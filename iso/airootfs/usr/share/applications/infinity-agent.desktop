@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Агент
+Comment=Локальный AI-ассистент (llama.cpp)
+Exec=infinity-open --app agent
+Icon=infinity-agent
+Terminal=false
+Categories=Utility;
+StartupWMClass=infinity-agent
+Keywords=ai;agent;агент;чат;

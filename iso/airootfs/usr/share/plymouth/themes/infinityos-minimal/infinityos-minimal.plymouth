@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=InfinityOS Minimal
+Description=InfinityOS Minimal boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/infinityos-minimal
+ScriptFile=/usr/share/plymouth/themes/infinityos-minimal/infinityos-minimal.script

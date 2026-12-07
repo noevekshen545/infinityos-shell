@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+defaults:
+  run:
+    working-directory: experiments/domicile
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -18,6 +22,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+          cache-dependency-path: experiments/domicile/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -35,7 +40,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
-        run: node tools/make-manifest.mjs
+        run: node ../../tools/make-manifest.mjs
 
       - name: Sign manifest
         env:
@@ -53,7 +58,7 @@ jobs:
 
       - name: Verify signature
         run: |
-          openssl pkey -pubin -in update/update-public.pem -out /tmp/update-public.pem
+          openssl pkey -pubin -in ../../update/update-public.pem -out /tmp/update-public.pem
           openssl pkeyutl -verify -pubin -inkey /tmp/update-public.pem -rawin \
             -in dist/manifest.json -sigfile dist/manifest.json.sig
 
@@ -61,8 +66,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/shell.js
-            dist/manifest.json
-            dist/manifest.json.sig
-            dist/shell.js.sha256
+            experiments/domicile/dist/shell.js
+            experiments/domicile/dist/manifest.json
+            experiments/domicile/dist/manifest.json.sig
+            experiments/domicile/dist/shell.js.sha256
           generate_release_notes: true

@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Infinity Dock Popup</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+  html, body { background: transparent !important; overflow: hidden; }
+  body { height: 100vh; display: flex; align-items: stretch; justify-content: center; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+
+  /* Фон рисует и страница, и GTK-слой: заливка var(--bg2) не даёт
+     поверхности остаться цвета прошлой темы после light → dark → midnight,
+     рамку и скруглённые углы по-прежнему даёт .infinity-surface. */
+  .card {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg2);
+    border-radius: var(--surface-radius, 16px);
+  }
+  .head { display: flex; align-items: center; gap: 9px; padding: 9px 10px 7px; }
+  .head img { width: 22px; height: 22px; object-fit: contain; border-radius: 5px; flex-shrink: 0; }
+  .titles { min-width: 0; flex: 1; }
+  .title { font-size: 11.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: 9.5px; color: var(--text3); margin-top: 1px; }
+  .shot {
+    position: relative; margin: 0 8px 8px; border-radius: 9px; overflow: hidden;
+    aspect-ratio: 16 / 9; background: color-mix(in srgb, var(--bg) 78%, #000 22%);
+    border: 1px solid var(--border);
+  }
+  .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
+  .shot .ph {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--text3); font-size: 26px;
+  }
+  .shot .ph img { width: 54px; height: 54px; object-fit: contain; opacity: .8; }
+  .actions { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 8px 9px; }
+  .abtn {
+    flex: 1; height: 30px; border-radius: 8px; border: 1px solid transparent;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--text2); font-size: 13px; transition: var(--tr);
+  }
+  .abtn:hover { background: var(--hover); color: var(--text); border-color: var(--border); }
+  .abtn.danger:hover { background: var(--red-light); color: var(--red); border-color: transparent; }
+
+  /* Контекстное меню: узкое, с ровными колонками «иконка / текст /
+     отметка». Раньше пункты «плавали» из-за flex-gap и разной длины
+     подписи, а окно было заметно шире содержимого. */
+  .menu { display: flex; flex-direction: column; gap: 1px; padding: 6px; }
+  .mi {
+    display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px;
+    align-items: center; column-gap: 8px;
+    height: 31px; padding: 0 9px; border-radius: 8px;
+    color: var(--text2); font-size: 12px; cursor: pointer; text-align: left;
+    width: 100%; background: transparent; border: 0; font: inherit;
+  }
+  .mi:hover { background: var(--hover); color: var(--text); }
+  .mi .i { width: 18px; height: 16px; display: inline-flex; align-items: center; justify-content: center; color: var(--text3); }
+  .mi:hover .i { color: var(--accent); }
+  .mi .lbl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mi .tick { width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
+  .mi .tick svg { width: 13px; height: 13px; }
+  .mi.checked { color: var(--text); }
+  .mi.checked .i { color: var(--accent); }
+  .mi.danger:hover { background: var(--red-light); color: var(--red); }
+  .mi.danger:hover .i { color: var(--red); }
+  .sep { height: 1px; background: var(--border); margin: 4px 6px; }
+</style>
+<script src="/static/js/i18n.js"></script>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div id="root"></div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script>try{initTheme().catch(function(){});}catch(e){}</script>
+<script>
+(function () {
+  const root = document.getElementById('root');
+  let state = null;
+  let shotTimer = 0;
+  let hideTimer = 0;
+
+  function iconUrl(app, client) {
+    const app2 = app || {};
+    if (app2.icon_url) return app2.icon_url;
+    const name = app2.icon || client.icon || client.class || app2.id || '?';
+    return '/api/icon?name=' + encodeURIComponent(name);
+  }
+
+  function clearShotTimer() {
+    if (shotTimer) { clearInterval(shotTimer); shotTimer = 0; }
+  }
+
+  async function act(action) {
+    if (!state) return;
+    const client = state.client || {};
+    const app = state.app || {};
+    const body = {
+      address: client.address || '',
+      action: action,
+      app: app.id || client.app_id || ''
+    };
+    try { await postJson('/api/clients/action', body); } catch (e) { /* ignore */ }
+    close();
+  }
+
+  function close() {
+    clearShotTimer();
+    bridge({ t: 'dock-pop-close' });
+  }
+
+  // Закрепление в доке. Список дока (panel.pinned) независим от главной и
+  // меню: открепление здесь больше не убирает значок с главной.
+  async function togglePinned() {
+    if (!state) return;
+    const app = state.app || {};
+    const client = state.client || {};
+    const id = app.id || client.app_id || '';
+    if (!id) { close(); return; }
+    const current = Array.isArray(state.pinnedIds) ? state.pinnedIds.slice() : [];
+    const has = current.indexOf(id) !== -1;
+    try {
+      // Атомарный серверный переключатель правит только panel.pinned.
+      const res = await postJson('/api/config/pin', {
+        id: id, targets: ['panel']
+      });
+      const next = (res && Array.isArray(res.pinned)) ? res.pinned
+        : (has ? current.filter(x => x !== id) : current.concat([id]));
+      bridge({ t: 'dock-pinned', ids: next });
+    } catch (e) { /* ignore */ }
+    close();
+  }
+
+  // Переключатель полосы рабочих столов в доке (по умолчанию выключен:
+  // в доке остаётся только кнопка обзора).
+  async function toggleSwitcher() {
+    if (!state) return;
+    const next = !state.switcher;
+    try {
+      await postJson('/api/config', { panel: { workspace_switcher: next } });
+      bridge({ t: 'workspace-switcher', value: next });
+    } catch (e) { /* ignore */ }
+    close();
+  }
+
+  function renderPreview() {
+    const app = state.app || {};
+    const client = state.client || {};
+    const title = client.title || app.name || client.class || 'Приложение';
+    root.innerHTML = `
+      <div class="card">
+        <div class="head">
+          <img src="${esc(iconUrl(app, client))}" alt="">
+          <div class="titles">
+            <div class="title">${esc(title)}</div>
+            <div class="sub">${esc(app.name && app.name !== title ? app.name : 'Рабочий стол ' + (client.workspace || 1))}</div>
+          </div>
+        </div>
+        <div class="shot" id="shot">
+          <div class="ph"><img src="${esc(iconUrl(app, client))}" alt=""></div>
+        </div>
+        <div class="actions">
+          <button class="abtn" data-act="minimize" title="Свернуть">${ico('minimize')}</button>
+          <button class="abtn" data-act="maximize" title="Развернуть">${ico('maximize')}</button>
+          <button class="abtn danger" data-act="close" title="Закрыть">${ico('x')}</button>
+        </div>
+      </div>`;
+    wire('preview');
+  }
+
+  function renderMenu() {
+    const app = state.app || {};
+    const client = state.client || {};
+    const full = !!(client.fullscreen);
+    const pinState = !!state.pinned;
+    root.innerHTML = `
+      <div class="card menu">
+        <button class="mi" data-act="activate"><span class="i">${ico('play')}</span><span class="lbl">Открыть</span><span class="tick"></span></button>
+        <button class="mi" data-act="minimize"><span class="i">${ico('minimize')}</span><span class="lbl">Свернуть</span><span class="tick"></span></button>
+        <button class="mi" data-act="maximize"><span class="i">${ico('maximize')}</span><span class="lbl">${full ? 'Восстановить' : 'Развернуть'}</span><span class="tick"></span></button>
+        <button class="mi" data-act="new"><span class="i">${ico('plus')}</span><span class="lbl">Новое окно</span><span class="tick"></span></button>
+        <div class="sep"></div>
+        <button class="mi${pinState ? ' checked' : ''}" data-act="pin"><span class="i">${ico(pinState ? 'pin2' : 'pin')}</span><span class="lbl">${pinState ? 'Открепить от дока' : 'Закрепить в доке'}</span><span class="tick">${pinState ? ico('check') : ''}</span></button>
+        <div class="sep"></div>
+        <button class="mi danger" data-act="close"><span class="i">${ico('x')}</span><span class="lbl">Закрыть</span><span class="tick"></span></button>
+      </div>`;
+    wire('menu');
+  }
+
+  function renderWsMenu() {
+    const on = !!state.switcher;
+    root.innerHTML = `
+      <div class="card menu">
+        <button class="mi" data-act="overview"><span class="i">${ico('grid')}</span><span class="lbl">Обзор рабочих столов</span><span class="tick"></span></button>
+        <div class="sep"></div>
+        <button class="mi${on ? ' checked' : ''}" data-act="switcher"><span class="i">${ico('layers')}</span><span class="lbl">Переключатель столов</span><span class="tick">${on ? ico('check') : ''}</span></button>
+      </div>`;
+    wire('wsmenu');
+  }
+
+  function wire(kind) {
+    root.querySelectorAll('[data-act]').forEach(btn => {
+      btn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const action = btn.dataset.act;
+        if (action === 'pin') { togglePinned(); return; }
+        if (action === 'switcher') { toggleSwitcher(); return; }
+        if (action === 'overview') {
+          bridge({ t: 'workspaces-open', open: true });
+          close();
+          return;
+        }
+        act(action);
+      });
+    });
+    if (kind === 'preview') {
+      const client = state.client || {};
+      const address = client.address || '';
+      const shot = document.getElementById('shot');
+      if (!shot) return;
+      // Снимок окна создаём один раз и потом только меняем src. Раньше
+      // каждое обновление (раз в 15 c) очищало .shot через innerHTML и
+      // вставляло новый <img>: превью мигало и теряло уже отрисованный кадр.
+      let img = shot.querySelector('img.shot-img');
+      if (!img) {
+        img = new Image();
+        img.className = 'shot-img';
+        img.alt = '';
+        img.style.display = 'none';
+        shot.appendChild(img);
+        img.addEventListener('load', () => {
+          const ph = shot.querySelector('.ph');
+          if (ph) ph.style.display = 'none';
+          img.style.display = '';
+        });
+        // Ошибка съёмки: оставляем заглушку с иконкой приложения.
+      }
+      const load = () => {
+        img.dataset.pending = '1';
+        img.src = '/api/window/shot?address=' + encodeURIComponent(address) +
+          '&t=' + Date.now();
+      };
+      if (address) {
+        load();
+        clearShotTimer();
+        shotTimer = setInterval(load, 15000);
+      }
+    }
+  }
+
+  // Одинаковый payload (повторный навод на ту же иконку) не должен заново
+  // собирать карточку: replaceChildren/innerHTML на прозрачной поверхности
+  // вызывает заметное мигание. Обновляем только подписи.
+  let renderSig = '';
+  function previewSig() {
+    const app = state.app || {};
+    const client = state.client || {};
+    // Заголовок окна сюда не входит: он меняется часто (трек, вкладка) и
+    // пересобирал бы карточку. Текст обновляется на месте в updatePreviewText.
+    return [state.kind, client.address, app.id, !!state.pinned,
+      !!client.fullscreen, !!state.switcher].join('|');
+  }
+  function updatePreviewText() {
+    const app = state.app || {};
+    const client = state.client || {};
+    const titleEl = root.querySelector('.title');
+    const subEl = root.querySelector('.sub');
+    if (titleEl) {
+      const title = client.title || app.name || client.class || 'Приложение';
+      if (titleEl.textContent !== title) titleEl.textContent = title;
+    }
+    if (subEl) {
+      const sub = app.name && app.name !== (client.title || app.name)
+        ? app.name : 'Рабочий стол ' + (client.workspace || 1);
+      if (subEl.textContent !== sub) subEl.textContent = sub;
+    }
+  }
+
+  // Закрытие превью останавливает таймер снимка. При повторном наведении на
+  // ту же иконку карточка не пересобирается (подпись совпадает), поэтому
+  // таймер нужно запустить отдельно — иначе превью замирало бы на старом кадре.
+  function ensureShotTimer() {
+    if (state.kind !== 'preview') return;
+    const client = state.client || {};
+    const address = client.address || '';
+    if (!address || shotTimer) return;
+    const shot = document.getElementById('shot');
+    const img = shot && shot.querySelector('img.shot-img');
+    if (!img) return;
+    const load = () => {
+      img.src = '/api/window/shot?address=' + encodeURIComponent(address) +
+        '&t=' + Date.now();
+    };
+    load();
+    shotTimer = setInterval(load, 15000);
+  }
+
+  window.infinityDockPop = function (payload) {
+    state = payload || {};
+    clearTimeout(hideTimer);
+    const sig = previewSig();
+    if (sig === renderSig) {
+      if (state.kind === 'preview') {
+        updatePreviewText();
+        ensureShotTimer();
+      }
+      return;
+    }
+    renderSig = sig;
+    if (state.kind === 'menu') renderMenu();
+    else if (state.kind === 'wsmenu') renderWsMenu();
+    else renderPreview();
+  };
+
+  function hover(on) {
+    clearTimeout(hideTimer);
+    bridge({ t: 'dock-pop-hover', hover: !!on });
+    if (!on) hideTimer = setTimeout(close, 500);
+  }
+
+  root.addEventListener('mouseenter', () => hover(true));
+  root.addEventListener('mouseleave', () => hover(false));
+  document.addEventListener('contextmenu', e => e.preventDefault());
+})();
+</script>
+  <script src="/static/js/a11y.js"></script>
+</body>
+</html>

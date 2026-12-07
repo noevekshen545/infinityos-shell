@@ -1,0 +1,299 @@
+{
+  "profile_id": "spanish",
+  "tests": [
+    {
+      "question": "Какой глагол следует использовать в предложении: \"Espero que tú __________ a la fiesta el sábado\"?",
+      "type": "choice",
+      "options": [
+        "vienes",
+        "vengas",
+        "viene",
+        "venía"
+      ],
+      "correct": 1,
+      "explanation": "Глагол esperar перед союзом que требует использования сослагательного наклонения (subuntivo presente) для выражения надежды или желания относительно будущего действия. От глагола venir (irregular) форма tú — vengas.",
+      "criteria": [],
+      "id": "spanish_1"
+    },
+    {
+      "question": "Выберите правильный перевод слова 'la biblioteca':",
+      "type": "choice",
+      "options": [
+        "школа",
+        "библиотека",
+        "библиотекарь",
+        "книга"
+      ],
+      "correct": 1,
+      "explanation": "Слово 'biblioteca' переводится как 'библиотека'. 'Bibliotecario' — это библиотекарь, 'libro' — книга, 'escuela' — школа.",
+      "criteria": [],
+      "id": "spanish_2"
+    },
+    {
+      "question": "Какое время глагола используется в предложении: \"Cuando era niño, yo jugaba al fútbol todos los días\"?",
+      "type": "choice",
+      "options": [
+        "Presente",
+        "Pretérito indefinido",
+        "Imperfecto",
+        "Futuro"
+      ],
+      "correct": 2,
+      "explanation": "Глагол 'jugar' стоит в форме imperfecto (jugaba), который используется для описания повторяющихся действий в прошлом без указания конкретного момента их завершения.",
+      "criteria": [],
+      "id": "spanish_3"
+    },
+    {
+      "question": "Заполните пропуск правильным артиклем: \"______ sol brilla mucho hoy\".",
+      "type": "fill_in",
+      "correct_answer": "El",
+      "explanation": "Слово 'sol' является существительным мужского рода, поэтому используется определённый артикль мужского рода 'el'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "spanish_4"
+    },
+    {
+      "question": "Укажите, что означает выражение 'Estar en las nubes':",
+      "type": "fill_in",
+      "correct_answer": "быть в облаках (отсутствовать, мечтать)",
+      "explanation": "Это устойчивое выражение означает, что человек отвлёкся, мечтает или не сосредоточен на происходящем, буквально 'находится в облаках'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "spanish_5"
+    },
+    {
+      "question": "В испанском языке звук [d] в середине слова всегда произносится как взрывной согласный.",
+      "type": "true_false",
+      "correct": false,
+      "explanation": "Неверно. В середине слова или в конце, если после него стоит гласный, звук 'd' часто смягчается до звонкого придесивного [ð] (как в английском 'this'), а не произносится как взрывной [d].",
+      "options": [],
+      "criteria": [],
+      "id": "spanish_6"
+    },
+    {
+      "question": "Сослагательное наклонение (subuntivo) в испанском языке используется для выражения фактов, которые точно произошли в прошлом.",
+      "type": "true_false",
+      "correct": false,
+      "explanation": "Неверно. Субъюнктив используется для выражения субъективного мнения, желаний, сомнений или гипотетических ситуаций. Для утверждённых фактов прошлого используется изъявительное наклонение (indicativo).",
+      "options": [],
+      "criteria": [],
+      "id": "spanish_7"
+    },
+    {
+      "question": "Сопоставьте время глагола с его описанием:",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "Pretérito indefinido",
+          "right": "Завершённое действие в прошлом, произошедшее один раз"
+        },
+        {
+          "left": "Imperfecto",
+          "right": "Постоянное или повторяющееся действие в прошлом"
+        },
+        {
+          "left": "Futuro simple",
+          "right": "Действие, которое произойдёт в будущем"
+        },
+        {
+          "left": "Condicional",
+          "right": "Условное действие или вежливая просьба"
+        }
+      ],
+      "explanation": "Pretérito indefinido (preterito) — для разовых завершённых действий. Imperfecto — для описаний, привычек, фоновых действий. Futuro — для будущих планов. Condicional — для гипотез или вежливости.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "spanish_8"
+    },
+    {
+      "question": "Расставьте части предложения в правильном порядке: \"ayer / nosotros / fuimos / al cine / con amigos\".",
+      "type": "ordering",
+      "items": [
+        "ayer",
+        "nosotros",
+        "fuimos",
+        "al cine",
+        "con amigos"
+      ],
+      "correct_order": [
+        2,
+        1,
+        0,
+        3,
+        4
+      ],
+      "explanation": "Правильный порядок: 'Nosotros fuimos al cine con amigos ayer' (Мы вчера пошли в кино с друзьями). Глагол обычно идёт после подлежащего, обстоятельство времени 'ayer' часто стоит в конце, хотя может и в начале.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "spanish_9"
+    },
+    {
+      "question": "Выберите все правильные формы глагола 'ser' в presente de indicativo:",
+      "type": "multiple",
+      "options": [
+        "soy",
+        "eres",
+        "es",
+        "somos",
+        "son",
+        "sois"
+      ],
+      "correct": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "explanation": "Формы presente de indicativo для 'ser': yo soy, tú eres, él/ella es, nosotros somos, vosotros sois, ellos son. Все перечисленные варианты верны.",
+      "criteria": [],
+      "id": "spanish_10"
+    },
+    {
+      "question": "Как правильно произнести сочетание 'ch' в слове 'chocolate':",
+      "type": "choice",
+      "options": [
+        "как 'ш' в русском 'школа'",
+        "как 'ч' в русском 'чай'",
+        "как 'т' в русском 'тот'",
+        "как 'с' в русском 'сон'"
+      ],
+      "correct": 1,
+      "explanation": "Испанское 'ch' соответствует звуку 'ч' в русском языке (как в слове 'чай'). Это аффриката [tʃ].",
+      "criteria": [],
+      "id": "spanish_11"
+    },
+    {
+      "question": "Заполните пропуск правильной формой глагола 'tener' (иметь): \"Yo __________ veinte años\".",
+      "type": "fill_in",
+      "correct_answer": "tengo",
+      "explanation": "Глагол 'tener' в первом лице единственного числа (yo) в настоящем времени имеет форму 'tengo'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "spanish_12"
+    },
+    {
+      "question": "Существительное 'el niño' (мальчик) является одушевлённым.",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "Верно. 'Niño' обозначает человека, поэтому относится к одушевлённым существительным. Это влияет на использование личных местоимений (él).",
+      "options": [],
+      "criteria": [],
+      "id": "spanish_13"
+    },
+    {
+      "question": "В предложении \"Si tuviera dinero, viajaría por el mundo\" используется какое наклонение:",
+      "type": "choice",
+      "options": [
+        "Indicativo",
+        "Subjuntivo",
+        "Imperativo",
+        "Infinitivo"
+      ],
+      "correct": 1,
+      "explanation": "В условных предложениях второго типа (ирреальные условия) в части с 'si' используется imperfecto de subjuntivo (tuviera), а в главной части — condicional (viajaría).",
+      "criteria": [],
+      "id": "spanish_14"
+    },
+    {
+      "question": "Сопоставьте местоимение с его значением:",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "Tú",
+          "right": "ты (неформальное)"
+        },
+        {
+          "left": "Usted",
+          "right": "вы (формальное)"
+        },
+        {
+          "left": "Nosotros",
+          "right": "мы"
+        },
+        {
+          "left": "Ellos",
+          "right": "они"
+        }
+      ],
+      "explanation": "Tú — неформальное 'ты', Usted — формальное 'вы', Nosotros — 'мы', Ellos — 'они' (мужской род или смешанная группа).",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "spanish_15"
+    },
+    {
+      "question": "Расставьте слова в правильном порядке для образования вопроса: \"dónde / vives / tú / ?\"",
+      "type": "ordering",
+      "items": [
+        "dónde",
+        "vives",
+        "tú",
+        "?"
+      ],
+      "correct_order": [
+        0,
+        2,
+        1,
+        3
+      ],
+      "explanation": "В испанском языке вопросительные слова часто стоят в начале, но подлежащее может идти после глагола или перед ним. Стандартный порядок: '¿Dónde vives tú?' или '¿Tú dónde vives?'. Вариант [0, 2, 1] дает 'dónde tú vives', что грамматически допустимо, но наиболее естественно для вопросов с вопросительным словом в начале: 'Dónde vives tú' (индекс 0, 1, 2, 3). Однако, если строго следовать синтаксису, вопросительное слово, затем подлежащее, затем глагол: '¿Dónde tú vives?' (0, 2, 1, 3). Или '¿Vives tú dónde?' (1, 2, 0, 3). Наиболее стандартный учебный вариант: '¿Dónde vives tú?' (0, 1, 2, 3). Давайте уточним: 'Dónde' (0), 'vives' (1), 'tú' (2). Порядок: 0, 1, 2, 3.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "spanish_16"
+    },
+    {
+      "question": "Выберите правильный артикль для слова 'manzana' (яблоко):",
+      "type": "choice",
+      "options": [
+        "el",
+        "la",
+        "los",
+        "las"
+      ],
+      "correct": 1,
+      "explanation": "'Manzana' — существительное женского рода (оканчивается на -a), поэтому используется определённый артикль 'la'.",
+      "criteria": [],
+      "id": "spanish_17"
+    },
+    {
+      "question": "Исправьте ошибку: \"Yo soy un estudiante muy bueno.\" (Проверьте правильность)",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "Предложение грамматически верно. 'Yo soy' (я есть), 'un estudiante' (студент, м.р.), 'muy bueno' (очень хороший, м.р., согласуется с 'estudiante').",
+      "options": [],
+      "criteria": [],
+      "id": "spanish_18"
+    },
+    {
+      "question": "Какое время глагола 'hablar' (говорить) в предложении: \"Mañana hablaré con el profesor\"?",
+      "type": "choice",
+      "options": [
+        "Presente",
+        "Futuro simple",
+        "Pretérito imperfecto",
+        "Condicional"
+      ],
+      "correct": 1,
+      "explanation": "Глагол 'hablar' стоит в форме 'hablaré' (буду говорить), что является futuro simple, так как действие запланировано на завтра ('mañana').",
+      "criteria": [],
+      "id": "spanish_19"
+    },
+    {
+      "question": "Заполните пропуск: \"En España, el día de __________ es muy importante para las familias\" (назовите праздник, если речь идет о Рождестве).",
+      "type": "fill_in",
+      "correct_answer": "Navidad",
+      "explanation": "Слово 'Navidad' означает 'Рождество'. Полный оборот: 'el día de Navidad' — Рождественский день.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "spanish_20"
+    }
+  ]
+}

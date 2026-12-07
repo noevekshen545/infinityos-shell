@@ -1,0 +1,110 @@
+#!/bin/bash
+# InfinityOS automated self-test / AutoFDO profile collector.
+# Runs only when the kernel command line contains infinityos.selftest=1.
+# All output goes to the serial console and to the host 9p share when present.
+set -u
+
+TTY=/dev/ttyS0
+OUT=/mnt/host
+STAMP="$(date -u +%Y%m%d-%H%M%S)"
+LOG="/tmp/infinityos-selftest-${STAMP}.log"
+
+mkdir -p /run/infinityos
+exec > >(tee -a "$LOG" "$TTY") 2>&1
+
+say() { echo "INFINITYOS-SELFTEST: $*"; }
+
+say "START ${STAMP}"
+
+modprobe 9p 2>/dev/null || true
+modprobe 9pnet_virtio 2>/dev/null || true
+mkdir -p "$OUT"
+if ! mountpoint -q "$OUT"; then
+    mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$OUT" 2>/dev/null || true
+fi
+if mountpoint -q "$OUT"; then
+    say "HOSTSHARE=mounted"
+    cp -f "$LOG" "$OUT/" 2>/dev/null || true
+else
+    say "HOSTSHARE=absent"
+fi
+
+say "KERNEL=$(uname -r)"
+say "CMDLINE=$(cat /proc/cmdline)"
+say "ZEN_MARKER=$(cat /etc/infinityos-zen 2>/dev/null || echo absent)"
+say "CPU=$(nproc) RAM_MB=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)"
+say "BOOT_TIME=$(systemd-analyze 2>/dev/null | head -1)"
+
+say "--- swap/zram ---"
+zramctl 2>&1 || true
+cat /proc/swaps 2>&1 || true
+say "ZSWAP=$(cat /sys/module/zswap/parameters/enabled 2>/dev/null || echo absent)"
+say "SWAPPINESS=$(sysctl -n vm.swappiness 2>/dev/null || echo absent)"
+say "ZRAM_GEN=$(cat /sys/block/zram0/disksize 2>/dev/null || echo absent)"
+
+say "--- scheduler ---"
+say "SCX_LAVD=$(systemctl is-active scx_lavd 2>/dev/null || echo absent)"
+say "SCHED_EXT=$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null || echo none)"
+say "EEVDF=$(cat /sys/kernel/debug/sched/preempt 2>/dev/null || echo n/a)"
+
+say "--- nvidia ---"
+lsmod 2>/dev/null | grep -E '^nvidia' || say "NVIDIA_MODULES=not-loaded"
+modinfo -F version nvidia 2>/dev/null | sed 's/^/NVIDIA_VERSION=/' || true
+
+say "--- failed units ---"
+systemctl --failed --no-legend --no-pager 2>&1 || true
+
+say "--- kernel warnings (first 40) ---"
+dmesg --level=err,warn --no-pager 2>/dev/null | head -40 || true
+
+say "--- boot errors (first 40) ---"
+journalctl -b -p err --no-pager 2>/dev/null | head -40 || true
+
+if grep -q 'infinityos.profile=1' /proc/cmdline; then
+    say "PROFILE=start"
+    mount -t tracefs tracefs /sys/kernel/tracing 2>/dev/null || true
+    echo 0 > /sys/kernel/tracing/tracing_on 2>/dev/null || true
+    echo 0 > /sys/kernel/tracing/function_profile_enabled 2>/dev/null || true
+    echo 1 > /sys/kernel/tracing/function_profile_enabled 2>/dev/null || true
+
+    dd if=/dev/zero of=/tmp/prof.bin bs=1M count=1024 conv=fsync status=none 2>/dev/null || true
+    dd if=/tmp/prof.bin of=/dev/null bs=1M status=none 2>/dev/null || true
+    gzip -9 -c /tmp/prof.bin > /dev/null 2>&1 || true
+    tar -cf /dev/null /usr/share 2>/dev/null || true
+    find /usr -xdev -type f -print0 2>/dev/null | xargs -0 -r cat > /dev/null 2>&1 || true
+    for _i in $(seq 1 300); do /bin/true; done
+    openssl speed -seconds 5 sha256 > /dev/null 2>&1 || true
+
+    echo 0 > /sys/kernel/tracing/function_profile_enabled 2>/dev/null || true
+    echo 0 > /sys/kernel/tracing/tracing_on 2>/dev/null || true
+    rm -f /tmp/prof.bin
+
+    if [ -d /sys/kernel/tracing/trace_stat ]; then
+        {
+            for f in /sys/kernel/tracing/trace_stat/function*; do
+                echo "### $(basename "$f")"
+                cat "$f"
+            done
+        } > /tmp/ftrace-function.txt 2>/dev/null || true
+        say "FTRACE_LINES=$(wc -l < /tmp/ftrace-function.txt 2>/dev/null || echo 0)"
+        if mountpoint -q "$OUT"; then
+            cp -f /tmp/ftrace-function.txt "$OUT/ftrace-function-${STAMP}.txt" 2>/dev/null || true
+            say "PROFILE_SAVED=$OUT/ftrace-function-${STAMP}.txt"
+        fi
+        head -20 /tmp/ftrace-function.txt 2>/dev/null || true
+    else
+        say "PROFILE=tracefs-missing"
+    fi
+    say "PROFILE=done"
+fi
+
+say "--- memory after tests ---"
+free -m 2>/dev/null || true
+
+if mountpoint -q "$OUT"; then
+    cp -f "$LOG" "$OUT/selftest-${STAMP}.log" 2>/dev/null || true
+fi
+
+say "DONE ${STAMP}"
+sync
+poweroff -f

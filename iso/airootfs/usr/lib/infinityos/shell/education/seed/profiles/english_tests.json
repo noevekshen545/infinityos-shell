@@ -1,0 +1,317 @@
+{
+  "profile_id": "english",
+  "tests": [
+    {
+      "question": "Choose the correct form of the verb in the sentence: 'She ___ to the gym every morning.'",
+      "type": "choice",
+      "options": [
+        "go",
+        "goes",
+        "going",
+        "gone"
+      ],
+      "correct": 1,
+      "explanation": "The subject 'She' is third person singular in the present simple tense, so the verb must end in '-es'.",
+      "criteria": [],
+      "id": "english_1"
+    },
+    {
+      "question": "Which of the following words is a noun?",
+      "type": "choice",
+      "options": [
+        "run",
+        "quickly",
+        "happiness",
+        "beautiful"
+      ],
+      "correct": 2,
+      "explanation": "'Happiness' is a noun representing an abstract concept. The others are a verb, an adverb, and an adjective respectively.",
+      "criteria": [],
+      "id": "english_2"
+    },
+    {
+      "question": "Select all the words that are synonyms for 'big'.",
+      "type": "multiple",
+      "options": [
+        "large",
+        "tiny",
+        "enormous",
+        "small"
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "'Large' and 'enormous' are synonyms for 'big'. 'Tiny' and 'small' are antonyms.",
+      "criteria": [],
+      "id": "english_3"
+    },
+    {
+      "question": "Fill in the blank: 'I have lived in London ___ 2015.'",
+      "type": "fill_in",
+      "correct_answer": "since",
+      "explanation": "The present perfect tense with a specific starting point in time uses 'since'. 'For' is used with a duration.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_4"
+    },
+    {
+      "question": "The word 'cat' is pronounced with the short 'a' sound /æ/.",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "In standard English pronunciation, the vowel in 'cat' is the short 'a' sound, represented by the IPA symbol /æ/.",
+      "options": [],
+      "criteria": [],
+      "id": "english_5"
+    },
+    {
+      "question": "Match the prepositions with their typical uses.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "on",
+          "right": "Surfaces (e.g., on the table)"
+        },
+        {
+          "left": "in",
+          "right": "Enclosed spaces (e.g., in the box)"
+        },
+        {
+          "left": "at",
+          "right": "Specific points or times (e.g., at the bus stop)"
+        }
+      ],
+      "explanation": "'On' is used for surfaces, 'in' for enclosed spaces, and 'at' for specific locations or times.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_6"
+    },
+    {
+      "question": "Order the steps to form the Past Simple tense for regular verbs.",
+      "type": "ordering",
+      "items": [
+        "Take the base form of the verb",
+        "Add '-ed' to the base form",
+        "Ensure spelling rules are followed (e.g., doubling consonants)",
+        "Use the resulting form in the sentence"
+      ],
+      "correct_order": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "First, you start with the base verb, then apply the standard '-ed' rule, check for spelling exceptions, and finally use it in context.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_7"
+    },
+    {
+      "question": "Identify the subject of the sentence: 'The old man walked slowly down the street.'",
+      "type": "choice",
+      "options": [
+        "walked",
+        "street",
+        "The old man",
+        "slowly"
+      ],
+      "correct": 2,
+      "explanation": "'The old man' is the noun phrase performing the action, making it the subject of the sentence.",
+      "criteria": [],
+      "id": "english_8"
+    },
+    {
+      "question": "Which sentence correctly uses the Present Perfect Continuous tense?",
+      "type": "choice",
+      "options": [
+        "I am working here for two years.",
+        "I have been working here for two years.",
+        "I worked here for two years.",
+        "I will have been working here for two years."
+      ],
+      "correct": 1,
+      "explanation": "The structure 'have/has + been + verb-ing' indicates an action that started in the past and continues to the present.",
+      "criteria": [],
+      "id": "english_9"
+    },
+    {
+      "question": "Select all the irregular past forms of the verbs listed.",
+      "type": "multiple",
+      "options": [
+        "went",
+        "played",
+        "took",
+        "walked"
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "'Went' (go) and 'took' (take) are irregular verbs. 'Played' and 'walked' are regular, formed by adding '-ed'.",
+      "criteria": [],
+      "id": "english_10"
+    },
+    {
+      "question": "Fill in the blank: 'If I ___ rich, I would travel the world.'",
+      "type": "fill_in",
+      "correct_answer": "were",
+      "explanation": "This is a Second Conditional sentence (unreal present), which uses the past simple tense. 'Were' is the standard form for all subjects in formal English for the verb 'to be'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_11"
+    },
+    {
+      "question": "The word 'environment' is pronounced with the stress on the second syllable.",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "The stress falls on the second syllable: /ɪnˈvaɪrənmənt/.",
+      "options": [],
+      "criteria": [],
+      "id": "english_12"
+    },
+    {
+      "question": "Match the conjunctions with their logical functions.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "but",
+          "right": "Contrast"
+        },
+        {
+          "left": "because",
+          "right": "Reason/Cause"
+        },
+        {
+          "left": "and",
+          "right": "Addition"
+        }
+      ],
+      "explanation": "'But' introduces a contrast, 'because' explains a reason, and 'and' adds information.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_13"
+    },
+    {
+      "question": "Order the words to form a correct question: 'you / do / where / live / ?'",
+      "type": "ordering",
+      "items": [
+        "Where",
+        "do",
+        "you",
+        "live",
+        "?"
+      ],
+      "correct_order": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "explanation": "In English questions, the auxiliary verb ('do') comes before the subject ('you'), preceded by the question word ('Where').",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_14"
+    },
+    {
+      "question": "Choose the correct article: 'She is ___ honest person.'",
+      "type": "choice",
+      "options": [
+        "a",
+        "an",
+        "the",
+        "no article"
+      ],
+      "correct": 1,
+      "explanation": "Although 'honest' starts with a consonant letter 'h', it is pronounced with a vowel sound /ɒ/ (or /ɔː/), so the indefinite article 'an' is used.",
+      "criteria": [],
+      "id": "english_15"
+    },
+    {
+      "question": "Identify all the adverbs in the sentence: 'She sang beautifully and quietly.'",
+      "type": "multiple",
+      "options": [
+        "She",
+        "sang",
+        "beautifully",
+        "quietly"
+      ],
+      "correct": [
+        2,
+        3
+      ],
+      "explanation": "'Beautifully' and 'quietly' modify the verb 'sang', making them adverbs. 'She' is a pronoun and 'sang' is a verb.",
+      "criteria": [],
+      "id": "english_16"
+    },
+    {
+      "question": "Fill in the blank: 'He is interested ___ learning French.'",
+      "type": "fill_in",
+      "correct_answer": "in",
+      "explanation": "The adjective 'interested' is typically followed by the preposition 'in'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_17"
+    },
+    {
+      "question": "The passive voice is formed using 'to be' + past participle.",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "This is the fundamental structure for creating passive voice sentences in English (e.g., 'was written', 'is eaten').",
+      "options": [],
+      "criteria": [],
+      "id": "english_18"
+    },
+    {
+      "question": "Match the phrasal verbs with their meanings.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "give up",
+          "right": "To stop trying"
+        },
+        {
+          "left": "look after",
+          "right": "To take care of"
+        },
+        {
+          "left": "put off",
+          "right": "To postpone"
+        }
+      ],
+      "explanation": "'Give up' means to quit, 'look after' means to care for someone, and 'put off' means to delay.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_19"
+    },
+    {
+      "question": "Order the steps to politely ask for something in English.",
+      "type": "ordering",
+      "items": [
+        "Use a modal verb like 'could' or 'would'",
+        "Add the main verb",
+        "End with a question mark and possibly 'please'",
+        "Ensure polite tone"
+      ],
+      "correct_order": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "A polite request typically starts with a modal verb, includes the action, uses proper punctuation/politeness markers, and maintains a respectful tone.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "english_20"
+    }
+  ]
+}

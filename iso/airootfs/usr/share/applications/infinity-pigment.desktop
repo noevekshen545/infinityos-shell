@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Пигмент
+Comment=Графический редактор со слоями
+Exec=infinity-open --app pigment
+Icon=infinity-pigment
+Terminal=false
+Categories=Graphics;2DGraphics;
+Keywords=pigment;graphics;editor;paint;layers;
+StartupNotify=true

@@ -1,0 +1,340 @@
+{
+  "profile_id": "sql",
+  "tests": [
+    {
+      "question": "Какой SQL-запрос вернёт только строки, где колонка 'price' больше 100, отсортировав их по убыванию?",
+      "type": "choice",
+      "options": [
+        "SELECT * FROM products WHERE price > 100 ORDER BY price DESC;",
+        "SELECT * FROM products WHERE price > 100 ORDER BY price ASC;",
+        "SELECT * FROM products ORDER BY price DESC LIMIT 100;",
+        "SELECT * FROM products WHERE price < 100 ORDER BY price DESC;"
+      ],
+      "correct": 0,
+      "explanation": "Условие WHERE фильтрует строки, а ORDER BY ... DESC сортирует по убыванию.",
+      "criteria": [],
+      "id": "sql_1"
+    },
+    {
+      "question": "Какие операторы JOIN могут быть использованы для объединения двух таблиц, сохраняя все строки из обеих таблиц?",
+      "type": "multiple",
+      "options": [
+        "INNER JOIN",
+        "LEFT JOIN",
+        "FULL OUTER JOIN",
+        "CROSS JOIN"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "FULL OUTER JOIN сохраняет все строки из обеих таблиц, заполняя отсутствующие значения NULL. LEFT JOIN сохраняет все из левой, INNER — только совпадения, CROSS — декартово произведение.",
+      "criteria": [],
+      "id": "sql_2"
+    },
+    {
+      "question": "Заполните пропуск в запросе: SELECT COUNT(*) FROM orders WHERE status = '____'; (условие: статус 'shipped')",
+      "type": "fill_in",
+      "correct_answer": "shipped",
+      "explanation": "В WHERE-условии строковые литералы заключаются в одинарные кавычки.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_3"
+    },
+    {
+      "question": "Верно ли утверждение: Индекс всегда ускоряет операции SELECT, но замедляет операции INSERT и UPDATE.",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "Индексы требуют дополнительного обслуживания при изменении данных (INSERT/UPDATE/DELETE), что замедляет эти операции, но ускоряют поиск (SELECT).",
+      "options": [],
+      "criteria": [],
+      "id": "sql_4"
+    },
+    {
+      "question": "Сопоставьте типы JOIN с их описанием.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "INNER JOIN",
+          "right": "Возвращает только строки, имеющие совпадения в обеих таблицах"
+        },
+        {
+          "left": "LEFT JOIN",
+          "right": "Возвращает все строки из левой таблицы и совпадающие из правой"
+        },
+        {
+          "left": "RIGHT JOIN",
+          "right": "Возвращает все строки из правой таблицы и совпадающие из левой"
+        },
+        {
+          "left": "FULL OUTER JOIN",
+          "right": "Возвращает все строки из обеих таблиц, независимо от наличия совпадений"
+        }
+      ],
+      "explanation": "Стандартные определения типов соединений в SQL.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_5"
+    },
+    {
+      "question": "Расположите этапы выполнения SQL-запроса в правильном порядке.",
+      "type": "ordering",
+      "items": [
+        "FROM",
+        "WHERE",
+        "GROUP BY",
+        "HAVING",
+        "SELECT",
+        "ORDER BY"
+      ],
+      "correct_order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "explanation": "Логический порядок выполнения: FROM -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_6"
+    },
+    {
+      "question": "Какой тип индекса лучше всего подходит для поиска по диапазону дат (например, между двумя датами)?",
+      "type": "choice",
+      "options": [
+        "HASH",
+        "BTREE",
+        "BITMAP",
+        "GIST"
+      ],
+      "correct": 1,
+      "explanation": "BTREE (B-Tree) эффективно поддерживает операции сравнения и поиск по диапазонам.",
+      "criteria": [],
+      "id": "sql_7"
+    },
+    {
+      "question": "Какие из перечисленных операций являются атомарными в контексте транзакций?",
+      "type": "multiple",
+      "options": [
+        "BEGIN TRANSACTION",
+        "COMMIT",
+        "ROLLBACK",
+        "SELECT (без FOR UPDATE)"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "BEGIN, COMMIT и ROLLBACK управляют транзакцией и являются атомарными по своей природе в управлении состоянием данных. Обычный SELECT не изменяет данные.",
+      "criteria": [],
+      "id": "sql_8"
+    },
+    {
+      "question": "Заполните пропуск: Для предотвращения гонок за ресурсы (race conditions) при чтении и последующем изменении строки используется clause '____' в SELECT.",
+      "type": "fill_in",
+      "correct_answer": "FOR UPDATE",
+      "explanation": "SELECT ... FOR UPDATE блокирует выбранные строки от изменений другими транзакциями до завершения текущей.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_9"
+    },
+    {
+      "question": "Верно ли утверждение: Нормализация до третьей нормальной формы (3NF) устраняет аномалии обновления, удаления и вставки.",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "3NF обеспечивает отсутствие транзитивных зависимостей, что минимизирует аномалии данных.",
+      "options": [],
+      "criteria": [],
+      "id": "sql_10"
+    },
+    {
+      "question": "Сопоставьте SQL-функции агрегации с их целью.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "COUNT",
+          "right": "Подсчёт количества строк или значений"
+        },
+        {
+          "left": "SUM",
+          "right": "Суммирование значений"
+        },
+        {
+          "left": "AVG",
+          "right": "Вычисление среднего арифметического"
+        },
+        {
+          "left": "MAX",
+          "right": "Определение максимального значения"
+        }
+      ],
+      "explanation": "Базовые агрегатные функции SQL.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_11"
+    },
+    {
+      "question": "Расположите шаги создания индекса в правильном порядке.",
+      "type": "ordering",
+      "items": [
+        "Определение колонок для индексации",
+        "Выбор типа индекса",
+        "Создание индекса с помощью CREATE INDEX",
+        "Анализ производительности"
+      ],
+      "correct_order": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Сначала планирование (колонки, тип), затем реализация, затем мониторинг.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_12"
+    },
+    {
+      "question": "Какой ключ используется для обеспечения уникальности строк в таблице и идентификации каждой записи?",
+      "type": "choice",
+      "options": [
+        "Foreign Key",
+        "Primary Key",
+        "Unique Key",
+        "Composite Key"
+      ],
+      "correct": 1,
+      "explanation": "Primary Key (Первичный ключ) гарантирует уникальность и не допускает NULL значений.",
+      "criteria": [],
+      "id": "sql_13"
+    },
+    {
+      "question": "Какие свойства ACID обязательны для транзакций в реляционных БД?",
+      "type": "multiple",
+      "options": [
+        "Atomicity (Атомарность)",
+        "Consistency (Целостность)",
+        "Isolation (Изоляция)",
+        "Durability (Долговечность)",
+        "Convenience (Удобство)"
+      ],
+      "correct": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "ACID расшифровывается как Atomicity, Consistency, Isolation, Durability.",
+      "criteria": [],
+      "id": "sql_14"
+    },
+    {
+      "question": "Заполните пропуск: В запросе SELECT ... FROM t1 JOIN t2 ON t1.id = t2.____, если t2 содержит внешний ключ на t1, то пропуск должен быть заполнен именем колонки, которая ссылается на первичный ключ t1.",
+      "type": "fill_in",
+      "correct_answer": "t1_id",
+      "explanation": "Обычно внешние ключи имеют суффикс '_id' или совпадают по имени с PK родительской таблицы, но в контексте задачи подразумевается логическая связь через FK.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_15"
+    },
+    {
+      "question": "Верно ли утверждение: Оператор EXISTS возвращает истину, если подзапрос возвращает хотя бы одну строку.",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "EXISTS проверяет наличие строк в результате подзапроса.",
+      "options": [],
+      "criteria": [],
+      "id": "sql_16"
+    },
+    {
+      "question": "Сопоставьте ограничения (constraints) с их описанием.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "NOT NULL",
+          "right": "Запрещает NULL значения в колонке"
+        },
+        {
+          "left": "UNIQUE",
+          "right": "Обеспечивает уникальность значений в колонке"
+        },
+        {
+          "left": "CHECK",
+          "right": "Проверяет, что значения удовлетворяют условию"
+        },
+        {
+          "left": "FOREIGN KEY",
+          "right": "Обеспечивает ссылочную целостность между таблицами"
+        }
+      ],
+      "explanation": "Стандартные ограничения целостности в SQL.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_17"
+    },
+    {
+      "question": "Расположите фазы работы с транзакцией в правильном порядке.",
+      "type": "ordering",
+      "items": [
+        "Начало транзакции",
+        "Выполнение DML-операций",
+        "Проверка целостности данных",
+        "Завершение транзакции"
+      ],
+      "correct_order": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Логический поток: Start -> Execute -> Validate -> Commit/Rollback.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "sql_18"
+    },
+    {
+      "question": "Какой SQL-запрос находит дублирующиеся значения в колонке 'email'?",
+      "type": "choice",
+      "options": [
+        "SELECT email FROM users GROUP BY email HAVING COUNT(*) > 1;",
+        "SELECT email FROM users WHERE email = email;",
+        "SELECT * FROM users WHERE email IS NOT NULL;",
+        "SELECT email FROM users ORDER BY email;"
+      ],
+      "correct": 0,
+      "explanation": "GROUP BY группирует по email, а HAVING фильтрует группы, где количество больше 1.",
+      "criteria": [],
+      "id": "sql_19"
+    },
+    {
+      "question": "Какие типы данных могут использоваться в колонке, которая является первичным ключом?",
+      "type": "multiple",
+      "options": [
+        "INTEGER",
+        "VARCHAR",
+        "BOOLEAN",
+        "DATETIME",
+        "BLOB"
+      ],
+      "correct": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Первичный ключ может быть любого сравнимого типа (INTEGER, строки, даты и т.д.), но BLOB обычно не используется из-за проблем с индексацией и сравнением.",
+      "criteria": [],
+      "id": "sql_20"
+    }
+  ]
+}

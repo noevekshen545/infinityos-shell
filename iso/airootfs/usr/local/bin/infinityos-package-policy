@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Manage IgnorePkg entries in /etc/pacman.conf.
+
+The Store helper runs this script through pkexec.  Only package names from a
+strict allow-list are accepted; the config is parsed and rewritten atomically,
+then validated with pacman-conf before it replaces the original file.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+CONF = Path("/etc/pacman.conf")
+LOCK = Path("/run/infinityos-package-policy.lock")
+NAME_RE = re.compile(r"^[A-Za-z0-9@._+:-]{1,128}$")
+
+
+def read_ignore(lines):
+    values = []
+    for line in lines:
+        match = re.match(r"^\s*IgnorePkg\s*=\s*(.+)$", line)
+        if not match:
+            continue
+        for name in match.group(1).replace(",", " ").split():
+            if name not in values:
+                values.append(name)
+    return values
+
+
+def remove_ignore(lines):
+    return [line for line in lines
+            if not re.match(r"^\s*IgnorePkg\s*=", line)]
+
+
+def insert_ignore(lines, values):
+    clean = remove_ignore(lines)
+    if not values:
+        return clean
+    entry = "IgnorePkg = " + " ".join(values) + "\n"
+    options = next((index for index, line in enumerate(clean)
+                    if line.strip() == "[options]"), None)
+    if options is None:
+        raise SystemExit("в /etc/pacman.conf нет секции [options]")
+    end = len(clean)
+    for index in range(options + 1, len(clean)):
+        if clean[index].lstrip().startswith("["):
+            end = index
+            break
+    clean.insert(end, entry)
+    return clean
+
+
+def validate(path):
+    binary = "/usr/bin/pacman-conf"
+    if not os.path.exists(binary):
+        return True, ""
+    result = subprocess.run(
+        [binary, "--config", str(path), "IgnorePkg"],
+        capture_output=True, text=True, timeout=20)
+    return result.returncode == 0, (result.stderr or "").strip()
+
+
+def write_config(lines):
+    text = "".join(lines)
+    handle, temporary = tempfile.mkstemp(prefix="pacman.conf.",
+                                         dir=str(CONF.parent))
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8",
+                       errors="surrogateescape") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o644)
+        ok, error = validate(temporary)
+        if not ok:
+            return {"ok": False, "error": error or "pacman-conf отверг конфиг"}
+        os.replace(temporary, CONF)
+        return {"ok": True, "ignore": read_ignore(lines)}
+    finally:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["list", "add", "remove", "set"])
+    parser.add_argument("names", nargs="*")
+    args = parser.parse_args(argv[1:])
+    names = [name.strip() for name in args.names if name.strip()]
+    for name in names:
+        if not NAME_RE.fullmatch(name):
+            print(json.dumps({"ok": False, "error": "некорректное имя: %s" % name},
+                             ensure_ascii=False))
+            return 2
+    if not CONF.is_file():
+        print(json.dumps({"ok": False, "error": "/etc/pacman.conf не найден"},
+                         ensure_ascii=False))
+        return 1
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOCK, "w") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        lines = CONF.read_text(encoding="utf-8", errors="surrogateescape").splitlines(True)
+        values = read_ignore(lines)
+        if args.action in ("add", "set"):
+            if args.action == "set":
+                values = []
+            for name in names:
+                if name not in values:
+                    values.append(name)
+        elif args.action == "remove":
+            values = [value for value in values if value not in names]
+        if args.action == "list":
+            result = {"ok": True, "ignore": values}
+        else:
+            result = write_config(insert_ignore(lines, values))
+        fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Security - InfinityOS">
+  <title>Security - InfinityOS</title>
+  <defs>
+    <linearGradient id="bg-security" x1="14" y1="8" x2="114" y2="122" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0a111d"/>
+      <stop offset="1" stop-color="#111b2b"/>
+    </linearGradient>
+    <linearGradient id="accent-security" x1="22" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff7185" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#cf4a63" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="glow-security" cx=".5" cy=".42" r=".55">
+      <stop stop-color="#ff7185" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#ff7185" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spec-security" cx=".3" cy=".2" r=".62">
+      <stop stop-color="#ffffff" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots-security" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r=".8" fill="#ffffff" fill-opacity=".05"/>
+    </pattern>
+    <clipPath id="card-security">
+      <rect x="4" y="4" width="120" height="120" rx="28"/>
+    </clipPath>
+    <filter id="shadow-security" x="-35%" y="-35%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#020610" flood-opacity=".55"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#card-security)">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg-security)"/>
+    <path d="M4 94 94 4h30v28L30 124H4Z" fill="url(#accent-security)" opacity=".11"/>
+    <ellipse cx="64" cy="58" rx="60" ry="54" fill="url(#glow-security)"/>
+    <rect x="4" y="4" width="120" height="120" fill="url(#dots-security)"/>
+    <ellipse cx="38" cy="24" rx="54" ry="30" fill="url(#spec-security)"/>
+  </g>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
+  <g fill="none" stroke="#f2f7ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#shadow-security)">
+
+    <path d="M64 28l28 10v20c0 19-12 32-28 38-16-6-28-19-28-38V38Z" fill="#f2f7ff" fill-opacity=".08"/>
+    <path d="M52 62l8 8 18-18" stroke="#ff7185" stroke-width="6"/>
+  </g>
+</svg>

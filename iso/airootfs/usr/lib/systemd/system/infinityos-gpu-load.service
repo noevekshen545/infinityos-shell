@@ -1,0 +1,14 @@
+[Unit]
+Description=InfinityOS early GPU and input module probe
+After=systemd-udevd.service
+Before=getty@tty1.service display-manager.service
+ConditionPathExists=/usr/local/bin/infinityos-gpu-load
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/infinityos-gpu-load
+RemainAfterExit=yes
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

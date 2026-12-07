@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Infinity Browser - InfinityOS">
+  <title>Infinity Browser - InfinityOS</title>
+  <defs>
+    <linearGradient id="bg-browser" x1="14" y1="8" x2="114" y2="122" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0a111d"/>
+      <stop offset="1" stop-color="#111b2b"/>
+    </linearGradient>
+    <linearGradient id="accent-browser" x1="22" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6ea8ff" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#3d72d6" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="glow-browser" cx=".5" cy=".42" r=".55">
+      <stop stop-color="#6ea8ff" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#6ea8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spec-browser" cx=".3" cy=".2" r=".62">
+      <stop stop-color="#ffffff" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots-browser" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r=".8" fill="#ffffff" fill-opacity=".05"/>
+    </pattern>
+    <clipPath id="card-browser">
+      <rect x="4" y="4" width="120" height="120" rx="28"/>
+    </clipPath>
+    <filter id="shadow-browser" x="-35%" y="-35%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#020610" flood-opacity=".55"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#card-browser)">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg-browser)"/>
+    <path d="M4 94 94 4h30v28L30 124H4Z" fill="url(#accent-browser)" opacity=".11"/>
+    <ellipse cx="64" cy="58" rx="60" ry="54" fill="url(#glow-browser)"/>
+    <rect x="4" y="4" width="120" height="120" fill="url(#dots-browser)"/>
+    <ellipse cx="38" cy="24" rx="54" ry="30" fill="url(#spec-browser)"/>
+  </g>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
+  <g fill="none" stroke="#f2f7ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#shadow-browser)">
+
+    <circle cx="64" cy="64" r="27"/>
+    <path d="M76 52l-8 16-16 8 8-16Z" fill="#6ea8ff" stroke="none"/>
+    <circle cx="64" cy="64" r="3.5" fill="#f2f7ff" stroke="none"/>
+  </g>
+</svg>

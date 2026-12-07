@@ -1,0 +1,7 @@
+NAME="Infinity OS"
+PRETTY_NAME="Infinity OS"
+ID=infinityos
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;124;231;255"
+LOGO=infinityos-logo

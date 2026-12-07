@@ -1,0 +1,4 @@
+# Optimization Center privileged operations.
+# The helper validates every action, path, cleaner name, unit and sysctl
+# profile.  It never accepts a raw command line from the web UI.
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/infinityos-optimizer *

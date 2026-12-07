@@ -1,0 +1,14 @@
+[Unit]
+Description=InfinityOS legacy XEmbed system tray bridge
+PartOf=infinityos-session.target
+After=infinityos-session.target graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/infinityos/xembedsniproxy
+Restart=on-failure
+RestartSec=2
+SyslogIdentifier=xembedsniproxy
+
+[Install]
+WantedBy=infinityos-session.target

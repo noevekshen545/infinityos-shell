@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fractalis</title>
+<style>
+:root {
+  --bg: #03040b;
+  --panel: rgba(15, 19, 34, .78);
+  --line: rgba(255, 255, 255, .1);
+  --text: #e9edf9;
+  --muted: #8d97ae;
+  --accent: #7c8cff;
+  --accent2: #55d7c8;
+  --danger: #ff7a8a;
+}
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--bg); }
+body {
+  color: var(--text);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  user-select: none;
+}
+#app {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border: 0; background: var(--bg); display: none;
+}
+#loader {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background:
+    radial-gradient(900px 600px at 15% -10%, rgba(84, 101, 255, .2), transparent 60%),
+    radial-gradient(700px 500px at 110% 20%, rgba(50, 214, 190, .1), transparent 55%),
+    linear-gradient(160deg, #070a11, #090d18 55%, #060910);
+  z-index: 2;
+}
+.card {
+  width: min(420px, calc(100vw - 40px));
+  border: 1px solid var(--line); border-radius: 20px;
+  background: var(--panel); backdrop-filter: blur(22px);
+  padding: 26px 26px 22px; text-align: center;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .35);
+}
+.mark {
+  width: 58px; height: 58px; margin: 0 auto 16px; border-radius: 18px;
+  background: conic-gradient(from 210deg, #7c8cff, #55d7c8, #ff8ad4, #7c8cff);
+  box-shadow: 0 0 38px rgba(124, 140, 255, .45);
+}
+h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: .2px; }
+.sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+.spinner {
+  width: 22px; height: 22px; margin: 0 auto 12px; border-radius: 50%;
+  border: 2px solid rgba(124, 140, 255, .25); border-top-color: var(--accent);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#status { color: var(--muted); font-size: 12px; min-height: 18px; }
+#error { color: var(--danger); font-size: 12px; margin: 12px 0 0; display: none; word-break: break-word; }
+.actions { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+button, a.btn {
+  border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px;
+  background: rgba(255, 255, 255, .045); color: var(--text); cursor: pointer;
+  text-decoration: none; font: inherit;
+}
+button:hover, a.btn:hover { background: rgba(255, 255, 255, .09); }
+.primary { background: linear-gradient(135deg, #6f7cff, #5a68ee); border-color: transparent; color: #fff; font-weight: 600; }
+.primary:hover { background: linear-gradient(135deg, #7d89ff, #6673f4); }
+#retry { display: none; }
+.hint { color: var(--muted); font-size: 11px; line-height: 1.55; margin-top: 14px; }
+#app-error {
+  position: absolute; left: 50%; bottom: 18px; z-index: 5;
+  display: none; max-width: min(680px, calc(100vw - 32px));
+  transform: translateX(-50%); padding: 10px 14px;
+  border: 1px solid rgba(255, 122, 138, .45); border-radius: 12px;
+  background: rgba(30, 8, 14, .92); color: #ffd5da;
+  font-size: 12px; line-height: 1.45; pointer-events: none;
+}
+</style>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+  <script src="/static/js/a11y.js" defer></script>
+</head>
+<body>
+<iframe id="app" title="Fractalis" allow="fullscreen; clipboard-read; clipboard-write"></iframe>
+<div id="app-error" role="alert"></div>
+<div id="loader">
+  <div class="card">
+    <div class="mark"></div>
+    <h1>Fractalis</h1>
+    <div class="sub">Фракталы, пламя и обои</div>
+    <div class="spinner" id="spinner"></div>
+    <div id="status">Запускаю движок Fractique…</div>
+    <div id="error"></div>
+    <div class="actions">
+      <button class="primary" id="retry" type="button">Повторить</button>
+      <a class="btn" href="/apps/fractalis_classic.html">Классический редактор</a>
+    </div>
+    <p class="hint">Оригинальный интерфейс Fractique: слои, свои цвета, палитры, тон, вид, пресеты и экспорт.</p>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  // The original Fractique UI is a static WASM app.  Serve it from the
+  // shell origin instead of embedding 127.0.0.1:8081: the upstream server
+  // sends `frame-ancestors 'none'`, which made the iframe a dark rectangle.
+  var WEB = "/fractalis-web/";
+  var frame = document.getElementById("app");
+  var loader = document.getElementById("loader");
+  var status = document.getElementById("status");
+  var error = document.getElementById("error");
+  var appError = document.getElementById("app-error");
+  var retry = document.getElementById("retry");
+  var spinner = document.getElementById("spinner");
+  var starting = false;
+  var loaded = false;
+  var timer = 0;
+
+  function setStatus(text) { status.textContent = text; }
+  function clearTimer() {
+    if (timer) { clearTimeout(timer); timer = 0; }
+  }
+  function fail(message) {
+    starting = false;
+    loaded = false;
+    clearTimer();
+    frame.style.display = "none";
+    appError.style.display = "none";
+    loader.style.display = "grid";
+    spinner.style.display = "none";
+    error.style.display = "block";
+    error.textContent = message || "Не удалось загрузить интерфейс Fractalis";
+    retry.style.display = "inline-block";
+    setStatus("Интерфейс не загрузился");
+  }
+
+  function reportInterfaceError(message) {
+    appError.textContent = "Ошибка интерфейса: " + (message || "unknown");
+    appError.style.display = "block";
+  }
+
+  function markReady() {
+    if (loaded) return;
+    loaded = true;
+    starting = false;
+    clearTimer();
+    appError.style.display = "none";
+    frame.style.display = "block";
+    loader.style.display = "none";
+    setStatus("Готово");
+  }
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== frame.contentWindow) return;
+    var data = event.data || {};
+    if (data.type === "fractalis-ready") {
+      markReady();
+      return;
+    }
+    if (data.type !== "fractalis-error") return;
+    var message = String(data.message || "unknown");
+    if (loaded) reportInterfaceError(message);
+    else fail("Ошибка интерфейса: " + message);
+  });
+
+  frame.addEventListener("load", function () {
+    if (loaded) return;
+    var title = "";
+    try {
+      var doc = frame.contentDocument;
+      title = (doc && doc.title) || "";
+    } catch (problem) {
+      title = "";
+    }
+    if (/404|500|not found|error/i.test(title)) {
+      fail("Интерфейс вернул ошибку: " + title);
+      return;
+    }
+    // The HTML is up, but the WASM renderer may still be compiling.  Keep
+    // the loader visible until the app posts `fractalis-ready`.
+    frame.style.display = "block";
+    setStatus("Запускаю рендерер…");
+  });
+
+  frame.addEventListener("error", function () {
+    fail("Не удалось открыть интерфейс Fractalis");
+  });
+
+  function start() {
+    if (starting || loaded) return;
+    starting = true;
+    spinner.style.display = "block";
+    error.style.display = "none";
+    retry.style.display = "none";
+    loader.style.display = "grid";
+    setStatus("Загружаю интерфейс…");
+    clearTimer();
+    // Keep the iframe laid out at full size while the loader covers it.
+    // A display:none iframe initializes the WASM canvas at 0×0 and the
+    // fractal stays black even after the frame becomes visible.
+    frame.style.display = "block";
+    // A cache-busting query keeps a failed/partial module load from being
+    // reused while the user retries.
+    frame.src = WEB + "?v=" + Date.now();
+    timer = setTimeout(function () {
+      if (!loaded) fail("Интерфейс не загрузился за 30 секунд");
+    }, 30000);
+  }
+
+  retry.addEventListener("click", start);
+  start();
+})();
+</script>
+</body>
+</html>

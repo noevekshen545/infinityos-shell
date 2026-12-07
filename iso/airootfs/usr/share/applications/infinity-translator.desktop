@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Переводчик
+Name[ru]=Переводчик
+Name[en]=Translator
+Comment=Распознавание текста на картинке через Tesseract и перевод с заменой текста
+Comment[ru]=Распознавание текста на картинке через Tesseract и перевод с заменой текста
+Comment[en]=OCR image translation with text replacement
+Exec=infinity-open --app translator
+Icon=infinity-translator
+Terminal=false
+Categories=Utility;Education;
+StartupWMClass=infinity-translator
+Keywords=translator;translate;ocr;tesseract;image;text;language;переводчик;перевод;картинка;текст;язык;

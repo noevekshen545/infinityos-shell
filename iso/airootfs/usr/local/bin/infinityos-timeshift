@@ -1,0 +1,656 @@
+#!/usr/bin/env python3
+"""Privileged Timeshift helper for the InfinityOS snapshots app.
+
+The Domicile shell server runs as the desktop user.  Timeshift itself requires
+root, so this small helper is the only bridge between the unprivileged web UI
+and the timeshift CLI.  It exposes a fixed operation set and never accepts a
+raw command line from the caller.
+
+It is installed root:root 0755 and is allow-listed in
+/etc/sudoers.d/99-infinityos-timeshift for the wheel group, which keeps the
+live/installed experience passwordless without granting full sudo.
+"""
+
+import base64
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+CONFIG_PATH = "/etc/timeshift/timeshift.json"
+CRON_PATH = "/etc/cron.d/timeshift-infinityos"
+LOG_PATH = "/var/log/infinityos-timeshift.log"
+LOCK_PATH = "/run/lock/infinityos-timeshift.lock"
+TS_FALLBACK = "/usr/bin/timeshift"
+
+ALLOWED_FS = {"ext2", "ext3", "ext4", "btrfs", "xfs"}
+TAGS = {"O", "B", "H", "D", "W", "M"}
+ID_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z_.:-]{0,79}$")
+UUID_RE = re.compile(r"^[0-9A-Fa-f][0-9A-Fa-f-]{7,63}$")
+SNAPSHOT_RE = re.compile(
+    r"^\s*\d*\s*>?\s*(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})\s+(\S+)\s*(.*)$"
+)
+KV_RE = re.compile(r"^\s*(Device|UUID|Path|Mode|Type|Distro|Version)\s*:\s*(.+?)\s*$")
+
+
+# ─────────────────────────── output / logging ───────────────────────────
+def emit(payload, code=0):
+    print(json.dumps(payload, ensure_ascii=False))
+    return code
+
+
+def fail(message, code=1, **extra):
+    payload = {"ok": False, "error": str(message)}
+    payload.update(extra)
+    return emit(payload, code)
+
+
+def problem(message, **extra):
+    payload = {"ok": False, "error": str(message)}
+    payload.update(extra)
+    return payload
+
+
+def log(message):
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(LOG_PATH, "a", encoding="utf-8") as handle:
+            handle.write("[%s] %s\n" % (stamp, message))
+    except OSError:
+        pass
+
+
+def is_root():
+    try:
+        return os.geteuid() == 0
+    except AttributeError:
+        return False
+
+
+# ─────────────────────────── command helpers ───────────────────────────
+def timeshift_binary():
+    return shutil.which("timeshift") or TS_FALLBACK
+
+
+def run_ts(args, timeout=1800):
+    exe = timeshift_binary()
+    if not os.path.isfile(exe):
+        return {"ok": False, "error": "Timeshift не установлен"}
+    try:
+        proc = subprocess.run(
+            [exe] + list(args),
+            capture_output=True,
+            timeout=max(5, int(timeout)),
+            text=True,
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc)}
+    output = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        return {
+            "ok": False,
+            "error": output or ("Timeshift завершился с кодом %d" % proc.returncode),
+            "output": output,
+        }
+    return {"ok": True, "output": output}
+
+
+def run_json(args, timeout=20):
+    try:
+        proc = subprocess.run(
+            list(args),
+            capture_output=True,
+            timeout=max(3, int(timeout)),
+            text=True,
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"error": str(exc)}
+    if proc.returncode != 0:
+        return {"error": (proc.stderr or proc.stdout or "").strip()}
+    try:
+        return json.loads(proc.stdout or "")
+    except ValueError:
+        return {"error": "invalid lsblk JSON"}
+
+
+def read_config():
+    try:
+        data = json.loads(open(CONFIG_PATH, "r", encoding="utf-8").read())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def configured(config=None):
+    data = read_config() if config is None else config
+    return bool(str(data.get("backup_device_uuid") or "").strip())
+
+
+def live_system():
+    try:
+        cmdline = open("/proc/cmdline", "r", encoding="utf-8", errors="replace").read()
+    except OSError:
+        cmdline = ""
+    return ("archisobasedir=" in cmdline or "boot=casper" in cmdline
+            or "boot=live" in cmdline or os.path.isdir("/run/archiso/bootmnt"))
+
+
+# ─────────────────────────── device discovery ───────────────────────────
+def _flatten(rows):
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        yield row
+        for child in _flatten(row.get("children") or []):
+            yield child
+
+
+def devices():
+    data = run_json([
+        "lsblk", "-J", "-b",
+        "-o", "NAME,PATH,SIZE,FSTYPE,TYPE,MOUNTPOINT,LABEL,UUID,ROTA,TRAN,MODEL,PKNAME",
+    ])
+    if data.get("error"):
+        return []
+    mount = run_json(["findmnt", "-J", "-n", "-o", "SOURCE,TARGET,FSTYPE"])
+    root_source = ""
+    if not mount.get("error"):
+        for item in mount.get("filesystems") or []:
+            if item.get("target") == "/":
+                root_source = str(item.get("source") or "")
+                break
+    try:
+        root_pk = subprocess.run(
+            ["lsblk", "-no", "PKNAME", root_source],
+            capture_output=True, timeout=5, text=True, errors="replace",
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        root_pk = ""
+
+    result = []
+    for row in _flatten(data.get("blockdevices") or []):
+        if row.get("type") not in ("part", "disk"):
+            continue
+        fstype = str(row.get("fstype") or "").lower()
+        uuid = str(row.get("uuid") or "")
+        path = str(row.get("path") or "")
+        if not path:
+            name = str(row.get("name") or "")
+            path = "/dev/" + name
+        mountpoint = row.get("mountpoint") or ""
+        free = None
+        try:
+            if mountpoint and os.path.isdir(mountpoint):
+                free = shutil.disk_usage(mountpoint).free
+        except OSError:
+            free = None
+        size = 0
+        try:
+            size = int(row.get("size") or 0)
+        except (TypeError, ValueError):
+            size = 0
+        pkname = str(row.get("pkname") or "")
+        rota_raw = row.get("rota")
+        rota = rota_raw is True or rota_raw == 1 or rota_raw == "1"
+        result.append({
+            "path": path,
+            "name": str(row.get("name") or path.rsplit("/", 1)[-1]),
+            "uuid": uuid,
+            "label": str(row.get("label") or ""),
+            "fstype": fstype,
+            "size": size,
+            "free": free,
+            "mountpoint": str(mountpoint or ""),
+            "rota": rota,
+            "tran": str(row.get("tran") or ""),
+            "model": str(row.get("model") or ""),
+            "pkname": pkname,
+            "is_root": bool(root_source) and path == root_source,
+            "same_disk": bool(root_pk) and pkname == root_pk,
+            "eligible": fstype in ALLOWED_FS and uuid != "" and size >= 1 << 30,
+        })
+    result.sort(key=lambda item: (not item["eligible"], not item["is_root"], -item["size"]))
+    return result
+
+
+def find_device(uuid):
+    for item in devices():
+        if item["uuid"].lower() == str(uuid or "").lower():
+            return item
+    return None
+
+
+def device_by_path(path):
+    for item in devices():
+        if item["path"] == path:
+            return item
+    return None
+
+
+# ─────────────────────────── config ───────────────────────────
+def _bool_text(value):
+    return "true" if bool(value) else "false"
+
+
+def _int_text(value, fallback):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = fallback
+    return str(max(0, min(99, number)))
+
+
+def normalize_config(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Некорректные параметры настройки")
+    uuid = str(payload.get("backup_device_uuid") or "").strip()
+    if not UUID_RE.match(uuid):
+        raise ValueError("Выберите устройство хранения снимков")
+    device = find_device(uuid)
+    if device is None:
+        raise ValueError("Устройство не найдено")
+    if device["fstype"] not in ALLOWED_FS:
+        raise ValueError("Неподдерживаемая файловая система: %s" % device["fstype"])
+    btrfs = bool(payload.get("btrfs_mode"))
+    if btrfs and device["fstype"] != "btrfs":
+        raise ValueError("Режим BTRFS доступен только для btrfs-раздела")
+    parent = str(payload.get("parent_device_uuid") or "").strip()
+    if parent and not UUID_RE.match(parent):
+        raise ValueError("Некорректный UUID родительского устройства")
+    schedule = payload.get("schedule") if isinstance(payload.get("schedule"), dict) else {}
+    counts = payload.get("counts") if isinstance(payload.get("counts"), dict) else {}
+    include_home = bool(payload.get("include_home"))
+    excludes = []
+    for item in payload.get("exclude") or []:
+        text = str(item or "").strip()
+        if text and len(text) <= 512 and text not in excludes:
+            excludes.append(text)
+    home_patterns = ("/home/*/**", "/root/**")
+    if include_home:
+        excludes = [item for item in excludes if item not in home_patterns]
+    else:
+        for pattern in home_patterns:
+            if pattern not in excludes:
+                excludes.append(pattern)
+    old = read_config()
+    config = dict(old)
+    config.update({
+        "backup_device_uuid": uuid,
+        "parent_device_uuid": parent,
+        "do_first_run": "false",
+        "btrfs_mode": _bool_text(btrfs),
+        "include_btrfs_home": _bool_text(include_home),
+        "stop_cron_emails": "true",
+        "schedule_monthly": _bool_text(schedule.get("monthly")),
+        "schedule_weekly": _bool_text(schedule.get("weekly")),
+        "schedule_daily": _bool_text(schedule.get("daily")),
+        "schedule_hourly": _bool_text(schedule.get("hourly")),
+        "schedule_boot": _bool_text(schedule.get("boot")),
+        "count_monthly": _int_text(counts.get("monthly"), 2),
+        "count_weekly": _int_text(counts.get("weekly"), 3),
+        "count_daily": _int_text(counts.get("daily"), 5),
+        "count_hourly": _int_text(counts.get("hourly"), 6),
+        "count_boot": _int_text(counts.get("boot"), 5),
+        "snapshot_size": str(old.get("snapshot_size") or "0"),
+        "snapshot_count": str(old.get("snapshot_count") or "0"),
+        "date_format": "%Y-%m-%d %H:%M:%S",
+        "exclude": excludes,
+        "exclude-apps": old.get("exclude-apps") if isinstance(old.get("exclude-apps"), list) else [],
+    })
+    return config, device
+
+
+def write_config(config):
+    os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+    tmp = CONFIG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(config, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    os.chmod(tmp, 0o644)
+    os.chown(tmp, 0, 0)
+    os.replace(tmp, CONFIG_PATH)
+    os.chmod(CONFIG_PATH, 0o644)
+    os.chown(CONFIG_PATH, 0, 0)
+
+
+def write_cron(config):
+    enabled = any(config.get(key) == "true" for key in (
+        "schedule_monthly", "schedule_weekly", "schedule_daily",
+        "schedule_hourly", "schedule_boot",
+    ))
+    if not enabled:
+        try:
+            os.remove(CRON_PATH)
+        except OSError:
+            pass
+        return
+    os.makedirs(os.path.dirname(CRON_PATH), exist_ok=True)
+    text = (
+        "SHELL=/bin/bash\n"
+        "PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin\n"
+        'MAILTO=""\n'
+        "0 * * * * root /usr/bin/timeshift --check --scripted >/var/log/timeshift-cron.log 2>&1\n"
+    )
+    with open(CRON_PATH, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.chmod(CRON_PATH, 0o644)
+    os.chown(CRON_PATH, 0, 0)
+
+
+# ─────────────────────────── list parsing ───────────────────────────
+def parse_list(output):
+    snapshots = []
+    store = {}
+    for line in (output or "").splitlines():
+        match = KV_RE.match(line)
+        if match:
+            key = match.group(1).lower()
+            value = match.group(2).strip()
+            if key in ("device", "uuid", "path", "mode", "type"):
+                store[key] = value
+            continue
+        match = SNAPSHOT_RE.match(line)
+        if match:
+            name, tags, comment = match.group(1), match.group(2), match.group(3).strip()
+            snapshots.append({
+                "id": name,
+                "name": name,
+                "comment": comment,
+                "tags": tags,
+                "created": _epoch(name),
+                "backend": "timeshift",
+                "size": 0,
+                "file": "",
+            })
+    if store.get("type") and "mode" not in store:
+        store["mode"] = store["type"]
+    return snapshots, store
+
+
+def _epoch(name):
+    try:
+        return time.mktime(time.strptime(name, "%Y-%m-%d_%H-%M-%S"))
+    except ValueError:
+        return 0
+
+
+def snapshot_paths(store):
+    path = str(store.get("path") or "")
+    if not path:
+        return "", ""
+    mode = str(store.get("mode") or store.get("type") or "").upper()
+    folder = "timeshift-btrfs" if mode == "BTRFS" else "timeshift"
+    return path, os.path.join(path, folder, "snapshots")
+
+
+def dir_size(path, timeout=8):
+    try:
+        proc = subprocess.run(
+            ["du", "-sb", path],
+            capture_output=True, timeout=timeout, text=True, errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    if proc.returncode != 0:
+        return 0
+    try:
+        return int((proc.stdout or "0").split()[0])
+    except (IndexError, ValueError):
+        return 0
+
+
+def annotate_sizes(snapshots, store):
+    root, folder = snapshot_paths(store)
+    if not folder or not os.path.isdir(folder):
+        return
+    deadline = time.time() + 8.0
+    for item in snapshots:
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            item["size"] = 0
+            continue
+        item["size"] = dir_size(os.path.join(folder, item["name"]),
+                                timeout=max(1, min(5, int(remaining))))
+    try:
+        store["snapshots_size"] = dir_size(folder, timeout=12)
+    except OSError:
+        store["snapshots_size"] = 0
+    try:
+        usage = shutil.disk_usage(root)
+        store["free"] = usage.free
+        store["total"] = usage.total
+        store["used"] = usage.used
+    except OSError:
+        pass
+
+
+def list_timeshift():
+    config = read_config()
+    if not configured(config):
+        return {
+            "ok": False,
+            "error": "Timeshift не настроен. Выберите устройство хранения снимков.",
+            "setup_required": True,
+            "config": config,
+        }
+    result = run_ts(["--list"], timeout=45)
+    output = result.get("output") or result.get("error") or ""
+    snapshots, store = parse_list(output)
+    if not result.get("ok"):
+        lowered = output.lower()
+        if "no snapshots found" in lowered:
+            return {"ok": True, "snapshots": [], "store": store,
+                    "config": config, "output": output}
+        return {
+            "ok": False,
+            "error": result.get("error") or "Timeshift не смог прочитать список",
+            "setup_required": "not selected" in lowered or "not found" in lowered,
+            "config": config,
+            "store": store,
+            "output": output,
+        }
+    annotate_sizes(snapshots, store)
+    snapshots.sort(key=lambda item: item.get("created") or 0, reverse=True)
+    return {"ok": True, "snapshots": snapshots, "store": store,
+            "config": config, "output": output}
+
+
+# ─────────────────────────── commands ───────────────────────────
+def cmd_status():
+    version = ""
+    exe = timeshift_binary()
+    if os.path.isfile(exe):
+        result = run_ts(["--version"], timeout=10)
+        version = (result.get("output") or "").splitlines()[0].strip() if result.get("ok") else ""
+    config = read_config()
+    device = find_device(config.get("backup_device_uuid") or "")
+    return {
+        "ok": True,
+        "version": version,
+        "config_path": CONFIG_PATH,
+        "config": config,
+        "configured": configured(config),
+        "device": device,
+        "live": live_system(),
+        "cron_enabled": os.path.isfile(CRON_PATH),
+    }
+
+
+def cmd_list():
+    result = list_timeshift()
+    if result.get("ok"):
+        return {"ok": True, "snapshots": result["snapshots"],
+                "store": result["store"], "config": result["config"]}
+    return {"ok": False, "error": result.get("error") or "Не удалось прочитать снимки",
+            "setup_required": bool(result.get("setup_required")),
+            "config": result.get("config") or {},
+            "store": result.get("store") or {},
+            "snapshots": []}
+
+
+def cmd_devices():
+    return {"ok": True, "devices": devices()}
+
+
+def cmd_configure(encoded):
+    try:
+        payload = json.loads(base64.b64decode(encoded).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, TypeError):
+        return problem("Некорректные параметры настройки")
+    try:
+        config, device = normalize_config(payload)
+    except ValueError as exc:
+        return problem(str(exc))
+    try:
+        write_config(config)
+        write_cron(config)
+    except OSError as exc:
+        return problem("Не удалось сохранить настройки Timeshift: %s" % exc)
+    log("Конфигурация Timeshift обновлена: %s (%s)" % (device["path"], config["btrfs_mode"]))
+    return {"ok": True, "config": config, "device": device,
+            "cron_enabled": os.path.isfile(CRON_PATH)}
+
+
+def cmd_create(encoded_comment, tag="O"):
+    try:
+        comment = base64.b64decode(encoded_comment).decode("utf-8")
+    except (ValueError, UnicodeDecodeError, TypeError):
+        return problem("Некорректный комментарий")
+    comment = comment.replace("\x00", "").strip()[:500]
+    tag = str(tag or "O").upper()
+    if tag not in TAGS:
+        return problem("Некорректный тип снимка")
+    config = read_config()
+    if not configured(config):
+        return problem("Timeshift не настроен. Выберите устройство хранения снимков.",
+                       setup_required=True)
+    log("Timeshift create: tag=%s comment=%r" % (tag, comment))
+    result = run_ts([
+        "--create", "--comments", comment or "Снимок InfinityOS",
+        "--tags", tag, "--scripted",
+    ], timeout=1800)
+    if not result.get("ok"):
+        log("Timeshift create failed: " + str(result.get("error")))
+        return problem(result.get("error") or "Timeshift не создал снимок")
+    log("Timeshift create ok")
+    return {"ok": True, "output": result.get("output") or "", "tag": tag}
+
+
+def cmd_delete(snapshot_id):
+    if not ID_RE.match(str(snapshot_id or "")):
+        return problem("Некорректный идентификатор снимка")
+    log("Timeshift delete: " + str(snapshot_id))
+    result = run_ts([
+        "--delete", "--snapshot", str(snapshot_id), "--yes", "--scripted",
+    ], timeout=600)
+    if not result.get("ok"):
+        log("Timeshift delete failed: " + str(result.get("error")))
+        return problem(result.get("error") or "Не удалось удалить снимок")
+    log("Timeshift delete ok: " + str(snapshot_id))
+    return {"ok": True, "output": result.get("output") or ""}
+
+
+def cmd_restore(snapshot_id):
+    if not ID_RE.match(str(snapshot_id or "")):
+        return problem("Некорректный идентификатор снимка")
+    log("Timeshift restore: " + str(snapshot_id))
+    result = run_ts([
+        "--restore", "--snapshot", str(snapshot_id), "--yes", "--scripted", "--skip-grub",
+    ], timeout=3600)
+    if not result.get("ok"):
+        log("Timeshift restore failed: " + str(result.get("error")))
+        return problem(result.get("error") or "Не удалось восстановить снимок")
+    log("Timeshift restore ok: " + str(snapshot_id))
+    return {"ok": True, "output": result.get("output") or "",
+            "reboot_required": True}
+
+
+def cmd_check(snapshot_id):
+    if not ID_RE.match(str(snapshot_id or "")):
+        return problem("Некорректный идентификатор снимка")
+    listing = list_timeshift()
+    if not listing.get("ok"):
+        return problem(listing.get("error") or "Timeshift не настроен",
+                       setup_required=bool(listing.get("setup_required")))
+    found = next((item for item in listing["snapshots"]
+                  if item["id"] == snapshot_id), None)
+    if found is None:
+        return problem("Снимок не найден на устройстве Timeshift")
+    return {"ok": True, "found": True, "snapshot": found, "store": listing["store"]}
+
+
+def cmd_log(limit=200):
+    lines = []
+    for path, prefix in ((LOG_PATH, ""),):
+        try:
+            data = open(path, "r", encoding="utf-8", errors="replace").read().splitlines()
+        except OSError:
+            data = []
+        for line in data[-max(1, int(limit)):]:
+            lines.append((prefix + line) if prefix else line)
+    return {"ok": True, "lines": lines}
+
+
+# ─────────────────────────── entry point ───────────────────────────
+def main(argv):
+    if len(argv) < 2:
+        return fail("Не указано действие", 2)
+    action = argv[1]
+    if action in ("list", "create", "delete", "restore", "check", "configure") and not is_root():
+        return fail("Для этой операции нужны права root", 77)
+    if action == "status":
+        return emit(cmd_status())
+    if action == "devices":
+        return emit(cmd_devices())
+    if action == "list":
+        return emit(cmd_list())
+    if action == "configure":
+        if len(argv) < 3:
+            return fail("Не переданы настройки", 2)
+        return emit(cmd_configure(argv[2]))
+    if action == "create":
+        if len(argv) < 3:
+            return fail("Не передан комментарий", 2)
+        return emit(cmd_create(argv[2], argv[3] if len(argv) > 3 else "O"))
+    if action == "delete":
+        if len(argv) < 3:
+            return fail("Не передан снимок", 2)
+        return emit(cmd_delete(argv[2]))
+    if action == "restore":
+        if len(argv) < 3:
+            return fail("Не передан снимок", 2)
+        return emit(cmd_restore(argv[2]))
+    if action == "check":
+        if len(argv) < 3:
+            return fail("Не передан снимок", 2)
+        return emit(cmd_check(argv[2]))
+    if action == "log":
+        return emit(cmd_log(argv[2] if len(argv) > 2 else 200))
+    return fail("Неизвестное действие: %s" % action, 2)
+
+
+if __name__ == "__main__":
+    lock_handle = None
+    if len(sys.argv) > 1 and sys.argv[1] in ("create", "delete", "restore", "configure"):
+        try:
+            os.makedirs(os.path.dirname(LOCK_PATH), exist_ok=True)
+            lock_handle = open(LOCK_PATH, "a+")
+            fcntl.flock(lock_handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            sys.exit(fail("Другая операция Timeshift уже выполняется", 1))
+    try:
+        sys.exit(main(sys.argv))
+    finally:
+        if lock_handle is not None:
+            try:
+                fcntl.flock(lock_handle, fcntl.LOCK_UN)
+                lock_handle.close()
+            except OSError:
+                pass

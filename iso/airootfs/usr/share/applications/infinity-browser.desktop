@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Infinity Browser
+Name[ru]=Infinity Browser
+Name[en]=Infinity Browser
+Comment=Встроенный браузер Infinity с вкладками, закладками и AI
+Comment[ru]=Встроенный браузер Infinity с вкладками, закладками и AI
+Comment[en]=Infinity browser with tabs, bookmarks and AI
+Exec=infinity-open --app browser
+Icon=infinity-browser
+Terminal=false
+Categories=Network;WebBrowser;
+StartupWMClass=infinity-browser
+Keywords=browser;web;internet;tabs;bookmarks;браузер;интернет;вкладки;закладки;

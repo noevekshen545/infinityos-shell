@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Монитор ресурсов — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<script src="/static/js/i18n.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 13px/1.45 Inter, system-ui, sans-serif; }
+  .wrap { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; height: 100%; }
+  .head { display: flex; align-items: baseline; gap: 10px; }
+  .head h1 { font-size: 18px; margin: 0; }
+  .head .sub { color: var(--text3); font-size: 12px; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 8px; font-size: 12px; color: var(--text2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 28px; font-weight: 700; }
+  .bar { height: 7px; border-radius: 99px; background: var(--bg4); overflow: hidden; margin-top: 8px; }
+  .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .3s; }
+  .meta { color: var(--text3); font-size: 12px; margin-top: 6px; }
+  .cores { display: flex; gap: 2px; margin-top: 8px; height: 14px; align-items: flex-end; }
+  .cores > i { flex: 1; min-width: 2px; height: 100%; background: var(--bg4); border-radius: 2px; position: relative; overflow: hidden; }
+  .cores > i > b { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent); height: 0; }
+  .hist { height: 74px; padding: 8px 10px; }
+  .hist canvas { width: 100%; height: 100%; display: block; }
+  .table { flex: 1; min-height: 0; overflow: auto; background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--bg3); color: var(--text2); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; z-index: 1; }
+  tr:hover td { background: var(--bg3); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .kill { border: 1px solid var(--border2); background: transparent; color: var(--red); border-radius: 7px; padding: 2px 8px; cursor: pointer; font-size: 11px; }
+  .kill:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
+  .empty { padding: 24px; color: var(--text3); text-align: center; }
+  .tabs { display: flex; gap: 6px; }
+  .tabs button { border: 1px solid var(--border); background: var(--bg2); color: var(--text2);
+    border-radius: 9px; padding: 5px 12px; cursor: pointer; font-size: 12px; }
+  .tabs button.active { border-color: var(--accent); color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--bg2)); }
+  .tabs button:hover { border-color: var(--border2); }
+  [hidden] { display: none !important; }
+  @media (max-width: 700px) { .cards { grid-template-columns: 1fr; } }
+</style>
+<link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><h1>Монитор ресурсов</h1><span class="sub" id="uptime"></span><span class="sub" id="src"></span></div>
+  <div class="tabs" id="monTabs">
+    <button class="active" data-tab="proc">Процессы</button>
+    <button data-tab="gpu">GPU</button>
+    <button data-tab="shell">Оболочка</button>
+  </div>
+  <div class="cards" id="mainCards">
+    <div class="card"><h2>Процессор</h2><div class="big" id="cpu">—</div>
+      <div class="bar"><i id="cpuBar"></i></div>
+      <div class="meta" id="cpuMeta"></div>
+      <div class="cores" id="cores"></div></div>
+    <div class="card"><h2>Память</h2><div class="big" id="mem">—</div>
+      <div class="bar"><i id="memBar"></i></div>
+      <div class="meta" id="memMeta"></div></div>
+    <div class="card"><h2>Подкачка</h2><div class="big" id="swap">—</div>
+      <div class="bar"><i id="swapBar"></i></div>
+      <div class="meta" id="swapMeta"></div></div>
+    <div class="card"><h2>Сеть</h2><div class="big" id="net">—</div>
+      <div class="meta" id="netMeta"></div></div>
+  </div>
+  <div class="card hist" id="histCard"><canvas id="hist"></canvas></div>
+  <div class="table" id="procTable">
+    <table>
+      <thead><tr><th>PID</th><th>Процесс</th><th class="num">CPU</th><th class="num">RAM</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="5" class="empty">Загрузка…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="cards" id="gpuCards" hidden></div>
+  <div class="table" id="gpuTable" hidden>
+    <table>
+      <thead><tr><th>GPU</th><th>Драйвер</th><th class="num">Загрузка</th><th class="num">Память</th><th class="num">Темп.</th></tr></thead>
+      <tbody id="gpuRows"><tr><td colspan="5" class="empty">Загрузка…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="cards" id="shellCards" hidden></div>
+  <div class="table" id="shellTable" hidden>
+    <table>
+      <thead><tr><th>PID</th><th>Процесс</th><th class="num">RAM</th><th>Команда</th></tr></thead>
+      <tbody id="shellRows"><tr><td colspan="4" class="empty">Загрузка…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+<script>
+(function () {
+  var t = function (s) { return window.InfinityI18n ? window.InfinityI18n.t(s) : s; };
+  var last = null;
+  function bytes(n) {
+    n = Number(n) || 0;
+    if (n >= 1073741824) return (n / 1073741824).toFixed(1) + ' GiB';
+    if (n >= 1048576) return (n / 1048576).toFixed(0) + ' MiB';
+    return (n / 1024).toFixed(0) + ' KiB';
+  }
+  function rate(n) { return bytes(n) + '/s'; }
+  function rows(processes) {
+    var body = document.getElementById('rows');
+    if (!processes || !processes.length) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">' + t('Ничего не найдено') + '</td></tr>';
+      return;
+    }
+    body.innerHTML = processes.map(function (p) {
+      return '<tr><td class="num">' + p.pid + '</td><td>' + String(p.name || '').replace(/[<>&]/g, '') +
+        '</td><td class="num">' + (p.cpu != null ? p.cpu + '%' : '—') +
+        '</td><td class="num">' + bytes(p.rss) +
+        '</td><td><button class="kill" data-pid="' + p.pid + '">' + t('Завершить') + '</button></td></tr>';
+    }).join('');
+  }
+  function drawHist(hist) {
+    var cv = document.getElementById('hist');
+    var dpr = window.devicePixelRatio || 1;
+    var w = cv.clientWidth || 600, h = cv.clientHeight || 60;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    }
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    var data = hist || [];
+    if (data.length < 2) return;
+    var max = 100;
+    function line(key, color) {
+      ctx.beginPath();
+      data.forEach(function (p, i) {
+        var x = i * w / (data.length - 1);
+        var y = h - Math.max(0, Math.min(max, Number(p[key]) || 0)) * h / max;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    line('cpu', getComputedStyle(document.body).getPropertyValue('--accent') || '#6cf');
+    line('mem', getComputedStyle(document.body).getPropertyValue('--accent2') || '#f6c');
+  }
+  function paint(d) {
+    if (!d || !d.ok) return;
+    last = d;
+    document.getElementById('cpu').textContent = d.cpu.percent.toFixed(1) + '%';
+    document.getElementById('cpuBar').style.width = Math.min(100, d.cpu.percent) + '%';
+    document.getElementById('cpuMeta').textContent =
+      (d.cpu.cores || 0) + ' ' + t('ядер') + ' · load ' + (d.cpu.load || []).join(' / ');
+    var cores = d.cpu.per_core || [];
+    document.getElementById('cores').innerHTML = cores.map(function (c) {
+      return '<i title="' + c.name + ' ' + c.percent + '%"><b style="height:' + Math.min(100, c.percent) + '%"></b></i>';
+    }).join('');
+    var m = d.memory || {};
+    document.getElementById('mem').textContent = (m.percent || 0).toFixed(1) + '%';
+    document.getElementById('memBar').style.width = Math.min(100, m.percent || 0) + '%';
+    document.getElementById('memMeta').textContent =
+      bytes(m.used) + ' ' + t('из') + ' ' + bytes(m.total) + (m.cached ? ' · ' + t('кэш') + ' ' + bytes(m.cached) : '');
+    var s = d.swap || {};
+    document.getElementById('swap').textContent = (s.percent || 0).toFixed(1) + '%';
+    document.getElementById('swapBar').style.width = Math.min(100, s.percent || 0) + '%';
+    document.getElementById('swapMeta').textContent = s.total
+      ? bytes(s.used) + ' ' + t('из') + ' ' + bytes(s.total)
+      : t('Не используется');
+    var n = d.network || null;
+    if (n) {
+      document.getElementById('net').textContent = '↓ ' + rate(n.rx_rate || 0);
+      document.getElementById('netMeta').textContent =
+        '↑ ' + rate(n.tx_rate || 0) + ' · ' + bytes(n.rx_bytes || 0) + ' / ' + bytes(n.tx_bytes || 0);
+    } else {
+      document.getElementById('net').textContent = '—';
+      document.getElementById('netMeta').textContent = t('Недоступно');
+    }
+    var up = Number(d.uptime) || 0;
+    document.getElementById('uptime').textContent = 'uptime ' +
+      Math.floor(up / 3600) + 'h ' + Math.floor((up % 3600) / 60) + 'm';
+    document.getElementById('src').textContent = d.source === 'rust' ? 'Rust' : '';
+    rows(d.processes || []);
+    drawHist(d.history || []);
+  }
+  async function tick() {
+    try {
+      var r = await fetch('/api/system/performance', { cache: 'no-store' });
+      paint(await r.json());
+    } catch (e) { /* ignore */ }
+  }
+  document.getElementById('rows').addEventListener('click', async function (e) {
+    var btn = e.target.closest('.kill');
+    if (!btn) return;
+    var pid = Number(btn.dataset.pid);
+    if (!pid || pid <= 1) return;
+    if (!confirm(t('Завершить') + ' PID ' + pid + '?')) return;
+    try {
+      await fetch('/api/system/process/kill', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pid: pid })
+      });
+    } catch (err) {}
+    setTimeout(tick, 300);
+  });
+  var tab = 'proc';
+  function setTab(name) {
+    tab = name;
+    document.querySelectorAll('#monTabs button').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.tab === name);
+    });
+    var proc = name === 'proc';
+    document.getElementById('mainCards').hidden = !proc;
+    document.getElementById('histCard').hidden = !proc;
+    document.getElementById('procTable').hidden = !proc;
+    document.getElementById('gpuCards').hidden = name !== 'gpu';
+    document.getElementById('gpuTable').hidden = name !== 'gpu';
+    document.getElementById('shellCards').hidden = name !== 'shell';
+    document.getElementById('shellTable').hidden = name !== 'shell';
+    if (!proc) tickExtras();
+  }
+  document.getElementById('monTabs').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-tab]');
+    if (btn) setTab(btn.dataset.tab);
+  });
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"]/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch];
+    });
+  }
+
+  function paintExtras(d) {
+    if (!d || !d.ok) return;
+    var gpu = d.gpu || {};
+    var cards = gpu.cards || [];
+    var busy = cards.filter(function (c) { return c.busy != null; });
+    var avg = busy.length
+      ? busy.reduce(function (sum, c) { return sum + Number(c.busy || 0); }, 0) / busy.length
+      : 0;
+    document.getElementById('gpuCards').innerHTML =
+      '<div class="card"><h2>Видеокарты</h2><div class="big">' + cards.length +
+      '</div><div class="meta">' + (gpu.available ? 'обнаружены' : 'не найдены') + '</div></div>' +
+      '<div class="card"><h2>Средняя загрузка</h2><div class="big">' +
+      (busy.length ? avg.toFixed(0) + '%' : '—') + '</div><div class="bar"><i style="width:' +
+      Math.min(100, avg) + '%"></i></div><div class="meta">' +
+      (gpu.nvidia_smi ? 'nvidia-smi' : 'sysfs') + '</div></div>';
+    document.getElementById('gpuRows').innerHTML = cards.length
+      ? cards.map(function (c) {
+        return '<tr><td>' + esc(c.name) + '</td><td>' + esc(c.driver || '—') +
+          '</td><td class="num">' + (c.busy != null ? c.busy + '%' : '—') +
+          '</td><td class="num">' + (c.memory_total
+            ? bytes(c.memory_used) + ' / ' + bytes(c.memory_total) : '—') +
+          '</td><td class="num">' + (c.temperature != null ? c.temperature + '°C' : '—') +
+          '</td></tr>';
+      }).join('')
+      : '<tr><td colspan="5" class="empty">GPU не найден</td></tr>';
+
+    var shell = d.shell || {};
+    var procs = shell.processes || [];
+    document.getElementById('shellCards').innerHTML =
+      '<div class="card"><h2>Оболочка</h2><div class="big">' + bytes(shell.shell_rss || 0) +
+      '</div><div class="meta">основные процессы</div></div>' +
+      '<div class="card"><h2>WebKit</h2><div class="big">' + bytes(shell.webkit_rss || 0) +
+      '</div><div class="meta">' + (shell.webkit_count || 0) + ' процессов</div></div>' +
+      '<div class="card"><h2>Всего</h2><div class="big">' +
+      bytes((shell.shell_rss || 0) + (shell.webkit_rss || 0)) + '</div></div>' +
+      '<div class="card"><h2>Процессов</h2><div class="big">' + procs.length + '</div></div>';
+    document.getElementById('shellRows').innerHTML = procs.length
+      ? procs.map(function (p) {
+        return '<tr><td class="num">' + p.pid + '</td><td>' + esc(p.name) +
+          '</td><td class="num">' + bytes(p.rss) + '</td><td><code>' +
+          esc(p.cmdline || '') + '</code></td></tr>';
+      }).join('')
+      : '<tr><td colspan="4" class="empty">Процессы оболочки не найдены</td></tr>';
+  }
+
+  async function tickExtras() {
+    try {
+      var r = await fetch('/api/system/monitor/extras', { cache: 'no-store' });
+      paintExtras(await r.json());
+    } catch (e) { /* ignore */ }
+  }
+
+  window.addEventListener('resize', function () { if (last) drawHist(last.history || []); });
+  tick();
+  setInterval(function () {
+    if (document.hidden) return;
+    tick();
+    if (tab !== 'proc') tickExtras();
+  }, 1500);
+})();
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

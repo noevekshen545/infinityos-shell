@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Infinity OSD</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+  html, body { background: transparent !important; overflow: hidden; height: 100%; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--text); font-family: var(--font, system-ui, sans-serif);
+  }
+  /* Фон и скругление рисует GTK-поверхность (ui.py, .infinity-surface).
+     Страница заливает центр тем же --bg2: если GTK ещё не перекрасился,
+     не мелькает белый/чёрный прямоугольник. */
+  .osd {
+    width: 100%; height: 100%; padding: 0 16px;
+    display: flex; align-items: center; gap: 12px;
+    background: var(--bg2);
+    border-radius: var(--surface-radius, 16px);
+  }
+  .ico {
+    width: 26px; height: 26px; flex: 0 0 26px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text2);
+  }
+  .ico svg { width: 24px; height: 24px; }
+  body.muted .ico { color: var(--text3); }
+  .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .label {
+    font-size: 10.5px; font-weight: 700; letter-spacing: .4px;
+    text-transform: uppercase; color: var(--text3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .bar {
+    height: 6px; border-radius: 3px; overflow: hidden;
+    background: color-mix(in srgb, var(--text3) 26%, transparent);
+  }
+  .bar i {
+    display: block; height: 100%; width: 0; border-radius: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+  }
+  body.muted .bar i { background: var(--text3); }
+  .pct {
+    min-width: 38px; text-align: right; font-size: 12px; font-weight: 700;
+    font-variant-numeric: tabular-nums; color: var(--text);
+  }
+  /* 5: «Глобальная речь» — вместо шкалы две строки статуса. */
+  body.speech .bar, body.speech .pct { display: none; }
+  body.speech .mid { gap: 3px; justify-content: center; }
+  body.speech .label {
+    font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none;
+    white-space: normal; line-height: 1.25; max-height: 31px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  body.speech.speech-listening .ico { color: var(--red); }
+</style>
+<script src="/static/js/i18n.js"></script>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div class="osd" id="osd">
+  <span class="ico" id="ico"></span>
+  <div class="mid">
+    <span class="label" id="label">Громкость</span>
+    <span class="bar"><i id="fill"></i></span>
+  </div>
+  <span class="pct" id="pct"></span>
+</div>
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+(function () {
+  let cfg = null;
+  try { initTheme().then(function (c) { cfg = c; }).catch(function () {}); }
+  catch (e) { /* тема применится первым пушем из ui.py */ }
+
+  // ui.py пушит тему во все поверхности; OSD живёт недолго, но если тема
+  // сменилась в момент показа, цвета должны совпасть с остальной оболочкой.
+  window.infinityApplyTheme = function (theme, next) {
+    if (next && typeof next === 'object') cfg = next;
+    applyTheme(theme);
+  };
+
+  function apply(data) {
+    data = data || {};
+    if (data.kind === 'speech') {
+      const state = data.state || 'reading';
+      const labels = {
+        reading: 'Читаю выделенное', listening: 'Слушаю…',
+        transcribing: 'Распознаю…', done: 'Готово', error: 'Ошибка'
+      };
+      const icons = {
+        reading: 'volume', listening: 'mic', transcribing: 'sparkles',
+        done: 'sparkles', error: 'info'
+      };
+      document.body.classList.add('speech');
+      document.body.classList.toggle('speech-listening', state === 'listening');
+      const icon = icons[state] || 'robot';
+      const icoEl = document.getElementById('ico');
+      if (icoEl.dataset.icon !== icon) {
+        icoEl.dataset.icon = icon;
+        icoEl.innerHTML = ico(icon);
+      }
+      document.getElementById('label').textContent = data.text || labels[state] || '';
+      return;
+    }
+    document.body.classList.remove('speech', 'speech-listening');
+    const kind = data.kind === 'brightness' ? 'brightness' : 'volume';
+    const muted = kind === 'volume' && !!data.muted;
+    let value = parseInt(data.value, 10);
+    if (isNaN(value)) value = 0;
+    value = Math.max(0, Math.min(100, value));
+
+    document.body.classList.toggle('muted', muted);
+    const icon = kind === 'brightness' ? 'sun' : (muted ? 'mute' : 'volume');
+    const icoEl = document.getElementById('ico');
+    // innerHTML переписываем только при смене значка: лишняя запись
+    // заставляет WebKit заново отрисовывать прозрачную поверхность.
+    if (icoEl.dataset.icon !== icon) {
+      icoEl.dataset.icon = icon;
+      icoEl.innerHTML = ico(icon);
+    }
+    document.getElementById('label').textContent =
+      kind === 'brightness' ? 'Яркость'
+        : (muted ? 'Звук выключен' : 'Громкость');
+    document.getElementById('pct').textContent = muted ? '—' : value + '%';
+    document.getElementById('fill').style.width = (muted ? 0 : value) + '%';
+    if (window.infinityAnnounce) {
+      window.infinityAnnounce((kind === 'brightness' ? 'Яркость ' : 'Громкость ') +
+        (muted ? 'выключена' : value + ' процентов'));
+    }
+  }
+
+  window.infinityOSD = apply;
+})();
+</script>
+  <script src="/static/js/a11y.js"></script>
+</body>
+</html>

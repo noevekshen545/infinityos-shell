@@ -1,0 +1,12 @@
+#!/bin/sh
+# Load the NVIDIA open kernel modules for the dedicated boot entry.  The
+# normal entries blacklist them so Intel/AMD/nouveau choose their own driver;
+# an explicit modprobe still works despite the blacklist.
+set -u
+
+modprobe nvidia 2>/dev/null || exit 0
+modprobe nvidia_modeset 2>/dev/null || true
+modprobe nvidia_drm modeset=1 2>/dev/null || true
+modprobe nvidia_uvm 2>/dev/null || true
+
+exit 0

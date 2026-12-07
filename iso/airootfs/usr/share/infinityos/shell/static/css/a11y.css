@@ -1,0 +1,88 @@
+/* Общий слой доступности Infinity Shell. */
+:focus-visible {
+  outline: 2px solid var(--accent, #6366f1) !important;
+  outline-offset: 2px !important;
+  border-radius: 4px;
+}
+
+.a11y-sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.a11y-skip {
+  position: fixed;
+  left: 10px;
+  top: 10px;
+  z-index: 2147483647;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg2, #151b23);
+  color: var(--text, #fff);
+  border: 1px solid var(--accent, #6366f1);
+  transform: translateY(-160%);
+  transition: transform .12s ease;
+}
+.a11y-skip:focus { transform: none; }
+
+[role="button"],
+[role="menuitem"],
+[role="option"],
+[role="tab"] {
+  cursor: pointer;
+}
+
+[aria-disabled="true"] {
+  opacity: .55;
+  pointer-events: none;
+}
+
+/* Крупные цели для слабовидящих: включается настройкой. */
+body.a11y-large-targets button,
+body.a11y-large-targets [role="button"],
+body.a11y-large-targets .app,
+body.a11y-large-targets .mi {
+  min-height: 34px;
+  min-width: 34px;
+}
+
+body.a11y-high-contrast {
+  --text: #ffffff;
+  --text2: #f0f0f0;
+  --text3: #d0d0d0;
+  --border: #ffffff;
+}
+
+body.a11y-reduce-motion *,
+body.a11y-reduce-motion *::before,
+body.a11y-reduce-motion *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Системная настройка ОС действует даже без профиля Infinity. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Видимый фокус не должен обрезаться контейнерами со скруглением. */
+:focus-visible { scroll-margin: 12px; }
+[tabindex="-1"]:focus { outline: none; }
+body.a11y-high-contrast :focus-visible {
+  outline-width: 3px !important;
+  outline-color: #ffff00 !important;
+}

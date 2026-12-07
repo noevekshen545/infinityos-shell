@@ -1,0 +1,39 @@
+{
+  "id": "javascript",
+  "name": "JavaScript",
+  "description": "JavaScript: язык браузера, асинхронность, DOM, модули, работа с массивами и API.",
+  "icon": "graduation-cap",
+  "quiz_types": [
+    "choice",
+    "multiple",
+    "fill_in",
+    "true_false",
+    "matching",
+    "ordering",
+    "ai_open"
+  ],
+  "quiz_distribution": {
+    "choice": 4,
+    "multiple": 2,
+    "fill_in": 3,
+    "true_false": 1,
+    "ordering": 3,
+    "matching": 2
+  },
+  "section_types": [
+    "concept",
+    "example",
+    "practice",
+    "summary",
+    "mistakes"
+  ],
+  "phase_prompts": {
+    "syllabus": "Профиль «JavaScript». JavaScript: язык браузера, асинхронность, DOM, модули, работа с массивами и API. Программа должна идти от простого к сложному, каждый модуль — с конкретными практическими заданиями и критериями освоения."
+  },
+  "template_ids": [
+    "multiple_choice",
+    "fill_in_blank",
+    "ai_open"
+  ],
+  "builtin": true
+}

@@ -1,0 +1,14 @@
+#!/bin/sh
+# I2/I4: питание через logind D-Bus, не raw systemctl.
+set -u
+action="${1:-suspend}"
+case "$action" in
+    suspend) method="Suspend" ;;
+    hibernate) method="Hibernate" ;;
+    reboot) method="Reboot" ;;
+    poweroff|shutdown) method="PowerOff" ;;
+    *) echo "usage: $0 suspend|hibernate|reboot|poweroff" >&2; exit 2 ;;
+esac
+exec dbus-send --system --print-reply --dest=org.freedesktop.login1 \
+    /org/freedesktop/login1 org.freedesktop.login1.Manager."$method" \
+    boolean:false

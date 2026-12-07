@@ -1,0 +1,328 @@
+{
+  "profile_id": "french",
+  "tests": [
+    {
+      "question": "Quel article faut-il utiliser dans la phrase : « J'aime ___ pomme rouge. » ?",
+      "type": "choice",
+      "options": [
+        "un",
+        "une",
+        "le",
+        "la"
+      ],
+      "correct": 1,
+      "explanation": "Le mot 'pomme' est féminin singulier, donc l'article indéfini correct est 'une'.",
+      "criteria": [],
+      "id": "french_1"
+    },
+    {
+      "question": "Quelle est la forme correcte du participe passé dans cette phrase ? « Elle a ___ (partir) à Paris. »",
+      "type": "choice",
+      "options": [
+        "parti",
+        "partie",
+        "partis",
+        "parties"
+      ],
+      "correct": 1,
+      "explanation": "Avec l'auxiliaire 'être', le participe passé s'accorde avec le sujet. 'Elle' est féminin singulier, donc on ajoute un 'e' : 'partie'.",
+      "criteria": [],
+      "id": "french_2"
+    },
+    {
+      "question": "Sélectionnez toutes les formes correctes du subjonctif présent du verbe 'être'.",
+      "type": "multiple",
+      "options": [
+        "que je sois",
+        "que tu sois",
+        "qu'il soit",
+        "qu'ils soient"
+      ],
+      "correct": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Toutes ces formes sont correctes pour le subjonctif présent du verbe 'être'.",
+      "criteria": [],
+      "id": "french_3"
+    },
+    {
+      "question": "Complétez la phrase avec le mot correct : « Il fait beau, il ne pleut pas, il fait ___ . »",
+      "type": "fill_in",
+      "correct_answer": "sec",
+      "explanation": "Le contraire de 'pleut' (rain) dans ce contexte météo est 'sec' (dry).",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_4"
+    },
+    {
+      "question": "Vrai ou Faux : L'article défini 'le' devient 'l' devant un mot commençant par un son vocalique.",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "C'est vrai. Par exemple, 'le ami' devient 'l'ami' pour éviter le hiatus.",
+      "options": [],
+      "criteria": [],
+      "id": "french_5"
+    },
+    {
+      "question": "Associez chaque verbe à sa forme correcte au subjonctif présent (ex: 'que je...').",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "faire",
+          "right": "fasse"
+        },
+        {
+          "left": "prendre",
+          "right": "prenne"
+        },
+        {
+          "left": "aller",
+          "right": "aille"
+        },
+        {
+          "left": "savoir",
+          "right": "sache"
+        }
+      ],
+      "explanation": "Ce sont les formes irrégulières ou spécifiques du subjonctif présent pour ces verbes fréquents.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_6"
+    },
+    {
+      "question": "Mettez les étapes dans l'ordre logique pour former le subjonctif présent des verbes réguliers du 1er groupe.",
+      "type": "ordering",
+      "items": [
+        "Prendre la terminaison du présent de l'indicatif à la 3e personne du pluriel (ils/elles)",
+        "Retirer la terminaison '-ent'",
+        "Ajouter les terminaisons du subjonctif (-e, -es, -e, -ions, -iez, -ent)",
+        "Former la base du verbe"
+      ],
+      "correct_order": [
+        3,
+        0,
+        1,
+        2
+      ],
+      "explanation": "On commence par la base, on prend la forme 'ils/elles' du présent (sans -ent), puis on ajoute les terminaisons du subjonctif.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_7"
+    },
+    {
+      "question": "Quel est le superlatif de l'adjectif 'bon' ?",
+      "type": "choice",
+      "options": [
+        "meilleur",
+        "plus bon",
+        "le plus bon",
+        "bonner"
+      ],
+      "correct": 0,
+      "explanation": "L'adjectif 'bon' a un superlatif irrégulier : 'meilleur' (le meilleur, la meilleure).",
+      "criteria": [],
+      "id": "french_8"
+    },
+    {
+      "question": "Identifiez l'erreur dans cette phrase : « Je suis allé au cinéma hier avec mes amis. »",
+      "type": "true_false",
+      "correct": false,
+      "explanation": "La phrase est correcte si le sujet est masculin singulier ou masculin pluriel. Cependant, si le sujet est 'Je' (masculin), c'est correct. Si le sujet était 'Elle', ce serait incorrect. La question porte sur l'accord. En fait, 'Je' est neutre/masculin par défaut, donc 'allé' est correct. Mais attendez, si le sujet était 'Elle', ce serait 'allée'. La phrase donnée est grammaticalement correcte pour un locuteur masculin. Donc l'affirmation qu'il y a une erreur est fausse.",
+      "options": [],
+      "criteria": [],
+      "id": "french_9"
+    },
+    {
+      "question": "Complétez avec le pronom correct : « Elle a vu ___ mère. »",
+      "type": "fill_in",
+      "correct_answer": "sa",
+      "explanation": "Le pronom possessif féminin singulier correspondant à 'elle' est 'sa'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_10"
+    },
+    {
+      "question": "Quelle phrase utilise correctement le subjonctif après une expression de doute ?",
+      "type": "choice",
+      "options": [
+        "Je doute que tu viennes demain.",
+        "Je doute que tu viens demain.",
+        "Je doute que tu viendras demain.",
+        "Je doute que tu es ici."
+      ],
+      "correct": 0,
+      "explanation": "Après 'douter que', on utilise le subjonctif. 'Viennes' est la forme subjonctive de 'venir'.",
+      "criteria": [],
+      "id": "french_11"
+    },
+    {
+      "question": "Sélectionnez les mots qui sont des antonymes (opposés) de 'grand'.",
+      "type": "multiple",
+      "options": [
+        "petit",
+        "haut",
+        "bas",
+        "mignon"
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "'Petit' est l'antonyme direct de 'grand'. 'Bas' peut être considéré comme opposé à 'grand' dans le sens de la hauteur (grand vs petit/bas), mais souvent 'petit' est l'antonyme principal. 'Haut' est synonyme de 'grand' (en hauteur). 'Mignon' n'est pas un antonyme. La meilleure réponse est 'petit'. Si on considère la taille, 'petit' est le seul. Si on considère la hauteur, 'bas' l'est aussi. Prenons 'petit' et 'bas' comme opposés potentiels selon le contexte.",
+      "criteria": [],
+      "id": "french_12"
+    },
+    {
+      "question": "Associez chaque article à son usage correct.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "un",
+          "right": "Nom masculin singulier non spécifique"
+        },
+        {
+          "left": "le",
+          "right": "Nom masculin singulier spécifique"
+        },
+        {
+          "left": "des",
+          "right": "Noms pluriels non spécifiques"
+        },
+        {
+          "left": "de",
+          "right": "Après une quantité indéfinie (ex: beaucoup de)"
+        }
+      ],
+      "explanation": "Ces correspondances illustrent les fonctions de base des articles définis et indéfinis, ainsi que la particule 'de'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_13"
+    },
+    {
+      "question": "Mettez les phrases dans l'ordre chronologique d'une journée type.",
+      "type": "ordering",
+      "items": [
+        "Je me lève à 7 heures.",
+        "Je prends mon petit-déjeuner.",
+        "Je vais au travail.",
+        "Je mange le dîner."
+      ],
+      "correct_order": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Ordre logique : se lever, petit-déjeuner, aller au travail, dîner.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_14"
+    },
+    {
+      "question": "Vrai ou Faux : Le verbe 'avoir' est auxiliaire dans la voix passive.",
+      "type": "true_false",
+      "correct": false,
+      "explanation": "La voix passive utilise l'auxiliaire 'être', pas 'avoir'. Ex: 'Le livre est lu'.",
+      "options": [],
+      "criteria": [],
+      "id": "french_15"
+    },
+    {
+      "question": "Complétez la phrase avec l'adverbe correct : « Il parle ___ (lentement) que moi. »",
+      "type": "fill_in",
+      "correct_answer": "plus lentement",
+      "explanation": "Pour former le comparatif de supériorité avec un adverbe, on utilise 'plus' + adverbe + 'que'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_16"
+    },
+    {
+      "question": "Quel est le pluriel de 'cheval' ?",
+      "type": "choice",
+      "options": [
+        "chevals",
+        "chevaux",
+        "chevales",
+        "chevaus"
+      ],
+      "correct": 1,
+      "explanation": "Les noms terminés par '-al' font généralement leur pluriel en '-aux' (ex: cheval -> chevaux), sauf quelques exceptions (bals, carnavals).",
+      "criteria": [],
+      "id": "french_17"
+    },
+    {
+      "question": "Sélectionnez la phrase qui contient une erreur de concordance des temps.",
+      "type": "multiple",
+      "options": [
+        "Il a dit qu'il viendrait.",
+        "Elle a dit qu'elle vient.",
+        "Nous avons dit que nous allions partir.",
+        "Ils ont dit qu'ils étaient contents."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Dans le discours indirect, les temps se reportent. 'A dit' (passé composé) implique un temps antérieur ou simultané au passé. 'Elle vient' (présent) est incorrect, il devrait être 'elle viendrait' (conditionnel passé) ou rester 'elle vient' si c'est un fait actuel permanent, mais la norme scolaire est le conditionnel. Les autres phrases sont correctes (viendrait, allions, étaient).",
+      "criteria": [],
+      "id": "french_18"
+    },
+    {
+      "question": "Associez chaque préposition à l'usage qui lui correspond le mieux dans ce contexte.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "à",
+          "right": "Indique le lieu où se trouve quelqu'un (à Paris)"
+        },
+        {
+          "left": "de",
+          "right": "Indique l'origine ou la possession (de France, le livre de Marie)"
+        },
+        {
+          "left": "pour",
+          "right": "Indique la destination ou le bénéficiaire (aller pour Paris, cadeau pour toi)"
+        },
+        {
+          "left": "dans",
+          "right": "Indique l'intérieur d'un espace (dans la maison)"
+        }
+      ],
+      "explanation": "Ces prépositions ont des usages distincts mais parfois superposés. 'À' pour les villes/pays, 'de' pour l'origine, 'pour' pour la destination/bénéficiaire, 'dans' pour l'intérieur.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_19"
+    },
+    {
+      "question": "Mettez les étapes dans l'ordre pour former le passé composé avec l'auxiliaire 'avoir'.",
+      "type": "ordering",
+      "items": [
+        "Conjuguer l'auxiliaire 'avoir' au présent de l'indicatif",
+        "Former le participe passé du verbe principal",
+        "Placer le participe passé après l'auxiliaire",
+        "Identifier le verbe à conjuguer"
+      ],
+      "correct_order": [
+        3,
+        1,
+        0,
+        2
+      ],
+      "explanation": "On identifie le verbe, on forme le participe passé, on conjugue 'avoir', et on assemble la phrase.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "french_20"
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# ============================================================
+#  InfinityOS — проверка и восстановление зеркал pacman
+#
+#  Зеркала sometimes отстают: пакет уже есть в official CDN, а
+#  региональное зеркало отдаёт 404.  Скрипт проверяет кандидатов,
+#  оставляет только доступные и при --sync обновляет базы.
+# ============================================================
+set -u
+
+MIRRORLIST="/etc/pacman.d/mirrorlist"
+BACKUP="/etc/pacman.d/mirrorlist.infinityos-backup"
+CANDIDATES=(
+    "https://mirror.truenetwork.ru/archlinux"
+    "https://mirror.rackspace.com/archlinux"
+    "https://mirrors.kernel.org/archlinux"
+    "https://mirror.yandex.ru/archlinux"
+    "https://geo.mirror.pkgbuild.com"
+)
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
+
+need_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        command -v sudo >/dev/null 2>&1 || die "нужны права root"
+        exec sudo -- "$0" "$@"
+    fi
+}
+
+usage() {
+    cat <<EOF
+InfinityOS — зеркала pacman
+
+  $0 --check          проверить зеркала и показать задержку
+  $0 --refresh        переписать mirrorlist доступными зеркалами
+  $0 --refresh --sync то же + pacman -Syy
+  $0 --help           эта справка
+
+Файл: $MIRRORLIST
+Резервная копия: $BACKUP
+EOF
+}
+
+check_one() {
+    local base="$1" url start ms
+    url="$base/core/os/x86_64/core.db"
+    start=$(date +%s%N 2>/dev/null || date +%s)
+    if curl -fsL --range 0-1023 --max-time 10 --connect-timeout 6 -o /dev/null "$url" 2>/dev/null; then
+        if [[ "$start" =~ ^[0-9]{16,}$ ]]; then
+            ms=$(( ($(date +%s%N) - start) / 1000000 ))
+        else
+            ms=$(( ($(date +%s) - start) * 1000 ))
+        fi
+        printf '  ok   %6s ms  %s\n' "$ms" "$base"
+        return 0
+    fi
+    printf '  FAIL          %s\n' "$base"
+    return 1
+}
+
+check_all() {
+    say "Проверка зеркал (core.db):"
+    local base any=1
+    for base in "${CANDIDATES[@]}"; do
+        if check_one "$base"; then any=0; fi
+    done
+    return "$any"
+}
+
+refresh() {
+    local sync="${1:-0}" tmp base good=()
+    command -v curl >/dev/null 2>&1 || die "curl не найден"
+    say "Проверка зеркал…"
+    for base in "${CANDIDATES[@]}"; do
+        if check_one "$base"; then
+            good+=("$base")
+        fi
+    done
+    if [ "${#good[@]}" -eq 0 ]; then
+        die "ни одно зеркало не ответило; проверьте сеть"
+    fi
+
+    [ -f "$MIRRORLIST" ] && cp -f "$MIRRORLIST" "$BACKUP" 2>/dev/null || true
+    tmp="$(mktemp)"
+    {
+        say "# InfinityOS — обновлено $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        say "# Резервная копия: $BACKUP"
+        for base in "${good[@]}"; do
+            say "Server = $base/\$repo/os/\$arch"
+        done
+    } >"$tmp"
+    install -m 0644 "$tmp" "$MIRRORLIST"
+    rm -f "$tmp"
+    say "Записано зеркал: ${#good[@]} -> $MIRRORLIST"
+
+    if [ "$sync" = "1" ]; then
+        say "Обновление баз pacman…"
+        pacman -Syy
+    fi
+}
+
+case "${1:-}" in
+    --check) check_all ;;
+    --refresh)
+        need_root "$@"
+        sync=0
+        [ "${2:-}" = "--sync" ] && sync=1
+        refresh "$sync"
+        ;;
+    --help|-h|"") usage ;;
+    *) usage; exit 2 ;;
+esac

@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>IPlay — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/apps/app.css">
+<style>
+  .pp-content { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .pp-scroll { flex: 1; overflow-y: auto; padding: 16px 20px 24px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat-card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 14px; min-width: 0;
+  }
+  .stat-card .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--text3); }
+  .stat-card .value { font-size: 20px; font-weight: 700; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat-card .sub { font-size: 10.5px; color: var(--text3); margin-top: 2px; }
+  .bar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 12px;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    flex-wrap: wrap;
+  }
+  .bar .grow { flex: 1; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text2);
+    background: var(--bg3); white-space: nowrap;
+  }
+  .badge.green { color: var(--green); border-color: var(--green); background: var(--green-light); }
+  .badge.yellow { color: var(--yellow); border-color: var(--yellow); background: var(--yellow-light); }
+  .badge.red { color: var(--red); border-color: var(--red); background: var(--red-light); }
+  .pp-list { display: flex; flex-direction: column; gap: 8px; }
+  .pp-item {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+    transition: var(--tr);
+  }
+  .pp-item:hover { border-color: var(--border2); background: var(--bg3); }
+  .pp-ico {
+    width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent-light); color: var(--accent); font-size: 17px; font-weight: 700;
+  }
+  .pp-main { flex: 1; min-width: 0; }
+  .pp-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pp-sub { font-size: 10.5px; color: var(--text3); margin-top: 2px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .pp-acts { display: flex; gap: 6px; flex-shrink: 0; }
+  .pp-acts .btn { padding: 5px 9px; font-size: 11px; }
+  .empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 48px 20px; color: var(--text3); text-align: center;
+  }
+  .empty .big { font-size: 40px; opacity: .35; }
+  .empty h3 { color: var(--text2); font-size: 15px; font-weight: 600; }
+  .empty p { font-size: 12px; max-width: 440px; line-height: 1.55; }
+  .section-label {
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px;
+    color: var(--text3); font-weight: 700; margin: 14px 0 7px;
+  }
+  .prog { height: 5px; border-radius: 999px; background: var(--bg4); overflow: hidden; }
+  .prog > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+  .logbox {
+    background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 10px 12px; font-family: var(--font-mono, monospace); font-size: 10.5px;
+    line-height: 1.6; max-height: 300px; overflow: auto; white-space: pre-wrap;
+    color: var(--text2);
+  }
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none;
+    align-items: center; justify-content: center; z-index: 100; padding: 20px;
+  }
+  .modal-mask.open { display: flex; }
+  .modal-card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 18px 20px; width: min(560px, 94vw); max-height: 88vh; overflow: auto;
+    box-shadow: var(--shadow-lg);
+  }
+  .modal-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+  .modal-card p { font-size: 12px; color: var(--text2); line-height: 1.6; margin-bottom: 12px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .warn {
+    background: var(--yellow-light); border: 1px solid var(--yellow); color: var(--yellow);
+    border-radius: var(--radius-sm); padding: 9px 11px; font-size: 11.5px; line-height: 1.5;
+    margin-bottom: 10px;
+  }
+  .field {
+    width: 100%; box-sizing: border-box; background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 8px 11px; color: var(--text); font-size: 12.5px;
+    outline: none;
+  }
+</style>
+<script src="/static/js/i18n.js"></script>
+<link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<header class="appbar">
+  <div class="csd-bar"><span class="csd-title">IPlay</span></div>
+  <div class="brand"><span class="logo">IP</span><span>IPlay</span></div>
+  <span class="grow"></span>
+  <span class="badge" id="stateBadge">…</span>
+  <button class="icon-btn" id="logBtn" title="Журнал"></button>
+  <button class="icon-btn" id="refreshBtn" title="Обновить"></button>
+  <button class="icon-btn" id="themeBtn" title="Сменить тему"></button>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <button class="btn primary" id="launchBtn" style="margin-bottom:10px">Запустить PortProton</button>
+    <button class="btn" id="downloadBtn" style="margin-bottom:10px">Скачать последний Proton</button>
+    <div class="section-label">Хранилище</div>
+    <div id="storageCard" style="font-size:11px;color:var(--text3);line-height:1.6;padding:0 4px 10px"></div>
+    <div class="section-label">Папки</div>
+    <div style="display:flex;flex-direction:column;gap:5px">
+      <button class="btn" data-folder="home" style="justify-content:flex-start;font-size:11px">Данные PortProton</button>
+      <button class="btn" data-folder="dist" style="justify-content:flex-start;font-size:11px">Сборки Proton</button>
+      <button class="btn" data-folder="prefixes" style="justify-content:flex-start;font-size:11px">Префиксы игр</button>
+    </div>
+  </aside>
+
+  <section class="pp-content">
+    <div class="pp-scroll">
+      <div class="stats" id="stats"></div>
+      <div class="bar">
+        <span class="badge" id="backendBadge"></span>
+        <span class="grow"></span>
+        <span style="font-size:10.5px;color:var(--text3)" id="updatedAt"></span>
+        <button class="btn" id="refreshBtn2" style="padding:5px 9px;font-size:11px">Обновить</button>
+      </div>
+      <div id="jobBox" style="display:none;margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--text3);margin-bottom:4px">
+          <span id="jobPhase"></span><span id="jobPct"></span>
+        </div>
+        <div class="prog"><i id="jobBar"></i></div>
+      </div>
+      <div class="section-label">Установленные сборки Proton</div>
+      <div class="pp-list" id="versionList"></div>
+      <div class="section-label">Префиксы игр</div>
+      <div class="pp-list" id="prefixList"></div>
+    </div>
+  </section>
+</div>
+
+<div class="modal-mask" id="downloadModal">
+  <div class="modal-card">
+    <h3>Последняя версия Proton</h3>
+    <p id="downloadText">Проверяем GitHub…</p>
+    <div class="warn" id="downloadWarn" style="display:none"></div>
+    <div class="modal-actions">
+      <button class="btn" id="downloadCancel">Отмена</button>
+      <button class="btn primary" id="downloadConfirm" disabled>Скачать</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="logModal">
+  <div class="modal-card" style="width:min(720px,94vw)">
+    <h3>Журнал PortProton</h3>
+    <div class="logbox" id="logBox">Загрузка…</div>
+    <div class="modal-actions">
+      <button class="btn" id="logClose">Закрыть</button>
+      <button class="btn" id="logRefresh">Обновить</button>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/static/js/dialogs.js"></script>
+<script>
+(function () {
+  let state = null;
+  let pollTimer = 0;
+  let lastInfo = null;
+
+  const listEl = $('#versionList');
+  const prefixEl = $('#prefixList');
+  const statsEl = $('#stats');
+
+  $('#themeBtn').innerHTML = ico('palette');
+  $('#logBtn').innerHTML = ico('info');
+  $('#refreshBtn').innerHTML = ico('refresh');
+  $('#refreshBtn2').innerHTML = ico('refresh') + ' Обновить';
+  $('#launchBtn').innerHTML = ico('play') + ' Запустить PortProton';
+  $('#downloadBtn').innerHTML = ico('download') + ' Скачать последний Proton';
+
+  function fmtBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n >= 1024 * 1024 * 1024) return (n / (1024 ** 3)).toFixed(1) + ' ГБ';
+    if (n >= 1024 * 1024) return (n / (1024 ** 2)).toFixed(1) + ' МБ';
+    if (n >= 1024) return (n / 1024).toFixed(0) + ' КБ';
+    return n + ' Б';
+  }
+
+  function fmtDate(ts) {
+    if (!ts) return '—';
+    try { return new Date(ts * 1000).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }); }
+    catch (e) { return '—'; }
+  }
+
+  function toast(text, err) {
+    if (window.showToast) return window.showToast(text, err);
+    const el = document.createElement('div');
+    el.textContent = text;
+    el.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:400;' +
+      'background:' + (err ? 'var(--red)' : 'var(--bg3)') + ';color:' + (err ? '#fff' : 'var(--text)') +
+      ';border:1px solid var(--border2);border-radius:10px;padding:9px 16px;font-size:12px;' +
+      'box-shadow:0 10px 30px rgba(0,0,0,.4)';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 3200);
+  }
+
+  async function api(path) {
+    const res = await fetch(path, { cache: 'no-store' });
+    return res.json();
+  }
+
+  async function post(path, body) {
+    const res = await fetch(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    });
+    return res.json();
+  }
+
+  // Опрос раз в 8 c не должен пересобирать карточки/списки без изменений:
+  // иначе страница PortProton мигала и сбрасывала наведение на кнопки.
+  let statsSig = '';
+  let versionsSig = '';
+  let prefixesSig = '';
+  function renderStats() {
+    const s = state || {};
+    const installed = s.installed;
+    const sig = JSON.stringify([installed, s.binary, s.version_count,
+      s.total_size, s.prefix_count, s.latest_known, s.latest_checked,
+      s.home, s.dist_dir]);
+    if (sig !== statsSig) {
+      statsSig = sig;
+      statsEl.innerHTML =
+        '<div class="stat-card"><div class="label">PortProton</div><div class="value">' +
+          (installed ? 'Установлен' : 'Нет') + '</div><div class="sub">' +
+          (s.binary ? escapeHtml(s.binary) : 'пакет portproton') + '</div></div>' +
+        '<div class="stat-card"><div class="label">Сборки Proton</div><div class="value">' +
+          (s.version_count || 0) + '</div><div class="sub">' + fmtBytes(s.total_size) + '</div></div>' +
+        '<div class="stat-card"><div class="label">Префиксы игр</div><div class="value">' +
+          (s.prefix_count || 0) + '</div><div class="sub">контейнеры wine</div></div>' +
+        '<div class="stat-card"><div class="label">Последний Proton</div><div class="value" style="font-size:14px">' +
+          escapeHtml(s.latest_known || '—') + '</div><div class="sub">' +
+          (s.latest_checked ? fmtDate(s.latest_checked) : 'не проверялось') + '</div></div>';
+      $('#storageCard').innerHTML =
+        'Данные: <code>' + escapeHtml(s.home || '') + '</code><br>' +
+        'Сборки: <code>' + escapeHtml(s.dist_dir || '') + '</code><br>' +
+        'Всего: <b>' + fmtBytes(s.total_size) + '</b>';
+      $('#launchBtn').disabled = !installed;
+      $('#launchBtn').style.opacity = installed ? '' : '.55';
+    }
+    $('#stateBadge').textContent = installed ? 'готов' : 'не установлен';
+    $('#stateBadge').className = 'badge ' + (installed ? 'green' : 'yellow');
+    $('#backendBadge').textContent = installed ? 'PortProton найден' : 'IPlay не найден';
+    $('#backendBadge').className = 'badge ' + (installed ? 'green' : 'yellow');
+    $('#updatedAt').textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderVersions() {
+    const items = (state && state.versions) || [];
+    // Список пересобираем только при изменении состава/размеров: опрос
+    // раз в 8 c иначе сбрасывал наведение и мигал.
+    const sig = items.map(v => [v.id, v.name, v.size, v.added, !!v.ge].join('|')).join(';');
+    if (sig === versionsSig) return;
+    versionsSig = sig;
+    if (!items.length) {
+      listEl.innerHTML = '<div class="empty"><div class="big">⌘</div>' +
+        '<h3>Сборок Proton нет</h3><p>Нажмите «Скачать последний Proton» — ' +
+        'PortProton скачает и распакует свежую сборку Proton-GE.</p></div>';
+      return;
+    }
+    listEl.innerHTML = items.map(v =>
+      '<div class="pp-item">' +
+        '<div class="pp-ico">' + (v.ge ? 'GE' : 'P') + '</div>' +
+        '<div class="pp-main"><div class="pp-title">' + escapeHtml(v.name) + '</div>' +
+        '<div class="pp-sub"><span>' + fmtBytes(v.size) + '</span>' +
+        '<span>' + fmtDate(v.added) + '</span>' +
+        (v.ge ? '<span class="badge green" style="padding:1px 7px">GE</span>' : '') +
+        '</div></div>' +
+        '<div class="pp-acts">' +
+        '<button class="btn" data-remove="' + escapeHtml(v.id) + '">Удалить</button>' +
+        '</div></div>').join('');
+  }
+
+  function renderPrefixes() {
+    const items = (state && state.prefixes) || [];
+    const sig = items.map(p => [p.name, p.size, p.modified].join('|')).join(';');
+    if (sig === prefixesSig) return;
+    prefixesSig = sig;
+    if (!items.length) {
+      prefixEl.innerHTML = '<div class="empty" style="padding:24px"><div class="big">◇</div>' +
+        '<h3>Префиксов нет</h3><p>Они появятся, когда вы запустите игру через PortProton.</p></div>';
+      return;
+    }
+    prefixEl.innerHTML = items.map(p =>
+      '<div class="pp-item">' +
+        '<div class="pp-ico">🎮</div>' +
+        '<div class="pp-main"><div class="pp-title">' + escapeHtml(p.name) + '</div>' +
+        '<div class="pp-sub"><span>' + fmtBytes(p.size) + '</span>' +
+        '<span>' + fmtDate(p.modified) + '</span></div></div>' +
+        '</div>').join('');
+  }
+
+  function render() {
+    renderStats();
+    renderVersions();
+    renderPrefixes();
+    const job = state && state.job;
+    if (job && job.active) {
+      $('#jobBox').style.display = '';
+      $('#jobPhase').textContent = job.phase || 'Работа…';
+      $('#jobPct').textContent = (job.percent || 0) + '%';
+      $('#jobBar').style.width = (job.percent || 0) + '%';
+    } else {
+      $('#jobBox').style.display = 'none';
+    }
+  }
+
+  let lastJobActive = false;
+  async function load() {
+    try {
+      state = await api('/api/portproton');
+      render();
+      const active = !!(state.job && state.job.active);
+      if (active && !lastJobActive) startPolling();
+      if (!active && lastJobActive) {
+        startPolling();
+        toast(state.job && state.job.error ? 'Ошибка: ' + state.job.error
+          : 'Готово: ' + ((state.job && state.job.phase) || 'Proton обновлён'));
+      }
+      lastJobActive = active;
+    } catch (e) {
+      toast('Не удалось получить состояние PortProton', true);
+    }
+  }
+
+  function startPolling() {
+    clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+      try {
+        const s = await api('/api/portproton/job');
+        const job = s.job || s;
+        state.job = job;
+        const box = $('#jobBox');
+        if (job && job.active) {
+          box.style.display = '';
+          $('#jobPhase').textContent = job.phase || 'Работа…';
+          $('#jobPct').textContent = (job.percent || 0) + '%';
+          $('#jobBar').style.width = (job.percent || 0) + '%';
+        } else {
+          box.style.display = 'none';
+          clearInterval(pollTimer);
+          const wasActive = lastJobActive;
+          lastJobActive = false;
+          if (wasActive) {
+            toast(job && job.error ? 'Ошибка: ' + job.error : 'Готово');
+          }
+          await load();
+        }
+      } catch (e) { /* сеть моргнула */ }
+    }, 1500);
+  }
+
+  async function launch() {
+    try {
+      const res = await post('/api/portproton/launch', {});
+      if (!res.ok) throw new Error(res.error || 'Не удалось запустить');
+      toast('PortProton запущен');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function openFolder(which) {
+    try {
+      const res = await post('/api/portproton/open', { which });
+      if (!res.ok) throw new Error(res.error || 'Не удалось открыть папку');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function openDownload() {
+    $('#downloadModal').classList.add('open');
+    $('#downloadText').textContent = 'Проверяем GitHub…';
+    $('#downloadWarn').style.display = 'none';
+    $('#downloadConfirm').disabled = true;
+    lastInfo = null;
+    try {
+      const res = await api('/api/portproton/latest');
+      if (!res.ok) throw new Error(res.error || 'GitHub недоступен');
+      lastInfo = res;
+      $('#downloadText').textContent = 'Доступна версия ' + res.tag +
+        (res.published ? ' от ' + res.published.slice(0, 10) : '') +
+        '. Скачать и установить в PortProton?';
+      $('#downloadConfirm').disabled = false;
+      if (res.installed) {
+        $('#downloadWarn').style.display = '';
+        $('#downloadWarn').textContent = 'Эта версия уже установлена.';
+        $('#downloadConfirm').disabled = true;
+      }
+    } catch (e) {
+      $('#downloadText').textContent = 'Не удалось проверить последнюю версию.';
+      $('#downloadWarn').style.display = '';
+      $('#downloadWarn').textContent = e.message;
+    }
+  }
+
+  async function doDownload() {
+    if (!lastInfo) return;
+    $('#downloadConfirm').disabled = true;
+    try {
+      const res = await post('/api/portproton/download', {});
+      if (res.already) {
+        toast('Версия ' + lastInfo.tag + ' уже установлена');
+        $('#downloadModal').classList.remove('open');
+        return;
+      }
+      if (!res.ok) throw new Error(res.error || 'Не удалось начать скачивание');
+      $('#downloadModal').classList.remove('open');
+      toast('Скачивание ' + (res.tag || 'Proton') + ' запущено');
+      lastJobActive = true;
+      startPolling();
+      await load();
+    } catch (e) {
+      $('#downloadWarn').style.display = '';
+      $('#downloadWarn').textContent = e.message;
+      $('#downloadConfirm').disabled = false;
+    }
+  }
+
+  async function removeVersion(id) {
+    if (!(await InfinityDialogs.askConfirm('Удалить сборку ' + id + '? Игры, использующие её, перестанут запускаться.'))) return;
+    try {
+      const res = await post('/api/portproton/remove', { id });
+      if (!res.ok) throw new Error(res.error || 'Не удалось удалить');
+      toast('Сборка удалена');
+      await load();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function openLog() {
+    $('#logModal').classList.add('open');
+    $('#logBox').textContent = 'Загрузка…';
+    try {
+      const res = await api('/api/portproton/log');
+      const lines = res.lines || [];
+      $('#logBox').textContent = lines.length ? lines.join('\n') : 'Журнал пуст.';
+      $('#logBox').scrollTop = $('#logBox').scrollHeight;
+    } catch (e) { $('#logBox').textContent = 'Не удалось прочитать журнал.'; }
+  }
+
+  listEl.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-remove]');
+    if (btn) removeVersion(btn.dataset.remove);
+  });
+  document.querySelectorAll('button[data-folder]').forEach(btn =>
+    btn.addEventListener('click', () => openFolder(btn.dataset.folder)));
+  $('#launchBtn').addEventListener('click', launch);
+  $('#downloadBtn').addEventListener('click', openDownload);
+  $('#downloadCancel').addEventListener('click', () => $('#downloadModal').classList.remove('open'));
+  $('#downloadConfirm').addEventListener('click', doDownload);
+  $('#logBtn').addEventListener('click', openLog);
+  $('#logClose').addEventListener('click', () => $('#logModal').classList.remove('open'));
+  $('#logRefresh').addEventListener('click', openLog);
+  $('#refreshBtn').addEventListener('click', load);
+  $('#refreshBtn2').addEventListener('click', load);
+  document.querySelectorAll('.modal-mask').forEach(mask =>
+    mask.addEventListener('click', e => { if (e.target === mask) mask.classList.remove('open'); }));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal-mask.open').forEach(m => m.classList.remove('open'));
+  });
+
+  (async function main() {
+    try { await initTheme(); } catch (e) { /* тема не критична */ }
+    await load();
+    setInterval(load, 8000);
+  })();
+})();
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

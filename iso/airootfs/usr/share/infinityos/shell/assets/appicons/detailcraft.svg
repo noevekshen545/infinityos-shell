@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="DetailCraft - InfinityOS">
+  <title>DetailCraft - InfinityOS</title>
+  <defs>
+    <linearGradient id="bg-detailcraft" x1="14" y1="8" x2="114" y2="122" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0a111d"/>
+      <stop offset="1" stop-color="#111b2b"/>
+    </linearGradient>
+    <linearGradient id="accent-detailcraft" x1="22" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#a78bfa" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#5d5ff0" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="glow-detailcraft" cx=".5" cy=".42" r=".55">
+      <stop stop-color="#a78bfa" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spec-detailcraft" cx=".3" cy=".2" r=".62">
+      <stop stop-color="#ffffff" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots-detailcraft" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r=".8" fill="#ffffff" fill-opacity=".05"/>
+    </pattern>
+    <clipPath id="card-detailcraft">
+      <rect x="4" y="4" width="120" height="120" rx="28"/>
+    </clipPath>
+    <filter id="shadow-detailcraft" x="-35%" y="-35%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#020610" flood-opacity=".55"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#card-detailcraft)">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg-detailcraft)"/>
+    <path d="M4 94 94 4h30v28L30 124H4Z" fill="url(#accent-detailcraft)" opacity=".11"/>
+    <ellipse cx="64" cy="58" rx="60" ry="54" fill="url(#glow-detailcraft)"/>
+    <rect x="4" y="4" width="120" height="120" fill="url(#dots-detailcraft)"/>
+    <ellipse cx="38" cy="24" rx="54" ry="30" fill="url(#spec-detailcraft)"/>
+  </g>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
+  <g fill="none" stroke="#f2f7ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#shadow-detailcraft)">
+
+    <circle cx="58" cy="58" r="21" stroke-width="6"/>
+    <path d="M73 73l16 16" stroke-width="6"/>
+    <path d="M58 46v24M46 58h24" stroke="#a78bfa" stroke-width="5"/>
+  </g>
+</svg>

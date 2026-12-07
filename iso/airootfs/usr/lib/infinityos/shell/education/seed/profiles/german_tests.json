@@ -1,0 +1,295 @@
+{
+  "profile_id": "german",
+  "tests": [
+    {
+      "question": "Welches Wort steht im Dativ?",
+      "type": "choice",
+      "options": [
+        "der Mann",
+        "dem Mann",
+        "den Mann",
+        "des Mannes"
+      ],
+      "correct": 1,
+      "explanation": "Der Dativ des maskulinen Nomen 'Mann' ist 'dem Mann'.",
+      "criteria": [],
+      "id": "german_1"
+    },
+    {
+      "question": "Wählen Sie die richtige Präposition für den Satz: 'Ich warte __ dem Bus.'",
+      "type": "choice",
+      "options": [
+        "auf",
+        "in",
+        "bei",
+        "mit"
+      ],
+      "correct": 0,
+      "explanation": "Das Verb 'warten' verlangt die Präposition 'auf' mit dem Dativ.",
+      "criteria": [],
+      "id": "german_2"
+    },
+    {
+      "question": "Was ist die Pluralform von 'das Kind'?",
+      "type": "choice",
+      "options": [
+        "die Kinder",
+        "die Kind",
+        "die Kinde",
+        "die Kindes"
+      ],
+      "correct": 0,
+      "explanation": "Der Plural von 'das Kind' ist 'die Kinder'.",
+      "criteria": [],
+      "id": "german_3"
+    },
+    {
+      "question": "Welche Aussage über den Nominativ ist richtig?",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "Der Nominativ wird für das Subjekt des Satzes verwendet.",
+      "options": [],
+      "criteria": [],
+      "id": "german_4"
+    },
+    {
+      "question": "Ordnen Sie die Teile des Satzes in der richtigen Reihenfolge: [gehen] [ich] [ins] [Kino] [heute].",
+      "type": "ordering",
+      "items": [
+        "heute",
+        "gehe",
+        "ich",
+        "ins",
+        "Kino"
+      ],
+      "correct_order": [
+        0,
+        2,
+        1,
+        3,
+        4
+      ],
+      "explanation": "Richtige Satzstruktur: 'Heute gehe ich ins Kino.' (Tempus/Adverb, Verb, Subjekt, Objekt).",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "german_5"
+    },
+    {
+      "question": "Vervollständigen Sie den Satz: 'Er gibt mir __ Buch.'",
+      "type": "fill_in",
+      "correct_answer": "das",
+      "explanation": "Das Akkusativ-Objekt 'das Buch' bleibt im Neutrum 'das'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "german_6"
+    },
+    {
+      "question": "Welche Wörter gehören zum Dativ-Plural (mit -n) von starken maskulinen und femininen Nomen?",
+      "type": "multiple",
+      "options": [
+        "den Männern",
+        "den Frauen",
+        "den Büchern",
+        "den Kindern"
+      ],
+      "correct": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Alle genannten Beispiele sind korrekte Dativ-Pluralformen.",
+      "criteria": [],
+      "id": "german_7"
+    },
+    {
+      "question": "Was bedeutet das Wort 'das Frühstück' auf Russisch?",
+      "type": "choice",
+      "options": [
+        "ужин",
+        "завтрак",
+        "обед",
+        "полдник"
+      ],
+      "correct": 1,
+      "explanation": "'Das Frühstück' означает 'завтрак'.",
+      "criteria": [],
+      "id": "german_8"
+    },
+    {
+      "question": "Welche Präposition verlangt den Akkusativ in dieser Bedeutung: 'durch'?",
+      "type": "true_false",
+      "correct": true,
+      "explanation": "Die Präposition 'durch' regiert den Akkusativ.",
+      "options": [],
+      "criteria": [],
+      "id": "german_9"
+    },
+    {
+      "question": "Übersetzen Sie: 'Die Kinder spielen im Park.'",
+      "type": "choice",
+      "options": [
+        "Дети играют в парке.",
+        "Дети играют в саду.",
+        "Дети играют в лесу.",
+        "Дети играют во дворе."
+      ],
+      "correct": 0,
+      "explanation": "'Im Park' (in dem Park) переводится как 'в парке'.",
+      "criteria": [],
+      "id": "german_10"
+    },
+    {
+      "question": "Welches ist der Superlativ von 'gut'?",
+      "type": "fill_in",
+      "correct_answer": "am besten",
+      "explanation": "Der unregelmäßige Superlativ von 'gut' ist 'am besten'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "german_11"
+    },
+    {
+      "question": "Ordnen Sie die Schritte zur Konjugation des Verbs 'sein' in der Gegenwart: [ich], [bist], [ist], [seid], [sind], [bin].",
+      "type": "ordering",
+      "items": [
+        "bin",
+        "bist",
+        "ist",
+        "sind",
+        "seid",
+        "sind"
+      ],
+      "correct_order": [
+        0,
+        1,
+        2,
+        5,
+        4,
+        3
+      ],
+      "explanation": "Richtige Reihenfolge: ich bin, du bist, er/sie/es ist, wir sind, ihr seid, sie/Sie sind.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "german_12"
+    },
+    {
+      "question": "Wählen Sie die richtige Form: 'Ich habe Hunger. Ich möchte __ essen.'",
+      "type": "choice",
+      "options": [
+        "etwas",
+        "irgendwas",
+        "nichts",
+        "alles"
+      ],
+      "correct": 0,
+      "explanation": "'Etwas' wird im bejahenden Satz verwendet.",
+      "criteria": [],
+      "id": "german_13"
+    },
+    {
+      "question": "Welche Artikelform ist korrekt: '__ schöne Haus.'",
+      "type": "fill_in",
+      "correct_answer": "das",
+      "explanation": "'Haus' ist neutrum, daher 'das'.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "german_14"
+    },
+    {
+      "question": "Ist die Aussage richtig: 'Der Genitiv wird nur im Deutschen verwendet, im Englischen nicht?'",
+      "type": "true_false",
+      "correct": false,
+      "explanation": "Im Englischen gibt es auch Genitivkonstruktionen (z.B. mit 'of' oder S-Apostroph-S).",
+      "options": [],
+      "criteria": [],
+      "id": "german_15"
+    },
+    {
+      "question": "Welche Sätze enthalten einen Fehler in der Wortstellung?",
+      "type": "multiple",
+      "options": [
+        "Ich komme morgen.",
+        "Morgen kommt ich.",
+        "Er ist müde.",
+        "Müde er ist."
+      ],
+      "correct": [
+        1,
+        3
+      ],
+      "explanation": "In der Grundstellung muss das Verb auf Position 2 stehen: 'Morgen komme ich' und 'Er ist müde'.",
+      "criteria": [],
+      "id": "german_16"
+    },
+    {
+      "question": "Was ist die richtige Übersetzung von 'Ich habe gestern einen Film gesehen.'?",
+      "type": "choice",
+      "options": [
+        "Я вчера смотрел фильм.",
+        "Я вчера видел фильм.",
+        "Я вчера смотрел кино.",
+        "Я вчера увидел фильм."
+      ],
+      "correct": 2,
+      "explanation": "'Einen Film gesehen' соответствует 'смотрел кино/фильм' в значении просмотра.",
+      "criteria": [],
+      "id": "german_17"
+    },
+    {
+      "question": "Vervollständigen Sie: 'Wir fahren __ Urlaub.'",
+      "type": "fill_in",
+      "correct_answer": "in den",
+      "explanation": "'Urlaub' ist maskulin. 'Fahren in den Urlaub' ist eine feste Wendung.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "german_18"
+    },
+    {
+      "question": "Ordnen Sie die Paare: Links steht das Nomen, rechts der passende Artikel im Nominativ.",
+      "type": "matching",
+      "pairs": [
+        {
+          "left": "der",
+          "right": "Mann"
+        },
+        {
+          "left": "die",
+          "right": "Frau"
+        },
+        {
+          "left": "das",
+          "right": "Kind"
+        },
+        {
+          "left": "der",
+          "right": "Tag"
+        }
+      ],
+      "explanation": "Korrespondierende Artikel-Nomen-Paare im Nominativ.",
+      "options": [],
+      "correct": 0,
+      "criteria": [],
+      "id": "german_19"
+    },
+    {
+      "question": "Welche Präposition passt hier: 'Ich denke __ dich.'",
+      "type": "choice",
+      "options": [
+        "an",
+        "über",
+        "auf",
+        "bei"
+      ],
+      "correct": 0,
+      "explanation": "Die feste Wendung ist 'an jemanden denken' (Dativ).",
+      "criteria": [],
+      "id": "german_20"
+    }
+  ]
+}

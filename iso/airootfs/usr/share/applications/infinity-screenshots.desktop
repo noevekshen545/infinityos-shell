@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Скриншоты
+Comment=Снимок экрана, окна и редактор аннотаций
+Exec=infinity-open --app screenshots
+Icon=infinity-screenshots
+Terminal=false
+Categories=Utility;Graphics;
+StartupWMClass=infinity-screenshots
+Keywords=screenshot;скриншот;снимок;экран;

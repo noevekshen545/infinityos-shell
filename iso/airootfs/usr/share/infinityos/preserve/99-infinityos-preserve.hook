@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Upgrade
+Operation = Install
+Type = Package
+Target = *
+
+[Action]
+Description = Infinity OS: резервная копия брендинга и настроек оболочки…
+When = PreTransaction
+Exec = /usr/bin/bash /usr/local/bin/infinityos-preserve backup
+AbortOnFail = No

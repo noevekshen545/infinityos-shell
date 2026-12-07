@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Lemon Studio
+GenericName=Digital Audio Workstation
+Comment=Pattern-based music production (pre-alpha)
+Exec=env OPENSTUDIO_NO_PLUGIN_BUILD=1 /usr/bin/lemonstudio %f
+TryExec=/usr/bin/lemonstudio
+Icon=/usr/share/infinityos/shell/assets/appicons/lemon-studio.svg
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Music;
+StartupWMClass=lemonstudio
+Keywords=DAW;music;audio;sequencer;
+MimeType=application/x-flp;

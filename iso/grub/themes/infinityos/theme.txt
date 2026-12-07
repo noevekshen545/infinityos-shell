@@ -1,0 +1,74 @@
+﻿# ============================================================
+#  Infinity OS — тема GRUB 2 (gfxmenu), вариант G1
+#  «Тихий терминал», 1920×1080.  Геометрия снята с
+#  design/grub-proposals.html и увеличена в 1.5×.
+#  Фон и статика запечены в background.png.
+# ============================================================
+
+desktop-image: "background.png"
+desktop-image-scale-method: "stretch"
+desktop-color: "#070a10"
+
+# Заголовок gfxmenu не нужен: он запечён в фоне.
+title-text: ""
+
+# ---------- меню -------------------------------------------------------
+# Кадр 990×81, шаг 87 (81 + 6): 6 кадров = 516 px.
+# item_padding = 0: отступ уже в left/top, GRUB не добавляет его второй раз.
++ boot_menu {
+    left = 5%
+    top = 39%-2
+    width = 51%+10
+    height = 47%+9
+
+    item_font = "Inter Display Medium Regular 25"
+    selected_item_font = "Inter Display SemiBold Regular 25"
+    item_color = "#b7c3d4"
+    selected_item_color = "#ffffff"
+
+    item_height = 39
+    item_spacing = 48
+    item_padding = 0
+    item_icon_space = 24
+    icon_width = 36
+    icon_height = 36
+
+    item_pixmap_style = "item_*.png"
+    selected_item_pixmap_style = "select_*.png"
+    scrollbar = true
+}
+
+# ---------- автозапуск ------------------------------------------------
+# Трек 330×9 запечён в background.png (x=270..600, y=1014..1023).
+# В progress_hl_c.png видимая полоса лежит на строках 16..24 из 42.
++ progress_bar {
+    id = "__timeout__"
+    left = 14%+1
+    top = 92%+3
+    width = 17%+2
+    height = 4%
+    highlight_style = "progress_hl_*.png"
+    highlight_overlay = false
+}
+
+# Секунды: число обновляет GRUB, «с» — статичная подпись.
++ label {
+    id = "__timeout__"
+    left = 32%+4
+    top = 93%-2
+    width = 1%+5
+    height = 2%+1
+    font = "Inter Bold Bold 18"
+    color = "#c7d2e4"
+    align = "right"
+}
+
++ label {
+    text = "с"
+    left = 34%-1
+    top = 93%-2
+    width = 1%-1
+    height = 2%+1
+    font = "Inter Bold Bold 18"
+    color = "#c7d2e4"
+}

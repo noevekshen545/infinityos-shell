@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Монитор ресурсов
+Comment=Процессы, CPU, память и завершение процессов
+Exec=infinity-open --app monitor
+Icon=infinity-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=monitor;process;cpu;memory;монитор;процессы;
+StartupWMClass=infinity-monitor

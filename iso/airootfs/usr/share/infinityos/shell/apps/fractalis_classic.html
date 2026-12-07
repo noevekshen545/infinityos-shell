@@ -1,0 +1,1342 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fractalis — обои и фракталы</title>
+<style>
+:root {
+  --bg: #070a11;
+  --bg2: #0c1120;
+  --panel: rgba(17, 22, 38, .82);
+  --panel2: rgba(24, 30, 50, .72);
+  --line: rgba(255, 255, 255, .085);
+  --text: #e9edf9;
+  --muted: #8d97ae;
+  --accent: #7c8cff;
+  --accent2: #55d7c8;
+  --danger: #ff7a8a;
+  --radius: 16px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  color: var(--text);
+  background:
+    radial-gradient(1200px 700px at 10% -10%, rgba(84, 101, 255, .18), transparent 60%),
+    radial-gradient(900px 600px at 110% 20%, rgba(50, 214, 190, .10), transparent 55%),
+    linear-gradient(160deg, var(--bg), #090d18 55%, #060910);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+header {
+  display: flex; align-items: center; gap: 18px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(8, 11, 19, .72);
+  backdrop-filter: blur(18px);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+.brand-mark {
+  width: 32px; height: 32px; border-radius: 10px;
+  background: conic-gradient(from 210deg, #7c8cff, #55d7c8, #ff8ad4, #7c8cff);
+  box-shadow: 0 0 24px rgba(124, 140, 255, .45);
+}
+.brand b { font-size: 14px; letter-spacing: .3px; }
+.brand span { display: block; color: var(--muted); font-size: 11px; }
+nav { display: flex; gap: 6px; flex: 1; }
+nav button {
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  padding: 7px 13px; border-radius: 10px;
+}
+nav button:hover { color: var(--text); background: rgba(255,255,255,.04); }
+nav button.active {
+  color: var(--text); border-color: rgba(124,140,255,.35);
+  background: rgba(124,140,255,.13);
+}
+.top-actions { display: flex; gap: 8px; }
+.icon-button {
+  border: 1px solid var(--line); background: rgba(255,255,255,.035);
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+}
+.icon-button:hover { background: rgba(255,255,255,.08); }
+main {
+  display: grid; grid-template-columns: minmax(0, 1fr) 370px;
+  gap: 14px; padding: 14px; min-height: 0; flex: 1;
+}
+.preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 8px; }
+.preview-frame {
+  position: relative; flex: 1; min-height: 0; border-radius: 18px;
+  border: 1px solid var(--line); overflow: hidden;
+  background:
+    linear-gradient(45deg, rgba(255,255,255,.025) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.025) 75%),
+    linear-gradient(45deg, rgba(255,255,255,.025) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.025) 75%),
+    #0a0e18;
+  background-size: 26px 26px, 26px 26px, auto;
+  background-position: 0 0, 13px 13px, 0 0;
+  display: grid; place-items: center;
+}
+.preview-frame img, .preview-frame canvas {
+  max-width: 100%; max-height: 100%; width: auto; height: auto;
+  object-fit: contain; display: block;
+}
+.preview-empty { color: var(--muted); text-align: center; padding: 30px; }
+.preview-empty b { display: block; color: var(--text); margin-bottom: 4px; }
+.preview-bar {
+  display: flex; justify-content: space-between; gap: 10px;
+  color: var(--muted); font-size: 11.5px; padding: 0 4px;
+}
+.preview-bar #status.busy { color: var(--accent2); }
+.preview-bar #status.error { color: var(--danger); }
+.panel {
+  border: 1px solid var(--line); border-radius: 18px;
+  background: var(--panel); backdrop-filter: blur(22px);
+  padding: 16px; overflow-y: auto; min-height: 0;
+}
+.panel::-webkit-scrollbar { width: 9px; }
+.panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.13); border-radius: 8px; }
+.panel h2 { font-size: 13px; margin: 0 0 10px; letter-spacing: .2px; }
+.panel h3 { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; margin: 18px 0 8px; }
+.field { display: grid; gap: 6px; margin-bottom: 11px; }
+.field label { color: var(--muted); font-size: 11.5px; }
+.field input[type=text], .field input[type=number], .field select, .field textarea {
+  width: 100%; border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(5, 8, 14, .66); padding: 8px 10px; outline: none;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  border-color: rgba(124,140,255,.65); box-shadow: 0 0 0 3px rgba(124,140,255,.12);
+}
+.row { display: flex; gap: 8px; align-items: end; }
+.row > .field { flex: 1; margin-bottom: 0; }
+.row > button { margin-bottom: 1px; }
+.primary {
+  width: 100%; border: 0; border-radius: 11px; padding: 10px 12px;
+  background: linear-gradient(135deg, #6f7cff, #5a68ee); color: #fff;
+  font-weight: 600; box-shadow: 0 8px 24px rgba(90,104,238,.28);
+}
+.primary:hover { filter: brightness(1.08); }
+.primary:disabled { opacity: .5; cursor: default; }
+.secondary {
+  border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(255,255,255,.045); padding: 9px 11px;
+}
+.secondary:hover { background: rgba(255,255,255,.09); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.hint { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 10px 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  border: 1px solid var(--line); background: rgba(255,255,255,.035);
+  color: var(--muted); border-radius: 999px; padding: 5px 9px; font-size: 11px;
+}
+.chip:hover { color: var(--text); background: rgba(255,255,255,.08); }
+.chip.active { color: var(--text); border-color: rgba(85,215,200,.45); background: rgba(85,215,200,.12); }
+.panel-tab { display: none; }
+.panel-tab.active { display: block; }
+.common { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 4px; }
+.scene-editor {
+  width: 100%; min-height: 380px; resize: vertical;
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: #cfd6ea; background: rgba(4, 7, 12, .78);
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px;
+}
+.tree-group {
+  border: 1px solid var(--line); border-radius: 10px; margin: 6px 0;
+  background: rgba(255, 255, 255, .018);
+}
+.tree-group > summary {
+  cursor: pointer; padding: 7px 9px; display: flex; align-items: center;
+  justify-content: space-between; gap: 8px; font-size: 12px;
+  list-style: none;
+}
+.tree-group > summary::-webkit-details-marker { display: none; }
+.tree-group > summary::before { content: "▸"; color: var(--muted); margin-right: 4px; }
+.tree-group[open] > summary::before { content: "▾"; }
+.tree-body { padding: 0 9px 8px; }
+.tree-field {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px;
+  align-items: center; margin: 4px 0;
+}
+.tree-field > label { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+.tree-field input, .tree-field select, .tree-field textarea {
+  width: 100%; border: 1px solid var(--line); border-radius: 7px;
+  background: rgba(4, 7, 12, .62); padding: 5px 7px; font-size: 11px;
+  color: var(--text); outline: none;
+}
+.tree-field input:focus, .tree-field select:focus, .tree-field textarea:focus {
+  border-color: rgba(124,140,255,.6);
+}
+.tree-field input[type=color] { padding: 1px; height: 27px; }
+.tree-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.tree-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tree-grid.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tree-list { display: grid; gap: 5px; }
+.tree-item { border-left: 2px solid rgba(124,140,255,.35); padding-left: 6px; }
+.tree-add, .tree-del {
+  border: 1px solid var(--line); background: rgba(255,255,255,.04);
+  color: var(--muted); border-radius: 7px; padding: 2px 7px; font-size: 10.5px;
+}
+.tree-add:hover, .tree-del:hover { color: var(--text); background: rgba(255,255,255,.1); }
+.tree-del { color: var(--danger); border-color: rgba(255,122,138,.25); }
+.tree-summary-actions { display: flex; gap: 4px; align-items: center; }
+.tree-note { color: var(--muted); font-size: 10.5px; padding: 4px 0; }
+.note { color: var(--muted); font-size: 11px; }
+.toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(20px);
+  background: rgba(16, 22, 38, .96); border: 1px solid rgba(85,215,200,.35);
+  padding: 10px 16px; border-radius: 12px; opacity: 0; pointer-events: none;
+  transition: .22s ease; max-width: 70vw; z-index: 10;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.error { border-color: rgba(255,122,138,.45); color: #ffd5da; }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; grid-template-rows: 1fr 330px; padding: 10px; }
+  .brand span { display: none; }
+  nav button { padding: 6px 8px; }
+}
+</style>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+  <script src="/static/js/a11y.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div><b>Fractalis</b><span>обои и фракталы для InfinityOS</span></div>
+    </div>
+    <nav id="tabs">
+      <button data-tab="wallpapers" class="active">Обои</button>
+      <button data-tab="flames">Flames</button>
+      <button data-tab="fractals">Fractals</button>
+      <button data-tab="scene">Сцена</button>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-button" id="randomize" title="Случайный seed">⚄</button>
+      <button class="icon-button" id="close" title="Закрыть">×</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="preview">
+      <div class="preview-frame" id="preview">
+        <div class="preview-empty" id="empty">
+          <b>Генератор фрактальных обоев</b>
+          Fractalis рисует обои и фракталы на этом компьютере.<br>
+          Выберите стиль справа и нажмите «Сгенерировать».
+        </div>
+        <img id="picture" alt="" hidden>
+      </div>
+      <div class="preview-bar">
+        <span id="meta">—</span>
+        <span id="status">Готово</span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <section class="panel-tab active" data-panel="wallpapers">
+        <h2>Обои</h2>
+        <div class="field">
+          <label>Стиль</label>
+          <select id="wall-layout"></select>
+        </div>
+        <div class="field">
+          <label>Материал</label>
+          <select id="wall-material"></select>
+        </div>
+        <div class="field">
+          <label>Свет</label>
+          <div class="chips" id="wall-mode">
+            <button class="chip active" data-dark="1">Тёмные</button>
+            <button class="chip" data-dark="0">Светлые</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Оттенок</label>
+          <div class="row">
+            <input type="number" id="wall-hue" min="0" max="360" step="1" value="220" style="flex:1">
+            <button class="secondary" id="wall-hue-any" style="white-space:nowrap">Любой</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Seed</label>
+          <div class="row">
+            <input type="number" id="wall-seed" min="0" step="1" value="7" style="flex:1">
+            <button class="secondary" id="wall-seed-random">Случайно</button>
+          </div>
+        </div>
+        <button class="primary" id="generate">Сгенерировать</button>
+        <p class="hint">Обои рисуются точно, без зерна. Размер выбирается ниже; для каждого размера раскладка фигур своя.</p>
+      </section>
+
+      <section class="panel-tab" data-panel="flames">
+        <h2>Flames</h2>
+        <div class="field">
+          <label>Источник</label>
+          <div class="chips" id="flame-mode">
+            <button class="chip active" data-mode="preset">Пресет</button>
+            <button class="chip" data-mode="random">Случайный</button>
+          </div>
+        </div>
+        <div class="field" id="flame-preset-field">
+          <label>Пресет</label>
+          <select id="flame-preset"></select>
+        </div>
+        <div class="field" id="flame-seed-field" hidden>
+          <label>Seed</label>
+          <div class="row">
+            <input type="number" id="flame-seed" min="0" step="1" value="42" style="flex:1">
+            <button class="secondary" id="flame-seed-random">Случайно</button>
+          </div>
+        </div>
+        <button class="primary" id="flame-generate">Сгенерировать</button>
+        <p class="hint">Все параметры слоёв, transforms, variations, палитры и tone доступны на вкладке «Сцена»: пресет или random можно открыть в JSON и изменить.</p>
+      </section>
+
+      <section class="panel-tab" data-panel="fractals">
+        <h2>Fractals</h2>
+        <div class="field">
+          <label>Вид</label>
+          <select id="fractal-kind"></select>
+        </div>
+        <div class="field">
+          <label>Источник</label>
+          <div class="chips" id="fractal-mode">
+            <button class="chip active" data-mode="preset">Пресет</button>
+            <button class="chip" data-mode="random">Случайный</button>
+          </div>
+        </div>
+        <div class="field" id="fractal-preset-field">
+          <label>Пресет</label>
+          <select id="fractal-preset"></select>
+        </div>
+        <div class="field" id="fractal-seed-field" hidden>
+          <label>Seed</label>
+          <div class="row">
+            <input type="number" id="fractal-seed" min="0" step="1" value="7" style="flex:1">
+            <button class="secondary" id="fractal-seed-random">Случайно</button>
+          </div>
+        </div>
+        <button class="primary" id="fractal-generate">Сгенерировать</button>
+        <p class="hint">Параметры вида (iterations, color_density, real/imaginary и т.д.) правятся в JSON на вкладке «Сцена».</p>
+      </section>
+
+      <section class="panel-tab" data-panel="scene">
+        <h2>Сцена</h2>
+        <p class="hint" style="margin-top:0">Все параметры Fractalis: слои, transforms, variations, палитры, camera, tone, sheets. Дерево ниже правит сцену; JSON — для полей, которых нет в дереве.</p>
+        <div class="chips" id="scene-mode" style="margin-bottom:10px">
+          <button class="chip active" data-mode="tree">Слои и параметры</button>
+          <button class="chip" data-mode="json">JSON</button>
+        </div>
+        <div id="scene-tree"><p class="note">Сцена ещё не загружена. Нажмите «Текущая сцена».</p></div>
+        <textarea class="scene-editor" id="scene-text" spellcheck="false" hidden></textarea>
+        <div class="actions">
+          <button class="secondary" id="scene-load-current">Текущая сцена</button>
+          <button class="secondary" id="scene-apply">Применить JSON</button>
+          <button class="secondary" id="scene-download">Скачать JSON</button>
+          <label class="secondary" style="text-align:center">Загрузить<input type="file" id="scene-file" accept=".json,.frcq,.flame" hidden></label>
+        </div>
+        <p class="hint">Импорт <code>.flame</code> и <code>.frcq</code> появится после подключения CLI; сейчас JSON можно вставить вручную.</p>
+      </section>
+
+      <div class="common">
+        <h3>Размер и качество</h3>
+        <div class="field">
+          <label>Размер</label>
+          <select id="size">
+            <option value="1920x1080">1920 × 1080</option>
+            <option value="2560x1440" selected>2560 × 1440</option>
+            <option value="3840x2160">3840 × 2160 (4K)</option>
+            <option value="1080x1920">1080 × 1920 (портрет)</option>
+            <option value="2560x1600">2560 × 1600</option>
+            <option value="3440x1440">3440 × 1440</option>
+            <option value="custom">Свой…</option>
+          </select>
+        </div>
+        <div class="row" id="custom-size" hidden>
+          <div class="field"><label>Ширина</label><input type="number" id="size-w" min="16" max="3840" value="2560"></div>
+          <div class="field"><label>Высота</label><input type="number" id="size-h" min="16" max="3840" value="1440"></div>
+        </div>
+        <div class="field">
+          <label>Качество</label>
+          <select id="quality">
+            <option value="draft">Draft — быстро</option>
+            <option value="standard" selected>Standard</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button class="secondary" id="download">Скачать PNG</button>
+          <button class="primary" id="set-wallpaper">Поставить на фон</button>
+        </div>
+        <p class="hint" id="limits-hint">Сервер запускается по требованию и останавливается после простоя.</p>
+      </div>
+    </aside>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const API = "/api/fractique";
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    tab: "wallpapers",
+    sourceTab: "wallpapers",
+    size: [2560, 1440],
+    quality: "standard",
+    wallpaper: { seed: 7, layout: "", material: "", dark: true, hue: 220, anyHue: false },
+    flame: { mode: "preset", preset: "aurora-spiral", seed: 42 },
+    fractal: { mode: "preset", kind: "mandelbrot", preset: "", seed: 7 },
+    scene: null,
+    presets: [],
+    fractals: [],
+    layouts: [],
+    materials: [],
+  };
+  let previewController = null;
+  let previewUrl = null;
+  let toastTimer = 0;
+
+  function toast(text, error) {
+    const el = $("toast");
+    el.textContent = text;
+    el.classList.toggle("error", !!error);
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 4200);
+  }
+
+  function status(text, kind) {
+    const el = $("status");
+    el.textContent = text;
+    el.classList.toggle("busy", kind === "busy");
+    el.classList.toggle("error", kind === "error");
+  }
+
+  async function api(path, options) {
+    const response = await fetch(API + path, options);
+    if (!response.ok) {
+      let message = response.status + " " + response.statusText;
+      try {
+        const body = await response.json();
+        if (body && body.error) message = body.error;
+      } catch (_) {}
+      throw new Error(message);
+    }
+    return response;
+  }
+
+  async function apiJSON(path, options) {
+    return (await api(path, options)).json();
+  }
+
+  function sourceFor(tab) {
+    if (tab === "wallpapers") {
+      const wallpaper = { seed: state.wallpaper.seed };
+      if (state.wallpaper.layout) wallpaper.layout = state.wallpaper.layout;
+      if (state.wallpaper.material) wallpaper.material = state.wallpaper.material;
+      wallpaper.dark = state.wallpaper.dark;
+      if (!state.wallpaper.anyHue) wallpaper.hue = state.wallpaper.hue;
+      return { wallpaper };
+    }
+    if (tab === "flames") {
+      return state.flame.mode === "preset"
+        ? { preset: state.flame.preset }
+        : { random: state.flame.seed };
+    }
+    if (tab === "fractals") {
+      return state.fractal.mode === "preset"
+        ? { preset: state.fractal.preset }
+        : { random: state.fractal.seed, fractal: state.fractal.kind };
+    }
+    if (!state.scene) throw new Error("сцена ещё не загружена");
+    return { scene: state.scene };
+  }
+
+  function source() {
+    return sourceFor(state.tab);
+  }
+
+  function previewSize() {
+    const [w, h] = state.size;
+    const scale = Math.min(1, 960 / Math.max(w, h), 600 / Math.min(w, h));
+    return [Math.max(16, Math.round(w * scale)), Math.max(16, Math.round(h * scale))];
+  }
+
+  function label() {
+    if (state.tab === "wallpapers") {
+      const bits = ["wallpaper", state.wallpaper.seed];
+      if (state.wallpaper.layout) bits.push(state.wallpaper.layout);
+      if (state.wallpaper.material) bits.push(state.wallpaper.material);
+      return bits.join("-");
+    }
+    if (state.tab === "flames") {
+      return state.flame.mode === "preset" ? state.flame.preset : "random-" + state.flame.seed;
+    }
+    if (state.tab === "fractals") {
+      return state.fractal.mode === "preset" ? state.fractal.preset : state.fractal.kind + "-" + state.fractal.seed;
+    }
+    return "scene";
+  }
+
+  function updateMeta() {
+    $("meta").textContent = state.size[0] + " × " + state.size[1] + " · " +
+      state.quality + " · " + label() +
+      (state.tab === "wallpapers" ? (state.wallpaper.dark ? " · тёмные" : " · светлые") : "");
+  }
+
+  async function preview() {
+    try {
+      const body = Object.assign({}, source(), {
+        width: previewSize()[0],
+        height: previewSize()[1],
+        quality: "draft",
+      });
+      if (previewController) previewController.abort();
+      previewController = new AbortController();
+      status("Рисую превью…", "busy");
+      const response = await api("/proxy/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: previewController.signal,
+      });
+      const blob = await response.blob();
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(blob);
+      $("picture").src = previewUrl;
+      $("picture").hidden = false;
+      $("empty").hidden = true;
+      status("Готово");
+      updateMeta();
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      status(String(error.message || error), "error");
+    }
+  }
+
+  let previewTimer = 0;
+  function schedulePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(preview, 220);
+  }
+
+  async function renderFull() {
+    const [width, height] = state.size;
+    const body = Object.assign({}, source(), { width, height, quality: state.quality });
+    status("Рендерю " + width + "×" + height + "…", "busy");
+    const response = await api("/proxy/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const blob = await response.blob();
+    status("Готово");
+    return { blob, width, height };
+  }
+
+  async function download() {
+    try {
+      const { blob, width, height } = await renderFull();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "fractalis-" + label() + "-" + width + "x" + height + ".png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      toast("PNG сохранён");
+    } catch (error) {
+      toast("Не удалось сохранить: " + (error.message || error), true);
+      status(String(error.message || error), "error");
+    }
+  }
+
+  async function setWallpaper() {
+    try {
+      const [width, height] = state.size;
+      const payload = { source: source(), width, height, quality: state.quality };
+      status("Ставлю обои…", "busy");
+      const result = await apiJSON("/set-wallpaper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!result.ok) throw new Error(result.error || "не удалось");
+      status("Обои установлены");
+      toast(result.live
+        ? "Обои установлены: " + result.path
+        : "Сохранено в " + result.path + (result.note ? " (" + result.note + ")" : ""));
+      updateMeta();
+    } catch (error) {
+      toast("Не удалось поставить обои: " + (error.message || error), true);
+      status(String(error.message || error), "error");
+    }
+  }
+
+  function setTab(tab) {
+    if (tab !== "scene") state.sourceTab = tab;
+    state.tab = tab;
+    document.querySelectorAll("#tabs button").forEach((button) => {
+      button.classList.toggle("active", button.dataset.tab === tab);
+    });
+    document.querySelectorAll(".panel-tab").forEach((panel) => {
+      panel.classList.toggle("active", panel.dataset.panel === tab);
+    });
+    if (tab !== "scene" || state.scene) schedulePreview();
+  }
+
+  function randomSeed(input) {
+    input.value = String(Math.floor(Math.random() * 1e9));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function fillSelect(select, items, firstLabel) {
+    select.replaceChildren();
+    if (firstLabel !== undefined) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = firstLabel;
+      select.append(option);
+    }
+    for (const item of items) {
+      const option = document.createElement("option");
+      option.value = item;
+      option.textContent = item;
+      select.append(option);
+    }
+  }
+
+  async function loadMeta() {
+    try {
+      const [limits, presets, fractals] = await Promise.all([
+        apiJSON("/proxy/limits"),
+        apiJSON("/proxy/presets"),
+        apiJSON("/proxy/fractals"),
+      ]);
+      state.layouts = limits.layouts || [];
+      state.materials = limits.materials || [];
+      state.presets = presets.presets || [];
+      state.fractals = fractals.fractals || [];
+      fillSelect($("wall-layout"), state.layouts, "Любой");
+      fillSelect($("wall-material"), state.materials, "Любой");
+      fillSelect($("flame-preset"), state.presets);
+      fillSelect($("fractal-kind"), state.fractals.map((item) => item.name));
+      $("flame-preset").value = state.presets.includes("aurora-spiral")
+        ? "aurora-spiral" : (state.presets[0] || "");
+      state.flame.preset = $("flame-preset").value;
+      syncFractalPresets();
+      $("limits-hint").textContent =
+        "Лимиты: до " + limits.max_side + " px, " +
+        (limits.max_pixels / 1e6).toFixed(1) + " Мп; рендер до " +
+        limits.timeout_seconds + " с.";
+    } catch (error) {
+      status("Fractalis не запущен: " + (error.message || error), "error");
+    }
+  }
+
+  function syncFractalPresets() {
+    const kind = $("fractal-kind").value || "mandelbrot";
+    const entry = state.fractals.find((item) => item.name === kind);
+    const presets = entry && entry.presets ? entry.presets : [];
+    fillSelect($("fractal-preset"), presets);
+    state.fractal.kind = kind;
+    state.fractal.preset = presets[0] || "";
+    $("fractal-preset").value = state.fractal.preset;
+  }
+
+  async function currentScene() {
+    const tab = state.tab === "scene" ? state.sourceTab : state.tab;
+    if (tab === "wallpapers") {
+      const wallpaper = Object.assign({}, sourceFor(tab).wallpaper);
+      wallpaper.width = state.size[0];
+      wallpaper.height = state.size[1];
+      return apiJSON("/proxy/wallpaper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(wallpaper),
+      });
+    }
+    if (tab === "flames") {
+      if (state.flame.mode === "preset") {
+        return apiJSON("/proxy/presets/" + encodeURIComponent(state.flame.preset));
+      }
+      return apiJSON("/proxy/random", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seed: state.flame.seed }),
+      });
+    }
+    if (tab === "fractals") {
+      if (state.fractal.mode === "preset") {
+        return apiJSON("/proxy/presets/" + encodeURIComponent(state.fractal.preset));
+      }
+      return apiJSON("/proxy/random", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seed: state.fractal.seed, fractal: state.fractal.kind }),
+      });
+    }
+    return state.scene;
+  }
+
+  async function showCurrentScene() {
+    try {
+      const scene = await currentScene();
+      state.scene = scene;
+      $("scene-text").value = JSON.stringify(scene, null, 2);
+      renderSceneTree();
+      setSceneMode("tree");
+      toast("Сцена загружена в редактор");
+      setTab("scene");
+    } catch (error) {
+      toast("Не удалось получить сцену: " + (error.message || error), true);
+    }
+  }
+
+  function applyScene() {
+    try {
+      const scene = JSON.parse($("scene-text").value);
+      state.scene = scene;
+      renderSceneTree();
+      setTab("scene");
+      toast("Сцена применена");
+      preview();
+    } catch (error) {
+      toast("JSON не разобран: " + (error.message || error), true);
+    }
+  }
+
+  function downloadScene() {
+    const text = $("scene-text").value.trim();
+    if (!text) return toast("Сцена пуста", true);
+    const blob = new Blob([text + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fractalis-" + label() + ".json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+  }
+
+  const VARIATIONS = [
+    "linear", "sinusoidal", "spherical", "swirl", "horseshoe", "polar",
+    "handkerchief", "heart", "disc", "spiral", "hyperbolic", "diamond",
+    "ex", "julia", "bent", "fisheye", "eyefish", "exponential", "power",
+    "cosine", "bubble", "cylinder", "tangent", "cross", "blur",
+    "gaussian_blur", "julian", "curl", "waves", "popcorn", "rings", "fan",
+    "blob", "pdj", "fan2", "rings2", "perspective", "noise", "juliascope",
+    "radial_blur", "pie", "ngon", "rectangles", "arch", "square", "rays",
+    "blade", "secant2", "twintrian",
+  ];
+  const SHAPE_KINDS = ["box", "petal", "ring", "wave"];
+  const TREE_LABELS = {
+    name: "Имя", seed: "Seed", background: "Фон", layers: "Слои",
+    sheets: "Листы", flame: "Flame", fractal: "Фрактал", camera: "Камера",
+    center: "Центр", zoom: "Zoom", rotation: "Поворот", flip_y: "Y вниз",
+    tone: "Тон", brightness: "Яркость", gamma: "Гамма",
+    vibrancy: "Насыщенность", highlight: "Свет",
+    glow_radius: "Радиус свечения", glow_strength: "Сила свечения",
+    smoothing: "Сглаживание", palette: "Палитра", stops: "Стопы",
+    pos: "Позиция", color: "Цвет", color_to: "Цвет 2",
+    symmetry: "Симметрия", transforms: "Transforms", weight: "Вес",
+    color_speed: "Скорость цвета", opacity: "Прозрачность",
+    affine: "Affine", post: "Post", variations: "Variations",
+    type: "Тип", params: "Параметры", text: "Текст",
+    final_transform: "Final transform", blend: "Blend", light: "Свет",
+    rim: "Кромка", rim_width: "Ширина кромки", bevel: "Фаска",
+    shadow: "Тень", shadow_offset: "Смещение тени",
+    shadow_blur: "Размытие тени", gradient: "Градиент", stack: "Стопка",
+    shapes: "Фигуры", kind: "Вид", half: "Половина", corners: "Углы",
+    base: "Основа", length: "Длина", width: "Ширина", radius: "Радиус",
+    thickness: "Толщина", span: "Дуга", level: "Уровень",
+    swells: "Волны", height: "Высота", shift: "Сдвиг",
+    rules: "Правила", axiom: "Аксиома", sequence: "Последовательность",
+  };
+
+  function h(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (key === "class") node.className = value;
+      else if (key === "text") node.textContent = value;
+      else if (key === "style") Object.assign(node.style, value);
+      else if (key === "on") {
+        for (const [event, fn] of Object.entries(value)) node.addEventListener(event, fn);
+      } else {
+        try {
+          node[key] = value;
+        } catch (_) {
+          node.setAttribute(key, value);
+        }
+      }
+    }
+    for (const child of children.flat(Infinity)) {
+      if (child === null || child === undefined || child === false) continue;
+      node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+
+  function label(key) {
+    return TREE_LABELS[key] || key;
+  }
+
+  function getAt(path) {
+    let value = state.scene;
+    for (const part of path) value = value[part];
+    return value;
+  }
+
+  function setAt(path, value) {
+    if (path.length === 0) {
+      state.scene = value;
+      return;
+    }
+    let target = state.scene;
+    for (let i = 0; i < path.length - 1; i++) target = target[path[i]];
+    target[path[path.length - 1]] = value;
+  }
+
+  function removeAt(path, index) {
+    const list = getAt(path);
+    list.splice(index, 1);
+  }
+
+  function colorToHex(color) {
+    const values = Array.isArray(color) ? color : [0, 0, 0];
+    return "#" + values.slice(0, 3).map((value) => {
+      const n = Math.max(0, Math.min(255, Math.round(Number(value || 0) * 255)));
+      return n.toString(16).padStart(2, "0");
+    }).join("");
+  }
+
+  function hexToColor(hex) {
+    const clean = String(hex || "#000000").replace("#", "");
+    return [0, 2, 4].map((offset) => parseInt(clean.slice(offset, offset + 2), 16) / 255);
+  }
+
+  function isColor(path, key, value) {
+    return Array.isArray(value) && value.length === 3 &&
+      ["background", "color", "color_to"].includes(key) &&
+      value.every((item) => typeof item === "number");
+  }
+
+  function isVector(key, value) {
+    return Array.isArray(value) && value.length > 0 &&
+      value.every((item) => typeof item === "number") &&
+      ["center", "affine", "post", "half", "corners", "base"].includes(key);
+  }
+
+  function fractalMeta(kind) {
+    return state.fractals.find((item) => item.name === kind);
+  }
+
+  function fractalDefaults(kind) {
+    const meta = fractalMeta(kind);
+    const params = {};
+    const text = {};
+    if (meta) {
+      for (const param of meta.params || []) params[param.name] = param.default;
+      for (const param of meta.texts || []) text[param.name] = param.default;
+    }
+    return { params, text };
+  }
+
+  function newFlameLayer() {
+    return {
+      name: "layer",
+      blend: "add",
+      opacity: 1,
+      flame: {
+        camera: { center: [0, 0], zoom: 1 },
+        palette: {
+          stops: [
+            { pos: 0, color: [0.03, 0.05, 0.12] },
+            { pos: 0.55, color: [0.45, 0.65, 1] },
+            { pos: 1, color: [1, 0.9, 0.7] },
+          ],
+        },
+        symmetry: 1,
+        transforms: [{
+          weight: 1,
+          color: 0,
+          color_speed: 0.5,
+          affine: [0.5, 0, 0, 0, 0.5, 0],
+          variations: [{ type: "spherical", weight: 1 }],
+        }],
+      },
+    };
+  }
+
+  function newFractalLayer(kind = "mandelbrot") {
+    const defaults = fractalDefaults(kind);
+    return {
+      name: "fractal",
+      blend: "add",
+      opacity: 1,
+      fractal: {
+        kind,
+        camera: { center: [0, 0], zoom: 1 },
+        palette: {
+          stops: [
+            { pos: 0, color: [0.02, 0.05, 0.12] },
+            { pos: 0.5, color: [0.3, 0.6, 1] },
+            { pos: 1, color: [1, 0.85, 0.6] },
+          ],
+        },
+        params: defaults.params,
+        text: defaults.text,
+      },
+    };
+  }
+
+  function newTransform() {
+    return {
+      weight: 1,
+      color: 0.5,
+      color_speed: 0.5,
+      affine: [0.5, 0, 0.1, 0, 0.5, -0.1],
+      variations: [{ type: "linear", weight: 1 }],
+    };
+  }
+
+  function newVariation() {
+    return { type: "linear", weight: 0.5 };
+  }
+
+  function newStop() {
+    return { pos: 0.5, color: [1, 1, 1] };
+  }
+
+  function newSwell() {
+    return { height: 0.1, length: 1, shift: 0 };
+  }
+
+  function newShape(kind = "box") {
+    if (kind === "petal") return { kind: "petal", base: [0, 0.5], length: 1, width: 0.4, rotation: 0 };
+    if (kind === "ring") return { kind: "ring", center: [0, 0], radius: 0.5, thickness: 0.1, span: 360, rotation: 0 };
+    if (kind === "wave") return { kind: "wave", level: 0, swells: [], thickness: 0.2, rotation: 0 };
+    return { kind: "box", center: [0, 0], half: [0.5, 0.5], rotation: 0 };
+  }
+
+  function newSheet() {
+    return {
+      color: [0.45, 0.55, 1],
+      opacity: 1,
+      shapes: [newShape("box")],
+    };
+  }
+
+  function summaryText(key, item, index) {
+    if (key === "layers") {
+      const what = item.flame ? "flame" : item.fractal ? "fractal · " + item.fractal.kind : "—";
+      return "Слой " + (index + 1) + " · " + what;
+    }
+    if (key === "transforms") return "Transform " + (index + 1);
+    if (key === "variations") return item.type || ("Variation " + (index + 1));
+    if (key === "stops") return "Стопа " + (index + 1) + " · " + Number(item.pos ?? 0).toFixed(2);
+    if (key === "stack") return "Лист " + (index + 1);
+    if (key === "shapes") return item.kind || ("Фигура " + (index + 1));
+    if (key === "swells") return "Волна " + (index + 1);
+    return label(key) + " " + (index + 1);
+  }
+
+  function addButton(text, handler) {
+    return h("button", { class: "tree-add", type: "button", text, on: { click: handler } });
+  }
+
+  function numberInput(value, onChange, options) {
+    const input = h("input", {
+      type: "number",
+      value: String(value ?? 0),
+    });
+    if (options && options.min !== undefined) input.min = options.min;
+    if (options && options.max !== undefined) input.max = options.max;
+    input.step = options && options.step !== undefined ? options.step : (Number.isInteger(value) ? 1 : "any");
+    input.addEventListener("input", () => {
+      if (input.value.trim() === "") return;
+      const number = Number(input.value);
+      if (!Number.isFinite(number)) return;
+      onChange(number);
+      schedulePreview();
+    });
+    return input;
+  }
+
+  function buildVector(value, path) {
+    const grid = h("div", { class: "tree-grid" + (value.length === 6 ? " six" : value.length === 2 ? " two" : "") });
+    value.forEach((item, index) => {
+      grid.append(numberInput(item, (number) => {
+        const list = getAt(path);
+        list[index] = number;
+      }, { step: "any" }));
+    });
+    return grid;
+  }
+
+  function buildArray(value, path, key) {
+    if (isColor(path, key, value)) {
+      const picker = h("input", { type: "color", value: colorToHex(value) });
+      picker.addEventListener("input", () => {
+        setAt(path, hexToColor(picker.value));
+        schedulePreview();
+      });
+      return picker;
+    }
+    if (isVector(key, value)) return buildVector(value, path);
+    const list = h("div", { class: "tree-list" });
+    const actions = h("div", { class: "tree-summary-actions" });
+    if (key === "layers") {
+      actions.append(
+        addButton("+ Flame", () => { value.push(newFlameLayer()); renderSceneTree(); schedulePreview(); }),
+        addButton("+ Fractal", () => { value.push(newFractalLayer("mandelbrot")); renderSceneTree(); schedulePreview(); }),
+      );
+    } else if (key === "shapes") {
+      for (const kind of SHAPE_KINDS) {
+        actions.append(addButton("+ " + kind, () => {
+          value.push(newShape(kind));
+          renderSceneTree();
+          schedulePreview();
+        }));
+      }
+    } else {
+      const text = {
+        transforms: "+ Transform",
+        variations: "+ Variation",
+        stops: "+ Стопа",
+        stack: "+ Лист",
+        swells: "+ Волна",
+      }[key] || "+ Добавить";
+      actions.append(addButton(text, () => {
+        const template = {
+          transforms: newTransform,
+          variations: newVariation,
+          stops: newStop,
+          stack: newSheet,
+          swells: newSwell,
+        }[key];
+        value.push(template ? template() : {});
+        renderSceneTree();
+        schedulePreview();
+      }));
+    }
+    list.append(h("div", { class: "tree-summary-actions", style: { justifyContent: "flex-end", margin: "2px 0" } }, actions));
+    value.forEach((item, index) => {
+      const itemPath = path.concat(index);
+      const del = h("button", {
+        class: "tree-del", type: "button", text: "×", title: "Удалить",
+        on: {
+          click: (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            removeAt(path, index);
+            renderSceneTree();
+            schedulePreview();
+          },
+        },
+      });
+      if (item !== null && typeof item === "object" && !Array.isArray(item)) {
+        const details = h("details", { class: "tree-group", open: index === 0 });
+        const summary = h("summary", { class: "tree-summary" },
+          h("span", { text: summaryText(key, item, index) }),
+          h("span", { class: "tree-summary-actions" }, del));
+        details.append(summary);
+        const body = h("div", { class: "tree-body" });
+        buildFields(item, itemPath, body);
+        details.append(body);
+        list.append(h("div", { class: "tree-item" }, details));
+      } else {
+        const row = h("div", { class: "tree-field" },
+          h("label", { text: String(index + 1) }),
+          numberInput(item, (number) => { value[index] = number; }, { step: "any" }),
+          del);
+        list.append(row);
+      }
+    });
+    return list;
+  }
+
+  function selectField(value, options, onChange) {
+    const select = h("select");
+    for (const option of options) {
+      const node = h("option", { value: String(option), text: String(option) });
+      select.append(node);
+    }
+    select.value = String(value);
+    select.addEventListener("change", () => {
+      onChange(select.value);
+      renderSceneTree();
+      schedulePreview();
+    });
+    return select;
+  }
+
+  function buildValue(key, value, path, parent) {
+    if (key === "version") return null;
+    if (key === "kind" && parent && path.some((part) => part === "shapes")) {
+      return h("div", { class: "tree-field" },
+        h("label", { text: label(key) }),
+        selectField(value, SHAPE_KINDS, (next) => {
+          const list = getAt(path.slice(0, -2));
+          const index = path[path.length - 2];
+          list[index] = newShape(next);
+        }));
+    }
+    if (key === "kind" && parent && (parent.params !== undefined || parent.camera !== undefined)) {
+      const kinds = state.fractals.map((item) => item.name);
+      return h("div", { class: "tree-field" },
+        h("label", { text: label(key) }),
+        selectField(value, kinds.length ? kinds : [value], (next) => {
+          parent.kind = next;
+          const defaults = fractalDefaults(next);
+          parent.params = defaults.params;
+          parent.text = defaults.text;
+        }));
+    }
+    if (key === "type" && parent && path.some((part) => part === "variations")) {
+      return h("div", { class: "tree-field" },
+        h("label", { text: label(key) }),
+        selectField(value, VARIATIONS, (next) => {
+          parent.type = next;
+          delete parent.params;
+        }));
+    }
+    if (key === "blend") {
+      return h("div", { class: "tree-field" },
+        h("label", { text: label(key) }),
+        selectField(value, ["add", "screen", "over"], (next) => { setAt(path, next); }));
+    }
+    if (typeof value === "boolean") {
+      const input = h("input", { type: "checkbox", checked: value });
+      input.addEventListener("change", () => {
+        setAt(path, input.checked);
+        schedulePreview();
+      });
+      return h("div", { class: "tree-field" }, h("label", { text: label(key) }), input);
+    }
+    if (Array.isArray(value)) {
+      return h("div", { class: "tree-field", style: { gridTemplateColumns: "1fr" } },
+        h("label", { text: label(key) }),
+        buildArray(value, path, key));
+    }
+    if (value !== null && typeof value === "object") {
+      const details = h("details", { class: "tree-group", open: ["flame", "fractal", "camera", "tone", "palette", "sheets"].includes(key) });
+      details.append(h("summary", { class: "tree-summary" }, h("span", { text: label(key) })));
+      const body = h("div", { class: "tree-body" });
+      if (key === "params" && Object.keys(value).length === 0) {
+        body.append(h("p", { class: "tree-note", text: "Параметры по умолчанию; добавьте поля в JSON." }));
+      } else {
+        buildFields(value, path, body);
+      }
+      details.append(body);
+      return details;
+    }
+    if (typeof value === "number") {
+      return h("div", { class: "tree-field" },
+        h("label", { text: label(key) }),
+        numberInput(value, (number) => setAt(path, number), { step: Number.isInteger(value) ? 1 : "any" }));
+    }
+    if (typeof value === "string") {
+      const input = h("input", { type: "text", value });
+      input.addEventListener("input", () => {
+        setAt(path, input.value);
+        schedulePreview();
+      });
+      return h("div", { class: "tree-field" }, h("label", { text: label(key) }), input);
+    }
+    return null;
+  }
+
+  function buildFields(object, path, host) {
+    for (const [key, value] of Object.entries(object)) {
+      const node = buildValue(key, value, path.concat(key), object);
+      if (node !== null) host.append(node);
+    }
+  }
+
+  function renderSceneTree() {
+    const host = $("scene-tree");
+    if (!state.scene) {
+      host.replaceChildren(h("p", { class: "note", text: "Сцена ещё не загружена. Нажмите «Текущая сцена»." }));
+      return;
+    }
+    const details = h("details", { class: "tree-group", open: true });
+    details.append(h("summary", { class: "tree-summary" }, h("span", { text: "Сцена" })));
+    const body = h("div", { class: "tree-body" });
+    buildFields(state.scene, [], body);
+    details.append(body);
+    host.replaceChildren(details);
+  }
+
+  function syncSceneJSON() {
+    if (state.scene) $("scene-text").value = JSON.stringify(state.scene, null, 2);
+  }
+
+  function setSceneMode(mode) {
+    document.querySelectorAll("#scene-mode button").forEach((button) => {
+      button.classList.toggle("active", button.dataset.mode === mode);
+    });
+    $("scene-tree").hidden = mode !== "tree";
+    $("scene-text").hidden = mode !== "json";
+    if (mode === "json") syncSceneJSON();
+  }
+
+  // Controls
+  $("tabs").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-tab]");
+    if (button) setTab(button.dataset.tab);
+  });
+  $("randomize").addEventListener("click", () => {
+    if (state.tab === "wallpapers") randomSeed($("wall-seed"));
+    else if (state.tab === "flames") randomSeed($("flame-seed"));
+    else if (state.tab === "fractals") randomSeed($("fractal-seed"));
+    else schedulePreview();
+  });
+  $("close").addEventListener("click", () => {
+    if (window.close) window.close();
+  });
+  $("generate").addEventListener("click", () => {
+    randomSeed($("wall-seed"));
+    schedulePreview();
+  });
+  $("wall-seed-random").addEventListener("click", () => randomSeed($("wall-seed")));
+  $("wall-seed").addEventListener("change", () => {
+    state.wallpaper.seed = Math.max(0, Number($("wall-seed").value) || 0);
+    schedulePreview();
+  });
+  $("wall-layout").addEventListener("change", () => {
+    state.wallpaper.layout = $("wall-layout").value;
+    schedulePreview();
+  });
+  $("wall-material").addEventListener("change", () => {
+    state.wallpaper.material = $("wall-material").value;
+    schedulePreview();
+  });
+  $("wall-hue").addEventListener("change", () => {
+    state.wallpaper.hue = Math.max(0, Math.min(360, Number($("wall-hue").value) || 0));
+    schedulePreview();
+  });
+  $("wall-hue-any").addEventListener("click", () => {
+    state.wallpaper.anyHue = !state.wallpaper.anyHue;
+    $("wall-hue-any").classList.toggle("active", state.wallpaper.anyHue);
+    schedulePreview();
+  });
+  $("wall-mode").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-dark]");
+    if (!button) return;
+    document.querySelectorAll("#wall-mode button").forEach((item) => {
+      item.classList.toggle("active", item === button);
+    });
+    state.wallpaper.dark = button.dataset.dark === "1";
+    schedulePreview();
+  });
+  $("flame-mode").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-mode]");
+    if (!button) return;
+    document.querySelectorAll("#flame-mode button").forEach((item) => {
+      item.classList.toggle("active", item === button);
+    });
+    state.flame.mode = button.dataset.mode;
+    $("flame-preset-field").hidden = state.flame.mode !== "preset";
+    $("flame-seed-field").hidden = state.flame.mode !== "random";
+    schedulePreview();
+  });
+  $("flame-preset").addEventListener("change", () => {
+    state.flame.preset = $("flame-preset").value;
+    schedulePreview();
+  });
+  $("flame-seed").addEventListener("change", () => {
+    state.flame.seed = Math.max(0, Number($("flame-seed").value) || 0);
+    schedulePreview();
+  });
+  $("flame-seed-random").addEventListener("click", () => randomSeed($("flame-seed")));
+  $("flame-generate").addEventListener("click", () => {
+    if (state.flame.mode === "random") randomSeed($("flame-seed"));
+    schedulePreview();
+  });
+  $("fractal-kind").addEventListener("change", () => {
+    syncFractalPresets();
+    schedulePreview();
+  });
+  $("fractal-mode").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-mode]");
+    if (!button) return;
+    document.querySelectorAll("#fractal-mode button").forEach((item) => {
+      item.classList.toggle("active", item === button);
+    });
+    state.fractal.mode = button.dataset.mode;
+    $("fractal-preset-field").hidden = state.fractal.mode !== "preset";
+    $("fractal-seed-field").hidden = state.fractal.mode !== "random";
+    schedulePreview();
+  });
+  $("fractal-preset").addEventListener("change", () => {
+    state.fractal.preset = $("fractal-preset").value;
+    schedulePreview();
+  });
+  $("fractal-seed").addEventListener("change", () => {
+    state.fractal.seed = Math.max(0, Number($("fractal-seed").value) || 0);
+    schedulePreview();
+  });
+  $("fractal-seed-random").addEventListener("click", () => randomSeed($("fractal-seed")));
+  $("fractal-generate").addEventListener("click", () => {
+    if (state.fractal.mode === "random") randomSeed($("fractal-seed"));
+    schedulePreview();
+  });
+  $("size").addEventListener("change", () => {
+    if ($("size").value === "custom") {
+      $("custom-size").hidden = false;
+    } else {
+      $("custom-size").hidden = true;
+      state.size = $("size").value.split("x").map(Number);
+    }
+    schedulePreview();
+  });
+  $("size-w").addEventListener("change", () => {
+    state.size = [Number($("size-w").value), Number($("size-h").value)];
+    schedulePreview();
+  });
+  $("size-h").addEventListener("change", () => {
+    state.size = [Number($("size-w").value), Number($("size-h").value)];
+    schedulePreview();
+  });
+  $("quality").addEventListener("change", () => {
+    state.quality = $("quality").value;
+    updateMeta();
+  });
+  $("download").addEventListener("click", download);
+  $("set-wallpaper").addEventListener("click", setWallpaper);
+  $("scene-load-current").addEventListener("click", showCurrentScene);
+  $("scene-apply").addEventListener("click", applyScene);
+  $("scene-download").addEventListener("click", downloadScene);
+  $("scene-mode").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-mode]");
+    if (button) setSceneMode(button.dataset.mode);
+  });
+  $("scene-file").addEventListener("change", () => {
+    const file = $("scene-file").files && $("scene-file").files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      $("scene-text").value = String(reader.result || "");
+      applyScene();
+    };
+    reader.readAsText(file);
+  });
+
+  updateMeta();
+  loadMeta().then(preview).catch(() => {});
+})();
+</script>
+</body>
+</html>

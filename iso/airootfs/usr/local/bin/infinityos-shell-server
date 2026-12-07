@@ -1,0 +1,7 @@
+#!/bin/sh
+# InfinityOS native-app backend for the Domicile session.
+# The legacy GTK shell is not started; this process only serves 127.0.0.1:8787.
+set -eu
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+export PYTHONPATH=/usr/lib/infinityos${PYTHONPATH:+:$PYTHONPATH}
+exec /usr/bin/python3 -m shell.server

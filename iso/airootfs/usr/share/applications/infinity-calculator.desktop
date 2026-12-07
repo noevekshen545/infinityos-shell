@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Калькулятор
+Name[ru]=Калькулятор
+Name[en]=Calculator
+Comment=Вычисления, история и научные функции
+Comment[ru]=Вычисления, история и научные функции
+Comment[en]=Calculations, history and scientific functions
+Exec=infinity-open --app calculator
+Icon=infinity-calculator
+Terminal=false
+Categories=Utility;Calculator;
+StartupWMClass=infinity-calculator
+Keywords=calculator;calc;калькулятор;вычисления;математика;история;scientific;

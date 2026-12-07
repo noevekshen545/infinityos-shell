@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Книги
+Comment=Библиотека и читалка EPUB, FB2, PDF
+Exec=infinity-open --app books
+Icon=infinity-books
+Terminal=false
+Categories=Office;Viewer;
+StartupWMClass=infinity-books
+Keywords=books;книги;чтение;epub;fb2;

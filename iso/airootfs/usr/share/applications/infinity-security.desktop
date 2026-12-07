@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Центр безопасности
+Comment=Антивирус, песочница, целостность, аудит, правила и контроль доступа InfinityOS
+Exec=infinity-open --app security
+Icon=infinity-security
+Terminal=false
+Categories=System;Security;Utility;
+StartupWMClass=infinity-security
+Keywords=security;antivirus;sandbox;integrity;audit;firewall;

@@ -1,0 +1,671 @@
+#!/bin/sh
+# InfinityOS Domicile session. Started by the display manager.
+set -eu
+
+export XDG_CURRENT_DESKTOP="InfinityOS:domicile"
+export XDG_SESSION_DESKTOP="infinityos-domicile"
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_CLASS=user
+export INFINITY_SHELL=domicile
+export GTK_IM_MODULE="${GTK_IM_MODULE:-fcitx}"
+export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}"
+export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
+export XCURSOR_THEME="${XCURSOR_THEME:-InfinityOS}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+# Boot-menu rescue: "InfinityOS (CPU graphics)" adds domicile.software=1.
+# It keeps KMS (unlike nomodeset) and composites the desk on the CPU.
+if grep -qw 'domicile.software=1' /proc/cmdline 2>/dev/null; then
+  export DOMICILE_SOFTWARE_COMPOSITING=yes
+fi
+# The open NVIDIA modules can be bound even when the boot menu did not choose
+# the dedicated NVIDIA entry: infinityos-gpu-load probes the PCI ID itself.
+# Rendering and display-recovery decisions must treat that as NVIDIA too.
+NVIDIA=0
+if [ -e /proc/driver/nvidia/version ] && [ -d /sys/module/nvidia_drm ]; then
+  NVIDIA=1
+fi
+# Domicile is a Smithay compositor and draws the console pointer on the DRM
+# cursor plane.  The wlroots WLR_NO_HARDWARE_CURSORS switch is ignored here,
+# so do not pretend it is a software-cursor fallback.
+# Prefer native Wayland paths for browsers, Electron and Qt applications.
+export MOZ_ENABLE_WAYLAND="${MOZ_ENABLE_WAYLAND:-1}"
+export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+export GDK_BACKEND="${GDK_BACKEND:-wayland,x11}"
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+
+# Settings from the shell's appearance page: cursor theme/size, applied on the
+# next login. The file is user-owned and optional.
+if [ -r "$HOME/.config/infinityos/domicile/session.env" ]; then
+  # shellcheck disable=SC1091
+  . "$HOME/.config/infinityos/domicile/session.env"
+fi
+
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+  mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+  chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+fi
+export XDG_RUNTIME_DIR
+# A getty that bypassed pam_systemd can leave these unset; Domicile and
+# logind-based device ACLs use them to select the VT/seat.
+if [ -z "${XDG_SESSION_ID:-}" ] && command -v loginctl >/dev/null 2>&1; then
+  XDG_SESSION_ID="$(loginctl list-sessions --no-legend 2>/dev/null | awk -v user="$(id -un)" '$3 == user { print $1; exit }')"
+  [ -n "$XDG_SESSION_ID" ] && export XDG_SESSION_ID
+fi
+export XDG_SEAT="${XDG_SEAT:-seat0}"
+
+# A console login (tty1) does not always export XDG_VTNR. Domicile uses it to
+# pick the DRM platform; without it the engine can fall back to a headless
+# path and leave the panel black.
+if [ -z "${XDG_VTNR:-}" ]; then
+  _tty="$(tty 2>/dev/null || true)"
+  case "$_tty" in
+    /dev/tty[0-9]*) XDG_VTNR="${_tty#/dev/tty}" ;;
+  esac
+  [ -n "${XDG_VTNR:-}" ] && export XDG_VTNR
+fi
+
+# On a live autologin systemd's manager session can be the active one, and
+# the engine's logind input then revokes every device ("this session is not
+# in front of the user").  Put our own session in front before the compositor
+# opens the keyboard and pointer.
+if [ -n "${XDG_SESSION_ID:-}" ] && command -v loginctl >/dev/null 2>&1; then
+  loginctl activate "$XDG_SESSION_ID" >/dev/null 2>&1 || true
+fi
+
+USER_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/infinityos/domicile/config.json"
+LIVE=0
+if [ -x /usr/local/bin/infinityos-is-live ] && /usr/local/bin/infinityos-is-live; then
+  LIVE=1
+fi
+VM=0
+if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
+  VM=1
+fi
+if [ -n "${INFINITY_DOMICILE_CONFIG:-}" ]; then
+  CONFIG="$INFINITY_DOMICILE_CONFIG"
+elif grep -qw 'infinityos.lite=1' /proc/cmdline 2>/dev/null && [ -r /etc/infinityos/domicile-lite.json ]; then
+  CONFIG="/etc/infinityos/domicile-lite.json"
+elif [ "$LIVE" = 1 ] && [ "$VM" = 1 ] && [ -r /etc/infinityos/domicile-vm.json ]; then
+  # A VM has no 3D, so Chromium composites on the CPU.  Keep the InfinityOS
+  # look but drop the continuous blur, animated wallpaper and window effects
+  # that make the pointer and the panels lag there.
+  CONFIG="/etc/infinityos/domicile-vm.json"
+elif [ "$LIVE" = 1 ] && [ -r /etc/infinityos/domicile.json ]; then
+  # A live USB can carry a stale user config from an older image (three-minute
+  # blanking, an old cursor theme).  Live always runs the image's own defaults;
+  # settings the user changes are saved for the installed system instead.
+  CONFIG="/etc/infinityos/domicile.json"
+elif [ -r "$USER_CONFIG" ]; then
+  CONFIG="$USER_CONFIG"
+else
+  CONFIG="/etc/infinityos/domicile.json"
+fi
+
+# Domicile expects its config to exist. A missing one is an install error,
+# not a reason to start a second shell with different settings.
+if [ ! -r "$CONFIG" ]; then
+  echo "infinity-domicile: missing $CONFIG" >&2
+  exit 1
+fi
+
+# Session helpers (XDG dirs, MIME, polkit, IME, live installer). The helper
+# waits for the compositor's Wayland socket, so it can be started first.
+if [ -x /usr/local/bin/infinityos-autostart ]; then
+  nohup /usr/local/bin/infinityos-autostart \
+    >/tmp/infinityos-autostart.log 2>&1 &
+fi
+
+# The InfinityOS backend serves every custom page at 127.0.0.1:8787. It must
+# be up before the shell paints, or icons, wallpaper and Companion fall back
+# to their offline placeholders.  The supervisor restarts it after a crash or
+# a hang; the raw server is only a fallback for older images.
+if [ -r /usr/local/bin/infinityos-shell-server-supervisor ]; then
+  nohup sh /usr/local/bin/infinityos-shell-server-supervisor \
+    >>/tmp/infinityos-shell-server.log 2>&1 &
+elif [ -x /usr/local/bin/infinityos-shell-server ]; then
+  nohup /usr/local/bin/infinityos-shell-server \
+    >>/tmp/infinityos-shell-server.log 2>&1 &
+fi
+
+# Run the compositor. If it exits, keep a usable tty instead of a black screen.
+# Its own output goes to a log so the rescue prompt and infinityos-diagnose
+# can show the real DRM/GPU error instead of only the login shell.
+DOMICILE_LOG=/tmp/domicile-session.log
+: >"$DOMICILE_LOG" 2>/dev/null || true
+printf '[session] live=%s vm=%s nvidia=%s starting Domicile: %s\n' "$LIVE" "$VM" "$NVIDIA" "$CONFIG"
+{
+    printf '[session] kernel: %s\n' "$(uname -r)"
+    printf '[session] cmdline: %s\n' "$(tr '\n' ' ' </proc/cmdline 2>/dev/null)"
+    printf '[session] dri:\n'
+    ls -l /dev/dri 2>&1 || true
+    printf '[session] nvidia: '
+    cat /proc/driver/nvidia/version 2>/dev/null || echo none
+    printf '[session] fb0: %s\n' "$(cat /sys/class/graphics/fb0/name 2>/dev/null || echo none)"
+    printf '[session] gpu modules: '
+    lsmod 2>/dev/null | awk '$1 ~ /^(nvidia|nouveau|simpledrm|i915|amdgpu)/ {print $1}' | tr '\n' ' '
+    printf '\n'
+    printf '[session] memory/overlay:\n'
+    free -h 2>/dev/null || true
+    df -h / /run/archiso/cowspace 2>/dev/null || true
+    if [ -r /tmp/infinityos-gpu-load.log ]; then
+        printf '[session] gpu-load log:\n'
+        tail -n 25 /tmp/infinityos-gpu-load.log 2>/dev/null || true
+    fi
+} >>"$DOMICILE_LOG"
+# Domicile has its own idle/lock timers (idle.blank_after_seconds and
+# idle.lock_after_seconds in the config).  The live image keeps the screen on:
+# an inhibitor stops logind from treating the session as idle, a watchdog wakes
+# the compositor's displays, and the kernel guard recovers a lost page flip.  A
+# VM can lose a page flip or a blank path without input, leaving a black screen
+# until a VT switch; this turns it back on within seconds without one.
+if command -v systemd-inhibit >/dev/null 2>&1 && \
+   systemd-inhibit --what=idle --who=InfinityOS \
+       --why="InfinityOS live desktop" true >/dev/null 2>&1; then
+    run_domicile() {
+        systemd-inhibit --what=idle --who=InfinityOS \
+            --why="InfinityOS live desktop" "$@"
+    }
+else
+    run_domicile() { "$@"; }
+fi
+if [ "$LIVE" = 1 ]; then
+    BLACK_LOG=/tmp/infinityos-black-watch.log
+    log_black() {
+        _msg=$(printf '%s %s' "$(date '+%Y-%m-%d %H:%M:%S')" "$*")
+        printf '%s\n' "$_msg" >>"$BLACK_LOG" 2>/dev/null || true
+        # Also keep it in the session log: infinityos-diagnose prints that one.
+        printf '%s\n' "$_msg" >>"$DOMICILE_LOG" 2>/dev/null || true
+    }
+    # Strip JSON whitespace so the probes do not depend on whether Domicile
+    # pretty-prints status output.
+    domicile_status() {
+        timeout 4 domicile status --json 2>/dev/null | tr -d '[:space:]' || true
+    }
+
+    # Sample the DRM scanout itself.  A Domicile screenshot can be perfectly
+    # lit while the panel receives only black (a lost page flip/scanout), so
+    # the framebuffer is the stronger signal.  Only trust fb0 when it really
+    # belongs to nvidia-drm: simpledrm's fb0 can stay frozen after handoff and
+    # would otherwise look like a permanent black screen.  mmap touches only
+    # the sampled pages; the full 8 MiB framebuffer is never read.
+    scanout_counts() {
+        [ -r /dev/fb0 ] || { printf 'unavailable\n'; return 0; }
+        _fb_name=$(cat /sys/class/graphics/fb0/name 2>/dev/null || true)
+        _fb_driver=$(basename "$(readlink -f /sys/class/graphics/fb0/device/driver 2>/dev/null)" 2>/dev/null || true)
+        case "$_fb_name $_fb_driver" in
+            *nvidia*) ;;
+            *) printf 'unavailable\n'; return 0 ;;
+        esac
+        _fb_size=$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null || true)
+        _fb_stride=$(cat /sys/class/graphics/fb0/stride 2>/dev/null || true)
+        _fb_bpp=$(cat /sys/class/graphics/fb0/bits_per_pixel 2>/dev/null || true)
+        _fb_w=${_fb_size%,*}
+        _fb_h=${_fb_size#*,}
+        for _fb_value in "$_fb_w" "$_fb_h" "$_fb_stride" "$_fb_bpp"; do
+            case "$_fb_value" in
+                ''|*[!0-9]*) printf 'unavailable\n'; return 0 ;;
+            esac
+        done
+        if [ "$_fb_w" -le 0 ] || [ "$_fb_h" -le 0 ] || \
+           [ "$_fb_stride" -le 0 ] || [ "$_fb_bpp" -le 0 ]; then
+            printf 'unavailable\n'
+            return 0
+        fi
+        _fb_counts=$(timeout 4 python3 - /dev/fb0 "$_fb_w" "$_fb_h" "$_fb_stride" "$_fb_bpp" <<'PY' 2>/dev/null || true
+import mmap
+import os
+import sys
+
+path = sys.argv[1]
+width, height = int(sys.argv[2]), int(sys.argv[3])
+stride, bpp = int(sys.argv[4]), int(sys.argv[5])
+try:
+    fd = os.open(path, os.O_RDONLY)
+except OSError:
+    print("unavailable")
+    raise SystemExit(0)
+try:
+    # /dev/fb0 is a character device and often reports st_size=0; the sysfs
+    # virtual_size/stride pair is the real mapped length.
+    size = stride * height
+    if size <= 0 or stride <= 0 or width <= 0 or height <= 0:
+        print("unavailable")
+        raise SystemExit(0)
+    # 32 bpp is BGRX/XRGB on little-endian DRM; the fourth byte is padding.
+    step = 4 if bpp >= 32 else 3 if bpp >= 24 else 2 if bpp >= 15 else 1
+    with mmap.mmap(fd, size, access=mmap.ACCESS_READ) as fb:
+        xstep = max(1, width // 48)
+        ystep = max(1, height // 48)
+        lit = total = 0
+        for y in range(0, height, ystep):
+            row = y * stride
+            for x in range(0, width, xstep):
+                off = row + x * step
+                if off + step > size:
+                    continue
+                if step >= 3:
+                    value = max(fb[off], fb[off + 1], fb[off + 2])
+                elif step == 2:
+                    value = max(fb[off], fb[off + 1])
+                else:
+                    value = fb[off]
+                total += 1
+                if value > 8:
+                    lit += 1
+    print(lit, total) if total else print("unavailable")
+finally:
+    os.close(fd)
+PY
+)
+        case "$_fb_counts" in
+            *' '*) printf '%s\n' "$_fb_counts" ;;
+            *) printf 'unavailable\n' ;;
+        esac
+    }
+
+    screenshot_counts() {
+        _shotdir=$(mktemp -d /tmp/infinityos-black.XXXXXX 2>/dev/null) || {
+            printf 'unavailable\n'
+            return 0
+        }
+        _shot="$_shotdir/desk.png"
+        if ! timeout 8 domicile screenshot --fit 48 "$_shot" >/dev/null 2>&1; then
+            rm -rf "$_shotdir"
+            printf 'unavailable\n'
+            return 0
+        fi
+        _counts=$(timeout 4 python3 - "$_shot" <<'PY' 2>/dev/null || true
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("L")
+pixels = list(im.getdata())
+print(sum(1 for value in pixels if value > 8), len(pixels))
+PY
+)
+        rm -rf "$_shotdir"
+        case "$_counts" in
+            *' '*) printf '%s\n' "$_counts" ;;
+            *) printf 'unavailable\n' ;;
+        esac
+    }
+
+    # Classify a "lit total" sample.  Fewer than 0.5% lit pixels is black;
+    # malformed or unavailable samples are unknown, never black.
+    classify_counts() {
+        case "$1" in
+            unavailable|'') printf 'unknown\n'; return 0 ;;
+        esac
+        set -- $1
+        _lit=${1:-0}
+        _total=${2:-0}
+        case "$_lit:$_total" in
+            *[!0-9:]*|:*|*:|*:0) printf 'unknown\n'; return 0 ;;
+        esac
+        if [ $((_lit * 200)) -lt "$_total" ]; then
+            printf 'black\n'
+        else
+            printf 'lit\n'
+        fi
+    }
+
+    # Prefer the scanout; fall back to a compositor screenshot when fb0 is not
+    # a usable nvidia-drm framebuffer.  A never-lit fb0 is not trusted: some
+    # drivers leave a stale all-black framebuffer after handoff, and treating
+    # that as a lost scanout would cycle a perfectly healthy desktop.
+    SCANOUT_TRUSTED=0
+    probe_display() {
+        PROBE_KIND=scanout
+        PROBE_COUNTS=$(scanout_counts)
+        _probe_state=$(classify_counts "$PROBE_COUNTS")
+        if [ "$_probe_state" = "lit" ] && [ "$PROBE_KIND" = scanout ]; then
+            SCANOUT_TRUSTED=1
+        fi
+        if { [ "$_probe_state" = "unknown" ] || \
+             { [ "$_probe_state" = "black" ] && [ "$SCANOUT_TRUSTED" = 0 ]; }; } && \
+           [ "$PROBE_KIND" = scanout ]; then
+            PROBE_KIND=screenshot
+            PROBE_COUNTS=$(screenshot_counts)
+            _probe_state=$(classify_counts "$PROBE_COUNTS")
+        fi
+        if [ "$_probe_state" = "unknown" ]; then
+            PROBE_STATE=unknown
+            PROBE_LIT=0
+            PROBE_TOTAL=0
+            return 0
+        fi
+        set -- $PROBE_COUNTS
+        PROBE_LIT=${1:-0}
+        PROBE_TOTAL=${2:-0}
+        PROBE_STATE=$_probe_state
+    }
+
+    # The kernel guard leaves /run/infinityos/display-recover after a DRM
+    # flip timeout or a confirmed black scanout.  Answer within a few seconds:
+    # a sleep/wake cycle forces the modeset that a VT switch used to provide.
+    # Keep the flag until the pixels are actually lit again, so a "successful"
+    # CLI call cannot hide a still-black panel; the root guard then escalates
+    # to a VT cycle.
+    (
+        # Recovery is already evidence-driven; use the scanout even before it
+        # has shown a lit frame so a still-black fb0 keeps the flag for the
+        # guard's VT fallback instead of being cleared by a lit screenshot.
+        SCANOUT_TRUSTED=1
+        while :; do
+            sleep 5
+            [ -s /run/infinityos/display-recover ] || continue
+            _why=$(head -c 300 /run/infinityos/display-recover 2>/dev/null | tr '\n' ' ' || true)
+            log_black "display recovery requested: $_why"
+            # A kernel event can arrive after the display already recovered.
+            # Do not blank a healthy screen just to wake it again; the pixel
+            # probe is the authority, not the flag alone.
+            probe_display
+            if [ "$PROBE_STATE" = lit ] && [ "$PROBE_KIND" = scanout ]; then
+                : > /run/infinityos/display-recover 2>/dev/null || true
+                log_black "display already lit; clearing stale recovery request (probe=$PROBE_KIND lit=$PROBE_LIT/$PROBE_TOTAL)"
+                continue
+            fi
+            _slept=0
+            _woke=0
+            timeout 5 domicile sleep-displays >/dev/null 2>&1 && _slept=1
+            sleep 1
+            timeout 5 domicile wake-displays >/dev/null 2>&1 && _woke=1
+            sleep 2
+            _status=$(domicile_status)
+            _screens_off=unknown
+            case "$_status" in
+                *'"screens_off":false'*) _screens_off=false ;;
+                *'"screens_off":true'*) _screens_off=true ;;
+            esac
+            probe_display
+            if [ "$PROBE_STATE" = black ]; then
+                # A modeset can take a moment to paint; one immediate retry
+                # avoids escalating a display that is already recovering.
+                sleep 2
+                probe_display
+            fi
+            if [ "$PROBE_STATE" = lit ]; then
+                : > /run/infinityos/display-recover 2>/dev/null || true
+                log_black "display recovered (probe=$PROBE_KIND lit=$PROBE_LIT/$PROBE_TOTAL screens_off=$_screens_off slept=$_slept woke=$_woke)"
+            elif [ "$_slept" = 1 ] && [ "$_woke" = 1 ] && \
+                 [ "$PROBE_STATE" = unknown ] && [ "$_screens_off" = false ]; then
+                # No pixel probe is available (for example a non-NVIDIA VM
+                # without fb0 and without the screenshot helper).  Preserve
+                # the old command-success fallback, but say it was unverified.
+                : > /run/infinityos/display-recover 2>/dev/null || true
+                log_black "display wake reported screens_off=false; no pixel probe available (probe=$PROBE_KIND)"
+            else
+                log_black "display recovery incomplete (slept=$_slept woke=$_woke screens_off=$_screens_off probe=$PROBE_KIND state=$PROBE_STATE lit=$PROBE_LIT/$PROBE_TOTAL); waiting for VT fallback"
+                # Do not sleep/wake the panel in a tight loop while the root
+                # guard is timing the escalation window.
+                sleep 10
+            fi
+        done
+    ) &
+
+    # A black screen can outlive the kernel's flip-timeout message: the
+    # compositor is alive, `screens_off` is false, but nothing reaches the
+    # panel.  Sample the scanout every 15 s; a black scanout with lit
+    # compositor content (lost scanout) arms after two samples, while an
+    # all-black scanout/screenshot pair needs three.  The root guard's VT
+    # fallback is the last resort; this watchdog never cycles the VT itself.
+    (
+        _black=0
+        _scanout_lost=0
+        _probe_unavailable_logged=0
+        _scanout_trusted_logged=0
+        _screenshot_fallback_logged=0
+        sleep 12
+        while :; do
+            sleep 15
+            command -v domicile >/dev/null 2>&1 || continue
+            _status=$(domicile_status)
+            case "$_status" in
+                *'"locked":true'*|*'"screens_off":true'*)
+                    _black=0
+                    _scanout_lost=0
+                    continue
+                    ;;
+            esac
+            # Do not guess when status is unavailable: an unknown lock/blank
+            # state is not strong evidence for a recovery.
+            case "$_status" in
+                *'"screens_off":false'*) ;;
+                *)
+                    _black=0
+                    _scanout_lost=0
+                    continue
+                    ;;
+            esac
+            probe_display
+            if [ "$SCANOUT_TRUSTED" = 1 ] && [ "$_scanout_trusted_logged" = 0 ]; then
+                log_black "scanout probe confirmed: nvidia fb0 has shown a lit frame"
+                _scanout_trusted_logged=1
+            fi
+            if [ "$PROBE_KIND" = screenshot ] && [ "$_screenshot_fallback_logged" = 0 ]; then
+                log_black "scanout probe unavailable or not yet trusted; using screenshot fallback"
+                _screenshot_fallback_logged=1
+            fi
+            if [ "$PROBE_STATE" = unknown ]; then
+                _black=0
+                _scanout_lost=0
+                if [ "$_probe_unavailable_logged" -eq 0 ]; then
+                    log_black "black-screen probe unavailable (no readable nvidia fb0 and no screenshot); not arming recovery"
+                    _probe_unavailable_logged=1
+                fi
+                continue
+            fi
+            _probe_unavailable_logged=0
+            if [ "$PROBE_STATE" = black ]; then
+                _black=$((_black + 1))
+                # A lit compositor screenshot behind an all-black scanout is
+                # the strong "lost scanout" case: the content exists but does
+                # not reach the panel.  When both are black, require a third
+                # sample so a deliberately black fullscreen page is less
+                # likely to trigger a VT cycle.
+                _corroboration=unavailable
+                if [ "$PROBE_KIND" = scanout ]; then
+                    _corroboration=$(classify_counts "$(screenshot_counts)")
+                fi
+                if [ "$_corroboration" = lit ]; then
+                    _scanout_lost=1
+                else
+                    _scanout_lost=0
+                fi
+                log_black "black-screen sample $_black/3: probe=$PROBE_KIND lit=$PROBE_LIT/$PROBE_TOTAL screenshot=$_corroboration"
+            else
+                _black=0
+                _scanout_lost=0
+            fi
+            if { [ "$_black" -ge 2 ] && [ "$_scanout_lost" = 1 ]; } || \
+               [ "$_black" -ge 3 ]; then
+                if [ "$_scanout_lost" = 1 ]; then
+                    _reason="scanout lost while compositor content is lit"
+                else
+                    _reason="all-black scanout/screenshot"
+                fi
+                log_black "black screen watchdog: $PROBE_KIND all-black ($PROBE_LIT/$PROBE_TOTAL lit) while unlocked; $_reason; requesting display recovery"
+                printf 'black screen watchdog: %s all-black\n' "$PROBE_KIND" \
+                    >/run/infinityos/display-recover 2>/dev/null || true
+                _black=0
+                _scanout_lost=0
+                sleep 45
+            fi
+        done
+    ) &
+
+    # Conditional keepalive.  The status -> wake call is not atomic: a display
+    # can blank/unblank between the two calls.  Only wake after actually seeing
+    # screens_off=true, so a normal scanout is never prodded every 20 s (that
+    # raced NVIDIA flips before), while a real blank path is still corrected
+    # well inside the 3-5 minute window.  A VM gets the shorter interval.
+    _wake_interval=20
+    [ "$VM" = 1 ] && _wake_interval=15
+    (
+        _dpms_off_count=0
+        while :; do
+            sleep "$_wake_interval"
+            _status=$(domicile_status)
+            _wake_reason=""
+            case "$_status" in
+                *'"screens_off":true'*) _wake_reason="screens_off=true" ;;
+            esac
+            # Also cover a compositor that leaves screens_off=false while the
+            # DRM connector itself is in DPMS off/suspend.  Only enabled,
+            # connected outputs count, and two consecutive samples are needed
+            # so a transient Off during a normal modeset is not prodded.
+            _dpms_off=0
+            _dpms_conn=""
+            for _conn in /sys/class/drm/card*-*; do
+                [ -r "$_conn/status" ] || continue
+                [ "$(cat "$_conn/status" 2>/dev/null || true)" = "connected" ] || continue
+                [ "$(cat "$_conn/enabled" 2>/dev/null || true)" = "enabled" ] || continue
+                case "$(cat "$_conn/dpms" 2>/dev/null || true)" in
+                    Off|off|Suspend|suspend|Standby|standby)
+                        _dpms_off=1
+                        _dpms_conn=${_conn##*/}
+                        ;;
+                esac
+            done
+            if [ "$_dpms_off" = 1 ]; then
+                _dpms_off_count=$((_dpms_off_count + 1))
+            else
+                _dpms_off_count=0
+            fi
+            if [ "$_dpms_off_count" -ge 2 ]; then
+                _wake_reason="${_wake_reason:+$_wake_reason }dpms=${_dpms_conn:-off}"
+            fi
+            if [ -n "$_wake_reason" ]; then
+                log_black "wake keepalive: $_wake_reason; waking displays"
+                timeout 5 domicile wake-displays >/dev/null 2>&1 || true
+            fi
+        done
+    ) &
+fi
+# systemd's manager session can take the active slot after the autologin
+# session starts, and logind then revokes the engine's input devices.  Keep
+# our session active whenever tty1 is in front; a user on another console is
+# left alone.
+(
+    while :; do
+        sleep 5
+        [ -n "${XDG_SESSION_ID:-}" ] || continue
+        [ "$(cat /sys/class/tty/tty0/active 2>/dev/null)" = "tty${XDG_VTNR:-1}" ] || continue
+        # Re-activate only when logind actually dropped the session; repeating
+        # activate on every tick was needless wakeup churn.
+        [ "$(loginctl show-session "$XDG_SESSION_ID" -p Active --value 2>/dev/null)" = "yes" ] && continue
+        loginctl activate "$XDG_SESSION_ID" >/dev/null 2>&1 || true
+    done
+) &
+
+# CEF/Chromium: switch off background services the desk never shows.  They
+# cost memory (Gemini Nano's background download alone starts a service) and
+# none is user-facing.  A user may override this in session.env.
+#
+# --disable-quic: Hyper-V/VirtualBox NATs and many ISP routers drop UDP/443.
+# Chromium otherwise waits for QUIC before falling back to TCP, which looks
+# like "pages are slow" and occasionally ends in a failed load.
+export DOMICILE_ENGINE_ARGS="${DOMICILE_ENGINE_ARGS:---disable-features=OnDeviceModelBackgroundDownload,OnDeviceModelEviction,OnDeviceModelUsageTracking,NetworkTimeServiceQuerying --disable-domain-reliability --disable-quic --no-pings}"
+
+# GPU rasterization is an explicit opt-in on the NVIDIA live session.  Forcing
+# it there produced multi-second compositor/main-thread stalls on real
+# hardware (the whole desk froze, then queued input replayed), while native
+# windows stayed smooth.  CPU rasterization is the safe default; users and
+# experiments can opt back in with domicile.gpu-raster=1 on the kernel command
+# line or DOMICILE_GPU_RASTER=1 in session.env.  domicile.software=1 still
+# forces the fully CPU-composited rescue path.  Non-NVIDIA keeps the engine's
+# own default and is not touched.
+_gpu_raster=auto
+if grep -qw 'domicile.gpu-raster=1' /proc/cmdline 2>/dev/null; then
+    _gpu_raster=on
+elif grep -qw 'domicile.gpu-raster=0' /proc/cmdline 2>/dev/null; then
+    _gpu_raster=off
+fi
+case "${DOMICILE_GPU_RASTER:-}" in
+    1|yes|on|true) _gpu_raster=on ;;
+    0|no|off|false) _gpu_raster=off ;;
+esac
+if [ "${DOMICILE_SOFTWARE_COMPOSITING:-}" = "yes" ]; then
+    _gpu_raster=off
+fi
+if [ "$_gpu_raster" = "auto" ]; then
+    if [ "$NVIDIA" = 1 ]; then
+        _gpu_raster=off
+    else
+        _gpu_raster=keep
+    fi
+fi
+_args_has_enable=0
+_args_has_disable=0
+_args_has_no_gpu=0
+case " $DOMICILE_ENGINE_ARGS " in
+    *" --enable-gpu-rasterization "*) _args_has_enable=1 ;;
+esac
+case " $DOMICILE_ENGINE_ARGS " in
+    *" --disable-gpu-rasterization "*) _args_has_disable=1 ;;
+esac
+case " $DOMICILE_ENGINE_ARGS " in
+    *" --disable-gpu "*) _args_has_no_gpu=1 ;;
+esac
+if [ "$_args_has_enable" = 1 ]; then
+    _gpu_raster=on
+elif [ "$_args_has_disable" = 1 ] || [ "$_args_has_no_gpu" = 1 ]; then
+    _gpu_raster=off
+fi
+if [ "$_args_has_enable" = 0 ] && [ "$_args_has_disable" = 0 ] && \
+   [ "$_args_has_no_gpu" = 0 ]; then
+    case "$_gpu_raster" in
+        on)
+            export DOMICILE_ENGINE_ARGS="$DOMICILE_ENGINE_ARGS --enable-gpu-rasterization"
+            ;;
+        off)
+            export DOMICILE_ENGINE_ARGS="$DOMICILE_ENGINE_ARGS --disable-gpu-rasterization"
+            ;;
+    esac
+fi
+
+# Chromium does not use http_proxy/https_proxy by itself.  Settings writes the
+# environment.d file, so translate it into engine flags here; otherwise pages
+# behind a proxy/VPN time out in the browser while Zen works.
+proxy_url="${https_proxy:-${HTTPS_PROXY:-${http_proxy:-${HTTP_PROXY:-}}}}"
+if [ -n "$proxy_url" ]; then
+    proxy_host=${proxy_url#*://}
+    proxy_host=${proxy_host%%/*}
+    case "$proxy_host" in
+        *@*) proxy_host=${proxy_host##*@} ;;
+    esac
+    export DOMICILE_ENGINE_ARGS="$DOMICILE_ENGINE_ARGS --proxy-server=http://$proxy_host"
+fi
+no_proxy_list="${no_proxy:-${NO_PROXY:-}}"
+if [ -n "$no_proxy_list" ]; then
+    bypass=$(printf '%s' "$no_proxy_list" | tr ',' ';')
+    export DOMICILE_ENGINE_ARGS="$DOMICILE_ENGINE_ARGS --proxy-bypass-list=$bypass"
+fi
+
+printf '[session] gpu-raster=%s nvidia=%s engine-args: %s\n' \
+    "$_gpu_raster" "$NVIDIA" "$DOMICILE_ENGINE_ARGS" >>"$DOMICILE_LOG"
+
+status=0
+run_domicile /usr/bin/domicile --config "$CONFIG" >>"$DOMICILE_LOG" 2>&1 || status=$?
+if [ "$status" -ne 0 ] && [ "${INFINITY_DOMICILE_NO_FALLBACK:-0}" != "1" ]; then
+    printf '[session] Domicile failed (status %s); retrying with CPU compositing\n' "$status" >&2
+    DOMICILE_SOFTWARE_COMPOSITING=yes \
+        run_domicile /usr/bin/domicile --config "$CONFIG" >>"$DOMICILE_LOG" 2>&1 || status=$?
+fi
+printf '[session] Domicile exited with status %s\n' "$status"
+if [ "$status" -ne 0 ]; then
+    printf '%s\n' \
+        '[session] the graphical session did not start.' \
+        '[session] last Domicile output:' >&2
+    tail -n 30 "$DOMICILE_LOG" >&2 2>/dev/null || true
+    printf '%s\n' \
+        '[session] press Ctrl+Alt+F2 for a shell, then inspect:' \
+        '[session]   infinityos-diagnose' \
+        '[session]   journalctl --user -b --no-pager -n 120' \
+        '[session]   journalctl -b --no-pager -n 120 | grep -Ei "domicile|drm|gpu"' \
+        '[session] try CPU compositing: DOMICILE_SOFTWARE_COMPOSITING=yes domicile --config /etc/infinityos/domicile.json' \
+        '[session] or start the login manager with: sudo systemctl start sddm' >&2
+fi
+exec /bin/sh
+

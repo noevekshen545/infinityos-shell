@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Центр управления
+Comment=Настройки Infinity OS
+Exec=infinity-open --app settings
+Icon=infinity-settings
+Terminal=false
+Categories=Settings;System;
+StartupWMClass=infinity-settings
+Keywords=settings;настройки;параметры;

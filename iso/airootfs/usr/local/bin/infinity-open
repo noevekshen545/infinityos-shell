@@ -1,0 +1,175 @@
+#!/bin/sh
+# InfinityOS non-GTK application/file launcher.
+#
+# Desktop entries, MIME handlers and scripts call this shim.  It asks the
+# running Domicile shell to open the requested app/file/webapp over the session
+# D-Bus and waits for an acknowledgement file.  It never starts GTK and never
+# falls back to the old `infinity-shell`.
+#
+# Interface: org.infinityos.Open on /org/infinityos/Open
+#   OpenApp(string name, string token)
+#   OpenAppFile(string name, string path, string token)
+#   OpenFile(string path, string token)
+#   OpenWebApp(string id, string token)
+#
+# The shell writes $XDG_STATE_HOME/infinityos/open-<token>.ack after it has
+# dispatched the request.  A missing acknowledgement is an error: silently
+# falling back to another launcher would re-enter this shim.
+set -u
+
+PROG=infinity-open
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/infinityos"
+
+usage() {
+    cat >&2 <<EOF
+Usage: $PROG [--app NAME [PATH]] [--open-file PATH] [--webapp ID] PATH
+
+  --app NAME [PATH]   open an InfinityOS application, optionally with a file
+  --open-file PATH    open a file with its InfinityOS handler
+  --webapp ID         open an installed InfinityOS web application
+  PATH                same as --open-file PATH
+EOF
+}
+
+die() {
+    printf '%s: %s\n' "$PROG" "$1" >&2
+    exit "${2:-1}"
+}
+
+valid_name() {
+    case "$1" in
+        ''|*[!A-Za-z0-9._-]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+known_app() {
+    case "$1" in
+        agent|ai|books|browser|calculator|calendar|decentralization|docker|downloads|education|extensions|files|fractalis|htmlviewer|iplay|kb|media|monitor|notepad|notes|optimizer|pigment|screenshots|security|service|settings|snapshots|stopwatch|store|timer|tools|torrent|translator|vault|webapps|zim)
+            return 0
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+absolute_path() {
+    case "$1" in
+        /*) printf '%s' "$1" ;;
+        file://*)
+            # Desktop files pass local paths; accept a file URI as a courtesy.
+            printf '%s' "${1#file://}"
+            ;;
+        *) printf '%s/%s' "$PWD" "$1" ;;
+    esac
+}
+
+emit_signal() {
+    member=$1
+    shift
+    token="$$-$(date +%s)"
+    ack="$STATE_DIR/open-$token.ack"
+    mkdir -p "$STATE_DIR" 2>/dev/null || die "cannot create $STATE_DIR" 73
+    rm -f "$ack" 2>/dev/null || true
+
+    if command -v busctl >/dev/null 2>&1; then
+        # busctl takes a GVariant signature and raw string arguments, so paths
+        # with spaces, Cyrillic or quotes stay intact.
+        case "$member" in
+            OpenApp)      sig=ss ;;
+            OpenAppFile)  sig=sss ;;
+            OpenFile)     sig=ss ;;
+            OpenWebApp)   sig=ss ;;
+            *) die "internal error: unknown member $member" 70 ;;
+        esac
+        if ! busctl --user emit /org/infinityos/Open \
+            "org.infinityos.Open" "$member" "$sig" "$@" "$token" \
+            >/dev/null 2>&1; then
+            die "cannot signal the Domicile shell over D-Bus" 69
+        fi
+    elif command -v dbus-send >/dev/null 2>&1; then
+        # dbus-send needs a type prefix per argument; build the argument list
+        # without eval so spaces and quotes remain one argument.
+        case "$member" in
+            OpenApp)      set -- "string:$1" ;;
+            OpenAppFile)  set -- "string:$1" "string:$2" ;;
+            OpenFile)     set -- "string:$1" ;;
+            OpenWebApp)   set -- "string:$1" ;;
+            *) die "internal error: unknown member $member" 70 ;;
+        esac
+        if ! dbus-send --session --type=signal /org/infinityos/Open \
+            "org.infinityos.Open.$member" "$@" "string:$token" \
+            >/dev/null 2>&1; then
+            die "cannot signal the Domicile shell over D-Bus" 69
+        fi
+    else
+        die "neither busctl nor dbus-send is installed" 69
+    fi
+
+    # The shell dispatches synchronously for apps/files and after the local
+    # webapp server responds for --webapp.  Sixteen seconds covers a cold
+    # Python backend without making a broken launch hang forever.
+    i=0
+    while [ "$i" -lt 320 ]; do
+        if [ -f "$ack" ]; then
+            rm -f "$ack" 2>/dev/null || true
+            return 0
+        fi
+        sleep 0.05 2>/dev/null || sleep 1
+        i=$((i + 1))
+    done
+    rm -f "$ack" 2>/dev/null || true
+    die "the Domicile shell did not acknowledge the request" 2
+}
+
+case "${1:-}" in
+    -h|--help|help)
+        usage
+        exit 0
+        ;;
+    --version)
+        printf '%s 1.0\n' "$PROG"
+        exit 0
+        ;;
+    --app)
+        [ "$#" -ge 2 ] || { usage; exit 64; }
+        name=$2
+        shift 2
+        valid_name "$name" || die "invalid application name: $name" 64
+        known_app "$name" || die "unknown application: $name" 64
+        if [ "$#" -ge 1 ] && [ "${1#-}" = "$1" ]; then
+            path=$(absolute_path "$1")
+            emit_signal OpenAppFile "$name" "$path"
+        else
+            emit_signal OpenApp "$name"
+        fi
+        ;;
+    --open-file)
+        [ "$#" -ge 2 ] || { usage; exit 64; }
+        path=$(absolute_path "$2")
+        emit_signal OpenFile "$path"
+        ;;
+    --webapp)
+        [ "$#" -ge 2 ] || { usage; exit 64; }
+        id=$2
+        valid_name "$id" || die "invalid web application id: $id" 64
+        emit_signal OpenWebApp "$id"
+        ;;
+    --)
+        shift
+        [ "$#" -ge 1 ] || { usage; exit 64; }
+        path=$(absolute_path "$1")
+        emit_signal OpenFile "$path"
+        ;;
+    -*)
+        usage
+        exit 64
+        ;;
+    '')
+        usage
+        exit 64
+        ;;
+    *)
+        path=$(absolute_path "$1")
+        emit_signal OpenFile "$path"
+        ;;
+esac

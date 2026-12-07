@@ -1,0 +1,122 @@
+#!/bin/sh
+# Keep the InfinityOS API backend (127.0.0.1:8787) alive.
+#
+# The session starts this supervisor instead of the server itself.  The
+# supervisor owns one server process, checks it over HTTP, and restarts it
+# after a crash or after three failed health checks (a hung server).  A lock
+# keeps the session start and the lazy first-run start from creating two
+# supervisors.  The log is capped so a crash loop cannot fill /tmp.
+set -u
+
+LOG="${INFINITY_SERVER_LOG:-/tmp/infinityos-shell-server.log}"
+RUNDIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u 2>/dev/null || echo 0)}"
+LOCKDIR="$RUNDIR/infinityos"
+LOCK="$LOCKDIR/shell-server.lock"
+HEALTH_URL="http://127.0.0.1:8787/api/health"
+TOKEN_FILE="$RUNDIR/infinityos/api.token"
+MAX_LOG_BYTES=1048576
+
+mkdir -p "$LOCKDIR" 2>/dev/null || true
+
+log() {
+    printf '[supervisor %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >>"$LOG" 2>/dev/null || true
+}
+
+trim_log() {
+    [ -f "$LOG" ] || return 0
+    size=$(wc -c <"$LOG" 2>/dev/null || echo 0)
+    if [ "${size:-0}" -gt "$MAX_LOG_BYTES" ]; then
+        tail -c 262144 "$LOG" >"$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG" 2>/dev/null || true
+    fi
+}
+
+healthy() {
+    # Require the real API token, not just any HTTP 200 on the port.  The
+    # token is 0600, so another local user cannot impersonate the backend.
+    [ -r "$TOKEN_FILE" ] || return 1
+    token=$(cat "$TOKEN_FILE" 2>/dev/null || true)
+    [ -n "$token" ] || return 1
+    curl -fsS --max-time 3 -H "X-Infinity-Token: $token" \
+        -o /dev/null "$HEALTH_URL" >/dev/null 2>&1
+}
+
+kill_port() {
+    command -v lsof >/dev/null 2>&1 || return 0
+    for pid in $(lsof -ti tcp:8787 2>/dev/null); do
+        [ "$pid" = "$$" ] && continue
+        kill "$pid" 2>/dev/null || true
+    done
+}
+
+start_server() {
+    if [ -x /usr/local/bin/infinityos-shell-server ]; then
+        /usr/local/bin/infinityos-shell-server
+        return $?
+    fi
+    cd /usr/lib/infinityos 2>/dev/null || return 1
+    /usr/bin/python3 -m shell.server
+}
+
+# One supervisor only.  The child closes fd 9 so the lock belongs to the
+# supervisor, not to a server that might outlive it.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK" 2>/dev/null || true
+    if ! flock -n 9 2>/dev/null; then
+        exit 0
+    fi
+fi
+
+trim_log
+# Another healthy instance (for example the session started one just before a
+# lazy start) means there is nothing to supervise.
+if healthy; then
+    log "server already healthy; supervisor exiting"
+    exit 0
+fi
+# A hung process can still hold the port.
+kill_port
+sleep 1
+
+while :; do
+    trim_log
+    log "starting server"
+    start_server 9>&- >>"$LOG" 2>&1 &
+    pid=$!
+    up=0
+    i=0
+    while [ "$i" -lt 30 ]; do
+        sleep 0.5
+        if healthy; then
+            up=1
+            break
+        fi
+        kill -0 "$pid" 2>/dev/null || break
+        i=$((i + 1))
+    done
+    if [ "$up" -eq 1 ]; then
+        log "server ready pid=$pid"
+        fails=0
+        while kill -0 "$pid" 2>/dev/null; do
+            sleep 5
+            if healthy; then
+                fails=0
+            else
+                fails=$((fails + 1))
+                log "health check failed ($fails/3)"
+                if [ "$fails" -ge 3 ]; then
+                    log "restarting unresponsive server pid=$pid"
+                    kill "$pid" 2>/dev/null || true
+                    sleep 1
+                    kill -9 "$pid" 2>/dev/null || true
+                    break
+                fi
+            fi
+        done
+    else
+        log "server did not become ready pid=$pid"
+    fi
+    wait "$pid" 2>/dev/null || true
+    kill_port
+    log "restarting in 1s"
+    sleep 1
+done

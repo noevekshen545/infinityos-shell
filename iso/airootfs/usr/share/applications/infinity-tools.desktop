@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Инструменты
+Name[ru]=Инструменты
+Name[en]=Tools
+Comment=Диагностика загрузки, сети, портов, очистка, OCR и пароли
+Comment[ru]=Диагностика загрузки, сети, портов, очистка, OCR и пароли
+Comment[en]=Boot, network, ports, cleanup, OCR and secrets
+Exec=infinity-open --app tools
+Icon=infinity-tools
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=infinity-tools
+Keywords=tools;utilities;diagnostics;boot;network;ports;cleanup;ocr;checksum;password;totp;инструменты;диагностика;сеть;порты;очистка;пароли;

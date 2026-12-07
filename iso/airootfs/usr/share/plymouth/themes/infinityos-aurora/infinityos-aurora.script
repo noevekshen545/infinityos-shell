@@ -1,0 +1,292 @@
+# ============================================================
+#  Infinity OS - Plymouth (script plugin)
+#  P3 "Ring": one adaptive progress ring, no second spinner.
+#
+#  The splash is composed in a 1280x720 logical frame.  The
+#  background is contained (never stretched), so its gradients
+#  and the baked labels keep their shape on 16:9, 16:10, 21:9
+#  and 4:3 panels.  The ring is drawn by sprites, so it stays a
+#  perfect circle at every aspect ratio.
+# ============================================================
+
+# ---- base layout -------------------------------------------------
+screen_w = Math.Max(640.0, Window.GetWidth());
+screen_h = Math.Max(360.0, Window.GetHeight());
+
+logic_scale = Math.Min(screen_w / 1280.0, screen_h / 720.0);
+hires = 0;
+# 1440p stays at 2x; 3K/4K must use the native 3x set.  Plymouth may
+# report a logical size (device_scale=2) unless DeviceScale=1 is honored,
+# so keep the threshold low enough to cover 2880x1620 too.
+if (logic_scale > 2.0)
+  {
+    hires = 1;
+  }
+
+# Artwork is 2x or 3x the logical frame.
+if (hires == 1)
+  {
+    asset_scale = 3.0;
+    bg_image = Image("background@3x.png");
+    brand_mark_image = Image("brand_mark@3x.png");
+    brand_text_image = Image("brand_text@3x.png");
+    dot_00 = Image("dot_00@3x.png"); dot_01 = Image("dot_01@3x.png"); dot_02 = Image("dot_02@3x.png");
+    dot_03 = Image("dot_03@3x.png"); dot_04 = Image("dot_04@3x.png"); dot_05 = Image("dot_05@3x.png");
+    dot_06 = Image("dot_06@3x.png"); dot_07 = Image("dot_07@3x.png"); dot_08 = Image("dot_08@3x.png");
+    dot_09 = Image("dot_09@3x.png"); dot_10 = Image("dot_10@3x.png"); dot_11 = Image("dot_11@3x.png");
+    dot_12 = Image("dot_12@3x.png"); dot_13 = Image("dot_13@3x.png"); dot_14 = Image("dot_14@3x.png");
+    dot_15 = Image("dot_15@3x.png"); dot_16 = Image("dot_16@3x.png"); dot_17 = Image("dot_17@3x.png");
+    dot_18 = Image("dot_18@3x.png"); dot_19 = Image("dot_19@3x.png"); dot_20 = Image("dot_20@3x.png");
+    dot_21 = Image("dot_21@3x.png"); dot_22 = Image("dot_22@3x.png"); dot_23 = Image("dot_23@3x.png");
+    dialog_box_image = Image("dialog_box@3x.png");
+    dialog_entry_image = Image("dialog_entry@3x.png");
+    dialog_bullet_image = Image("dialog_bullet@3x.png");
+  }
+else
+  {
+    asset_scale = 2.0;
+    bg_image = Image("background.png");
+    brand_mark_image = Image("brand_mark.png");
+    brand_text_image = Image("brand_text.png");
+    dot_00 = Image("dot_00.png"); dot_01 = Image("dot_01.png"); dot_02 = Image("dot_02.png");
+    dot_03 = Image("dot_03.png"); dot_04 = Image("dot_04.png"); dot_05 = Image("dot_05.png");
+    dot_06 = Image("dot_06.png"); dot_07 = Image("dot_07.png"); dot_08 = Image("dot_08.png");
+    dot_09 = Image("dot_09.png"); dot_10 = Image("dot_10.png"); dot_11 = Image("dot_11.png");
+    dot_12 = Image("dot_12.png"); dot_13 = Image("dot_13.png"); dot_14 = Image("dot_14.png");
+    dot_15 = Image("dot_15.png"); dot_16 = Image("dot_16.png"); dot_17 = Image("dot_17.png");
+    dot_18 = Image("dot_18.png"); dot_19 = Image("dot_19.png"); dot_20 = Image("dot_20.png");
+    dot_21 = Image("dot_21.png"); dot_22 = Image("dot_22.png"); dot_23 = Image("dot_23.png");
+    dialog_box_image = Image("dialog_box.png");
+    dialog_entry_image = Image("dialog_entry.png");
+    dialog_bullet_image = Image("dialog_bullet.png");
+  }
+
+stage = Math.Min(screen_w / 1280.0, screen_h / 720.0);
+
+# Contain the background instead of stretching it.  A stretched
+# radial gradient reads as an oval shadow on non-16:9 screens,
+# and the corner labels would deform.
+bg_w = 1280.0 * stage;
+bg_h = 720.0 * stage;
+bg_x = (screen_w - bg_w) / 2.0;
+bg_y = (screen_h - bg_h) / 2.0;
+bg_sprite = Sprite(bg_image.Scale(Math.Int(bg_w), Math.Int(bg_h)));
+bg_sprite.SetPosition(Math.Int(bg_x), Math.Int(bg_y), -100);
+
+# Logical composition: mark center = screen center.
+ring_cx = screen_w / 2.0;
+ring_cy = screen_h / 2.0;
+ring_r = 207.5 * stage;
+
+fun ix(v) { return Math.Int(ring_cx + (v - 640.0) * stage); }
+fun iy(v) { return Math.Int(ring_cy + (v - 330.0) * stage); }
+fun isz(v) { return Math.Int(v * stage); }
+
+# ---- brand -------------------------------------------------------
+brand_mark_w = isz(260.0);
+brand_mark_h = isz(125.0);
+brand_mark_sprite = Sprite(brand_mark_image.Scale(brand_mark_w, brand_mark_h));
+# mark center = ring center
+brand_mark_sprite.SetPosition(ix(510.0), iy(267.5), 10);
+brand_mark_sprite.SetOpacity(1);
+
+brand_text_w = isz(440.0);
+brand_text_h = isz(69.0);
+brand_text_sprite = Sprite(brand_text_image.Scale(brand_text_w, brand_text_h));
+brand_text_sprite.SetPosition(ix(420.0), iy(414.5), 11);
+brand_text_sprite.SetOpacity(0);
+
+# ---- single progress ring ---------------------------------------
+# 120 small dots instead of 72 large ones: the leading edge can
+# advance by a fraction of a dot, so boot progress no longer
+# visibly jumps in chunks.  The unlit ring stays faintly visible
+# as a guide; there is no separate comet or second spinner.
+ring_count = 120;
+dot_images = [
+    dot_00, dot_01, dot_02, dot_03, dot_04, dot_05,
+    dot_06, dot_07, dot_08, dot_09, dot_10, dot_11,
+    dot_12, dot_13, dot_14, dot_15, dot_16, dot_17,
+    dot_18, dot_19, dot_20, dot_21, dot_22, dot_23
+];
+dot_sprites = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+dot_state = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+
+dot_size = isz(9.0);
+for (i = 0; i < ring_count; i++)
+  {
+    angle = -Math.Pi / 2.0 + (i / ring_count) * 2.0 * Math.Pi;
+    dx = Math.Cos(angle) * ring_r;
+    dy = Math.Sin(angle) * ring_r;
+    image_index = Math.Int(i * 24 / ring_count);
+    if (image_index < 0) image_index = 0;
+    if (image_index > 23) image_index = 23;
+    dot_sprites[i] = Sprite(dot_images[image_index].Scale(dot_size, dot_size));
+    dot_sprites[i].SetPosition(Math.Int(ring_cx + dx - dot_size / 2.0),
+                               Math.Int(ring_cy + dy - dot_size / 2.0), 20);
+    dot_sprites[i].SetOpacity(0.14);
+    dot_state[i] = 0.14;
+  }
+
+# ---- animation state --------------------------------------------
+frame = 0;
+text_fade = 0.0;
+pulse_angle = 0.0;
+progress_value = 0.0;
+shown_progress = 0.0;
+dialog_alpha = 0.0;
+dialog_target = 0.0;
+dialog_bullets = 0;
+
+# ---- LUKS dialog -------------------------------------------------
+dim_sprite = Sprite(Image("dialog_dim.png").Scale(screen_w, screen_h));
+dim_sprite.SetPosition(0, 0, 500);
+dim_sprite.SetOpacity(0);
+
+dialog_box_w = isz(440.0);
+dialog_box_h = isz(150.0);
+dialog_box_x = ix(640.0) - Math.Int(dialog_box_w / 2.0);
+dialog_box_y = iy(360.0) - Math.Int(dialog_box_h / 2.0);
+
+dialog_box_sprite = Sprite(dialog_box_image.Scale(dialog_box_w, dialog_box_h));
+dialog_box_sprite.SetPosition(dialog_box_x, dialog_box_y, 501);
+dialog_box_sprite.SetOpacity(0);
+
+dialog_entry_w = isz(388.0);
+dialog_entry_h = isz(40.0);
+dialog_entry_x = dialog_box_x + isz(26.0);
+dialog_entry_y = dialog_box_y + isz(72.0);
+dialog_entry_sprite = Sprite(dialog_entry_image.Scale(dialog_entry_w, dialog_entry_h));
+dialog_entry_sprite.SetPosition(dialog_entry_x, dialog_entry_y, 502);
+dialog_entry_sprite.SetOpacity(0);
+
+dialog_bullet_size = isz(7.0);
+dialog_bullet_gap = isz(12.0);
+dialog_bullet_x = dialog_entry_x + isz(14.0);
+dialog_bullet_y = dialog_entry_y + Math.Int(dialog_entry_h / 2.0) - Math.Int(dialog_bullet_size / 2.0);
+
+bullet_sprites = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+                  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+for (i = 0; i < 32; i++)
+  {
+    bullet_sprites[i] = Sprite(dialog_bullet_image.Scale(dialog_bullet_size, dialog_bullet_size));
+    bullet_sprites[i].SetPosition(dialog_bullet_x + i * dialog_bullet_gap, dialog_bullet_y, 503);
+    bullet_sprites[i].SetOpacity(0);
+  }
+
+fun dialog_opacity (opacity)
+  {
+    dim_sprite.SetOpacity(opacity * 0.62);
+    dialog_box_sprite.SetOpacity(opacity);
+    dialog_entry_sprite.SetOpacity(opacity);
+    for (i = 0; i < 32; i++)
+      {
+        if (i < dialog_bullets)
+          bullet_sprites[i].SetOpacity(opacity);
+        else
+          bullet_sprites[i].SetOpacity(0);
+      }
+  }
+
+# ---- callbacks ---------------------------------------------------
+fun progress_callback (duration, progress)
+  {
+    if (progress > 1.0) progress = 1.0;
+    if (progress < 0.0) progress = 0.0;
+    progress_value = progress;
+  }
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun refresh_callback ()
+  {
+    frame = frame + 1;
+
+    # wordmark fades in
+    if (frame > 8 && text_fade < 1.0)
+      {
+        text_fade = text_fade + 1.0 / 45.0;
+        if (text_fade > 1.0) text_fade = 1.0;
+      }
+    brand_text_sprite.SetOpacity(text_fade);
+
+    # slow breathing of the unlit guide; one visual rhythm only
+    pulse_angle = pulse_angle + 0.018;
+    if (pulse_angle > 2.0 * Math.Pi) pulse_angle = pulse_angle - 2.0 * Math.Pi;
+    base_opacity = 0.13 + 0.035 * Math.Sin(pulse_angle);
+
+    # smooth systemd progress, then light the ring with a soft
+    # fractional leading dot instead of an integer step
+    shown_progress = shown_progress + (progress_value - shown_progress) * 0.14;
+    if (progress_value - shown_progress < 0.001) shown_progress = progress_value;
+    if (shown_progress < 0.0) shown_progress = 0.0;
+    if (shown_progress > 1.0) shown_progress = 1.0;
+
+    lit = shown_progress * ring_count;
+    lit_index = Math.Int(lit);
+    lit_fraction = lit - lit_index;
+    if (lit_index < 0) lit_index = 0;
+    if (lit_index > ring_count) lit_index = ring_count;
+
+    for (i = 0; i < ring_count; i++)
+      {
+        goal = base_opacity;
+        if (i < lit_index)
+          {
+            goal = 1.0;
+          }
+        else
+          {
+            if (i == lit_index && lit_index < ring_count)
+              {
+                goal = base_opacity + (1.0 - base_opacity) * lit_fraction;
+              }
+          }
+        dot_state[i] = dot_state[i] + (goal - dot_state[i]) * 0.22;
+        dot_sprites[i].SetOpacity(dot_state[i]);
+      }
+
+    # password dialog fade
+    if (dialog_alpha < dialog_target)
+      {
+        dialog_alpha = dialog_alpha + 0.12;
+        if (dialog_alpha > dialog_target) dialog_alpha = dialog_target;
+      }
+    else
+      {
+        if (dialog_alpha > dialog_target)
+          {
+            dialog_alpha = dialog_alpha - 0.12;
+            if (dialog_alpha < dialog_target) dialog_alpha = dialog_target;
+          }
+      }
+    dialog_opacity(dialog_alpha);
+  }
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun display_normal_callback ()
+  {
+    dialog_target = 0.0;
+  }
+
+fun display_password_callback (prompt, bullets)
+  {
+    if (bullets > 32) bullets = 32;
+    if (bullets < 0) bullets = 0;
+    dialog_bullets = bullets;
+    dialog_target = 1.0;
+  }
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+fun quit_callback ()
+  {
+    for (i = 0; i < ring_count; i++)
+      dot_sprites[i].SetOpacity(0);
+    brand_mark_sprite.SetOpacity(0);
+    brand_text_sprite.SetOpacity(0);
+    dialog_opacity(0);
+  }
+
+Plymouth.SetQuitFunction(quit_callback);

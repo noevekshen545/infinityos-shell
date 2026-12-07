@@ -1,0 +1,180 @@
+#!/usr/bin/ash
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Infinity OS: аварийный поиск live-носителя.
+#
+# Хук не ищет носитель в run_hook, а подменяет $mount_handler: наш
+# обработчик вызывается инитом в тот момент, когда уже отработали все
+# run_hook — в том числе вставленный Ventoy (он дописывает в /init вызов
+# /ventoy/hook/arch/ventoy-disk.sh прямо перед "$mount_handler").
+#
+# Это важно: Ventoy сам создаёт /dev/mapper/ventoy (dm-linear поверх
+# ISO-файла на флешке) и ссылку /dev/disk/by-label/<archisolabel>. Если
+# открыть ISO-файл раньше него через losetup, exFAT-раздел остаётся
+# занятым, dmsetup падает с EBUSY, а ventoy-disk.sh зависает навсегда в
+# бесконечном цикле ожидания /dev/dm-N. Поэтому при загрузке через Ventoy
+# мы вообще не трогаем носитель — даём Ventoy сделать свою работу.
+#
+# Логика: archiso ищет носитель через /dev/disk/by-label/<archisolabel>.
+# На реальном железе symlink может не появиться вовсе (медленные USB-мосты,
+# Ventoy, порядок инициализации устройств). Тогда ищем содержимое образа:
+#   1) /dev/mapper/*        — Ventoy/дм-устройства (ISO, снятый Ventoy);
+#   2) съёмные разделы/rom  — USB-флешки, приводы;
+#   3) прочие разделы       — ISO-файл на фиксированном диске.
+# Если на устройстве лежит файл *.iso (Ventoy хранит образ в exFAT-разделе),
+# файл прикрепляется через losetup.
+
+_ios_has_rootfs() {
+    [ -f "$1/${rootsub}" ]
+}
+
+# Ventoy вставляет в initramfs свой каталог /ventoy (busybox, tool/vtoydm,
+# hook/arch/ventoy-disk.sh). Наличие любого из маркеров означает, что
+# носитель отдаст сам Ventoy — своими руками ISO не открываем.
+_ios_ventoy_present() {
+    [ -d /ventoy/hook ] || [ -e /ventoy/ventoy_os_param ] ||
+        [ -x /ventoy/tool/vtoydm ]
+}
+
+# Ищем ISO-файл на уже смонтированном разделе и пробуем подключить его.
+# Возвращает 0 и печатает loop-устройство, если внутри есть airootfs.sfs.
+#
+# Важно: раздел с файлом НЕ размонтируем. Пока на файл ссылается loop,
+# umount раздела возвращает EBUSY, а если его всё же снять, loop потеряет
+# доступ к данным. Образ проверяем отдельной точкой монтирования.
+_ios_find_iso() {
+    local mnt="$1" isomnt=/run/infinityos-isomnt f iso
+    for f in "$mnt"/*infinityos*.iso "$mnt"/*infinityos*.ISO \
+             "$mnt"/*/*infinityos*.iso "$mnt"/*/*infinityos*.ISO \
+             "$mnt"/*.iso "$mnt"/*.ISO "$mnt"/*/*.iso "$mnt"/*/*.ISO; do
+        [ -f "$f" ] || continue
+        iso="$(losetup --find --show --read-only -- "$f" 2>/dev/null)" || continue
+        mkdir -p "$isomnt"
+        if mount -o ro "$iso" "$isomnt" 2>/dev/null; then
+            if _ios_has_rootfs "$isomnt"; then
+                umount "$isomnt" 2>/dev/null
+                printf '%s\n' "$iso"
+                return 0
+            fi
+            umount "$isomnt" 2>/dev/null
+        fi
+        losetup -d "$iso" 2>/dev/null
+    done
+    return 1
+}
+
+# Однократный проход по устройствам: печатает найденный носитель.
+_ios_scan() {
+    local mnt=/run/infinityos-mediascan
+    local dev found iso loop_found=0
+
+    mkdir -p "$mnt"
+
+    for dev in \
+        $(ls /dev/mapper/* 2>/dev/null) \
+        $(lsblk -no PATH -Q 'RM == 1 && ( TYPE == "part" || TYPE == "rom" )' 2>/dev/null) \
+        $(lsblk -no PATH -Q 'RM == 0 && ( TYPE == "part" || TYPE == "rom" )' 2>/dev/null)
+    do
+        case "$dev" in
+            /dev/loop*)          continue ;;
+            /dev/dm-*)           continue ;;
+            /dev/mapper/control) continue ;;
+        esac
+        [ -b "$dev" ] || continue
+
+        umount "$mnt" 2>/dev/null
+        mount -o ro "$dev" "$mnt" 2>/dev/null || continue
+
+        # сам образ прямо на устройстве: обычная dd-флешка или Ventoy-dm
+        if _ios_has_rootfs "$mnt"; then
+            found="$dev"
+            break
+        fi
+
+        # образ хранится файлом (Ventoy: exFAT-раздел с *.iso)
+        iso="$(_ios_find_iso "$mnt" "$dev")" && [ -n "$iso" ] && { found="$iso"; loop_found=1; break; }
+        umount "$mnt" 2>/dev/null
+    done
+
+    # Раздел под loop-файлом оставляем смонтированным (иначе loop «ослепнет»).
+    if [ "$loop_found" -eq 0 ]; then
+        umount "$mnt" 2>/dev/null
+        rmdir "$mnt" 2>/dev/null
+    fi
+
+    [ -n "$found" ] && printf '%s\n' "$found"
+    return 0
+}
+
+# Устройство, с которого можно монтировать live-корень:
+# ссылка by-label (её делает udev или Ventoy) либо готовый Ventoy-dm.
+_ios_media_dev() {
+    if [ -e "${label_dev}" ]; then
+        printf '%s\n' "${label_dev}"
+        return 0
+    fi
+    if _ios_ventoy_present && [ -b /dev/mapper/ventoy ]; then
+        printf '%s\n' /dev/mapper/ventoy
+        return 0
+    fi
+    return 1
+}
+
+# Вызывается инитом вместо archiso_mount_handler.
+infinityos_mount_handler() {
+    local newroot="${1:-/new_root}"
+    local SEARCHDELAY=45
+    local label_dev="${archisodevice:-/dev/disk/by-label/${archisolabel:-INFINITYOS}}"
+    local found dev i
+
+    rootsub="arch/${arch:-x86_64}/airootfs.sfs"
+
+    # 0) устройство уже на месте — обычный, быстрый путь (в т.ч. Ventoy:
+    #    его ventoy-disk.sh уже создал ссылку by-label чуть выше в /init)
+    dev="$(_ios_media_dev)" || dev=""
+
+    # 1) даём udev/Ventoy время на медленных USB-мостах
+    i=0
+    while [ -z "$dev" ] && [ "$i" -lt "$SEARCHDELAY" ]; do
+        sleep 1
+        i=$((i + 1))
+        dev="$(_ios_media_dev)" || dev=""
+    done
+
+    if [ -n "$dev" ]; then
+        # Ventoy без ссылки by-label — монтируем его dm напрямую
+        [ "$dev" = "$label_dev" ] || archisodevice="$dev"
+        "${_infinityos_archiso_mount_handler}" "$newroot"
+        return
+    fi
+
+    # 2) носителя нет. Под Ventoy своими руками ISO не открываем: это ломает
+    #    его dm-linear (EBUSY) и вешает ventoy-disk.sh.
+    if _ios_ventoy_present; then
+        msg "infinityos: Ventoy обнаружен, но '${label_dev}' не появился; отдаём загрузку archiso"
+        "${_infinityos_archiso_mount_handler}" "$newroot"
+        return
+    fi
+
+    # 3) обычный носитель без Ventoy — ищем live-носитель вручную
+    msg "infinityos: '${label_dev}' не появился за ${SEARCHDELAY} c, ищем live-носитель вручную"
+    found="$(_ios_scan)"
+    if [ -n "$found" ]; then
+        archisodevice="$found"
+        msg "infinityos: live-носитель найден: ${found}"
+    else
+        msg "infinityos: live-носитель не найден, оставляем archiso обычный поиск"
+    fi
+
+    "${_infinityos_archiso_mount_handler}" "$newroot"
+}
+
+run_hook() {
+    # Запоминаем обработчик archiso и подменяем его своим. mkinitcpio
+    # вызывает "$mount_handler" уже после всех run_hook, поэтому на этот
+    # момент Ventoy (если он есть) уже сделал /dev/mapper/ventoy.
+    _infinityos_archiso_mount_handler="${mount_handler:-archiso_mount_handler}"
+    export mount_handler="infinityos_mount_handler"
+    export _infinityos_archiso_mount_handler
+}

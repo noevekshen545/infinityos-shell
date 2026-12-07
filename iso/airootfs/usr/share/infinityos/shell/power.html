@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Питание</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+  html, body { background: transparent !important; overflow: hidden; }
+  body { margin: 0; height: 100vh; }
+
+  /* Затемнение рисует GTK-окно (ui.py, _draw_power_dim), карточку —
+     GTK-поверхность (.infinity-surface). WebView с прозрачным фоном на этой
+     связке отдаёт только повреждённые области (bugs.md п. 2.1) — именно
+     поэтому окно «Питание» шло артефактами. */
+  .backdrop {
+    height: 100%;
+    display: flex; align-items: center; justify-content: center;
+  }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+  .dialog {
+    width: 100%; height: 100%; box-sizing: border-box;
+    padding: 22px;
+    display: flex; flex-direction: column; justify-content: center;
+    /* Страница заливает карточку сама, как .dock/.menu: цвет берётся из
+       палитры темы мгновенно, даже если GTK-поверхность ещё не успела
+       перекраситься (в «Полночи» карточка оставалась светлой). */
+    background: var(--bg2);
+    border-radius: var(--surface-radius, 16px);
+  }
+  @keyframes pop {
+    from { transform: translateY(18px) scale(.96); opacity: 0; }
+    to   { transform: translateY(0) scale(1); opacity: 1; }
+  }
+
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+  .head .ico {
+    width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--accent); background: var(--accent-light);
+  }
+  h1 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+  .sub { margin: 2px 0 16px 52px; font-size: 11.5px; color: var(--text3); }
+
+  .choices { display: flex; flex-direction: column; gap: 6px; }
+  .choice {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    padding: 11px 14px; border-radius: 13px; text-align: left;
+    color: var(--text); transition: var(--tr);
+  }
+  .choice:hover { background: rgba(255,255,255,.08); }
+  body.light .choice:hover, body.sepia .choice:hover, body.paper .choice:hover, body.rose .choice:hover { background: rgba(0,0,0,.05); }
+  .choice .ci {
+    width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--text2); background: rgba(255,255,255,.06);
+  }
+  body.light .choice .ci, body.sepia .choice .ci, body.paper .choice .ci, body.rose .choice .ci { background: rgba(0,0,0,.05); }
+  .choice .ct { font-size: 12.5px; font-weight: 600; }
+  .choice .cd { font-size: 10.5px; color: var(--text3); margin-top: 1px; }
+  .choice.danger { color: var(--red); }
+  .choice.danger .ci { color: var(--red); background: var(--red-light); }
+  .choice.danger:hover { background: var(--red-light); }
+  .choice.cancel { justify-content: center; margin-top: 6px; color: var(--text3); font-size: 12px; }
+  .choice.cancel:hover { color: var(--text); }
+</style>
+<script src="/static/js/i18n.js"></script>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div class="backdrop" id="backdrop">
+  <div class="dialog" role="dialog" aria-label="Питание">
+    <div class="head">
+      <span class="ico" id="headIco"></span>
+      <h1>Питание</h1>
+    </div>
+    <p class="sub">Выберите действие</p>
+    <div class="choices">
+      <button class="choice" data-act="logout">
+        <span class="ci" data-ico="logout"></span>
+        <span><span class="ct">Завершить сеанс</span><span class="cd" style="display:block">Выйти из рабочего стола</span></span>
+      </button>
+      <button class="choice" data-act="reboot">
+        <span class="ci" data-ico="restart"></span>
+        <span><span class="ct">Перезагрузка</span><span class="cd" style="display:block">Перезапустить компьютер</span></span>
+      </button>
+      <button class="choice" data-act="suspend">
+        <span class="ci" data-ico="moon"></span>
+        <span><span class="ct">Спящий режим</span><span class="cd" style="display:block">Перевести в сон</span></span>
+      </button>
+      <button class="choice danger" data-act="poweroff">
+        <span class="ci" data-ico="power"></span>
+        <span><span class="ct">Выключить</span><span class="cd" style="display:block">Завершить работу компьютера</span></span>
+      </button>
+    </div>
+    <div class="choices" style="margin-top:10px">
+      <button class="choice cancel" data-act="cancel">Отмена</button>
+    </div>
+  </div>
+</div>
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script>try{initTheme().catch(function(){});}catch(e){}</script>
+<script>
+(function () {
+  $('#headIco').innerHTML = ico('power');
+  $$('[data-ico]').forEach(el => { el.innerHTML = ico(el.dataset.ico); });
+
+  function close() { bridge({ t: 'power-modal', open: false }); }
+
+  $$('.choice').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.act;
+      if (!act || act === 'cancel') { close(); return; }
+      bridge({ t: 'power', action: act });
+      close();
+    });
+  });
+  $('#backdrop').addEventListener('click', e => {
+    if (e.target === $('#backdrop')) close();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') close();
+    if (e.key === 'Enter') close();
+  });
+})();
+</script>
+  <script src="/static/js/a11y.js"></script>
+</body>
+</html>

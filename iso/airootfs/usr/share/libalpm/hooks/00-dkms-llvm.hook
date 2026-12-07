@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/src/*/dkms.conf
+Target = usr/lib/modules/*/build/include/
+
+[Action]
+Description = Configure DKMS to use LLVM for Clang LTO kernels
+When = PostTransaction
+Exec = /usr/local/bin/dkms-llvm-patch

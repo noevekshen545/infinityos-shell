@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Infinity Social - InfinityOS">
+  <title>Infinity Social - InfinityOS</title>
+  <defs>
+    <linearGradient id="bg-decentralization" x1="14" y1="8" x2="114" y2="122" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0a111d"/>
+      <stop offset="1" stop-color="#111b2b"/>
+    </linearGradient>
+    <linearGradient id="accent-decentralization" x1="22" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5eead4" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#25b9a3" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="glow-decentralization" cx=".5" cy=".42" r=".55">
+      <stop stop-color="#5eead4" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#5eead4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spec-decentralization" cx=".3" cy=".2" r=".62">
+      <stop stop-color="#ffffff" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots-decentralization" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r=".8" fill="#ffffff" fill-opacity=".05"/>
+    </pattern>
+    <clipPath id="card-decentralization">
+      <rect x="4" y="4" width="120" height="120" rx="28"/>
+    </clipPath>
+    <filter id="shadow-decentralization" x="-35%" y="-35%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#020610" flood-opacity=".55"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#card-decentralization)">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg-decentralization)"/>
+    <path d="M4 94 94 4h30v28L30 124H4Z" fill="url(#accent-decentralization)" opacity=".11"/>
+    <ellipse cx="64" cy="58" rx="60" ry="54" fill="url(#glow-decentralization)"/>
+    <rect x="4" y="4" width="120" height="120" fill="url(#dots-decentralization)"/>
+    <ellipse cx="38" cy="24" rx="54" ry="30" fill="url(#spec-decentralization)"/>
+  </g>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1"/>
+  <g fill="none" stroke="#f2f7ff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#shadow-decentralization)">
+
+    <path d="M44 47l14 11M84 47 70 58M64 73v14"/>
+    <circle cx="64" cy="64" r="8" fill="#5eead4" stroke="none"/>
+    <circle cx="38" cy="42" r="7"/>
+    <circle cx="90" cy="42" r="7"/>
+    <circle cx="64" cy="92" r="7"/>
+  </g>
+</svg>

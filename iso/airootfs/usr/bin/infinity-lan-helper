@@ -1,0 +1,354 @@
+#!/usr/bin/python3
+"""Privileged helper for Infinity Social's Hamachi-like virtual LAN.
+
+The desktop user cannot create a TAP interface.  This small root helper starts
+one n2n edge instance on a fixed interface and returns only a status summary.
+It accepts a single JSON object on stdin for `start`; no shell is ever used.
+
+The n2n community key is written to a 0600 config file and is deliberately not
+stored in the helper's state file.  The social app keeps the key in its own
+local storage so it can restart the network later.
+"""
+
+import argparse
+import ipaddress
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+INTERFACE = "infinitylan0"
+RUN_DIR = Path("/run/infinityos-lan")
+STATE_FILE = RUN_DIR / "state.json"
+PID_FILE = RUN_DIR / "edge.pid"
+CONFIG_FILE = RUN_DIR / "edge.conf"
+LOG_FILE = Path("/var/log/infinityos-lan.log")
+SUBNET = ipaddress.ip_network("10.77.0.0/24")
+HELPER = Path("/usr/bin/infinity-lan-helper")
+
+
+def emit(data, status=0):
+    print(json.dumps(data, ensure_ascii=False), flush=True)
+    raise SystemExit(status)
+
+
+def fail(message):
+    emit({"ok": False, "available": True, "error": str(message)}, 1)
+
+
+def edge_binary():
+    return shutil.which("edge") or "/usr/bin/edge"
+
+
+def ip_binary():
+    return shutil.which("ip") or "/usr/bin/ip"
+
+
+def nft_binary():
+    return shutil.which("nft") or ""
+
+
+def clean_name(value):
+    text = str(value or "").strip()
+    text = re.sub(r"[\x00-\x1f<>\"'`$;|&]", "", text)
+    return text[:64] or "Infinity LAN"
+
+
+def validate(data):
+    community = str(data.get("community") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,19}", community):
+        fail("Некорректное имя сообщества n2n (до 19 символов)")
+    key = str(data.get("key") or "")
+    if not (8 <= len(key) <= 64) or not re.fullmatch(r"[A-Za-z0-9_.!@#%^&*()+\-=]{8,64}", key):
+        fail("Некорректный ключ сети (8–64 символа)")
+    try:
+        address = ipaddress.ip_address(str(data.get("ip") or "").strip())
+    except ValueError:
+        fail("Некорректный IP-адрес")
+    if address not in SUBNET or address in (SUBNET.network_address, SUBNET.broadcast_address):
+        fail("IP должен быть в сети 10.77.0.0/24")
+    supernode = str(data.get("supernode") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,253}:[0-9]{1,5}", supernode):
+        fail("Некорректный адрес supernode (нужен host:port)")
+    try:
+        port = int(supernode.rsplit(":", 1)[1])
+    except (TypeError, ValueError):
+        fail("Некорректный порт supernode")
+    if port < 1 or port > 65535:
+        fail("Порт supernode вне диапазона")
+    try:
+        mtu = int(data.get("mtu") or 1400)
+    except (TypeError, ValueError):
+        mtu = 1400
+    if mtu < 1150 or mtu > 1500:
+        fail("MTU должен быть 1150–1500")
+    return {
+        "community": community,
+        "key": key,
+        "ip": str(address),
+        "supernode": supernode,
+        "mtu": mtu,
+        "name": clean_name(data.get("name")),
+    }
+
+
+def ensure_dirs():
+    os.umask(0o077)
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(RUN_DIR, 0o755)
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        LOG_FILE.touch(mode=0o600, exist_ok=True)
+        os.chmod(LOG_FILE, 0o600)
+    except OSError:
+        pass
+
+
+def read_state():
+    try:
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(data):
+    temp = STATE_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.chmod(temp, 0o600)
+    os.replace(temp, STATE_FILE)
+
+
+def pid_running(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def interface_ip():
+    try:
+        result = subprocess.run(
+            [ip_binary(), "-4", "-o", "addr", "show", "dev", INTERFACE],
+            capture_output=True, text=True, timeout=4,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    match = re.search(r"\binet\s+([0-9.]+/\d+)", result.stdout or "")
+    return match.group(1) if match else ""
+
+
+def interface_exists():
+    try:
+        return Path(f"/sys/class/net/{INTERFACE}").exists()
+    except OSError:
+        return False
+
+
+def status_payload():
+    state = read_state()
+    pid = state.get("pid")
+    running = pid_running(pid) and interface_exists()
+    return {
+        "ok": True,
+        "available": bool(shutil.which("edge")),
+        "helper": str(HELPER),
+        "edge": edge_binary(),
+        "running": bool(running),
+        "interface": INTERFACE,
+        "ip": interface_ip(),
+        "community": state.get("community") or "",
+        "name": state.get("name") or "",
+        "supernode": state.get("supernode") or "",
+        "pid": int(pid) if running else 0,
+        "started_at": state.get("started_at") or 0,
+    }
+
+
+def stop_edge(quiet=False):
+    state = read_state()
+    pid = state.get("pid")
+    stopped = False
+    if pid_running(pid):
+        try:
+            os.kill(int(pid), signal.SIGTERM)
+        except OSError:
+            pass
+        for _ in range(40):
+            if not pid_running(pid):
+                break
+            time.sleep(0.1)
+        if pid_running(pid):
+            try:
+                os.kill(int(pid), signal.SIGKILL)
+            except OSError:
+                pass
+            time.sleep(0.2)
+        stopped = True
+    if interface_exists():
+        try:
+            subprocess.run([ip_binary(), "link", "delete", INTERFACE],
+                           capture_output=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    for path in (STATE_FILE, PID_FILE, CONFIG_FILE):
+        try:
+            path.unlink()
+        except OSError:
+            pass
+    if not quiet:
+        return {"ok": True, "available": True, "running": False, "stopped": stopped}
+    return None
+
+
+def allow_firewall():
+    """Best-effort allow for the virtual interface in the InfinityOS table."""
+    nft = nft_binary()
+    if not nft:
+        return
+    try:
+        check = subprocess.run([nft, "list", "table", "inet", "infinityos"],
+                               capture_output=True, text=True, timeout=4)
+        if check.returncode != 0:
+            return
+        subprocess.run(
+            [nft, "add", "rule", "inet", "infinityos", "input",
+             "iifname", INTERFACE, "counter", "accept"],
+            capture_output=True, text=True, timeout=6,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def start_edge():
+    if os.geteuid() != 0:
+        fail("Помощник LAN должен запускаться через pkexec")
+    ensure_dirs()
+    current = read_state()
+    if pid_running(current.get("pid")) and interface_exists():
+        fail("LAN уже запущена. Сначала остановите текущую сеть")
+    stop_edge(quiet=True)
+
+    try:
+        raw = sys.stdin.read()
+        data = json.loads(raw or "{}")
+    except (OSError, ValueError):
+        fail("Некорректный JSON конфигурации")
+    config = validate(data)
+
+    edge = edge_binary()
+    if not os.path.isfile(edge) or not os.access(edge, os.X_OK):
+        fail("n2n edge не найден. Установите пакет n2n")
+    tun = Path("/dev/net/tun")
+    if not tun.exists():
+        try:
+            subprocess.run(["modprobe", "tun"], capture_output=True, timeout=8)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if not tun.exists():
+        fail("Нет /dev/net/tun: ядро или контейнер не поддерживает TAP")
+
+    lines = [
+        f"-d={INTERFACE}",
+        f"-c={config['community']}",
+        f"-k={config['key']}",
+        f"-a={config['ip']}/24",
+        "-f",
+        f"-l={config['supernode']}",
+        f"-M={config['mtu']}",
+        "-E",
+        f"-I={config['name']}",
+    ]
+    CONFIG_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.chmod(CONFIG_FILE, 0o600)
+    log = open(LOG_FILE, "ab", buffering=0)
+    log.write(("\n=== Infinity LAN start %s ===\n" % time.strftime("%Y-%m-%d %H:%M:%S")).encode())
+    try:
+        proc = subprocess.Popen(
+            [edge, str(CONFIG_FILE)],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+    except OSError as exc:
+        fail(f"Не удалось запустить edge: {exc}")
+    finally:
+        log.close()
+
+    state = {
+        "pid": proc.pid,
+        "community": config["community"],
+        "ip": config["ip"],
+        "supernode": config["supernode"],
+        "name": config["name"],
+        "mtu": config["mtu"],
+        "interface": INTERFACE,
+        "started_at": int(time.time()),
+    }
+    write_state(state)
+    PID_FILE.write_text(str(proc.pid), encoding="utf-8")
+    os.chmod(PID_FILE, 0o600)
+
+    for _ in range(30):
+        if proc.poll() is not None:
+            break
+        if interface_exists() and interface_ip():
+            break
+        time.sleep(0.15)
+
+    if proc.poll() is not None or not interface_exists():
+        tail = ""
+        try:
+            tail = LOG_FILE.read_text(encoding="utf-8", errors="replace")[-1800:]
+        except OSError:
+            pass
+        stop_edge(quiet=True)
+        fail("n2n edge завершился при запуске" + (":\n" + tail.strip() if tail else ""))
+
+    allow_firewall()
+    payload = status_payload()
+    payload["ok"] = True
+    payload["available"] = True
+    payload["running"] = True
+    emit(payload)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="infinity-lan-helper")
+    parser.add_argument("command", choices=("start", "stop", "status"))
+    args = parser.parse_args(argv)
+    if args.command == "status":
+        emit(status_payload())
+    if args.command == "stop":
+        emit(stop_edge())
+    if args.command == "start":
+        start_edge()
+    fail("Неизвестная команда")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001 - helper must always answer JSON
+        try:
+            LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with LOG_FILE.open("a", encoding="utf-8") as fh:
+                fh.write("\nhelper failure: %s\n" % exc)
+        except OSError:
+            pass
+        fail("Внутренняя ошибка помощника LAN")

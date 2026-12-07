@@ -1,0 +1,8 @@
+#!/bin/sh
+# Pacman hook: route NVIDIA DKMS through dkms-make so ThinLTO kernels use
+# clang/ld.lld.  Runs before 70-dkms-install.hook.
+set -e
+for f in /usr/src/nvidia-*/dkms.conf; do
+    [ -f "$f" ] || continue
+    sed -i "s/'make' -j/'dkms-make' -j/" "$f"
+done

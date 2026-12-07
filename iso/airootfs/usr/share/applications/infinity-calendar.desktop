@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Календарь
+Name[ru]=Календарь
+Comment=События, задачи и напоминания Infinity OS
+Exec=infinity-open --app calendar
+Icon=infinity-calendar
+Terminal=false
+Categories=Utility;Office;Calendar;
+StartupWMClass=infinity-calendar
+Keywords=calendar;events;tasks;календарь;события;задачи;напоминания;

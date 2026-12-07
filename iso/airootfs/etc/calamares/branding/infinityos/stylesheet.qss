@@ -1,0 +1,1140 @@
+/* ============================================================
+   Infinity OS — оформление Calamares
+   ------------------------------------------------------------
+   Палитра и геометрия повторяют дизайн-систему оболочки:
+   фон #0b0f16, панели #121925, акцент #7c6cf5,
+   второй акцент #22d3ee, текст #e7ecf5.
+
+   ВАЖНО: альфа-канал задаём целым числом 0..255.
+   Проценты в rgba() часть сборок Qt не понимает, и тогда
+   Calamares откатывается на светлую палитру.
+   ============================================================ */
+
+* {
+    outline: none;
+}
+
+QWidget {
+    background-color: transparent;
+    color: #e7ecf5;
+    font-family: "DejaVu Sans", "Noto Sans", sans-serif;
+    font-size: 10pt;
+}
+
+QWidget:disabled {
+    color: #5f6b7d;
+}
+
+QMainWindow,
+#mainApp {
+    background-color: #080b11;
+    background-image: url(/etc/calamares/branding/infinityos/background.png);
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+QDialog,
+QMessageBox {
+    background-color: #0f141d;
+}
+
+QDialog QLabel,
+QMessageBox QLabel {
+    color: #e7ecf5;
+}
+
+QMessageBox QPushButton {
+    min-width: 84px;
+}
+
+#viewManager,
+#viewManagerStack,
+QStackedWidget {
+    background-color: transparent;
+}
+
+#viewManagerStack {
+    background-image: url(/etc/calamares/branding/infinityos/background.png);
+    background-position: top right;
+    background-repeat: no-repeat;
+}
+
+QScrollArea,
+QScrollArea > QWidget > QWidget {
+    background-color: transparent;
+    border: none;
+}
+
+/* ---------- текст ---------- */
+
+QLabel {
+    background-color: transparent;
+    color: #e7ecf5;
+}
+
+QLabel:disabled {
+    color: #5f6b7d;
+}
+
+QLabel[heading="true"] {
+    font-size: 15pt;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+/* ---------- кнопки ---------- */
+
+QPushButton {
+    background-color: #1a2230;
+    color: #e7ecf5;
+    border: 1px solid rgba(255, 255, 255, 26);
+    border-radius: 9px;
+    padding: 8px 16px;
+    min-height: 20px;
+}
+
+QPushButton:hover {
+    background-color: #222c3d;
+    border-color: rgba(255, 255, 255, 46);
+    color: #ffffff;
+}
+
+QPushButton:pressed {
+    background-color: #151c28;
+}
+
+QPushButton:focus {
+    border-color: #7c6cf5;
+}
+
+QPushButton:disabled {
+    background-color: #121821;
+    color: #556274;
+    border-color: rgba(255, 255, 255, 15);
+}
+
+QPushButton:default {
+    background-color: #7c6cf5;
+    border-color: #7c6cf5;
+    color: #ffffff;
+    font-weight: bold;
+}
+
+QPushButton:default:hover {
+    background-color: #8b7df7;
+    border-color: #8b7df7;
+}
+
+QPushButton:flat {
+    background-color: transparent;
+    border: none;
+}
+
+QToolButton {
+    background-color: transparent;
+    color: #a4b0c2;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 4px;
+}
+
+QToolButton:hover {
+    background-color: rgba(124, 108, 245, 40);
+    border-color: rgba(255, 255, 255, 20);
+    color: #ffffff;
+}
+
+QToolButton:pressed {
+    background-color: rgba(124, 108, 245, 70);
+}
+
+/* ---------- навигация Calamares ---------- */
+
+#view-button-next {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #8b5cf6, stop:0.48 #6366f1, stop:1 #22d3ee);
+    color: #ffffff;
+    border: none;
+    border-radius: 9px;
+    padding: 9px 24px;
+    min-width: 100px;
+    font-weight: bold;
+}
+
+#view-button-next:hover {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #9a70ff, stop:0.48 #7376ff, stop:1 #3ee3ff);
+}
+
+#view-button-next:pressed {
+    background-color: #5b54e8;
+}
+
+#view-button-next:disabled {
+    background-color: #232b3a;
+    color: #5f6b7d;
+}
+
+#view-button-back {
+    background-color: transparent;
+    border: 1px solid rgba(255, 255, 255, 31);
+    color: #a4b0c2;
+    border-radius: 9px;
+    padding: 9px 18px;
+}
+
+#view-button-back:hover {
+    background-color: rgba(255, 255, 255, 15);
+    border-color: rgba(255, 255, 255, 56);
+    color: #ffffff;
+}
+
+#view-button-back:pressed {
+    background-color: rgba(255, 255, 255, 26);
+}
+
+#view-button-cancel,
+#view-button-quit {
+    background-color: transparent;
+    border: none;
+    color: #7d8a9e;
+    padding: 9px 12px;
+}
+
+#view-button-cancel:hover,
+#view-button-quit:hover {
+    background-color: rgba(248, 113, 113, 31);
+    border-radius: 9px;
+    color: #f87171;
+}
+
+#aboutButton,
+#debugButton {
+    background-color: transparent;
+    border: none;
+    color: #7d8a9e;
+    padding: 6px 10px;
+}
+
+#aboutButton:hover,
+#debugButton:hover {
+    color: #ffffff;
+}
+
+/* ---------- поля ввода ---------- */
+
+QLineEdit,
+QTextEdit,
+QPlainTextEdit,
+QSpinBox,
+QDoubleSpinBox {
+    background-color: #121925;
+    color: #e7ecf5;
+    border: 1px solid rgba(255, 255, 255, 26);
+    border-radius: 9px;
+    padding: 7px 11px;
+    selection-background-color: #7c6cf5;
+    selection-color: #ffffff;
+}
+
+QLineEdit:hover,
+QTextEdit:hover,
+QPlainTextEdit:hover,
+QSpinBox:hover,
+QDoubleSpinBox:hover {
+    border-color: rgba(255, 255, 255, 46);
+}
+
+QLineEdit:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus,
+QSpinBox:focus,
+QDoubleSpinBox:focus {
+    border-color: #7c6cf5;
+    background-color: #151d2b;
+}
+
+QLineEdit:disabled,
+QTextEdit:disabled,
+QPlainTextEdit:disabled,
+QSpinBox:disabled,
+QDoubleSpinBox:disabled {
+    background-color: #0f141d;
+    color: #5f6b7d;
+    border-color: rgba(255, 255, 255, 15);
+}
+
+QLineEdit[readOnly="true"] {
+    background-color: #0f141d;
+    color: #a4b0c2;
+}
+
+QLineEdit[error="true"],
+QComboBox[error="true"] {
+    border-color: #f87171;
+    background-color: rgba(248, 113, 113, 20);
+}
+
+/* ---------- выпадающие списки ---------- */
+
+QComboBox {
+    background-color: #121925;
+    color: #e7ecf5;
+    border: 1px solid rgba(255, 255, 255, 26);
+    border-radius: 9px;
+    padding: 7px 32px 7px 11px;
+    min-height: 20px;
+}
+
+QComboBox:hover {
+    border-color: rgba(255, 255, 255, 46);
+}
+
+QComboBox:focus {
+    border-color: #7c6cf5;
+}
+
+QComboBox:disabled {
+    background-color: #0f141d;
+    color: #5f6b7d;
+    border-color: rgba(255, 255, 255, 15);
+}
+
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 26px;
+    border: none;
+    background-color: transparent;
+}
+
+QComboBox::down-arrow {
+    image: url(/etc/calamares/branding/infinityos/chevron-down.png);
+    width: 10px;
+    height: 6px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #121925;
+    color: #e7ecf5;
+    border: 1px solid rgba(255, 255, 255, 36);
+    border-radius: 9px;
+    padding: 4px;
+    outline: none;
+    selection-background-color: #2a2350;
+    selection-color: #ffffff;
+}
+
+QComboBox QAbstractItemView::item {
+    min-height: 26px;
+    padding: 3px 8px;
+    border-radius: 6px;
+}
+
+/* ---------- флажки и переключатели ---------- */
+
+QCheckBox,
+QRadioButton {
+    spacing: 9px;
+    color: #c3cddd;
+    background-color: transparent;
+}
+
+QCheckBox:disabled,
+QRadioButton:disabled {
+    color: #5f6b7d;
+}
+
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1px solid rgba(255, 255, 255, 56);
+    border-radius: 4px;
+    background-color: #121925;
+}
+
+QCheckBox::indicator:hover {
+    border-color: rgba(124, 108, 245, 204);
+}
+
+QCheckBox::indicator:checked {
+    background-color: #7c6cf5;
+    border-color: #7c6cf5;
+    image: url(/etc/calamares/branding/infinityos/check.png);
+}
+
+QCheckBox::indicator:disabled {
+    background-color: #0f141d;
+    border-color: rgba(255, 255, 255, 20);
+}
+
+QRadioButton::indicator {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 61);
+    border-radius: 9px;
+    background-color: #121925;
+}
+
+QRadioButton::indicator:hover {
+    border-color: #7c6cf5;
+}
+
+QRadioButton::indicator:checked {
+    border: 5px solid #7c6cf5;
+    background-color: #ffffff;
+}
+
+QRadioButton::indicator:disabled {
+    border-color: rgba(255, 255, 255, 20);
+    background-color: #0f141d;
+}
+
+/* ---------- группы, вкладки, разделители ---------- */
+
+QGroupBox {
+    background-color: rgba(20, 27, 39, 140);
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 12px;
+    margin-top: 16px;
+    padding: 16px 12px 12px 12px;
+    font-weight: bold;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 14px;
+    padding: 0 7px;
+    color: #a99fff;
+}
+
+QTabWidget::pane {
+    background-color: rgba(20, 27, 39, 115);
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 10px;
+    top: -1px;
+}
+
+QTabBar {
+    background-color: transparent;
+}
+
+QTabBar::tab {
+    background-color: transparent;
+    color: #8b98ab;
+    border: 1px solid transparent;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    padding: 8px 15px;
+    margin: 0 2px;
+}
+
+QTabBar::tab:hover {
+    background-color: rgba(124, 108, 245, 25);
+    color: #e7ecf5;
+}
+
+QTabBar::tab:selected {
+    background-color: rgba(124, 108, 245, 56);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 20);
+    border-bottom-color: rgba(124, 108, 245, 56);
+}
+
+QFrame[frameShape="4"],
+QFrame[frameShape="5"] {
+    background-color: rgba(255, 255, 255, 20);
+    border: none;
+    max-height: 1px;
+}
+
+/* ---------- списки и таблицы ---------- */
+
+QAbstractItemView {
+    background-color: #0f1621;
+    alternate-background-color: #121a26;
+    color: #d9e2ef;
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 9px;
+    outline: none;
+    selection-background-color: rgba(124, 108, 245, 76);
+    selection-color: #ffffff;
+}
+
+QAbstractItemView::item {
+    padding: 5px 7px;
+    border-radius: 6px;
+}
+
+QAbstractItemView::item:hover {
+    background-color: rgba(255, 255, 255, 13);
+}
+
+QAbstractItemView::item:selected {
+    background-color: rgba(124, 108, 245, 76);
+    color: #ffffff;
+}
+
+QHeaderView::section {
+    background-color: #141c29;
+    color: #8b98ab;
+    border: none;
+    border-right: 1px solid rgba(255, 255, 255, 15);
+    border-bottom: 1px solid rgba(255, 255, 255, 20);
+    padding: 6px 8px;
+    font-weight: bold;
+}
+
+QTableCornerButton::section {
+    background-color: #141c29;
+    border: none;
+}
+
+/* ---------- прокрутка ---------- */
+
+QScrollBar:vertical {
+    background-color: transparent;
+    width: 10px;
+    margin: 2px;
+}
+
+QScrollBar::handle:vertical {
+    background-color: rgba(255, 255, 255, 41);
+    min-height: 28px;
+    border-radius: 5px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: rgba(124, 108, 245, 153);
+}
+
+QScrollBar:horizontal {
+    background-color: transparent;
+    height: 10px;
+    margin: 2px;
+}
+
+QScrollBar::handle:horizontal {
+    background-color: rgba(255, 255, 255, 41);
+    min-width: 28px;
+    border-radius: 5px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background-color: rgba(124, 108, 245, 153);
+}
+
+QScrollBar::add-line,
+QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+    background-color: transparent;
+    border: none;
+}
+
+QScrollBar::add-page,
+QScrollBar::sub-page {
+    background-color: transparent;
+}
+
+/* ---------- прогресс ---------- */
+
+QProgressBar {
+    background-color: #151d2a;
+    border: none;
+    border-radius: 5px;
+    min-height: 10px;
+    text-align: center;
+    color: transparent;
+}
+
+QProgressBar::chunk {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #7c6cf5, stop:0.55 #6366f1, stop:1 #22d3ee);
+    border-radius: 5px;
+}
+
+#exec-progress {
+    min-height: 8px;
+    max-height: 8px;
+    border-radius: 4px;
+}
+
+#exec-message {
+    color: #8b98ab;
+    font-size: 9pt;
+}
+
+#slideshow {
+    background-color: #0b0f16;
+}
+
+QSlider::groove:horizontal {
+    height: 4px;
+    background-color: #1c2534;
+    border-radius: 2px;
+}
+
+QSlider::handle:horizontal {
+    width: 16px;
+    height: 16px;
+    margin: -6px 0;
+    border-radius: 8px;
+    background-color: #7c6cf5;
+}
+
+QSlider::sub-page:horizontal {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #7c6cf5, stop:1 #22d3ee);
+    border-radius: 2px;
+}
+
+/* ---------- подсказки, меню ---------- */
+
+QToolTip {
+    background-color: #1a2230;
+    color: #e7ecf5;
+    border: 1px solid rgba(255, 255, 255, 36);
+    border-radius: 7px;
+    padding: 6px 9px;
+}
+
+QMenu {
+    background-color: #121925;
+    color: #e7ecf5;
+    border: 1px solid rgba(255, 255, 255, 31);
+    border-radius: 9px;
+    padding: 6px;
+}
+
+QMenu::item {
+    padding: 7px 26px 7px 12px;
+    border-radius: 6px;
+}
+
+QMenu::item:selected {
+    background-color: rgba(124, 108, 245, 64);
+    color: #ffffff;
+}
+
+QMenu::separator {
+    height: 1px;
+    background-color: rgba(255, 255, 255, 20);
+    margin: 5px 8px;
+}
+
+QStatusBar {
+    background-color: transparent;
+    color: #6f7d92;
+}
+
+QStatusBar::item {
+    border: none;
+}
+
+/* ============================================================
+   Модули
+   ============================================================ */
+
+/* Добро пожаловать */
+WelcomePage {
+    background: transparent;
+}
+
+#mainText {
+    color: #ffffff;
+    /* В Calamares заголовок приходит как <h1>, поэтому базовый кегль
+       подобран так, чтобы h1 получался ~27px, как в демо. */
+    font-size: 10pt;
+    font-weight: bold;
+    qproperty-alignment: 'AlignLeft | AlignVCenter';
+}
+
+#languageWidget {
+    background-color: #121925;
+}
+
+#languageIcon {
+    background: transparent;
+}
+
+#donateButton,
+#supportButton,
+#knownIssuesButton,
+#releaseNotesButton {
+    background-color: transparent;
+    border: 1px solid rgba(255, 255, 255, 26);
+    color: #8b98ab;
+    padding: 6px 12px;
+}
+
+#donateButton:hover,
+#supportButton:hover,
+#knownIssuesButton:hover,
+#releaseNotesButton:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 13);
+}
+
+#requirementsChecker {
+    background-color: rgba(20, 27, 39, 140);
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 12px;
+    padding: 10px;
+}
+
+#resultsExplanation {
+    color: #a4b0c2;
+}
+
+#welcomeLogo {
+    background: transparent;
+}
+
+/* Язык и время */
+LocalePage {
+    background: transparent;
+}
+
+LocalePage QLabel {
+    color: #9aa7ba;
+}
+
+/* Клавиатура */
+Page_Keyboard {
+    background: transparent;
+}
+
+#layoutSelector,
+#variantSelector {
+    background-color: #0f1621;
+    border-radius: 9px;
+    padding: 4px;
+}
+
+#LE_TestKeyboard {
+    background-color: #121925;
+}
+
+/* ---------- диск ---------- */
+
+PartitionPage,
+ChoicePage {
+    background: transparent;
+}
+
+PartitionPage QLabel,
+ChoicePage QLabel {
+    color: #9aa7ba;
+}
+
+/* «Устройство хранения» и «Установить загрузчик на» */
+#label_2,
+#label_3,
+#m_drivesLabel {
+    color: #8b98ab;
+    font-size: 9pt;
+    padding-right: 4px;
+}
+
+/* Выбор диска: крупный селектор, как заголовок карточки в демо.
+   В ChoicePage список устройств — прямой потомок страницы, поэтому
+   селектор с «>» не задевает выпадающие списки внутри опций. */
+#deviceComboBox,
+#bootLoaderComboBox,
+ChoicePage > QComboBox {
+    background-color: #121925;
+    border: 1px solid rgba(255, 255, 255, 30);
+    border-radius: 11px;
+    min-width: 220px;
+    min-height: 28px;
+    padding: 8px 36px 8px 14px;
+    font-size: 10pt;
+    color: #e7ecf5;
+}
+
+#deviceComboBox:hover,
+#bootLoaderComboBox:hover,
+ChoicePage > QComboBox:hover {
+    border-color: rgba(124, 108, 245, 150);
+}
+
+#deviceComboBox:focus,
+#bootLoaderComboBox:focus,
+ChoicePage > QComboBox:focus {
+    border-color: #7c6cf5;
+}
+
+#bootInfoLabel,
+#deviceInfoLabel {
+    color: #8b98ab;
+}
+
+/* Полоса и подписи разделов рисуются вручную (KPMCore),
+   поэтому QSS может задать только фон и высоту. */
+#partitionBarsView,
+ChoicePage PartitionBarsView {
+    background-color: #0f1621;
+    min-height: 36px;
+    max-height: 36px;
+}
+
+/* Подписи разделов рисуются вручную и всегда чёрным текстом,
+   поэтому под ними нужна светлая подложка — иначе надписи не видны. */
+#partitionLabelsView,
+ChoicePage PartitionLabelsView {
+    background-color: #c3cddd;
+    min-height: 34px;
+    max-height: 34px;
+    border: none;
+}
+
+/* Таблица разделов */
+#partitionTreeView {
+    background-color: #0f1621;
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 12px;
+    padding: 4px 6px;
+    color: #d9e2ef;
+}
+
+#partitionTreeView::item {
+    padding: 8px 6px;
+    border-radius: 6px;
+}
+
+#partitionTreeView::item:hover {
+    background-color: rgba(255, 255, 255, 13);
+}
+
+#partitionTreeView::item:selected {
+    background-color: rgba(124, 108, 245, 82);
+    color: #ffffff;
+}
+
+#partitionTreeView QHeaderView::section {
+    background-color: #141c29;
+    color: #8b98ab;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 20);
+    padding: 9px 10px;
+    font-size: 9pt;
+    font-weight: bold;
+}
+
+/* Действия с разделами */
+#newPartitionTableButton {
+    background-color: transparent;
+    border: 1px solid rgba(255, 255, 255, 26);
+    color: #a4b0c2;
+    padding: 7px 14px;
+}
+
+#newPartitionTableButton:hover {
+    background-color: rgba(255, 255, 255, 13);
+    color: #ffffff;
+}
+
+#createButton {
+    background-color: #7c6cf5;
+    border: 1px solid #7c6cf5;
+    color: #ffffff;
+    font-weight: bold;
+    padding: 8px 22px;
+}
+
+#createButton:hover {
+    background-color: #8b7df7;
+    border-color: #8b7df7;
+}
+
+#createButton:pressed {
+    background-color: #6a5ae0;
+}
+
+#editButton {
+    background-color: #1a2230;
+    border: 1px solid rgba(255, 255, 255, 26);
+    color: #e7ecf5;
+    padding: 8px 18px;
+}
+
+#deleteButton {
+    background-color: transparent;
+    border: 1px solid rgba(248, 113, 113, 90);
+    color: #f87171;
+    padding: 8px 18px;
+}
+
+#deleteButton:hover {
+    background-color: rgba(248, 113, 113, 25);
+    border-color: rgba(248, 113, 113, 160);
+    color: #fca5a5;
+}
+
+#deleteButton:disabled {
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 15);
+    color: #556274;
+}
+
+/* LVM — второстепенные действия, без визуального шума */
+#lvmButtonPanel {
+    background: transparent;
+}
+
+#lvmButtonPanel QPushButton {
+    background-color: transparent;
+    border: 1px solid rgba(255, 255, 255, 18);
+    border-radius: 8px;
+    color: #8b98ab;
+    padding: 6px 12px;
+    font-size: 9pt;
+}
+
+#lvmButtonPanel QPushButton:hover {
+    background-color: rgba(255, 255, 255, 13);
+    color: #e7ecf5;
+}
+
+#revertButton {
+    background-color: transparent;
+    border: 1px solid rgba(255, 255, 255, 26);
+    color: #a4b0c2;
+    padding: 7px 14px;
+}
+
+#revertButton:hover {
+    background-color: rgba(255, 255, 255, 13);
+    color: #ffffff;
+}
+
+/* --- Варианты установки (ChoicePage) --- */
+#scrollAreaWidgetContents,
+#m_itemsScrollArea {
+    background: transparent;
+    border: none;
+}
+
+#m_messageLabel {
+    color: #c3cddd;
+    font-size: 10pt;
+}
+
+#m_selectLabel {
+    color: #8b98ab;
+    font-size: 10pt;
+}
+
+#m_reuseHomeCheckBox {
+    color: #a4b0c2;
+}
+
+#m_previewBeforeFrame,
+#m_previewAfterFrame {
+    background-color: rgba(20, 27, 39, 140);
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 10px;
+}
+
+#m_previewAfterLabel {
+    color: #a99fff;
+}
+
+/* Кнопки выбора раздела: PrettyRadioButton — обычный QWidget
+   без WA_StyledBackground, поэтому карточку нарисовать нельзя;
+   оформляем только детей — крупный акцентный переключатель и текст. */
+PrettyRadioButton {
+    background: transparent;
+    border: none;
+    margin: 4px 0;
+}
+
+PrettyRadioButton QLabel {
+    color: #d9e2ef;
+    font-size: 10.5pt;
+    padding: 2px 0;
+}
+
+PrettyRadioButton QLabel:hover {
+    color: #ffffff;
+}
+
+PrettyRadioButton QRadioButton {
+    color: #7c6cf5;
+    spacing: 12px;
+}
+
+PrettyRadioButton QRadioButton::indicator {
+    width: 18px;
+    height: 18px;
+    border: 2px solid rgba(255, 255, 255, 71);
+    border-radius: 10px;
+    background-color: #121925;
+}
+
+PrettyRadioButton QRadioButton::indicator:hover {
+    border-color: #7c6cf5;
+}
+
+PrettyRadioButton QRadioButton::indicator:checked {
+    border: 6px solid #7c6cf5;
+    background-color: #ffffff;
+}
+
+PrettyRadioButton QComboBox {
+    background-color: #121925;
+    border: 1px solid rgba(255, 255, 255, 26);
+    border-radius: 8px;
+    min-height: 20px;
+    padding: 5px 30px 5px 10px;
+}
+
+/* Пользователь */
+Page_UserSetup {
+    background: transparent;
+}
+
+#labelWhatIsYourName {
+    color: #ffffff;
+    font-size: 13pt;
+    font-weight: bold;
+}
+
+#labelFullName,
+#labelUsername,
+#labelHostname,
+#labelUserPassword,
+#labelChooseRootPassword,
+#labelRootPassword {
+    color: #a4b0c2;
+}
+
+#labelFullNameError,
+#labelUsernameError,
+#labelHostnameError,
+#labelUserPasswordError,
+#labelRootPasswordError {
+    color: #f87171;
+    font-size: 9pt;
+}
+
+#checkBoxRequireStrongPassword,
+#checkBoxDoAutoLogin,
+#checkBoxReusePassword {
+    color: #a4b0c2;
+}
+
+/* Сводка */
+#summaryStep {
+    background: transparent;
+}
+
+#summaryTitle {
+    color: #ffffff;
+    font-size: 12pt;
+    font-weight: bold;
+    padding-bottom: 4px;
+}
+
+#summaryItemTitle {
+    color: #a99fff;
+    font-size: 10pt;
+    font-weight: bold;
+    padding-top: 8px;
+    padding-bottom: 2px;
+}
+
+#summaryItemBody {
+    background-color: rgba(20, 27, 39, 166);
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: #c3cddd;
+}
+
+/* Установка: слайдшоу на всю область, без рамки-карточки */
+#slideshow,
+#slideshow QTabWidget {
+    background: transparent;
+    border: none;
+}
+
+#slideshow QTabWidget::pane {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+}
+
+#exec-progress {
+    background-color: #141b27;
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 6px;
+    min-height: 12px;
+    max-height: 12px;
+    color: #c7d1e0;
+    font-size: 8pt;
+}
+
+#exec-progress::chunk {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                                      stop:0 #8b5cf6, stop:0.55 #6366f1, stop:1 #22d3ee);
+    border-radius: 6px;
+}
+
+#exec-message {
+    color: #8b98ab;
+    font-size: 9pt;
+    padding-top: 6px;
+}
+
+QToolBar {
+    background: transparent;
+    border: none;
+    spacing: 4px;
+}
+
+QToolBar QToolButton {
+    background-color: #141b27;
+    border: 1px solid #232d3d;
+    border-radius: 8px;
+    color: #8b98ab;
+    padding: 4px 10px;
+}
+
+QToolBar QToolButton:hover {
+    background-color: #1a2230;
+    color: #e7ecf5;
+}
+
+/* Готово */
+FinishedPage {
+    background: transparent;
+}
+
+FinishedPage #mainText {
+    font-size: 10pt;
+    color: #ffffff;
+    qproperty-alignment: 'AlignHCenter | AlignVCenter';
+}
+
+#restartCheckBox {
+    color: #c3cddd;
+}
+
+/* Экран выполнения */
+ExecutionViewStep {
+    background: #0b0f16;
+}
+
+/* Окно отладки */
+#DebugWindow {
+    background-color: #0f141d;
+}
+
+QPlainTextEdit#debugOutput {
+    background-color: #060a10;
+    font-family: "DejaVu Sans Mono";
+    font-size: 9pt;
+}

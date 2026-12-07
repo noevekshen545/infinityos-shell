@@ -1,0 +1,7 @@
+#!/bin/sh
+# 0, если система загружена с ISO Infinity OS (live-сессия), иначе 1.
+# /run/archiso/bootmnt появляется с гонкой относительно старта Hyprland,
+# поэтому главный признак — параметр ядра, который ставит archiso-syslinux.
+grep -qa 'archisobasedir=' /proc/cmdline && exit 0
+[ -d /run/archiso/bootmnt ] && exit 0
+exit 1

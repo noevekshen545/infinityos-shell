@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Снимки системы — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/apps/app.css">
+<style>
+  .snap-content { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .snap-scroll { flex: 1; overflow-y: auto; padding: 16px 20px 24px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat-card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 14px; min-width: 0;
+  }
+  .stat-card .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--text3); }
+  .stat-card .value { font-size: 20px; font-weight: 700; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat-card .sub { font-size: 10.5px; color: var(--text3); margin-top: 2px; }
+  .bar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 12px;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  }
+  .bar .grow { flex: 1; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 600; border: 1px solid var(--border); color: var(--text2);
+    background: var(--bg3); white-space: nowrap;
+  }
+  .badge.green { color: var(--green); border-color: var(--green); background: var(--green-light); }
+  .badge.yellow { color: var(--yellow); border-color: var(--yellow); background: var(--yellow-light); }
+  .snap-list { display: flex; flex-direction: column; gap: 8px; }
+  .snap-item {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+    transition: var(--tr);
+  }
+  .snap-item:hover { border-color: var(--border2); background: var(--bg3); }
+  .snap-ico {
+    width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent-light); color: var(--accent); font-size: 17px;
+  }
+  .snap-main { flex: 1; min-width: 0; }
+  .snap-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .snap-sub { font-size: 10.5px; color: var(--text3); margin-top: 2px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .snap-acts { display: flex; gap: 6px; flex-shrink: 0; }
+  .snap-acts .btn { padding: 5px 9px; font-size: 11px; }
+  .empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 60px 20px; color: var(--text3); text-align: center;
+  }
+  .empty .big { font-size: 40px; opacity: .35; }
+  .empty h3 { color: var(--text2); font-size: 15px; font-weight: 600; }
+  .empty p { font-size: 12px; max-width: 420px; line-height: 1.55; }
+  .source-list { display: flex; flex-direction: column; gap: 5px; }
+  .source-row { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: var(--text3); }
+  .source-row .name { color: var(--text2); font-weight: 600; }
+  .source-row .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; z-index: 200; padding: 20px;
+  }
+  .modal-mask.open { display: flex; }
+  .modal-card {
+    width: min(460px, 94vw); background: var(--bg2); border: 1px solid var(--border2);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: 20px;
+  }
+  .modal-card h3 { font-size: 16px; margin-bottom: 6px; }
+  .modal-card p { font-size: 12px; color: var(--text2); line-height: 1.55; margin-bottom: 14px; }
+  .modal-card .field { width: 100%; margin-bottom: 10px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .warn {
+    background: var(--yellow-light); border: 1px solid var(--yellow); color: var(--text);
+    border-radius: var(--radius-sm); padding: 9px 11px; font-size: 11.5px; line-height: 1.5; margin-bottom: 10px;
+  }
+  .logbox {
+    background: #0c1016; color: #c9d4e3; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 10px 12px; font: 11px/1.55 ui-monospace, "DejaVu Sans Mono", monospace;
+    max-height: 52vh; overflow: auto; white-space: pre-wrap;
+  }
+  .spin { animation: spin 1s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 860px) {
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .snap-item { flex-wrap: wrap; }
+    .snap-acts { width: 100%; justify-content: flex-end; }
+  }
+</style>
+<script src="/static/js/i18n.js"></script>
+<link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<header class="appbar">
+  <div class="brand">
+    <span class="mark">∞</span>
+    <div class="names"><span class="t">Снимки системы</span><span class="s">Infinity OS · Timeshift / локальные архивы</span></div>
+  </div>
+  <div class="spacer"></div>
+  <span class="status" id="backendStatus"><span class="dot"></span><span id="backendText">проверка…</span></span>
+  <button class="icon-btn" id="logBtn" title="Журнал"></button>
+  <button class="icon-btn" id="refreshBtn" title="Обновить"></button>
+  <button class="icon-btn" id="themeBtn" title="Сменить тему"></button>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <button class="btn primary" id="createBtn" style="margin-bottom:10px"></button>
+    <div class="section-label">Хранилище</div>
+    <div id="storageCard" style="font-size:11px;color:var(--text3);line-height:1.6;padding:0 4px 10px"></div>
+    <div class="section-label">Что сохраняется</div>
+    <div class="source-list" id="sourceList"></div>
+  </aside>
+
+  <section class="snap-content">
+    <div class="snap-scroll">
+      <div class="stats" id="stats"></div>
+      <div class="bar">
+        <span class="badge" id="backendBadge"></span>
+        <span class="grow"></span>
+        <span style="font-size:10.5px;color:var(--text3)" id="updatedAt"></span>
+        <button class="btn" id="refreshBtn2" style="padding:5px 9px;font-size:11px"></button>
+      </div>
+      <div class="snap-list" id="list"></div>
+    </div>
+  </section>
+</div>
+
+<div class="modal-mask" id="createModal">
+  <div class="modal-card">
+    <h3>Новый снимок</h3>
+    <p id="createHint">Сохранит конфигурацию оболочки и системных каталогов. Снимок можно восстановить или удалить позже.</p>
+    <input class="field" id="commentInput" maxlength="120" placeholder="Комментарий (необязательно)">
+    <div class="modal-actions">
+      <button class="btn" id="createCancel">Отмена</button>
+      <button class="btn primary" id="createConfirm">Создать</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="actionModal">
+  <div class="modal-card">
+    <h3 id="actionTitle">Подтверждение</h3>
+    <p id="actionText"></p>
+    <div class="warn" id="actionWarn" style="display:none"></div>
+    <div class="modal-actions">
+      <button class="btn" id="actionCancel">Отмена</button>
+      <button class="btn danger" id="actionConfirm">Подтвердить</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="logModal">
+  <div class="modal-card" style="width:min(720px,94vw)">
+    <h3>Журнал снимков</h3>
+    <div class="logbox" id="logBox">Загрузка…</div>
+    <div class="modal-actions">
+      <button class="btn" id="logClose">Закрыть</button>
+      <button class="btn" id="logRefresh">Обновить</button>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+(function () {
+  let state = { backend: 'local', snapshots: [], total_size: 0 };
+  let status = { sources: [] };
+  let busy = false;
+  let pending = null;
+
+  const listEl = $('#list');
+  const statsEl = $('#stats');
+
+  $('#themeBtn').innerHTML = ico('palette');
+  $('#logBtn').innerHTML = ico('info');
+  $('#refreshBtn').innerHTML = ico('refresh');
+  $('#refreshBtn2').innerHTML = ico('refresh') + ' Обновить';
+  $('#createBtn').innerHTML = ico('plus') + ' Создать снимок';
+
+  function fmtBytes(bytes) {
+    bytes = Number(bytes) || 0;
+    if (bytes < 1024) return bytes + ' Б';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' КБ';
+    if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + ' МБ';
+    return (bytes / 1073741824).toFixed(2) + ' ГБ';
+  }
+
+  function fmtDate(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts * 1000);
+    return d.toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  function ago(ts) {
+    if (!ts) return '';
+    const diff = Math.max(0, Date.now() / 1000 - ts);
+    if (diff < 60) return 'только что';
+    if (diff < 3600) return Math.floor(diff / 60) + ' мин назад';
+    if (diff < 86400) return Math.floor(diff / 3600) + ' ч назад';
+    return Math.floor(diff / 86400) + ' дн назад';
+  }
+
+  function renderStatus() {
+    const isTs = state.backend === 'timeshift';
+    const dot = $('#backendStatus .dot');
+    dot.className = 'dot ' + (isTs ? 'on' : 'busy');
+    $('#backendText').textContent = isTs ? 'Timeshift' : 'Локальный backend';
+    $('#backendBadge').className = 'badge ' + (isTs ? 'green' : 'yellow');
+    $('#backendBadge').textContent = isTs ? 'Timeshift (rsync/BTRFS)' : 'Локальные архивы';
+    $('#createHint').textContent = isTs
+      ? 'Снимок будет создан через Timeshift. Восстановление затронет системные файлы — используйте с осторожностью.'
+      : 'Сохранит конфигурацию оболочки и найденные каталоги настроек в локальный tar.gz. Восстановление перезапишет текущие настройки.';
+    const storage = isTs
+      ? 'Снимки хранит Timeshift. Управление — через систему.'
+      : 'Каталог: <span style="color:var(--text2);word-break:break-all">' + esc(localStorage.getItem('infinity_snap_dir') || '~/.local/share/infinityos/snapshots') + '</span>';
+    $('#storageCard').innerHTML = storage;
+  }
+
+  function renderSources() {
+    const box = $('#sourceList');
+    const sources = status.sources || [];
+    if (!sources.length) {
+      box.innerHTML = '<div class="source-row">Нет доступных каталогов</div>';
+      return;
+    }
+    box.innerHTML = sources.map(s =>
+      '<div class="source-row" title="' + esc(s.path) + '">' +
+      '<span class="name">' + esc(s.label) + '</span>' +
+      '<span class="path">' + esc(s.path) + '</span></div>'
+    ).join('');
+  }
+
+  function renderStats() {
+    const items = state.snapshots || [];
+    const last = items.length ? items[0] : null;
+    const backend = state.backend === 'timeshift' ? 'Timeshift' : 'Локальный';
+    statsEl.innerHTML = [
+      ['Снимков', String(items.length), 'в хранилище'],
+      ['Объём', fmtBytes(state.total_size), backend + ' backend'],
+      ['Последний', last ? ago(last.created) : '—', last ? fmtDate(last.created) : 'ещё нет снимков'],
+      ['Источников', String((status.sources || []).length), 'каталогов конфигурации']
+    ].map(([label, value, sub]) =>
+      '<div class="stat-card"><div class="label">' + esc(label) + '</div>' +
+      '<div class="value">' + esc(value) + '</div><div class="sub">' + esc(sub) + '</div></div>'
+    ).join('');
+  }
+
+  function renderList() {
+    const items = state.snapshots || [];
+    if (!items.length) {
+      listEl.innerHTML = '<div class="empty"><div class="big">∞</div>' +
+        '<h3>Снимков пока нет</h3>' +
+        '<p>Создайте первый снимок, чтобы сохранить текущую конфигурацию оболочки и настройки. ' +
+        'Восстановление вернёт файлы к состоянию на момент снимка.</p></div>';
+      return;
+    }
+    listEl.innerHTML = items.map(s => {
+      const isTs = s.backend === 'timeshift';
+      return '<div class="snap-item" data-id="' + esc(s.id) + '">' +
+        '<div class="snap-ico">' + (isTs ? ico('database') : ico('layers')) + '</div>' +
+        '<div class="snap-main">' +
+        '<div class="snap-title">' + esc(s.comment || s.name || s.id) + '</div>' +
+        '<div class="snap-sub"><span>' + ico('clock') + ' ' + esc(fmtDate(s.created)) + '</span>' +
+        (s.size ? '<span>' + fmtBytes(s.size) + '</span>' : '') +
+        '<span>' + (isTs ? 'Timeshift' : 'локальный') + '</span>' +
+        (s.tags ? '<span>теги: ' + esc(s.tags) + '</span>' : '') +
+        '</div></div>' +
+        '<div class="snap-acts">' +
+        '<button class="btn" data-act="restore" title="Восстановить">' + ico('restart') + ' Восстановить</button>' +
+        '<button class="btn danger" data-act="delete" title="Удалить">' + ico('trash') + '</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  async function load() {
+    try {
+      const [snaps, st] = await Promise.all([api('/api/snapshots'), api('/api/snapshots/status')]);
+      state = snaps;
+      status = st;
+      renderStatus();
+      renderSources();
+      renderStats();
+      renderList();
+      $('#updatedAt').textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
+    } catch (e) {
+      toast('Не удалось загрузить снимки: ' + e.message);
+    }
+  }
+
+  function setBusy(value) {
+    busy = value;
+    $('#createBtn').disabled = value;
+    $('#refreshBtn').classList.toggle('spin', value);
+    if (!value) $('#createBtn').innerHTML = ico('plus') + ' Создать снимок';
+  }
+
+  async function waitJob(label) {
+    const btn = $('#createBtn');
+    for (;;) {
+      const job = await api('/api/snapshots/job');
+      const pct = Math.max(0, Math.min(100, Number(job.percent) || 0));
+      if (busy) {
+        btn.innerHTML = ico('refresh') + ' ' +
+          esc(job.phase || label) + ' · ' + pct + '%';
+      }
+      if (!job.active) return job;
+      await new Promise(r => setTimeout(r, 350));
+    }
+  }
+
+  async function create() {
+    const comment = $('#commentInput').value.trim();
+    closeModal('createModal');
+    setBusy(true);
+    try {
+      const res = await postJson('/api/snapshots/create', { comment, async: true });
+      if (!res.ok) throw new Error(res.error || 'Не удалось создать снимок');
+      const job = res.job ? await waitJob('Создание снимка') : null;
+      if (job && job.error) throw new Error(job.error);
+      toast('Снимок создан');
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    } finally {
+      setBusy(false);
+      await load();
+    }
+  }
+
+  function askAction(title, text, warn, confirmText, run) {
+    $('#actionTitle').textContent = title;
+    $('#actionText').textContent = text;
+    $('#actionWarn').textContent = warn || '';
+    $('#actionWarn').style.display = warn ? 'block' : 'none';
+    $('#actionConfirm').textContent = confirmText;
+    pending = run;
+    openModal('actionModal');
+  }
+
+  async function restore(id) {
+    askAction('Восстановить снимок?',
+      'Настройки будут возвращены к состоянию снимка ' + fmtDate((state.snapshots.find(s => s.id === id) || {}).created) + '.',
+      'Текущие файлы конфигурации будут перезаписаны. Рекомендуется сначала создать свежий снимок.',
+      'Восстановить',
+      async () => {
+        setBusy(true);
+        try {
+          const res = await postJson('/api/snapshots/restore', { id, async: true });
+          if (!res.ok) throw new Error(res.error || 'Ошибка восстановления');
+          const job = res.job ? await waitJob('Восстановление') : null;
+          if (job && job.error) throw new Error(job.error);
+          toast('Снимок восстановлен');
+        } catch (e) {
+          toast('Ошибка: ' + e.message);
+        } finally {
+          setBusy(false);
+          await load();
+        }
+      });
+  }
+
+  async function remove(id) {
+    const snap = state.snapshots.find(s => s.id === id) || {};
+    askAction('Удалить снимок?',
+      'Снимок «' + (snap.comment || id) + '» будет удалён без возможности восстановления.',
+      '', 'Удалить',
+      async () => {
+        setBusy(true);
+        try {
+          const res = await postJson('/api/snapshots/delete', { id });
+          if (!res.ok) throw new Error(res.error || 'Ошибка удаления');
+          toast('Снимок удалён');
+        } catch (e) {
+          toast('Ошибка: ' + e.message);
+        } finally {
+          setBusy(false);
+          await load();
+        }
+      });
+  }
+
+  async function openLog() {
+    openModal('logModal');
+    $('#logBox').textContent = 'Загрузка…';
+    try {
+      const data = await api('/api/snapshots/log?limit=200');
+      const lines = data.lines || [];
+      $('#logBox').textContent = lines.length ? lines.join('\n') : 'Журнал пуст.';
+      $('#logBox').scrollTop = $('#logBox').scrollHeight;
+    } catch (e) {
+      $('#logBox').textContent = 'Ошибка: ' + e.message;
+    }
+  }
+
+  function openModal(id) { document.getElementById(id).classList.add('open'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  $('#createBtn').addEventListener('click', () => {
+    if (busy) return;
+    $('#commentInput').value = '';
+    openModal('createModal');
+    setTimeout(() => $('#commentInput').focus(), 60);
+  });
+  $('#createCancel').addEventListener('click', () => closeModal('createModal'));
+  $('#createConfirm').addEventListener('click', create);
+  $('#commentInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); create(); }
+    if (e.key === 'Escape') closeModal('createModal');
+  });
+
+  $('#actionCancel').addEventListener('click', () => { pending = null; closeModal('actionModal'); });
+  $('#actionConfirm').addEventListener('click', async () => {
+    const run = pending;
+    pending = null;
+    closeModal('actionModal');
+    if (run) await run();
+  });
+
+  $('#logBtn').addEventListener('click', openLog);
+  $('#logClose').addEventListener('click', () => closeModal('logModal'));
+  $('#logRefresh').addEventListener('click', openLog);
+  $('#refreshBtn').addEventListener('click', () => { if (!busy) load(); });
+  $('#refreshBtn2').addEventListener('click', () => { if (!busy) load(); });
+
+  listEl.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const item = btn.closest('.snap-item');
+    if (!item) return;
+    const id = item.dataset.id;
+    if (btn.dataset.act === 'restore') restore(id);
+    if (btn.dataset.act === 'delete') remove(id);
+  });
+
+  document.querySelectorAll('.modal-mask').forEach(mask => {
+    mask.addEventListener('click', e => {
+      if (e.target === mask) {
+        mask.classList.remove('open');
+        pending = null;
+      }
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-mask.open').forEach(m => m.classList.remove('open'));
+      pending = null;
+    }
+  });
+
+  (async function main() {
+    await initTheme();
+    await load();
+  })().catch(() => {});
+})();
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

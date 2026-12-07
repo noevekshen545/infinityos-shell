@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-infinity-zim">
+    <comment>ZIM archive</comment>
+    <comment xml:lang="ru">Архив ZIM</comment>
+    <glob pattern="*.zim"/>
+    <magic priority="50">
+      <match value="ZIM\x04" type="string" offset="0"/>
+    </magic>
+    <icon name="infinity-zim"/>
+  </mime-type>
+  <mime-type type="application/x-infinity-webapp">
+    <comment>Infinity OS web application archive</comment>
+    <comment xml:lang="ru">Архив веб-приложения Infinity OS</comment>
+    <glob pattern="*.infinityapp"/>
+  </mime-type>
+</mime-info>

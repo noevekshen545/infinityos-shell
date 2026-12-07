@@ -1,0 +1,1717 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Infinity Menu</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+  html, body { background: transparent !important; overflow: hidden; }
+  body { height: 100vh; }
+  /* Стабильная отрисовка на llvmpipe: без CSS-переходов и анимаций. */
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .menu {
+    height: 100%; display: grid; grid-template-columns: 1fr 262px;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+    /* Фон, рамку и настоящее скругление рисует GTK (ui.py, .infinity-surface):
+       непрозрачный WebView может рисовать только прямоугольник.
+       Заливка var(--bg2) страхует от рассинхрона: при смене темы меню больше
+       не показывает светлую GTK-поверхность под тёмными «Полночными»
+       стилями. grid-template-rows обязателен: иначе единственная строка
+       растягивается по содержимому (57 приложений), .view перестаёт быть
+       скроллом, и список обрезается по нижнему краю без полосы прокрутки. */
+    background: var(--bg2);
+  }
+  .menu.full { grid-template-columns: 1fr 330px; }
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 18px 12px; }
+  .menu.full .main { padding: 22px 26px 16px; }
+  /* Свой HTML из custom/menu.html: не ломает flex-колонку, пока пуст. */
+  #infinityCustomMenu:empty { display: none; }
+  .searchrow { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .search {
+    flex: 1; display: flex; align-items: center; gap: 9px;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 11px; padding: 0 13px; height: 42px;
+    transition: var(--tr);
+  }
+  .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-light); }
+  .search .i { font-size: 16px; color: var(--text3); }
+  .search input { flex: 1; background: none; border: none; font-size: 13.5px; }
+  /* Убираем нативную рамку фокуса WebKit: внутри .search она рисовалась
+     поверх скруглённой подложки и выглядела как двойная некрасивая обводка.
+     Фокус показывает сам .search:focus-within — мягким кольцом accent-light. */
+  .search input:focus,
+  .search input:focus-visible { outline: none; box-shadow: none; }
+  .search input::placeholder { color: var(--text3); }
+  .search kbd {
+    font-family: var(--font-mono); font-size: 10px; color: var(--text3);
+    border: 1px solid var(--border2); border-radius: 5px; padding: 1px 5px;
+  }
+  .tool {
+    width: 42px; height: 42px; flex-shrink: 0; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--bg3); color: var(--text2);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; transition: var(--tr);
+  }
+  .tool:hover { border-color: var(--accent); color: var(--accent); }
+  .tool.active { background: var(--accent-light); border-color: var(--accent); color: var(--accent); }
+
+  .view { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow-y: auto; padding-right: 4px; }
+  .view::-webkit-scrollbar { width: 8px; }
+  .view::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 8px; }
+  .sect {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 2px 0 9px; flex-shrink: 0; gap: 8px;
+  }
+  .sect-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+  .sect-title .i { color: var(--text3); margin-right: 5px; }
+  .sect-note { font-size: 11px; color: var(--text3); }
+  .sect-link { font-size: 11.5px; color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
+  .sect-link:hover { text-decoration: underline; }
+  .sect-actions { display: flex; align-items: center; gap: 10px; }
+
+  .pinned {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px;
+    margin-bottom: 14px; flex-shrink: 0;
+  }
+  .menu.full .pinned { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .tile {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 9px 4px 7px; border-radius: 11px; transition: var(--tr);
+    min-width: 0;
+    -webkit-user-drag: element; user-select: none;
+    /* 3.5: плитки ниже видимой области не раскладываются, пока не нужны.
+       Размер-заглушка совпадает с реальной высотой, скролл не прыгает. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 84px;
+  }
+  .tile:hover { background: var(--hover); transform: translateY(-2px); }
+  .menu.full .tile { padding: 12px 6px; gap: 8px; }
+  .tile-ico {
+    width: 42px; height: 42px; border-radius: 12px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg3); box-shadow: 0 2px 10px rgba(0,0,0,.2);
+    flex-shrink: 0;
+  }
+  .menu.full .tile-ico { width: 48px; height: 48px; border-radius: 14px; }
+  .tile-ico img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+  .tile-ico.collage { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1px; padding: 3px; }
+  .tile-ico.collage img { padding: 0; border-radius: 4px; }
+  .tile-ico.collage .empty { display: flex; align-items: center; justify-content: center; color: var(--text3); font-size: 16px; }
+  .tile-name {
+    font-size: 10.5px; color: var(--text2); max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .menu.full .tile-name { font-size: 12px; }
+  .tile.dragging, .row.dragging { opacity: .45; }
+  .tile.drag-over, .row.drag-over {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .tile.drag-over .tile-ico { transform: scale(1.06); }
+
+  /* ── Папки приложений ─────────────────────────────────────────────── */
+  .folders {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    margin-bottom: 14px; flex-shrink: 0;
+  }
+  .menu.full .folders { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .folder-item {
+    position: relative; display: flex; align-items: center; gap: 9px;
+    padding: 10px 11px; border-radius: 12px; cursor: pointer;
+    background: color-mix(in srgb, var(--bg3) 68%, transparent);
+    border: 1px solid var(--border); transition: var(--tr); min-width: 0;
+  }
+  .folder-item:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .folder-icons { display: flex; gap: 4px; flex-wrap: wrap; flex-shrink: 0; max-width: 62px; }
+  .folder-icons .mini-icon {
+    width: 22px; height: 22px; border-radius: 5px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg3); font-size: 11px; color: var(--text3);
+    box-shadow: 0 1px 4px rgba(0,0,0,.15);
+  }
+  .folder-icons .mini-icon img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }
+  .folder-meta { min-width: 0; display: flex; flex-direction: column; }
+  .folder-name { font-size: 12px; font-weight: 600; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder-count { font-size: 9.5px; color: var(--text3); margin-top: 2px; }
+  .folder-actions { position: absolute; top: 5px; right: 5px; display: none; gap: 3px; }
+  .folder-item:hover .folder-actions { display: flex; }
+  .folder-action {
+    width: 18px; height: 18px; border-radius: 50%; border: none; cursor: pointer;
+    font-size: 9px; display: flex; align-items: center; justify-content: center;
+    color: #fff; padding: 0;
+  }
+  .folder-action.rename { background: var(--accent); }
+  .folder-action.delete { background: var(--red); }
+  .folder-action:hover { filter: brightness(1.12); }
+  .folder-create {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 11px; border-radius: 12px; cursor: pointer;
+    border: 1px dashed var(--border2); background: transparent;
+    color: var(--text2); font-size: 11.5px; transition: var(--tr);
+  }
+  .folder-create:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  body.dragging .folder-item, body.dragging .folder-create {
+    border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 8px 22px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  body.dragging .folder-item .folder-name { color: var(--accent); }
+  .folder-item.drag-over, .folder-create.drag-over {
+    border-color: var(--accent) !important;
+    background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent) !important;
+    transform: translateY(-2px) scale(1.01);
+  }
+
+  /* ── Список всех приложений ───────────────────────────────────────── */
+  .all {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px;
+    min-height: 0; padding-right: 2px; align-content: start;
+  }
+  .menu.full .all { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 14px; }
+  .row {
+    display: flex; align-items: center; gap: 10px; padding: 7px 9px;
+    border-radius: 9px; text-align: left; transition: background .15s; min-width: 0;
+    position: relative;
+    -webkit-user-drag: element; user-select: none;
+    /* 3.5: длинный список результатов поиска рисуется по мере прокрутки. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 46px;
+  }
+  .row:hover, .row:focus-visible { background: var(--hover); outline: none; }
+  .row-ico {
+    width: 32px; height: 32px; border-radius: 9px; overflow: hidden;
+    background: var(--bg3); display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .row-ico img { width: 100%; height: 100%; object-fit: contain; padding: 5px; }
+  .row-info { min-width: 0; display: flex; flex-direction: column; }
+  .row-title { font-size: 12px; font-weight: 500; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-desc { font-size: 10px; color: var(--text3);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .drag-dot {
+    margin-left: auto; color: var(--text3); opacity: 0; font-size: 11px;
+    transition: var(--tr); flex-shrink: 0;
+  }
+  .row:hover .drag-dot { opacity: .6; }
+  .row.ext .row-desc { color: var(--accent); }
+  .empty-note { grid-column: 1 / -1; padding: 24px 8px; text-align: center;
+    color: var(--text3); font-size: 12px; }
+
+  /* ── Всплывающая карточка папки ───────────────────────────────────── */
+  .folder-popup {
+    position: fixed; z-index: 100004; display: flex; flex-direction: column;
+    min-width: 300px; max-width: min(460px, calc(100vw - 24px));
+    max-height: min(62vh, 520px); padding: 16px;
+    background: color-mix(in srgb, var(--bg2) 96%, transparent);
+    border: 1px solid var(--glass-border); border-radius: 16px;
+    box-shadow: 0 24px 70px rgba(0,0,0,.55);
+    animation: popupFadeIn .16s cubic-bezier(.2,.8,.2,1);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  @keyframes popupFadeIn { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
+  .folder-popup.drag-over {
+    border-color: var(--accent);
+    box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  .folder-popup-header {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+    padding-bottom: 11px; border-bottom: 1px solid var(--border);
+  }
+  .folder-popup-header h3 {
+    flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 700;
+    color: var(--text); display: flex; align-items: center; gap: 8px;
+  }
+  .folder-popup-header h3 .i { color: var(--accent); }
+  .folder-popup-count {
+    font-size: 11px; font-weight: 600; color: var(--text2);
+    background: var(--bg3); padding: 2px 8px; border-radius: 6px;
+  }
+  .folder-popup-close {
+    width: 28px; height: 28px; border-radius: 8px; border: none; cursor: pointer;
+    background: var(--bg3); color: var(--text2); display: flex; align-items: center;
+    justify-content: center; font-size: 13px; transition: var(--tr);
+  }
+  .folder-popup-close:hover { background: var(--red); color: #fff; }
+  .folder-apps-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    overflow-y: auto; min-height: 0; padding: 2px;
+  }
+  .folder-app-item {
+    position: relative; display: flex; flex-direction: column; align-items: center;
+    padding: 9px 5px; border-radius: 10px; cursor: pointer; transition: background .15s;
+    -webkit-user-drag: element; user-select: none;
+  }
+  .folder-app-item:hover { background: var(--hover); }
+  .folder-app-item.dragging { opacity: .45; }
+  .folder-app-icon {
+    width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center;
+    justify-content: center; margin-bottom: 5px; overflow: hidden; background: var(--bg3);
+    box-shadow: 0 2px 8px rgba(0,0,0,.15);
+  }
+  .folder-app-icon img { width: 100%; height: 100%; object-fit: contain; padding: 5px; }
+  .folder-app-name { font-size: 10px; color: var(--text); text-align: center;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .folder-app-remove {
+    position: absolute; top: 2px; right: 2px; width: 17px; height: 17px; padding: 0;
+    border: none; border-radius: 50%; cursor: pointer; font-size: 9px;
+    background: var(--bg3); color: var(--text2); display: none;
+    align-items: center; justify-content: center;
+  }
+  .folder-app-item:hover .folder-app-remove { display: flex; }
+  .folder-app-remove:hover { background: var(--red); color: #fff; }
+  .folder-drop-hint {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 26px 14px; border: 1px dashed var(--border2); border-radius: 10px;
+    color: var(--text2); font-size: 11.5px; text-align: center;
+  }
+  .folder-drop-hint .i { font-size: 20px; opacity: .6; }
+  .folder-popup-dropbar {
+    display: none; align-items: center; justify-content: center; gap: 7px;
+    margin-top: 11px; padding: 8px 11px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; color: var(--accent);
+    background: var(--accent-light); border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  body.dragging .folder-popup-dropbar { display: flex; }
+  body.dragging .folder-popup { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+  /* ── Боковая панель ───────────────────────────────────────────────── */
+  .side {
+    border-left: 1px solid var(--glass-border);
+    /* Сплошной bg2: полоса справа от WebView (отступ под скругление) должна
+       совпадать по цвету с панелью, иначе у правого края видна полоса. */
+    background: var(--bg2);
+    padding: 16px 14px 12px; display: flex; flex-direction: column; gap: 12px;
+    min-height: 0;
+  }
+  .side-clock { font-size: 30px; font-weight: 700; letter-spacing: -1px;
+    font-variant-numeric: tabular-nums; line-height: 1.05; }
+  .side-date { font-size: 11.5px; color: var(--text2); text-transform: capitalize; margin-top: 3px; }
+  .side-user { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px;
+    font-size: 10.5px; color: var(--text3); }
+  .side-user .mark { color: var(--accent); font-size: 14px; }
+
+  .quick { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; overflow-y: auto; min-height: 0; }
+  .qitem {
+    display: flex; align-items: center; gap: 10px; padding: 7px 9px;
+    border-radius: 9px; font-size: 12.5px; color: var(--text); text-align: left;
+    transition: background .15s; flex-shrink: 0;
+  }
+  .qitem:hover { background: var(--hover); }
+  .qitem .qi {
+    width: 28px; height: 28px; border-radius: 9px; background: var(--accent-light);
+    color: var(--accent); display: flex; align-items: center; justify-content: center;
+    font-size: 15px; flex-shrink: 0;
+  }
+  .qitem .qs { margin-left: auto; font-size: 10px; color: var(--text3); }
+
+  .side-foot { margin-top: auto; display: flex; gap: 4px; }
+  .pbtn {
+    flex: 1; height: 34px; border-radius: 9px; display: flex; align-items: center;
+    justify-content: center; color: var(--text2); font-size: 15px; transition: var(--tr);
+  }
+  .pbtn:hover { background: var(--hover); color: var(--text); }
+  .pbtn.danger:hover { background: var(--red-light); color: var(--red); }
+
+  /* ── Контекстное меню ─────────────────────────────────────────────── */
+  .ctx {
+    /* Выше .folder-popup (100004): контекстное меню приложения внутри
+       папки иначе открывалось под попапом и было не видно. */
+    position: fixed; z-index: 100006; min-width: 190px; padding: 5px;
+    border-radius: 11px; background: var(--bg2); border: 1px solid var(--border);
+    box-shadow: 0 16px 40px rgba(0,0,0,.45); display: none;
+  }
+  .ctx.show { display: block; }
+  .ctx button {
+    width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
+    padding: 7px 9px; border-radius: 7px; font-size: 12px; color: var(--text);
+  }
+  .ctx button:hover { background: var(--hover); }
+  .ctx button.danger { color: var(--red); }
+  .ctx .sep { height: 1px; background: var(--border); margin: 4px 6px; }
+
+  /* ── Модальное окно ───────────────────────────────────────────────── */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 100010; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,.6); backdrop-filter: blur(4px);
+  }
+  .modal-bg.show { display: flex; }
+  .dialog {
+    width: 400px; max-width: 90vw; padding: 22px;
+    border-radius: 16px; background: var(--bg2); border: 1px solid var(--border);
+    box-shadow: 0 24px 64px rgba(0,0,0,.4);
+    animation: modalSlideIn .22s ease;
+  }
+  @keyframes modalSlideIn { from { opacity: 0; transform: translateY(20px) scale(.95); } to { opacity: 1; transform: none; } }
+  .dialog h3 { margin: 0 0 6px; font-size: 15px; color: var(--text); }
+  .dialog .label { display: block; font-size: 11.5px; color: var(--text2); margin-bottom: 8px; }
+  .dialog input {
+    width: 100%; height: 40px; padding: 0 12px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--bg3); color: var(--text);
+    font-size: 13.5px; outline: none;
+  }
+  .dialog input:focus { border-color: var(--accent); }
+  .dialog .foot { display: flex; gap: 8px; margin-top: 16px; }
+  .dialog .btn {
+    flex: 1; padding: 10px; border-radius: 9px; font-size: 13px; font-weight: 600;
+    color: var(--text2); background: var(--bg3); border: 1px solid var(--border);
+    cursor: pointer; transition: var(--tr);
+  }
+  .dialog .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dialog .btn:hover { filter: brightness(1.08); }
+
+  /* ── Уведомления ──────────────────────────────────────────────────── */
+  #toastStack { position: fixed; top: 16px; right: 16px; z-index: 100020;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .toast {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600;
+    background: linear-gradient(135deg, #3b82f6, #2563eb);
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    animation: toastIn .25s cubic-bezier(.22,1,.36,1);
+  }
+  .toast.success { background: linear-gradient(135deg, #43a047, #1b5e20); }
+  .toast.error { background: linear-gradient(135deg, #e53935, #b71c1c); }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+
+  /* ── Макеты меню ─────────────────────────────────────────────────── */
+  .gnome-ws, .win-extras, .orbit-stage, .mac-dots { display: none; }
+
+  /* Windows 11 */
+  body.menu-layout-win11 .menu {
+    grid-template-columns: 1fr; background: #f8f7fd; color: #1b1830;
+  }
+  body.menu-layout-win11 .side { display: none; }
+  body.menu-layout-win11 .main { padding: 20px 22px 14px; }
+  body.menu-layout-win11 .searchrow { margin-bottom: 14px; }
+  body.menu-layout-win11 .search {
+    background: #efedf8; border-color: #ddd8ee; border-radius: 10px;
+    height: 40px; color: #2c2742;
+  }
+  body.menu-layout-win11 .search input { color: #2c2742; }
+  body.menu-layout-win11 .search kbd { display: none; }
+  body.menu-layout-win11 .tool {
+    background: #efedf8; border-color: #ddd8ee; color: #5f5878;
+  }
+  body.menu-layout-win11 .pinned {
+    grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 8px;
+  }
+  body.menu-layout-win11 .tile { padding: 9px 3px 7px; border-radius: 10px; gap: 6px; }
+  body.menu-layout-win11 .tile:hover { background: #ece8f8; }
+  body.menu-layout-win11 .tile-ico { width: 38px; height: 38px; border-radius: 10px; }
+  body.menu-layout-win11 .tile-name { color: #352f4d; font-size: 9.5px; }
+  body.menu-layout-win11 .sect-title { color: #352f4d; }
+  body.menu-layout-win11 .sect-link { color: #5b4bd6; }
+  body.menu-layout-win11 .win-extras { display: flex; }
+  .win-extras { flex-direction: column; gap: 7px; margin-top: auto; padding-top: 8px; border-top: 1px solid #e1ddf0; }
+  .win-sec { display: flex; align-items: center; justify-content: space-between; color: #3a3453; }
+  .win-sec b { font-size: 11px; }
+  .win-sec span { font-size: 9.5px; color: #8a83a4; }
+  .win-rec { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .win-rec-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 9px; background: #f1eefb; font-size: 10px; color: #352f4d; }
+  .win-rec-item .mini { width: 24px; height: 24px; border-radius: 7px; background: #dcd6f3; color: #60568a; display: grid; place-items: center; font-weight: 800; }
+  .win-rec-item small { display: block; color: #8a83a4; font-size: 8.5px; margin-top: 1px; }
+  .win-foot { display: flex; align-items: center; gap: 8px; padding-top: 7px; font-size: 10px; color: #514b68; }
+  .win-avatar { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #8b7cf6, #ec4899); display: grid; place-items: center; color: #fff; font-size: 11px; }
+  .win-power { margin-left: auto; color: #5f5878; letter-spacing: .2em; }
+
+  /* macOS Launchpad */
+  body.menu-layout-macos .menu {
+    grid-template-columns: 1fr;
+    background: linear-gradient(135deg, rgba(12,16,36,.78), rgba(33,13,36,.86));
+  }
+  body.menu-layout-macos .side,
+  body.menu-layout-macos .win-extras,
+  body.menu-layout-macos .gnome-ws { display: none; }
+  body.menu-layout-macos .main {
+    align-items: center; padding: 82px 6% 54px;
+  }
+  body.menu-layout-macos .searchrow {
+    width: min(360px, 70%); margin: 0 auto 30px;
+  }
+  body.menu-layout-macos .search {
+    background: rgba(255,255,255,.13); border-color: rgba(255,255,255,.16);
+    border-radius: 999px; height: 36px; color: #fff;
+  }
+  body.menu-layout-macos .search input { color: #fff; }
+  body.menu-layout-macos .search input::placeholder { color: rgba(255,255,255,.62); }
+  body.menu-layout-macos .search .i, body.menu-layout-macos .search kbd { color: rgba(255,255,255,.7); }
+  body.menu-layout-macos .tool { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.16); color: #fff; }
+  body.menu-layout-macos .pinned {
+    grid-template-columns: repeat(7, minmax(0, 92px));
+    gap: 24px 20px; justify-content: center; width: 100%; max-width: 764px;
+  }
+  body.menu-layout-macos .tile { padding: 0; gap: 7px; }
+  body.menu-layout-macos .tile:hover { background: transparent; transform: translateY(-4px) scale(1.04); }
+  body.menu-layout-macos .tile-ico {
+    width: 62px; height: 62px; border-radius: 17px;
+    box-shadow: 0 12px 24px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  body.menu-layout-macos .tile-name {
+    color: #fff; font-size: 10.5px; text-shadow: 0 1px 6px rgba(0,0,0,.5);
+  }
+  body.menu-layout-macos #pinnedSect,
+  body.menu-layout-macos #foldersSect,
+  body.menu-layout-macos #allSect,
+  body.menu-layout-macos #all { display: none !important; }
+  body.menu-layout-macos .mac-dots {
+    display: flex; position: absolute; left: 50%; bottom: 22px;
+    transform: translateX(-50%); gap: 7px;
+  }
+  .mac-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.35); }
+  .mac-dots i.on { background: #fff; }
+
+  /* GNOME Overview */
+  body.menu-layout-gnome .menu {
+    grid-template-columns: 210px 1fr;
+    background: linear-gradient(135deg, rgba(13,11,26,.93), rgba(25,17,40,.93));
+  }
+  body.menu-layout-gnome .side { display: none; }
+  body.menu-layout-gnome .gnome-ws { display: flex; }
+  body.menu-layout-gnome .main { padding: 20px 24px; }
+  body.menu-layout-gnome .searchrow { max-width: 430px; margin-bottom: 12px; }
+  body.menu-layout-gnome .pinned {
+    grid-template-columns: repeat(7, 1fr); gap: 12px 8px;
+  }
+  body.menu-layout-gnome .tile { padding: 10px 2px; gap: 6px; }
+  body.menu-layout-gnome .tile-ico { width: 44px; height: 44px; border-radius: 12px; }
+  body.menu-layout-gnome .tile-name { font-size: 9px; }
+  body.menu-layout-gnome #pinnedSect,
+  body.menu-layout-gnome #foldersSect,
+  body.menu-layout-gnome #allSect,
+  body.menu-layout-gnome #all { display: none !important; }
+  .gnome-ws {
+    flex-direction: column; gap: 8px; padding: 18px 12px;
+    border-right: 1px solid var(--border);
+    background: rgba(10,8,18,.35);
+  }
+  .gnome-ws .label {
+    font-size: 9px; color: var(--text3); letter-spacing: .06em;
+    text-transform: uppercase; margin-bottom: 2px;
+  }
+  .gnome-thumb {
+    height: 56px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12);
+    background: linear-gradient(135deg, #262041, #3a2b55);
+    position: relative; cursor: pointer;
+  }
+  .gnome-thumb .gnome-num {
+    position: absolute; right: 8px; bottom: 5px;
+    font-size: 11px; font-weight: 800; color: rgba(255,255,255,.78);
+  }
+  .gnome-thumb .gnome-count {
+    position: absolute; left: 9px; bottom: 6px;
+    font-size: 8px; color: rgba(255,255,255,.55);
+  }
+  .gnome-thumb.active {
+    border-color: #a99cff;
+    box-shadow: 0 0 0 1px #a99cff;
+  }
+  .gnome-thumb::after {
+    content: ''; position: absolute; left: 9px; top: 9px;
+    width: 43%; height: 5px; border-radius: 3px;
+    background: rgba(255,255,255,.24);
+    box-shadow: 0 10px 0 rgba(255,255,255,.12), 0 20px 0 rgba(255,255,255,.08);
+  }
+
+  /* Infinity Orbit */
+  body.menu-layout-orbit .menu {
+    grid-template-columns: 1fr;
+    color: #f5f2ff;
+    background: radial-gradient(circle at 50% 46%, rgba(139,92,246,.22), transparent 44%),
+      linear-gradient(135deg, #0c1024, #19122c 52%, #210d24);
+  }
+  body.menu-layout-orbit .search input { color: #fff; }
+  body.menu-layout-orbit .search input::placeholder { color: rgba(255,255,255,.62); }
+  body.menu-layout-orbit .search .i, body.menu-layout-orbit .search kbd { color: rgba(255,255,255,.7); }
+  body.menu-layout-orbit .tool { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.16); color: #fff; }
+  body.menu-layout-orbit .tile-name { color: #d8d1ee; }
+  body.menu-layout-orbit .side,
+  body.menu-layout-orbit .win-extras,
+  body.menu-layout-orbit .gnome-ws { display: none; }
+  body.menu-layout-orbit .main { position: relative; padding: 16px; }
+  body.menu-layout-orbit .searchrow {
+    position: absolute; left: 50%; top: 16px; transform: translateX(-50%);
+    width: 340px; z-index: 3; margin: 0;
+  }
+  body.menu-layout-orbit .search {
+    border-radius: 999px; height: 36px; background: rgba(17,14,30,.74);
+  }
+  body.menu-layout-orbit .view { display: none; }
+  body.menu-layout-orbit #pinnedSect,
+  body.menu-layout-orbit #pinned,
+  body.menu-layout-orbit #foldersSect,
+  body.menu-layout-orbit #allSect,
+  body.menu-layout-orbit #all { display: none !important; }
+  body.menu-layout-orbit .orbit-stage { display: block; }
+  .orbit-stage { position: absolute; inset: 54px 0 0; }
+  .orbit-stage::before, .orbit-stage::after {
+    content: ''; position: absolute; left: 50%; top: 50%; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.12); transform: translate(-50%,-50%);
+    aspect-ratio: 1;
+  }
+  .orbit-stage::before { width: min(500px, 82%); }
+  .orbit-stage::after { width: min(316px, 52%); border-color: rgba(255,255,255,.08); }
+  .orbit-core {
+    position: absolute; left: 50%; top: 50%; width: 92px; height: 92px;
+    transform: translate(-50%,-50%); border-radius: 50%;
+    display: grid; place-items: center; font-size: 40px; font-weight: 800;
+    color: #fff; background: radial-gradient(circle at 35% 25%, #c4b5fd, #7c3aed 58%, #3b0764);
+    box-shadow: 0 0 70px rgba(139,92,246,.55), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .orbit-items { position: absolute; inset: 0; }
+  .orbit-tile {
+    position: absolute; left: 50%; top: 50%; width: 64px; height: 78px;
+    margin: -39px 0 0 -32px; padding: 0; background: transparent !important;
+    transform-origin: center;
+  }
+  .orbit-tile .tile-ico {
+    width: 52px; height: 52px; border-radius: 15px;
+    box-shadow: 0 10px 22px rgba(0,0,0,.35);
+  }
+  .orbit-tile .tile-name { font-size: 9px; color: var(--text2); }
+  .orbit-label {
+    position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+    color: var(--text3); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase;
+  }
+
+  /* Пользовательское меню из custom/menu.html */
+  body.menu-layout-custom .menu { grid-template-columns: 1fr; }
+  body.menu-layout-custom .side,
+  body.menu-layout-custom .gnome-ws,
+  body.menu-layout-custom .win-extras,
+  body.menu-layout-custom .orbit-stage,
+  body.menu-layout-custom .mac-dots { display: none !important; }
+  body.menu-layout-custom .main { display: block; padding: 0; overflow: auto; }
+  body.menu-layout-custom .main > *:not(#infinityCustomMenu) { display: none !important; }
+  body.menu-layout-custom #infinityCustomMenu { display: block; min-height: 100%; }
+  body:not(.menu-layout-custom) #infinityCustomMenu { display: none !important; }
+  body.menu-layout-custom #infinityCustomMenu:empty::before {
+    content: 'Своё меню: ~/.config/infinityos/custom/menu.html';
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100%; padding: 40px; text-align: center;
+    color: var(--text3); font-size: 12px; line-height: 1.5;
+  }
+
+  @media (max-width: 760px) {
+    body.menu-layout-win11 .pinned { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    body.menu-layout-macos .pinned {
+      grid-template-columns: repeat(4, minmax(0, 78px)); gap: 18px 16px;
+    }
+    body.menu-layout-macos .tile-ico { width: 50px; height: 50px; border-radius: 14px; }
+    body.menu-layout-gnome .menu { grid-template-columns: 150px 1fr; }
+    body.menu-layout-gnome .gnome-ws { padding: 14px 9px; }
+    body.menu-layout-gnome .gnome-thumb { height: 44px; }
+    body.menu-layout-gnome .pinned { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  }
+
+  /* Не перегружать полноэкранные макеты классической правой колонкой. */
+  body.menu-nonclassic #fsBtn, body.menu-nonclassic #newFolderBtn { display: none; }
+  body.menu-nonclassic #extMenuSect { display: none !important; }
+  body.menu-nonclassic #appCount { display: none; }
+</style>
+<script src="/static/js/i18n.js"></script>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div class="menu" id="menu">
+  <aside class="gnome-ws" id="gnomeWs">
+    <div class="label">Рабочие столы</div>
+    <div class="gnome-thumb active" data-ws="1" role="button" tabindex="0"><span class="gnome-num">1</span><span class="gnome-count"></span></div>
+    <div class="gnome-thumb" data-ws="2" role="button" tabindex="0"><span class="gnome-num">2</span><span class="gnome-count"></span></div>
+    <div class="gnome-thumb" data-ws="3" role="button" tabindex="0"><span class="gnome-num">3</span><span class="gnome-count"></span></div>
+    <div class="gnome-thumb" data-ws="4" role="button" tabindex="0"><span class="gnome-num">4</span><span class="gnome-count"></span></div>
+  </aside>
+  <div class="main">
+    <div class="searchrow">
+      <label class="search">
+        <span id="searchIco"></span>
+        <input id="q" placeholder="Поиск приложений и настроек…" autocomplete="off" spellcheck="false">
+        <kbd>Esc</kbd>
+      </label>
+      <button class="tool" id="newFolderBtn" title="Создать папку"></button>
+      <button class="tool" id="fsBtn" title="Во весь экран"></button>
+      <button class="tool" id="settingsBtn" title="Центр управления"></button>
+    </div>
+
+    <div class="view" id="viewApps">
+      <div class="sect" id="pinnedSect">
+        <span class="sect-title"><span class="i" id="appsIco"></span><span id="pinnedTitle">Приложения</span></span>
+        <button class="sect-link" id="editPinned">Изменить</button>
+      </div>
+      <div class="pinned" id="pinned"></div>
+
+      <div id="foldersSect">
+        <div class="sect">
+          <span class="sect-title"><span class="i" id="foldersIco"></span>Папки</span>
+          <button class="sect-link" id="newFolderLink">+ Создать папку</button>
+        </div>
+        <div class="folders" id="folders"></div>
+      </div>
+
+      <!-- UI-3: пункты меню от включённых расширений (ui.menu). -->
+      <div id="extMenuSect" style="display:none">
+        <div class="sect">
+          <span class="sect-title"><span class="i" id="extMenuIco"></span>Расширения</span>
+        </div>
+        <div class="pinned" id="extMenu"></div>
+      </div>
+
+      <div class="sect" id="allSect">
+        <span class="sect-title" id="allTitle">Все приложения</span>
+        <span class="sect-actions"><span class="sect-note" id="appCount"></span></span>
+      </div>
+      <div class="all" id="all"></div>
+    </div>
+    <!-- Свой HTML в меню: ~/.config/infinityos/custom/menu.html -->
+    <div id="infinityCustomMenu" data-infinity-custom="menu.html"></div>
+
+    <div class="win-extras" id="winExtras">
+      <div class="win-sec"><b>Рекомендуем</b><span>Недавние</span></div>
+      <div class="win-rec">
+        <div class="win-rec-item"><span class="mini">N</span><span>Проект «Infinity»<small>Заметки · 12 мин</small></span></div>
+        <div class="win-rec-item"><span class="mini">M</span><span>Midnight City<small>Медиа · 1 ч</small></span></div>
+      </div>
+      <div class="win-foot"><span class="win-avatar">∞</span><span>Infinity OS</span><span class="win-power">⚙  ⏻</span></div>
+    </div>
+
+    <div class="orbit-stage" id="orbitStage">
+      <div class="orbit-core">∞</div>
+      <div class="orbit-items" id="orbitItems"></div>
+      <div class="orbit-label">Внешнее кольцо · приложения</div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div>
+      <div class="side-clock" id="bigClock">--:--</div>
+      <div class="side-date" id="bigDate"></div>
+      <div class="side-user"><span class="mark">∞</span> Infinity OS · Live-сессия</div>
+    </div>
+    <div class="quick" id="quick"></div>
+    <div class="side-foot">
+      <button class="pbtn" data-act="logout" title="Завершить сеанс"></button>
+      <button class="pbtn" data-act="reboot" title="Перезагрузка"></button>
+      <button class="pbtn danger" data-act="poweroff" title="Выключить"></button>
+    </div>
+  </aside>
+  <div class="mac-dots" id="macDots"><i class="on"></i><i></i><i></i></div>
+</div>
+
+<div class="ctx" id="ctx"></div>
+<div class="modal-bg" id="modalBg">
+  <div class="dialog">
+    <h3 id="modalTitle">Название</h3>
+    <span class="label" id="modalLabel">Введите название папки:</span>
+    <input id="modalInput" autocomplete="off" spellcheck="false">
+    <div class="foot">
+      <button class="btn primary" id="modalOk">Сохранить</button>
+      <button class="btn" id="modalCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/static/js/dialogs.js"></script>
+<script>
+(function () {
+  const q = $('#q');
+  const allEl = $('#all');
+  const pinnedEl = $('#pinned');
+  const foldersEl = $('#folders');
+  const orbitItems = $('#orbitItems');
+  const FOLDER_KEY = 'infinity_app_folders';
+  const FULL_KEY = 'infinity_menu_full';
+  const APPS_CACHE_KEY = 'infinity_menu_apps_v1';
+  let apps = [];
+  function readAppsCache() {
+    try {
+      const list = JSON.parse(localStorage.getItem(APPS_CACHE_KEY) || 'null');
+      return Array.isArray(list) ? list : null;
+    } catch (e) { return null; }
+  }
+  function saveAppsCache(list) {
+    try {
+      if (Array.isArray(list) && list.length) {
+        localStorage.setItem(APPS_CACHE_KEY, JSON.stringify(list));
+      }
+    } catch (e) { /* ignore */ }
+  }
+  let cfg = null;
+  let menuPinned = [];
+  let folders = [];
+  let menuFull = false;
+  let layout = 'classic';
+  let dragAppId = null;
+  let currentFolderPopup = null;
+  let renderSig = '';
+
+  $('#searchIco').innerHTML = ico('search');
+  $('#settingsBtn').innerHTML = ico('gear');
+  $('#newFolderBtn').innerHTML = ico('folder');
+  $('#fsBtn').innerHTML = ico('maximize');
+  $('#appsIco').innerHTML = ico('grid');
+  $('#foldersIco').innerHTML = ico('folder');
+  $('#extMenuIco').innerHTML = ico('sparkles');
+
+  const powerIcons = { logout: 'logout', reboot: 'restart', poweroff: 'power' };
+  $$('.pbtn').forEach(el => {
+    el.innerHTML = ico(powerIcons[el.dataset.act]);
+    el.addEventListener('click', async () => {
+      const act = el.dataset.act;
+      if (act === 'poweroff' && !(await InfinityDialogs.askConfirm('Выключить компьютер?'))) return;
+      if (act === 'reboot' && !(await InfinityDialogs.askConfirm('Перезагрузить компьютер?'))) return;
+      if (act === 'logout' && !(await InfinityDialogs.askConfirm('Завершить сеанс?'))) return;
+      powerAction(act);
+    });
+  });
+
+  const quickActions = [
+    { id: 'infinity-files', label: 'Файлы', icon: 'folder' },
+    { id: 'infinity-notes', label: 'Заметки', icon: 'note' },
+    { id: 'infinity-media', label: 'Медиа', icon: 'music' },
+    { id: 'infinity-books', label: 'Книги', icon: 'book' },
+    { id: 'infinity-agent', label: 'AI-агент', icon: 'robot' },
+    { id: 'infinity-zim', label: 'ZIM-библиотека', icon: 'globe' },
+    { id: 'infinity-docker', label: 'Docker', icon: 'layers' },
+    { id: 'infinity-snapshots', label: 'Снимки системы', icon: 'clock' },
+    { id: 'infinity-security', label: 'Центр безопасности', icon: 'shield' },
+    { id: 'infinity-vault', label: 'Пароли', icon: 'lock' },
+    { id: 'infinity-screenshots', label: 'Скриншоты', icon: 'image' },
+    { id: 'infinity-extensions', label: 'Расширения', icon: 'sparkles' },
+    { id: 'infinity-store', label: 'Магазин приложений', icon: 'layers' },
+    { id: 'foot', label: 'Терминал', icon: 'terminal' },
+    { id: '_settings', label: 'Центр управления', icon: 'gear' }
+  ];
+  $('#quick').innerHTML = quickActions.map(a =>
+    `<button class="qitem" data-id="${a.id}"><span class="qi">${ico(a.icon)}</span><span>${a.label}</span></button>`
+  ).join('');
+  $('#quick').addEventListener('click', e => {
+    const btn = e.target.closest('.qitem');
+    if (!btn) return;
+    if (btn.dataset.id === '_settings') { openSettings(); return; }
+    const app = apps.find(a => a.id === btn.dataset.id);
+    if (app) launchFromMenu(app);
+    else {
+      postJson('/api/launch', { id: btn.dataset.id }).catch(() => {});
+      closeMenu();
+    }
+  });
+
+  // ── Уведомления ─────────────────────────────────────────────────────
+  function showToast(msg, type) {
+    let stack = $('#toastStack');
+    if (!stack) {
+      stack = document.createElement('div');
+      stack.id = 'toastStack';
+      document.body.appendChild(stack);
+    }
+    const t = document.createElement('div');
+    t.className = 'toast' + (type ? ' ' + type : '');
+    t.textContent = msg;
+    stack.appendChild(t);
+    setTimeout(() => t.remove(), 2400);
+  }
+
+  // ── Папки приложений ────────────────────────────────────────────────
+  function loadFolders() {
+    try { folders = JSON.parse(localStorage.getItem(FOLDER_KEY) || '[]'); } catch (e) { folders = []; }
+    if (!Array.isArray(folders)) folders = [];
+    folders = folders.filter(f => f && f.id && Array.isArray(f.apps) && f.apps.length >= 0);
+  }
+  function saveFolders() {
+    try { localStorage.setItem(FOLDER_KEY, JSON.stringify(folders)); } catch (e) { /* ignore */ }
+  }
+  function folderOf(appId) {
+    return folders.find(f => f.apps.includes(appId)) || null;
+  }
+  function appById(id) { return apps.find(a => a.id === id); }
+  // N2: «Закреплённые» в меню. menu.pinned — собственный список: главная
+  // (home.pinned) и док (panel.pinned) живут отдельно, поэтому закрепление
+  // здесь больше не добавляет значок в док и не зависит от правок на главной.
+  function pinnedIds() {
+    if (cfg && cfg.menu && Array.isArray(cfg.menu.pinned)) return cfg.menu.pinned;
+    return [];
+  }
+  function loadPinned() {
+    menuPinned = pinnedIds().slice();
+  }
+  async function togglePin(appId) {
+    if (!cfg) {
+      try { cfg = await loadConfig(true); } catch (e) { /* ignore */ }
+    }
+    const has = pinnedIds().includes(appId);
+    try {
+      // Только menu.pinned: список дока и главной не трогаем.
+      const res = await postJson('/api/config/pin', {
+        id: appId, targets: ['menu']
+      });
+      cfg = cfg || {};
+      const next = (res && Array.isArray(res.pinned)) ? res.pinned : pinnedIds();
+      cfg.menu = Object.assign({}, cfg.menu, { pinned: next });
+      menuPinned = next.slice();
+      render(q.value);
+      showToast(has ? 'Откреплено от меню' : 'Закреплено в меню', 'success');
+    } catch (e) {
+      showToast('Не удалось сохранить закрепление', 'error');
+    }
+  }
+  function appIconHtml(app) {
+    return appIcon(app);
+  }
+  function uniqueFolderName(base) {
+    let name = base || 'Новая папка';
+    let i = 2;
+    while (folders.some(f => f.name === name)) { name = (base || 'Новая папка') + ' ' + i; i++; }
+    return name;
+  }
+  function removeFromAllFolders(appId) {
+    let changed = false;
+    folders.forEach(f => {
+      const idx = f.apps.indexOf(appId);
+      if (idx >= 0) { f.apps.splice(idx, 1); changed = true; }
+    });
+    if (changed) saveFolders();
+  }
+  function createFolder(name, appId, quiet) {
+    const folder = { id: 'folder_' + Date.now() + '_' + Math.floor(Math.random() * 1000), name: uniqueFolderName(name), apps: [] };
+    if (appId) {
+      removeFromAllFolders(appId);
+      folder.apps.push(appId);
+    }
+    folders.push(folder);
+    saveFolders();
+    render();
+    refreshFolderPopup();
+    if (!quiet) showToast(appId ? 'Создана папка «' + folder.name + '»' : 'Папка «' + folder.name + '» создана', 'success');
+    return folder;
+  }
+  function addToFolder(folderId, appId, quiet) {
+    const folder = folders.find(f => f.id === folderId);
+    if (!folder) return false;
+    if (folder.apps.includes(appId)) {
+      if (!quiet) showToast('Приложение уже в «' + folder.name + '»');
+      return false;
+    }
+    removeFromAllFolders(appId);
+    folder.apps.push(appId);
+    saveFolders();
+    render();
+    refreshFolderPopup();
+    if (!quiet) showToast('Добавлено в «' + folder.name + '»', 'success');
+    return true;
+  }
+  function removeFromFolder(folderId, appId) {
+    const folder = folders.find(f => f.id === folderId);
+    if (!folder) return;
+    folder.apps = folder.apps.filter(id => id !== appId);
+    saveFolders();
+    render();
+    refreshFolderPopup();
+    showToast('Удалено из папки');
+  }
+  function renameFolder(folderId, name) {
+    const folder = folders.find(f => f.id === folderId);
+    if (!folder || !name) return;
+    folder.name = name;
+    saveFolders();
+    render();
+    refreshFolderPopup();
+  }
+  async function deleteFolder(folderId) {
+    if (!(await InfinityDialogs.askConfirm('Удалить папку? Приложения останутся в меню.'))) return;
+    folders = folders.filter(f => f.id !== folderId);
+    saveFolders();
+    closeFolderPopup();
+    render();
+    showToast('Папка удалена');
+  }
+
+  // ── Небольшой диалог ввода ──────────────────────────────────────────
+  let modalResolve = null;
+  function askText(title, value, label) {
+    $('#modalTitle').textContent = title;
+    $('#modalLabel').textContent = label || 'Введите название:';
+    const input = $('#modalInput');
+    input.value = value || '';
+    $('#modalBg').classList.add('show');
+    setTimeout(() => { input.focus(); input.select(); }, 40);
+    return new Promise(resolve => { modalResolve = resolve; });
+  }
+  function closeModal(value) {
+    $('#modalBg').classList.remove('show');
+    const fn = modalResolve;
+    modalResolve = null;
+    if (fn) fn(value);
+  }
+  $('#modalOk').addEventListener('click', () => closeModal($('#modalInput').value.trim()));
+  $('#modalCancel').addEventListener('click', () => closeModal(null));
+  $('#modalInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); closeModal($('#modalInput').value.trim()); }
+    if (e.key === 'Escape') { e.preventDefault(); closeModal(null); }
+  });
+  $('#modalBg').addEventListener('click', e => { if (e.target === $('#modalBg')) closeModal(null); });
+
+  async function createFolderModal() {
+    const name = await askText('Новая папка', 'Новая папка', 'Введите название папки:');
+    if (name) createFolder(name, null);
+  }
+  async function createFolderWithApp(appId) {
+    const app = appById(appId);
+    const name = await askText('Новая папка', (app && app.name) || 'Новая папка',
+      'Название папки для «' + ((app && app.name) || 'приложения') + '»:');
+    if (name) createFolder(name, appId);
+  }
+
+  // ── Контекстное меню ────────────────────────────────────────────────
+  const ctx = $('#ctx');
+  function closeCtx() { ctx.classList.remove('show'); ctx.replaceChildren(); }
+  function showCtx(x, y, items) {
+    ctx.replaceChildren();
+    items.forEach(item => {
+      if (item === '-') { const sep = document.createElement('div'); sep.className = 'sep'; ctx.appendChild(sep); return; }
+      const b = document.createElement('button');
+      b.innerHTML = (item.icon ? ico(item.icon) + ' ' : '') + esc(item.label);
+      if (item.danger) b.classList.add('danger');
+      b.addEventListener('click', () => { closeCtx(); item.run(); });
+      ctx.appendChild(b);
+    });
+    ctx.classList.add('show');
+    ctx.style.left = '0px'; ctx.style.top = '0px';
+    const rect = ctx.getBoundingClientRect();
+    ctx.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
+    ctx.style.top = Math.min(y, window.innerHeight - rect.height - 8) + 'px';
+  }
+  document.addEventListener('click', () => closeCtx());
+  document.addEventListener('contextmenu', e => {
+    if (e.target.closest('.folder-popup, .ctx, .modal-bg')) return;
+    e.preventDefault(); closeCtx();
+  });
+
+  function appContext(app, ev) {
+    const pinned = pinnedIds().includes(app.id);
+    const items = [
+      { label: 'Открыть', icon: 'play', run: () => launchFromMenu(app) },
+      { label: pinned ? 'Открепить от меню' : 'Закрепить в меню',
+        icon: pinned ? 'starOff' : 'star', run: () => togglePin(app.id) },
+      '-',
+      { label: 'В новую папку…', icon: 'folder', run: () => createFolderWithApp(app.id) }
+    ];
+    folders.forEach(folder => {
+      if (folder.apps.includes(app.id)) return;
+      items.push({ label: 'В папку «' + folder.name + '»', icon: 'folder', run: () => addToFolder(folder.id, app.id) });
+    });
+    if (folderOf(app.id)) {
+      items.push('-');
+      items.push({ label: 'Убрать из папки', icon: 'x', run: () => { removeFromAllFolders(app.id); render(); refreshFolderPopup(); } });
+    }
+    showCtx(ev.clientX, ev.clientY, items);
+  }
+
+  function folderContext(folder, ev) {
+    showCtx(ev.clientX, ev.clientY, [
+      { label: 'Открыть', icon: 'play', run: () => openFolderPopup(folder.id, ev) },
+      { label: 'Переименовать', icon: 'edit', run: async () => {
+          const name = await askText('Переименовать папку', folder.name, 'Новое название:');
+          if (name) renameFolder(folder.id, name);
+        } },
+      '-',
+      { label: 'Удалить папку', icon: 'trash', danger: true, run: () => deleteFolder(folder.id) }
+    ]);
+  }
+
+  // ── Всплывающая карточка папки ──────────────────────────────────────
+  function folderPopupBody(folder) {
+    const appsInFolder = folder.apps.map(appById).filter(Boolean);
+    let body;
+    if (appsInFolder.length) {
+      body = `<div class="folder-apps-grid">${appsInFolder.map(app => `
+        <div class="folder-app-item" draggable="true" data-id="${esc(app.id)}" title="${esc(app.name)} — двойной клик, чтобы открыть">
+          <button class="folder-app-remove" data-remove="${esc(app.id)}" title="Убрать из папки">${ico('x')}</button>
+          <div class="folder-app-icon">${appIconHtml(app)}</div>
+          <span class="folder-app-name">${esc(app.name)}</span>
+        </div>`).join('')}</div>`;
+    } else {
+      body = `<div class="folder-drop-hint"><span class="i">${ico('folder')}</span>
+        <span>Папка пуста. Перетащите сюда приложение или на значок папки в меню.</span></div>`;
+    }
+    return `<div class="folder-popup-header">
+        <h3><span class="i">${ico('folder')}</span> ${esc(folder.name)} <span class="folder-popup-count">${appsInFolder.length}</span></h3>
+        <button class="folder-popup-close" title="Закрыть (Esc)">${ico('x')}</button>
+      </div>${body}
+      <div class="folder-popup-dropbar">${ico('chevronDown')}<span>Отпустите, чтобы добавить в папку</span></div>`;
+  }
+
+  function wireFolderPopup(popup, folderId) {
+    popup.querySelector('.folder-popup-close').addEventListener('click', closeFolderPopup);
+    popup.querySelectorAll('.folder-app-remove').forEach(btn => {
+      btn.addEventListener('click', e => { e.stopPropagation(); removeFromFolder(folderId, btn.dataset.remove); });
+    });
+    popup.querySelectorAll('.folder-app-item').forEach(item => {
+      const app = appById(item.dataset.id);
+      if (!app) return;
+      item.addEventListener('dblclick', () => { launchFromMenu(app); closeFolderPopup(); });
+      item.addEventListener('contextmenu', ev => { ev.stopPropagation(); ev.preventDefault(); appContext(app, ev); });
+      item.addEventListener('dragstart', ev => {
+        startDrag(app.id, ev);
+        item.classList.add('dragging');
+      });
+      item.addEventListener('dragend', () => { item.classList.remove('dragging'); endDrag(); });
+    });
+  }
+
+  function refreshFolderPopup() {
+    if (!currentFolderPopup) return;
+    const folder = folders.find(f => currentFolderPopup.id === 'folderPopup_' + f.id);
+    if (!folder) { closeFolderPopup(); return; }
+    // Не пересобираем содержимое без изменений: иначе открытая карточка
+    // папки мигала при каждом render() (поиск/пуш конфига).
+    const html = folderPopupBody(folder);
+    if (currentFolderPopup.dataset.bodySig === html) return;
+    currentFolderPopup.dataset.bodySig = html;
+    currentFolderPopup.innerHTML = html;
+    wireFolderPopup(currentFolderPopup, folder.id);
+  }
+
+  function openFolderPopup(folderId, event) {
+    closeFolderPopup();
+    const folder = folders.find(f => f.id === folderId);
+    if (!folder) return;
+    const popup = document.createElement('div');
+    popup.className = 'folder-popup';
+    popup.id = 'folderPopup_' + folderId;
+    const body = folderPopupBody(folder);
+    popup.dataset.bodySig = body;
+    popup.innerHTML = body;
+    popup.addEventListener('dragover', e => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'; popup.classList.add('drag-over'); });
+    popup.addEventListener('dragleave', e => { if (e.relatedTarget && popup.contains(e.relatedTarget)) return; popup.classList.remove('drag-over'); });
+    popup.addEventListener('drop', e => {
+      e.preventDefault(); e.stopPropagation();
+      popup.classList.remove('drag-over');
+      const id = dragAppId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+      endDrag();
+      if (id) addToFolder(folderId, id, true);
+    });
+    currentFolderPopup = popup;
+    document.body.appendChild(popup);
+
+    const anchor = (event && event.currentTarget && event.currentTarget.isConnected)
+      ? event.currentTarget
+      : document.querySelector('[data-folder-id="' + folderId + '"]');
+    const rect = anchor ? anchor.getBoundingClientRect() : null;
+    const vw = window.innerWidth, vh = window.innerHeight, pad = 12;
+    const pw = popup.offsetWidth, ph = popup.offsetHeight;
+    let left = rect ? rect.left : (vw - pw) / 2;
+    let top = rect ? rect.bottom + 8 : (vh - ph) / 2;
+    left = Math.max(pad, Math.min(left, vw - pad - pw));
+    if (top + ph > vh - pad) {
+      const above = rect ? rect.top - 8 - ph : NaN;
+      top = above >= pad ? above : Math.max(pad, vh - ph - pad);
+    }
+    popup.style.left = left + 'px';
+    popup.style.top = top + 'px';
+    wireFolderPopup(popup, folderId);
+  }
+
+  function closeFolderPopup() {
+    if (currentFolderPopup) { currentFolderPopup.remove(); currentFolderPopup = null; }
+  }
+
+  document.addEventListener('click', e => {
+    if (currentFolderPopup && !currentFolderPopup.contains(e.target) && !e.target.closest('.folder-item')) closeFolderPopup();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && currentFolderPopup) {
+      e.stopImmediatePropagation(); e.preventDefault(); closeFolderPopup();
+    }
+  }, true);
+
+  // ── Перетаскивание ──────────────────────────────────────────────────
+  function startDrag(appId, ev) {
+    dragAppId = appId;
+    document.body.classList.add('dragging');
+    if (ev && ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = 'move';
+      try { ev.dataTransfer.setData('text/plain', appId); } catch (e) { /* ignore */ }
+      const target = ev.currentTarget;
+      const img = target && target.querySelector('img');
+      if (img && img.complete && img.naturalWidth > 0) {
+        try { ev.dataTransfer.setDragImage(img, img.naturalWidth / 2, img.naturalHeight / 2); } catch (e) { /* ignore */ }
+      }
+    }
+  }
+  function endDrag() {
+    dragAppId = null;
+    document.body.classList.remove('dragging');
+    $$('.dragging').forEach(el => el.classList.remove('dragging'));
+    $$('.drag-over').forEach(el => el.classList.remove('drag-over'));
+  }
+  document.addEventListener('dragend', endDrag, true);
+  document.addEventListener('drop', () => setTimeout(endDrag, 0), true);
+
+  function appDropHandlers(el, app) {
+    el.addEventListener('dragstart', ev => startDrag(app.id, ev));
+    el.addEventListener('dragend', () => { el.classList.remove('dragging'); endDrag(); });
+    el.addEventListener('dragover', ev => {
+      if (dragAppId && dragAppId !== app.id) { ev.preventDefault(); el.classList.add('drag-over'); }
+    });
+    el.addEventListener('dragleave', ev => {
+      if (ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+      el.classList.remove('drag-over');
+    });
+    el.addEventListener('drop', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      el.classList.remove('drag-over');
+      const sourceId = dragAppId || (ev.dataTransfer && ev.dataTransfer.getData('text/plain'));
+      endDrag();
+      if (!sourceId || sourceId === app.id) return;
+      const targetFolder = folderOf(app.id);
+      if (targetFolder) { addToFolder(targetFolder.id, sourceId); return; }
+      // Источник мог быть в папке — забираем его оттуда.
+      removeFromAllFolders(sourceId);
+      folders = folders.filter(f => f.apps.length > 0 || !f.apps.length);
+      const folder = { id: 'folder_' + Date.now() + '_' + Math.floor(Math.random() * 1000), name: uniqueFolderName('Новая папка'), apps: [app.id, sourceId] };
+      folders.push(folder);
+      saveFolders();
+      render();
+      showToast('Создана папка — переименуйте её правой кнопкой');
+    });
+  }
+
+  function folderDropHandlers(el, folder) {
+    el.addEventListener('dragover', ev => { ev.preventDefault(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'; el.classList.add('drag-over'); });
+    el.addEventListener('dragleave', ev => {
+      if (ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+      el.classList.remove('drag-over');
+    });
+    el.addEventListener('drop', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      el.classList.remove('drag-over');
+      const id = dragAppId || (ev.dataTransfer && ev.dataTransfer.getData('text/plain'));
+      endDrag();
+      if (id) addToFolder(folder.id, id);
+    });
+  }
+
+  function createFolderDropHandlers(el) {
+    el.addEventListener('dragover', ev => { ev.preventDefault(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'; el.classList.add('drag-over'); });
+    el.addEventListener('dragleave', ev => {
+      if (ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+      el.classList.remove('drag-over');
+    });
+    el.addEventListener('drop', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      el.classList.remove('drag-over');
+      const id = dragAppId || (ev.dataTransfer && ev.dataTransfer.getData('text/plain'));
+      endDrag();
+      if (id) el.dataset.dropOpen = '1';
+      setTimeout(() => { if (id) createFolderWithApp(id); }, 60);
+    });
+    el.addEventListener('click', () => {
+      if (el.dataset.dropOpen) { delete el.dataset.dropOpen; return; }
+      createFolderModal();
+    });
+  }
+
+  // ── Запуск / закрытие ───────────────────────────────────────────────
+  function closeMenu() { return postJson('/api/menu/close', {}).catch(() => postJson('/api/menu/toggle', {}).catch(() => {})); }
+  function openSettings() {
+    closeMenu();
+    openInternal('settings');
+  }
+  function launchFromMenu(app) {
+    closeFolderPopup();
+    // Сначала отправляем закрытие меню, затем запускаем приложение.
+    // Раньше здесь был setTimeout(80), из-за которого меню заметно
+    // «висело» поверх уже запускаемого окна.
+    closeMenu();
+    launchApp(app);
+  }
+
+  // ── Макет меню и режим «во весь экран» ──────────────────────────────
+  function layoutOf(next) {
+    const value = next && next.menu && next.menu.layout;
+    return ['classic', 'win11', 'macos', 'gnome', 'orbit', 'custom'].includes(value)
+      ? value : 'classic';
+  }
+  function applyLayout(next) {
+    const nextLayout = layoutOf(next);
+    const changed = nextLayout !== layout;
+    layout = nextLayout;
+    document.body.classList.remove('menu-layout-classic', 'menu-layout-win11',
+      'menu-layout-macos', 'menu-layout-gnome', 'menu-layout-orbit',
+      'menu-layout-custom');
+    document.body.classList.add('menu-layout-' + layout);
+    document.body.classList.toggle('menu-nonclassic', layout !== 'classic');
+    if (changed) renderSig = '';
+    applyFullscreen();
+    if (layout === 'gnome') refreshGnomeWs();
+  }
+
+  // GNOME-обзор: карточки рабочих столов с номером, числом окон и
+  // активным состоянием. Раньше это были пустые декоративные плашки.
+  async function refreshGnomeWs() {
+    const box = document.getElementById('gnomeWs');
+    if (!box) return;
+    let state = null;
+    try { state = await api('/api/workspaces'); } catch (e) { /* ignore */ }
+    const active = Number((state && state.active) || 0);
+    const byId = new Map();
+    ((state && state.workspaces) || []).forEach(w => {
+      if (w && Number(w.id) > 0) byId.set(Number(w.id), w);
+    });
+    box.querySelectorAll('.gnome-thumb').forEach((el, index) => {
+      const id = Number(el.dataset.ws || (index + 1));
+      const ws = byId.get(id) || { id, windows: 0 };
+      el.classList.toggle('active', id === active);
+      const num = el.querySelector('.gnome-num');
+      const cnt = el.querySelector('.gnome-count');
+      if (num) num.textContent = String(id);
+      if (cnt) cnt.textContent = (ws.windows || 0) ? (ws.windows + ' окн.') : '';
+      el.title = 'Рабочий стол ' + id;
+      el.setAttribute('aria-label', 'Рабочий стол ' + id +
+        ((ws.windows || 0) ? ', окон: ' + ws.windows : ''));
+    });
+  }
+
+  (function bindGnomeWorkspaces() {
+    const box = document.getElementById('gnomeWs');
+    if (!box) return;
+    box.addEventListener('click', event => {
+      const thumb = event.target.closest('.gnome-thumb');
+      if (!thumb) return;
+      const id = Number(thumb.dataset.ws || 0);
+      if (!id) return;
+      closeMenu();
+      postJson('/api/workspace', { id }).catch(() => {});
+    });
+  })();
+  function applyFullscreen() {
+    const full = layout === 'classic' && menuFull;
+    $('#menu').classList.toggle('full', full);
+    document.body.classList.toggle('full', full);
+    const fsBtn = $('#fsBtn');
+    if (fsBtn) {
+      fsBtn.style.display = layout === 'classic' ? '' : 'none';
+      fsBtn.classList.toggle('active', full);
+      fsBtn.innerHTML = ico(full ? 'minimize' : 'maximize');
+      fsBtn.title = full ? 'Выйти из полноэкранного режима' : 'Во весь экран';
+    }
+    try { localStorage.setItem(FULL_KEY, menuFull ? '1' : '0'); } catch (e) { /* ignore */ }
+    bridge({ t: 'menu-size', full: full });
+  }
+  function toggleFullscreen() {
+    if (layout !== 'classic') return;
+    menuFull = !menuFull;
+    closeFolderPopup();
+    applyFullscreen();
+    render(q.value);
+    showToast(menuFull ? 'Меню развёрнуто на весь экран' : 'Компактное меню', 'success');
+  }
+  $('#fsBtn').addEventListener('click', toggleFullscreen);
+
+  // ── Отрисовка ───────────────────────────────────────────────────────
+  function orderedApps() {
+    const first = pinnedIds().map(appById).filter(Boolean);
+    const seen = new Set(first.map(a => a.id));
+    return first.concat(apps.filter(a => !seen.has(a.id)));
+  }
+
+  function makeTile(app) {
+    const el = document.createElement('div');
+    el.className = 'tile' + (app.extension ? ' ext' : '');
+    el.dataset.id = app.id;
+    el.draggable = true;
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.title = app.comment || app.name;
+    el.innerHTML = `<span class="tile-ico">${appIconHtml(app)}</span><span class="tile-name">${esc(app.name)}</span>`;
+    el.addEventListener('click', () => launchFromMenu(app));
+    el.addEventListener('contextmenu', ev => { ev.stopPropagation(); appContext(app, ev); });
+    appDropHandlers(el, app);
+    return el;
+  }
+
+  function folderCollage(folder, cls) {
+    const list = folder.apps.map(appById).filter(Boolean).slice(0, 4);
+    return `<span class="${cls || 'folder-icons'}">${list.length
+      ? list.map(app => `<span class="mini-icon">${appIconHtml(app)}</span>`).join('')
+      : `<span class="mini-icon">${ico('folder')}</span>`}</span>`;
+  }
+
+  function makeFolderItem(folder) {
+    const el = document.createElement('div');
+    el.className = 'folder-item';
+    el.dataset.folderId = folder.id;
+    el.innerHTML = `${folderCollage(folder)}
+      <span class="folder-meta"><span class="folder-name">${esc(folder.name)}</span>
+      <span class="folder-count">${folder.apps.length} ${plural(folder.apps.length, 'приложение', 'приложения', 'приложений')}</span></span>
+      <span class="folder-actions">
+        <button class="folder-action rename" title="Переименовать">${ico('edit')}</button>
+        <button class="folder-action delete" title="Удалить">${ico('trash')}</button>
+      </span>`;
+    el.addEventListener('click', ev => openFolderPopup(folder.id, ev));
+    el.addEventListener('contextmenu', ev => { ev.stopPropagation(); ev.preventDefault(); folderContext(folder, ev); });
+    el.querySelector('.rename').addEventListener('click', async ev => {
+      ev.stopPropagation();
+      const name = await askText('Переименовать папку', folder.name, 'Новое название:');
+      if (name) renameFolder(folder.id, name);
+    });
+    el.querySelector('.delete').addEventListener('click', ev => { ev.stopPropagation(); deleteFolder(folder.id); });
+    folderDropHandlers(el, folder);
+    return el;
+  }
+
+  function makeFolderTile(folder) {
+    const el = document.createElement('button');
+    el.className = 'tile';
+    el.dataset.folderId = folder.id;
+    el.title = folder.name;
+    el.innerHTML = `<span class="tile-ico collage">${folder.apps.map(appById).filter(Boolean).slice(0, 4)
+      .map(app => appIconHtml(app)).join('') || `<span class="empty">${ico('folder')}</span>`}</span>
+      <span class="tile-name">${esc(folder.name)}</span>`;
+    el.addEventListener('click', ev => openFolderPopup(folder.id, ev));
+    el.addEventListener('contextmenu', ev => { ev.stopPropagation(); ev.preventDefault(); folderContext(folder, ev); });
+    folderDropHandlers(el, folder);
+    return el;
+  }
+
+  function makeCreateTile() {
+    const el = document.createElement('button');
+    el.className = 'tile';
+    el.innerHTML = `<span class="tile-ico">${ico('folder')}</span><span class="tile-name">Создать папку</span>`;
+    createFolderDropHandlers(el);
+    return el;
+  }
+
+  function makeCreateItem() {
+    const el = document.createElement('div');
+    el.className = 'folder-create';
+    el.innerHTML = `${ico('folder')}<span>Создать папку</span>`;
+    createFolderDropHandlers(el);
+    return el;
+  }
+
+  function makeRow(app) {
+    const el = document.createElement('div');
+    el.className = 'row' + (app.extension ? ' ext' : '');
+    el.dataset.id = app.id;
+    el.draggable = true;
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.innerHTML = `<span class="row-ico">${appIconHtml(app)}</span>
+      <span class="row-info"><span class="row-title">${esc(app.name)}</span>
+      <span class="row-desc">${esc(app.extension ? 'Расширение · ' + (app.comment || '') : (app.comment || ''))}</span></span>
+      <span class="drag-dot">⠿</span>`;
+    el.addEventListener('click', () => launchFromMenu(app));
+    el.addEventListener('contextmenu', ev => { ev.stopPropagation(); appContext(app, ev); });
+    appDropHandlers(el, app);
+    return el;
+  }
+
+  function plural(n, one, few, many) {
+    const m10 = n % 10, m100 = n % 100;
+    if (m100 >= 11 && m100 <= 14) return many;
+    if (m10 === 1) return one;
+    if (m10 >= 2 && m10 <= 4) return few;
+    return many;
+  }
+
+  /* UI-3: пункты меню от расширений. Как и кнопки дока, они приходят с
+     бэкенда уже проверенными (тип действия ограничен launch/open/bridge). */
+  function renderExtMenu(design) {
+    const sect = $('#extMenuSect');
+    const box = $('#extMenu');
+    if (!sect || !box) return;
+    const items = (design && design.menu) || [];
+    const searching = !!((q.value || '').trim());
+    sect.style.display = (items.length && !searching) ? '' : 'none';
+    box.replaceChildren();
+    items.forEach(item => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'tile ext';
+      el.title = item.label || item.id;
+      const icon = String(item.icon || 'sparkles');
+      const svg = icon.indexOf('fa-') === 0
+        ? '<i class="' + esc(icon) + '"></i>'
+        : (typeof ico === 'function' ? ico(icon) : '');
+      el.innerHTML = '<span class="tile-ico">' + svg + '</span>' +
+        '<span class="tile-name">' + esc(item.label || item.id) + '</span>';
+      el.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (window.InfinityShell && InfinityShell.runAction) {
+          InfinityShell.runAction(item.action);
+        }
+        closeMenu();
+      });
+      box.appendChild(el);
+    });
+  }
+
+  function buildOrbit(list) {
+    if (!orbitItems) return;
+    const items = (list || []).slice(0, 12);
+    orbitItems.replaceChildren();
+    const stage = $('#orbitStage');
+    const rect = stage ? stage.getBoundingClientRect() : { width: 0, height: 0 };
+    const span = Math.min(rect.width || 760, rect.height || 700);
+    const radius = Math.max(120, Math.min(225, span / 2 - 70));
+    items.forEach((app, index) => {
+      const el = makeTile(app);
+      el.classList.add('orbit-tile');
+      const angle = (360 / Math.max(items.length, 1)) * index;
+      el.style.transform = 'rotate(' + angle + 'deg) translateY(-' + radius +
+        'px) rotate(-' + angle + 'deg)';
+      orbitItems.appendChild(el);
+    });
+  }
+
+  function render(term) {
+    const t = ((term === undefined ? q.value : term) || '').trim().toLowerCase();
+    const searching = !!t;
+    const folderPopupFolder = null;
+
+    // Не пересобираем DOM, если ничего не изменилось: смена тысяч узлов
+    // на прозрачной поверхности WebKit вызывает видимое мигание меню.
+    const sig = JSON.stringify([
+      t, menuFull, layout,
+      apps.map(a => a.id),
+      (cfg.menu && cfg.menu.pinned) || [],
+      folders
+    ]);
+    if (sig === renderSig) {
+      if (currentFolderPopup) refreshFolderPopup();
+      return;
+    }
+    renderSig = sig;
+
+    // Не классические макеты: единая сетка плиток, без правой колонки.
+    if (layout !== 'classic') {
+      if (layout === 'custom') {
+        pinnedEl.replaceChildren();
+        allEl.replaceChildren();
+        ['#pinnedSect', '#foldersSect', '#allSect', '#extMenuSect'].forEach(sel => {
+          const el = $(sel);
+          if (el) el.style.display = 'none';
+        });
+        if (orbitItems) orbitItems.replaceChildren();
+        return;
+      }
+      let list = apps;
+      if (searching) {
+        list = apps.filter(a => (a.name + ' ' + (a.comment || '') + ' ' + a.id)
+          .toLowerCase().includes(t));
+      } else {
+        list = orderedApps();
+      }
+      pinnedEl.replaceChildren(...list.map(makeTile));
+      pinnedEl.style.display = layout === 'orbit' ? 'none' : '';
+      $('#pinnedSect').style.display =
+        (searching || layout === 'macos' || layout === 'gnome' || layout === 'orbit')
+          ? 'none' : '';
+      $('#pinnedTitle').textContent = 'Приложения';
+      $('#editPinned').style.display = 'none';
+      $('#foldersSect').style.display = 'none';
+      $('#allSect').style.display = 'none';
+      $('#extMenuSect').style.display = 'none';
+      allEl.replaceChildren();
+      if (layout === 'orbit') buildOrbit(list);
+      else if (orbitItems) orbitItems.replaceChildren();
+      if (currentFolderPopup) refreshFolderPopup();
+      return;
+    }
+
+    // Секция «Приложения» / плитки
+    let tilesList;
+    if (searching) {
+      tilesList = [];
+    } else if (menuFull) {
+      tilesList = orderedApps().filter(a => !folderOf(a.id));
+    } else {
+      const pinned = pinnedIds();
+      tilesList = pinned.map(appById).filter(Boolean).filter(a => !folderOf(a.id));
+      if (!tilesList.length) tilesList = orderedApps().filter(a => !folderOf(a.id)).slice(0, 6);
+    }
+    const tileNodes = tilesList.map(makeTile);
+    if (menuFull && !searching) {
+      folders.forEach(f => tileNodes.push(makeFolderTile(f)));
+      tileNodes.push(makeCreateTile());
+    }
+    pinnedEl.replaceChildren(...tileNodes);
+    pinnedEl.style.display = searching ? 'none' : '';
+    $('#pinnedSect').style.display = searching ? 'none' : '';
+    $('#pinnedTitle').textContent = menuFull ? 'Приложения' : 'Закреплённые';
+    $('#editPinned').style.display = menuFull ? 'none' : '';
+
+    // Секция «Папки» — только в компактном меню.
+    $('#foldersSect').style.display = (searching || menuFull) ? 'none' : '';
+    const extMenuItems = (window.InfinityShell && InfinityShell.design)
+      ? ((InfinityShell.design() || {}).menu || []) : [];
+    $('#extMenuSect').style.display =
+      (searching || !extMenuItems.length) ? 'none' : '';
+    if (!searching && !menuFull) {
+      const nodes = folders.map(makeFolderItem);
+      nodes.push(makeCreateItem());
+      foldersEl.replaceChildren(...nodes);
+    } else {
+      foldersEl.replaceChildren();
+    }
+
+    // Список приложений
+    let list;
+    if (searching) {
+      list = apps.filter(a => (a.name + ' ' + (a.comment || '') + ' ' + a.id).toLowerCase().includes(t));
+    } else if (menuFull) {
+      list = [];
+    } else {
+      list = orderedApps().filter(a => !folderOf(a.id));
+    }
+    const rowNodes = list.map(makeRow);
+    const showAll = searching || !menuFull;
+    $('#allSect').style.display = showAll ? '' : 'none';
+    allEl.style.display = showAll ? '' : 'none';
+    if (showAll) {
+      if (!rowNodes.length) {
+        const note = document.createElement('div');
+        note.className = 'empty-note';
+        note.textContent = searching ? 'Ничего не найдено' : 'Все приложения разложены по папкам';
+        rowNodes.push(note);
+      }
+      allEl.replaceChildren(...rowNodes);
+    } else {
+      allEl.replaceChildren();
+    }
+
+    $('#allTitle').textContent = searching ? 'Результаты поиска' : 'Все приложения';
+    const count = searching ? 'найдено: ' + list.length : list.length + ' ' + plural(list.length, 'приложение', 'приложения', 'приложений');
+    $('#appCount').textContent = count;
+
+    if (currentFolderPopup) refreshFolderPopup();
+  }
+
+  q.addEventListener('input', () => render());
+  q.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const first = $('.row', allEl) || $('.tile', pinnedEl);
+      if (first) first.click();
+    }
+    if (e.key === 'Escape') {
+      if (q.value) { q.value = ''; render(''); return; }
+      closeMenu();
+    }
+    if (e.key === 'ArrowDown') {
+      const first = $('.row', allEl) || $('.tile', pinnedEl);
+      if (first) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if ($('#modalBg').classList.contains('show')) return;
+      if (currentFolderPopup) { closeFolderPopup(); return; }
+      closeMenu();
+    }
+    if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); }
+  });
+
+  $('#settingsBtn').addEventListener('click', openSettings);
+  $('#editPinned').addEventListener('click', openSettings);
+  $('#newFolderBtn').addEventListener('click', createFolderModal);
+  $('#newFolderLink').addEventListener('click', createFolderModal);
+  createFolderDropHandlers($('#newFolderBtn'));
+
+  function tick() {
+    if (!cfg) return;
+    const p = clockParts(cfg);
+    const clockEl = $('#bigClock');
+    const dateEl = $('#bigDate');
+    if (clockEl.textContent !== p.time) clockEl.textContent = p.time;
+    const d = p.date + ' · ' + new Date().getFullYear();
+    if (dateEl.textContent !== d) dateEl.textContent = d;
+  }
+
+  // P0: часы меню тикают только пока меню открыто. Раньше скрытое окно
+  // меню будило CPU каждую секунду всю сессию.
+  let menuClock = 0;
+  function stopMenuClock() {
+    if (menuClock) { clearInterval(menuClock); menuClock = 0; }
+  }
+  function startMenuClock() {
+    stopMenuClock();
+    tick();
+    if (document.hidden) return;
+    const showSeconds = !!(cfg && cfg.panel && cfg.panel.show_seconds);
+    menuClock = setInterval(tick, showSeconds ? 1000 : 20000);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopMenuClock(); else startMenuClock();
+  });
+
+  window.infinityMenuShown = function () {
+    // Меню уже отрисовано при прогреве. На каждом открытии не перезагружаем
+    // конфиг и не перестраиваем DOM: это была основная задержка. Тема,
+    // закреплённые и папки обновляются фоном после первого кадра.
+    closeFolderPopup();
+    closeCtx();
+    const hadQuery = !!q.value;
+    if (hadQuery) q.value = '';
+    const focusSearch = () => {
+      try { q.focus(); q.select(); } catch (e) { /* ignore */ }
+    };
+    focusSearch();
+    if (window.requestAnimationFrame) requestAnimationFrame(focusSearch);
+    if (hadQuery) render('');
+    startMenuClock();
+    setTimeout(() => {
+      loadConfig().then(next => {
+        if (!next) return;
+        cfg = next;
+        if (next.theme) applyTheme(next.theme);
+        applyLayout(next);
+        render('');
+      }).catch(() => {});
+      loadPinned();
+      loadFolders();
+      refreshGnomeWs();
+    }, 120);
+  };
+
+  (async function main() {
+    cfg = await initTheme();
+    applyLayout(cfg);
+    loadPinned();
+    loadFolders();
+    try { menuFull = localStorage.getItem(FULL_KEY) === '1'; } catch (e) { menuFull = false; }
+    // Сначала показываем прошлый список приложений — открытие меню не
+    // ждёт /api/apps. Актуальный список подменяет его в фоне.
+    const cachedApps = readAppsCache();
+    if (cachedApps && cachedApps.length) {
+      apps = cachedApps;
+      render('');
+    }
+    // A6: без forced-refresh — список тот же, что у home/panel, и уже в кэше.
+    // Раньше меню перечитывало все .desktop параллельно с ними.
+    apps = await loadApps();
+    saveAppsCache(apps);
+    applyFullscreen();
+    renderExtMenu(window.InfinityShell ? InfinityShell.design() : null);
+    if (window.InfinityShell && InfinityShell.onDesign) {
+      InfinityShell.onDesign(renderExtMenu);
+    }
+    render('');
+    startMenuClock();
+  })().catch(() => {});
+})();
+</script>
+  <script src="/static/js/a11y.js"></script>
+</body>
+</html>

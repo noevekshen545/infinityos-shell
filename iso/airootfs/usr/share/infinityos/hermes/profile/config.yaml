@@ -1,0 +1,29 @@
+gateway:
+  multiplex_profiles: true
+model:
+  default: deepseek-flash-1017
+  provider: custom
+  base_url: http://127.0.0.1:8091/v1
+  api_mode: chat_completions
+  context_length: 65536
+platforms:
+  api_server:
+    enabled: true
+    host: 127.0.0.1
+    port: 8642
+mcp_servers:
+  infinityos:
+    command: /opt/infinityos/hermes-venv/bin/python
+    args:
+      - -m
+      - shell.mcp_server
+    env:
+      PYTHONPATH: /usr/lib/infinityos
+      INFINITY_PORT: "8787"
+      PYTHONIOENCODING: utf-8
+  infinity-shell:
+    command: node
+    args:
+      - /usr/share/infinityos/domicile/infinity-shell-mcp.mjs
+    env:
+      DOMICILE_BIN: /usr/bin/domicile

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Fractalis
+Name[ru]=Fractalis — обои
+Comment=Generate fractal wallpapers and flames
+Comment[ru]=Генератор фрактальных обоев и флеймов
+Exec=infinity-open --app fractalis
+Icon=infinity-fractalis
+Terminal=false
+Categories=Graphics;Art;
+Keywords=fractal;wallpaper;flame;обои;фрактал;пламя;
+StartupNotify=true

@@ -1,0 +1,2703 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Центр управления — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/apps/app.css">
+<style>
+  body { background: var(--bg); }
+  .layout { flex: 1; display: flex; min-height: 0; }
+  .nav {
+    width: 226px; flex-shrink: 0; border-right: 1px solid var(--border);
+    padding: 14px 10px; display: flex; flex-direction: column; gap: 2px;
+    background: color-mix(in srgb, var(--bg2) 45%, transparent); overflow-y: auto;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+    border-radius: 10px; font-size: 12.5px; color: var(--text2); text-align: left;
+    transition: var(--tr); width: 100%; flex-shrink: 0;
+  }
+  .nav-item:hover { background: var(--hover); color: var(--text); }
+  .nav-item.active { background: var(--accent-light); color: var(--accent); font-weight: 600; }
+  .nav-item .i { font-size: 16px; }
+  .nav-item.nav-sub {
+    padding-left: 27px; font-size: 12px; color: var(--text3);
+  }
+  .nav-item.nav-sub::before {
+    content: ''; width: 4px; height: 4px; border-radius: 50%;
+    background: currentColor; opacity: .55; flex-shrink: 0;
+  }
+  .nav-item.nav-sub.active { color: var(--accent); }
+
+  /* Обзор оформления: один экран вместо разрозненных разделов. */
+  .appearance-hero {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .appearance-hero .metric {
+    padding: 12px 14px; border-radius: 12px; background: var(--bg3);
+    border: 1px solid var(--border); min-width: 0;
+  }
+  .appearance-hero .metric span {
+    display: block; font-size: 10.5px; color: var(--text3); margin-bottom: 4px;
+  }
+  .appearance-hero .metric b {
+    display: block; font-size: 15px; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .appearance-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+    gap: 12px;
+  }
+  .appearance-tile {
+    display: flex; align-items: flex-start; gap: 12px; text-align: left;
+    padding: 15px; border-radius: 14px; border: 1px solid var(--border);
+    background: var(--bg2); color: var(--text); cursor: pointer;
+    transition: transform .14s ease, border-color .14s ease, background .14s ease;
+  }
+  .appearance-tile:hover {
+    transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    background: color-mix(in srgb, var(--accent-light) 42%, var(--bg2));
+  }
+  .appearance-tile .i {
+    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent-light); color: var(--accent); font-size: 17px;
+  }
+  .appearance-tile b { display: block; font-size: 13.5px; margin-bottom: 3px; }
+  .appearance-tile span {
+    display: block; font-size: 11.5px; color: var(--text3); line-height: 1.35;
+  }
+  .appearance-tile .arrow { margin-left: auto; color: var(--text3); font-size: 16px; }
+
+  /* Живой предпросмотр поповера. */
+  .pop-preview {
+    display: flex; justify-content: center; padding: 18px 10px 8px;
+  }
+  .pop-preview-shell {
+    width: min(340px, 100%); overflow: hidden;
+    border-radius: var(--prev-radius, 18px);
+    background: var(--prev-bg, var(--bg2));
+    border: var(--prev-border, 0) solid var(--prev-border-color, transparent);
+    box-shadow: var(--prev-shadow, none);
+    color: var(--prev-text, var(--text));
+    transition: border-radius .16s ease, background .16s ease;
+  }
+  .pop-preview-tabs {
+    display: flex; gap: 3px; padding: 8px 10px 6px;
+    background: var(--prev-tabs-bg, var(--prev-bg, var(--bg2)));
+  }
+  .pop-preview-tab {
+    flex: 1; height: 26px; border-radius: 8px; display: flex;
+    align-items: center; justify-content: center;
+    font-size: 10px; color: var(--prev-muted, var(--text3));
+  }
+  .pop-preview-tab.active {
+    background: var(--prev-accent-soft, var(--accent-light));
+    color: var(--prev-accent, var(--accent)); font-weight: 700;
+  }
+  body[data-tab-style="underline"] .pop-preview-tabs { background: transparent; }
+  body[data-tab-style="underline"] .pop-preview-tab.active {
+    background: transparent; border-bottom: 2px solid var(--prev-accent, var(--accent));
+    border-radius: 0;
+  }
+  body[data-tab-style="segmented"] .pop-preview-tabs {
+    margin: 8px; padding: 4px; border-radius: 12px; background: var(--bg3);
+  }
+  .pop-preview-body {
+    padding: var(--prev-padding, 14px); display: grid; gap: var(--prev-gap, 10px);
+  }
+  .pop-preview-title { font-size: 13px; font-weight: 700; }
+  .pop-preview-row {
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+    border-radius: 9px; background: color-mix(in srgb, var(--prev-text, var(--text)) 6%, transparent);
+    font-size: 11.5px; color: var(--prev-text, var(--text));
+  }
+  .pop-preview-row .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--prev-accent, var(--accent)); flex-shrink: 0;
+  }
+  .pop-preview-row .val { margin-left: auto; color: var(--prev-muted, var(--text3)); }
+  .pop-presets { display: flex; flex-wrap: wrap; gap: 7px; }
+  .pop-preset { padding: 6px 11px; font-size: 11.5px; }
+  .pop-preset.active { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+
+  .nav-search {
+    position: sticky; top: 0; z-index: 3; padding: 2px 2px 6px;
+    background: linear-gradient(180deg, var(--bg2) 72%, transparent);
+  }
+  .nav-filter {
+    width: 100%; padding: 7px 10px; border-radius: 9px; font-size: 12px;
+    color: var(--text); background: var(--bg3); border: 1px solid var(--border);
+    outline: none; transition: border-color .14s ease, box-shadow .14s ease;
+  }
+  .nav-filter::placeholder { color: var(--text3); }
+  .nav-filter:hover { border-color: var(--border2); }
+  .nav-filter:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-light); }
+  .nav-group {
+    font-size: 9.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
+    color: var(--text3); padding: 13px 11px 5px; user-select: none;
+  }
+  .nav-group:first-of-type { padding-top: 6px; }
+  .nav-search + .nav-group { padding-top: 6px; }
+  .nav-item[hidden], .nav-group[hidden] { display: none; }
+  .nav-empty { padding: 18px 11px; font-size: 11.5px; color: var(--text3); }
+  .nav-sep { display: none; }
+  .content { flex: 1; overflow-y: auto; padding: 22px 26px 40px; min-width: 0; }
+  .view[hidden] { display: none; }
+  .view-head { margin-bottom: 18px; }
+  .view-head h2 { font-size: 19px; font-weight: 700; letter-spacing: -.3px;
+    display: flex; align-items: center; gap: 10px; }
+  .view-head h2::before {
+    content: ''; width: 3px; height: 18px; border-radius: 2px; flex-shrink: 0;
+    background: linear-gradient(180deg, var(--accent), var(--accent2));
+  }
+  .view-head p { font-size: 12px; color: var(--text3); margin-top: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card {
+    background: color-mix(in srgb, var(--bg2) 88%, transparent);
+    border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 10px 26px -20px rgba(0, 0, 0, .5);
+  }
+  .card h3 { font-size: 13px; font-weight: 700; margin-bottom: 12px; display: flex;
+    align-items: center; gap: 8px; letter-spacing: -.1px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .card h3 .i { color: var(--accent); font-size: 15px; }
+  .hint { font-size: 10.8px; color: var(--text3); line-height: 1.55; margin-top: 9px; }
+  .ai-cmd {
+    display: block; padding: 8px 10px; border-radius: 8px; background: var(--bg3);
+    border: 1px solid var(--border); font-family: ui-monospace, 'Cascadia Mono', monospace;
+    font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-all;
+    color: var(--text2);
+  }
+  .ai-log {
+    margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--bg3);
+    border: 1px solid var(--border); max-height: 220px; overflow: auto;
+    font-family: ui-monospace, 'Cascadia Mono', monospace; font-size: 10.8px;
+    line-height: 1.45; white-space: pre-wrap; color: var(--text3);
+  }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 7px 0; font-size: 12.5px; color: var(--text2); min-height: 30px; }
+  .row .v { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .row > span { line-height: 1.4; }
+  .row > span small { display: inline-block; margin-top: 2px; font-size: 10.5px; }
+  .row-actions { justify-content: flex-start; gap: 8px; padding-top: 10px; }
+  .row input[type=checkbox] { accent-color: var(--accent); width: 17px; height: 17px; }
+
+  /* Ползунки: своя дорожка и «таблетка» вместо нативного WebKit-контрола.
+     --p задаётся из settings.js (0…100%) — по нему закрашивается
+     пройденная часть. Без JS остаётся accent-color как безопасный фолбэк. */
+  .row input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 190px; height: 18px;
+    margin: 0; padding: 0; background: transparent; cursor: pointer;
+    accent-color: var(--accent);
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 999px;
+    background: linear-gradient(90deg,
+      var(--accent) 0, var(--accent) var(--p, 50%),
+      color-mix(in srgb, var(--text3) 22%, transparent) var(--p, 50%),
+      color-mix(in srgb, var(--text3) 22%, transparent) 100%);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text3) 12%, transparent);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px; margin-top: -5px; border-radius: 50%;
+    background: var(--bg2); border: 2px solid var(--accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .22);
+    transition: transform .14s ease, box-shadow .14s ease, background .14s ease;
+  }
+  input[type=range]:hover::-webkit-slider-thumb {
+    transform: scale(1.08); background: var(--accent-light);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  input[type=range]:active::-webkit-slider-thumb { transform: scale(.94); }
+  input[type=range]:focus-visible { outline: none; }
+  input[type=range]:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 5px var(--accent-light);
+  }
+  input[type=range]:disabled { opacity: .45; cursor: not-allowed; }
+  input[type=range]:disabled::-webkit-slider-thumb { transform: none; }
+  input[type=range]::-moz-range-track {
+    height: 6px; border-radius: 999px;
+    background: color-mix(in srgb, var(--text3) 22%, transparent);
+  }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--accent); }
+  input[type=range]::-moz-range-thumb {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--bg2); border: 2px solid var(--accent);
+  }
+  .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .th { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px;
+    font-size: 11.5px; color: var(--text2); border: 1px solid var(--border);
+    transition: var(--tr); text-align: left; }
+  .th:hover { background: var(--hover); color: var(--text); }
+  .th.active { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+  .th .sw { width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; }
+  .th:focus-visible, .wall:focus-visible, .seg button:focus-visible,
+  .pick:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-light); }
+  .swatches { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+  .swatch { width: 26px; height: 26px; border-radius: 9px; border: 2px solid transparent;
+    transition: border-color .14s ease, box-shadow .14s ease; }
+  .swatch:hover { border-color: var(--border2); }
+  .swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg); }
+  .swatch:focus-within { box-shadow: 0 0 0 3px var(--accent-light); }
+  .swatch input { opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  .wallpapers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .wall { position: relative; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden;
+    border: 2px solid transparent; background: var(--bg3);
+    transition: border-color .14s ease, transform .14s ease; }
+  .wall:hover { border-color: var(--border2); transform: translateY(-1px); }
+  .wall img { width: 100%; height: 100%; object-fit: cover; }
+  .wall.active { border-color: var(--accent); }
+  .wall .wname { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 6px;
+    font-size: 9px; color: #fff; background: rgba(0,0,0,.55);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seg { display: inline-flex; background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 11px; padding: 3px; gap: 3px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .06); }
+  .seg button { padding: 6px 14px; border-radius: 8px; font-size: 11.5px; color: var(--text2);
+    transition: background .14s ease, color .14s ease, box-shadow .14s ease; }
+  .seg button:hover { background: var(--hover); color: var(--text); }
+  .seg button.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff; box-shadow: 0 2px 8px var(--accent-glow);
+  }
+  .savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center;
+    flex-wrap: wrap; gap: 12px; margin-top: 14px; padding: 10px 12px;
+    border-radius: 14px; border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg2) 94%, transparent);
+    box-shadow: 0 12px 34px -26px rgba(20, 16, 60, .55);
+    backdrop-filter: blur(14px); }
+  /* Панель внутри карточки не должна «прилипать» к низу окна: она часть
+     карточки, а не общий подвал раздела. */
+  .card > .savebar {
+    position: static; margin-top: 12px; padding: 12px 0 0;
+    background: none; border-top: 1px solid var(--border);
+  }
+  .state { font-size: 11px; color: var(--green); }
+  .state.ok { color: var(--green); }
+  .state.error { color: var(--red, #ef4444); }
+  /* A2: бейджи состояния Qdrant/модели в «Базе знаний» */
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px;
+    border-radius: 999px; font-size: 10.5px; font-weight: 600; margin-left: 6px;
+    background: var(--bg3); color: var(--text3); vertical-align: middle; }
+  .badge i { font-size: 6px; }
+  .badge.ok { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
+  .badge.off { background: color-mix(in srgb, var(--text3) 16%, transparent); color: var(--text3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px;
+    border-radius: 999px; background: var(--accent-light); color: var(--accent);
+    font-size: 11.5px; font-weight: 600; }
+  .chip button { color: inherit; font-size: 13px; line-height: 1; }
+  .picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 8px;
+    max-height: 190px; overflow-y: auto; padding-right: 4px; }
+  .pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    border-radius: 8px; font-size: 11.5px; color: var(--text2); cursor: pointer;
+    transition: background .12s ease, color .12s ease; }
+  .pick:hover { background: var(--hover); color: var(--text); }
+  .pick img { width: 18px; height: 18px; object-fit: contain; }
+  .pick input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+  .netdev { display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+    border-radius: 11px; border: 1px solid var(--border); margin-bottom: 6px;
+    font-size: 12px; background: color-mix(in srgb, var(--bg3) 55%, transparent);
+    transition: border-color .14s ease, background .14s ease; }
+  .netdev:hover { border-color: var(--border2); background: var(--bg3); }
+  .netdev .ico { width: 32px; height: 32px; border-radius: 9px; display: flex;
+    align-items: center; justify-content: center; background: var(--bg3); color: var(--accent); }
+  .netdev .meta { min-width: 0; flex: 1; }
+  .netdev .name { font-weight: 600; color: var(--text); }
+  .netdev .sub { font-size: 10.5px; color: var(--text3); }
+  .state-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); }
+  .state-dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .wifi-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+    border-radius: 10px; font-size: 12px; width: 100%; text-align: left;
+    transition: background .12s ease; }
+  .wifi-row:hover { background: var(--hover); }
+  .wifi-row.active { background: var(--accent-light); }
+  .wifi-row .signal { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .wifi-row .signal i { width: 3px; background: var(--text3); border-radius: 1px; }
+  .wifi-row .signal i.on { background: var(--accent); }
+  .wifi-row .lock { color: var(--text3); font-size: 12px; }
+  .wifi-form { display: flex; gap: 8px; margin: 4px 0 10px 42px; }
+  .wifi-form input { flex: 1; }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 8px 14px; font-size: 12px; }
+  .kv b { color: var(--text3); font-weight: 500; }
+  .kv span { color: var(--text); }
+  .meter { height: 7px; border-radius: 999px; background: var(--bg3); overflow: hidden; margin-top: 6px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .08); }
+  .meter i { display: block; height: 100%; border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent), var(--purple)); }
+  .danger-zone { border-color: color-mix(in srgb, var(--red) 35%, var(--border)); }
+  .danger-zone h3 .i { color: var(--red); }
+  .hotkeys-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .hotkeys-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); color: var(--text2); }
+  .hotkeys-table td:first-child { width: 44%; }
+  .kbd {
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--text);
+    background: var(--bg3); border: 1px solid var(--border2); border-radius: 5px;
+    padding: 1px 6px; white-space: nowrap;
+  }
+  .hk-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .hk-row input.combo { width: 190px; }
+  .hk-row select { flex: 1; }
+  .switch { position: relative; width: 42px; height: 24px; flex-shrink: 0;
+    display: inline-block; }
+  .switch input { opacity: 0; width: 100%; height: 100%; position: absolute;
+    margin: 0; cursor: pointer; z-index: 2; }
+  .switch input:disabled { cursor: not-allowed; }
+  .switch span { position: absolute; inset: 0; border-radius: 999px;
+    background: color-mix(in srgb, var(--text3) 26%, var(--bg3));
+    border: 1px solid color-mix(in srgb, var(--text3) 16%, var(--border));
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .14);
+    transition: background .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  .switch span::after { content: ''; position: absolute; top: 3px; left: 3px;
+    width: 16px; height: 16px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .28);
+    transition: left .18s cubic-bezier(.2, .8, .3, 1), transform .18s ease; }
+  .switch:hover span { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .switch input:checked + span {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-color: transparent; box-shadow: 0 2px 8px var(--accent-glow); }
+  .switch input:checked + span::after {
+    left: 21px; background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .24), 0 0 0 1px rgba(255, 255, 255, .25) inset; }
+  .switch input:active + span::after { transform: scale(.92); }
+  .switch input:focus-visible + span {
+    box-shadow: 0 0 0 3px var(--accent-light), inset 0 1px 2px rgba(0, 0, 0, .12); }
+  .switch input:disabled + span { opacity: .5; }
+  .muted { color: var(--text3); }
+  .statusline { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text2); }
+
+  /* Поля и выпадающие списки внутри карточек: одна высота, мягкая рамка,
+     заметное, но не кричащее кольцо фокуса. Ширину не задаём — её
+     по-прежнему определяет разметка конкретной настройки. */
+  .card select,
+  .card input[type=text],
+  .card input[type=number],
+  .card input[type=password],
+  .card input[type=search] {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 9px;
+    padding: 7px 10px; font-size: 12px; color: var(--text);
+    transition: border-color .14s ease, box-shadow .14s ease, background .14s ease;
+  }
+  .card select:hover,
+  .card input[type=text]:hover,
+  .card input[type=number]:hover,
+  .card input[type=password]:hover,
+  .card input[type=search]:hover {
+    border-color: var(--border2);
+  }
+  .card select:focus,
+  .card input[type=text]:focus,
+  .card input[type=number]:focus,
+  .card input[type=password]:focus,
+  .card input[type=search]:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-light);
+  }
+  .card select:disabled,
+  .card input:disabled { opacity: .55; cursor: not-allowed; }
+
+  /* Строка состояния под переключателем: «включено / выключено» с точкой. */
+  .control-status {
+    display: flex; align-items: center; gap: 8px; margin-top: 8px;
+    padding: 8px 11px; border-radius: 10px; font-size: 11.5px;
+    color: var(--text2); background: var(--bg3);
+    border: 1px solid var(--border);
+  }
+  .control-status .state-dot { flex-shrink: 0; }
+
+  /* ── Современное оформление центра настроек ────────────────────────── */
+  .content { padding: 26px 30px 52px; }
+  .view-head { margin-bottom: 22px; }
+  .view-head h2 { font-size: 22px; letter-spacing: -.4px; }
+  .view-head p { font-size: 12.5px; line-height: 1.55; max-width: 760px; }
+  .uiref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .uiref-card { border: 1px solid var(--border); border-radius: 12px; background: var(--bg3); padding: 12px; min-width: 0; }
+  .uiref-card h4 { margin: 0; font-size: 12px; color: var(--text); }
+  .uiref-card .file { margin-top: 2px; font: 10px ui-monospace, monospace; color: var(--text3); }
+  .uiref-sub { margin-top: 9px; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
+  .uiref-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .uiref-chip {
+    font: 10px ui-monospace, 'Cascadia Mono', monospace; cursor: pointer;
+    padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg2); color: var(--text2); max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .uiref-chip:hover { color: var(--accent); border-color: var(--accent); }
+  .uiref-chip.id { color: var(--accent); }
+  .grid2 { gap: 18px; align-items: start; }
+  .card {
+    border-radius: 20px; padding: 18px 20px; margin-bottom: 16px;
+    background:
+      linear-gradient(180deg,
+        color-mix(in srgb, var(--bg2) 96%, #fff 4%),
+        color-mix(in srgb, var(--bg2) 90%, transparent));
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, #fff 55%, transparent),
+      0 18px 40px -30px rgba(20, 16, 60, .55);
+    transition: border-color .16s ease, box-shadow .16s ease;
+  }
+  body.dark .card {
+    background: linear-gradient(180deg,
+      color-mix(in srgb, var(--bg2) 96%, #fff 4%),
+      color-mix(in srgb, var(--bg2) 92%, transparent));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .05),
+      0 18px 40px -30px rgba(0, 0, 0, .7);
+  }
+  .card:hover { border-color: color-mix(in srgb, var(--accent) 22%, var(--border)); }
+  .card h3 { font-size: 13.5px; margin-bottom: 14px; padding-bottom: 12px; }
+  .card h3 .i { width: 22px; height: 22px; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent-light); }
+  .row { padding: 9px 0; font-size: 13px; min-height: 34px; }
+  .row .v { padding: 2px 8px; border-radius: 8px; font-size: 11px;
+    background: var(--bg3); border: 1px solid var(--border); }
+  .hint { font-size: 11px; line-height: 1.6; }
+  .row input[type=range] { width: min(100%, 240px); height: 22px; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text3) 14%, transparent),
+      0 1px 2px rgba(0,0,0,.06);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    width: 20px; height: 20px; margin-top: -6px; border: 3px solid var(--bg2);
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    box-shadow: 0 2px 8px rgba(20, 16, 60, .28),
+      0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  input[type=range]:hover::-webkit-slider-thumb {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 14%, transparent),
+      0 3px 10px rgba(20, 16, 60, .3);
+  }
+  input[type=range]::-moz-range-track { height: 8px; }
+  input[type=range]::-moz-range-progress { height: 8px; }
+  input[type=range]::-moz-range-thumb {
+    width: 20px; height: 20px; border: 3px solid var(--bg2);
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+  }
+  .seg { border-radius: 14px; padding: 4px; gap: 4px; }
+  .seg button { padding: 7px 15px; border-radius: 10px; font-size: 12px; }
+  .themes { gap: 9px; }
+  .th { border-radius: 12px; padding: 9px 11px; }
+  .wall { border-radius: 12px; }
+  .diff-btn {
+    height: 32px; padding: 0 12px; border-radius: 9px; flex-shrink: 0;
+    border: 1px solid var(--border); background: var(--bg3); color: var(--text2);
+    font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .diff-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+  .diff-overlay {
+    position: fixed; inset: 0; z-index: 1000; padding: 24px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(8, 10, 20, .48); backdrop-filter: blur(7px);
+  }
+  .diff-overlay[hidden] { display: none; }
+  .diff-modal {
+    width: min(760px, 100%); max-height: min(78vh, 720px);
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 18px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.42);
+  }
+  .diff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--border); }
+  .diff-head h3 { margin: 0; font-size: 16px; font-weight: 720; letter-spacing: -.015em; }
+  .diff-head p { margin: 4px 0 0; font-size: 11px; color: var(--text3); }
+  .diff-body { overflow: auto; padding: 10px 20px 20px; }
+  .diff-cols, .diff-row {
+    display: grid; grid-template-columns: minmax(180px, 1.25fr) 1fr 1fr;
+    gap: 10px; align-items: start;
+  }
+  .diff-cols { position: sticky; top: 0; z-index: 1; padding: 8px 0 7px; margin-top: 0; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); background: var(--bg2); border-bottom: 1px solid var(--border); }
+  .diff-row { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 11px; }
+  .diff-row code { color: var(--text2); font-family: ui-monospace, 'Cascadia Mono', monospace; font-size: 10.5px; word-break: break-all; }
+  .diff-val { padding: 3px 6px; border-radius: 6px; background: var(--bg3); color: var(--text); word-break: break-all; font-family: ui-monospace, 'Cascadia Mono', monospace; font-size: 10px; }
+  .diff-val.def { color: var(--text3); }
+  .diff-empty { padding: 34px 10px; text-align: center; color: var(--text3); font-size: 12px; }
+  .diff-empty b { display: block; color: var(--text); font-size: 14px; margin-bottom: 4px; }
+</style>
+<script src="/static/js/i18n.js"></script>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body data-app="settings">
+<header class="appbar">
+  <div class="brand">
+    <span class="mark">∞</span>
+    <div class="names"><span class="t">Центр управления</span><span class="s">Infinity OS · настройки системы</span></div>
+  </div>
+  <div class="spacer"></div>
+  <button class="diff-btn" id="showDiff" title="Показать отличия от стандартных настроек">Изменения</button>
+  <span class="status" id="statusLine"></span>
+  <button class="icon-btn" id="themeBtn" title="Сменить тему"></button>
+</header>
+
+<div class="layout">
+  <nav class="nav" id="nav" aria-label="Разделы настроек">
+    <div class="nav-search">
+      <input class="nav-filter" id="navFilter" type="search" autocomplete="off"
+             placeholder="Поиск настроек…" aria-label="Поиск по разделам настроек">
+    </div>
+
+    <div class="nav-group">Оформление</div>
+    <button class="nav-item active" data-view="appearance-hub"><span class="i"></span>Обзор оформления</button>
+    <button class="nav-item nav-sub" data-view="appearance"><span class="i"></span>Тема и материалы</button>
+    <button class="nav-item nav-sub" data-view="dock"><span class="i"></span>Док и панель</button>
+    <button class="nav-item nav-sub" data-view="windows"><span class="i"></span>Окна и рамки</button>
+    <button class="nav-item nav-sub" data-view="popovers"><span class="i"></span>Поповеры</button>
+    <button class="nav-item nav-sub" data-view="desktop"><span class="i"></span>Рабочий стол</button>
+    <button class="nav-item nav-sub" data-view="shojiwm"><span class="i"></span>Эффекты ShojiWM</button>
+    <button class="nav-item nav-sub" data-view="custom"><span class="i"></span>Свои стили</button>
+    <button class="nav-item nav-sub" data-view="uiref"><span class="i"></span>UI-справка</button>
+
+    <div class="nav-group">AI и речь</div>
+    <button class="nav-item" data-view="ai"><span class="i"></span>AI и llama.cpp</button>
+    <button class="nav-item" data-view="knowledge"><span class="i"></span>База знаний</button>
+    <button class="nav-item" data-view="speech"><span class="i"></span>Речь (TTS/STT)</button>
+
+    <div class="nav-group">Система</div>
+    <button class="nav-item" data-view="keyboard"><span class="i"></span>Раскладка</button>
+    <button class="nav-item" data-view="a11y"><span class="i"></span>Доступность</button>
+    <button class="nav-item" data-view="hotkeys"><span class="i"></span>Горячие клавиши</button>
+    <button class="nav-item" data-view="apps"><span class="i"></span>Приложения</button>
+    <button class="nav-item" data-view="flatpak"><span class="i"></span>Разрешения Flatpak</button>
+    <button class="nav-item" data-view="widgets"><span class="i"></span>Виджеты</button>
+    <button class="nav-item" data-view="time"><span class="i"></span>Время и язык</button>
+    <button class="nav-item" data-view="detools"><span class="i"></span>Система и службы</button>
+    <button class="nav-item" data-view="shojiwm"><span class="i"></span>ShojiWM</button>
+    <button class="nav-item" data-view="defaults"><span class="i"></span>По умолчанию</button>
+
+    <div class="nav-group">Оборудование</div>
+    <button class="nav-item" data-view="display"><span class="i"></span>Дисплей</button>
+    <button class="nav-item" data-view="sound"><span class="i"></span>Звук</button>
+    <button class="nav-item" data-view="network"><span class="i"></span>Сеть</button>
+    <button class="nav-item" data-view="media"><span class="i"></span>Мультимедиа</button>
+    <button class="nav-item" data-view="power"><span class="i"></span>Питание</button>
+    <button class="nav-item" data-view="devices"><span class="i"></span>Устройства</button>
+    <button class="nav-item" data-view="storage"><span class="i"></span>Хранилище</button>
+
+    <div class="nav-group">Прочее</div>
+    <button class="nav-item" data-view="extensions"><span class="i"></span>Расширения</button>
+    <button class="nav-item" data-view="about"><span class="i"></span>О системе</button>
+    <div class="nav-empty" id="navEmpty" hidden>Ничего не найдено</div>
+  </nav>
+
+  <main class="content" id="content">
+    <!-- Обзор оформления -->
+    <section class="view" id="view-appearance-hub">
+      <div class="view-head"><h2>Оформление</h2><p>Все внешние настройки собраны в одном месте: тема, док, окна, поповеры и рабочий стол.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoHubSummary"></span>Сейчас в системе</h3>
+        <div class="appearance-hero">
+          <div class="metric"><span>Тема</span><b id="hubTheme">—</b></div>
+          <div class="metric"><span>Акцент</span><b id="hubAccent">—</b></div>
+          <div class="metric"><span>Док</span><b id="hubDock">—</b></div>
+          <div class="metric"><span>Поповеры</span><b id="hubPopover">—</b></div>
+        </div>
+        <div class="hint">Значения меняются сразу после сохранения в соответствующем разделе.</div>
+      </div>
+      <div class="appearance-grid">
+        <button class="appearance-tile" data-open-view="appearance">
+          <span class="i" id="icoHubTheme"></span>
+          <span><b>Тема и материалы</b><span>Цветовая схема, акцент, скругление, стекло, иконки, курсоры и обои.</span></span>
+          <span class="arrow">›</span>
+        </button>
+        <button class="appearance-tile" data-open-view="dock">
+          <span class="i" id="icoHubDock"></span>
+          <span><b>Док и панель</b><span>Расположение, вид, размер, фон, прозрачность и кнопки дока.</span></span>
+          <span class="arrow">›</span>
+        </button>
+        <button class="appearance-tile" data-open-view="windows">
+          <span class="i" id="icoHubWindows"></span>
+          <span><b>Окна и рамки</b><span>Режим окон, отступы, рамки, кнопки, тени и поведение приложений.</span></span>
+          <span class="arrow">›</span>
+        </button>
+        <button class="appearance-tile" data-open-view="popovers">
+          <span class="i" id="icoHubPopovers"></span>
+          <span><b>Поповеры</b><span>Центр управления, уведомления, Wi-Fi, Bluetooth, плеер, буфер и трей.</span></span>
+          <span class="arrow">›</span>
+        </button>
+        <button class="appearance-tile" data-open-view="desktop">
+          <span class="i" id="icoHubDesktop"></span>
+          <span><b>Рабочий стол</b><span>Обои, значки, сетка, подписи и поведение рабочего стола.</span></span>
+          <span class="arrow">›</span>
+        </button>
+        <button class="appearance-tile" data-open-view="shojiwm">
+          <span class="i" id="icoHubEffects"></span>
+          <span><b>Эффекты композитора</b><span>Анимации, размытие, тени и параметры композитора ShojiWM.</span></span>
+          <span class="arrow">›</span>
+        </button>
+        <button class="appearance-tile" data-open-view="custom">
+          <span class="i" id="icoHubCustom"></span>
+          <span><b>Свои стили</b><span>CSS, темы и точечная настройка оболочки без правки системных файлов.</span></span>
+          <span class="arrow">›</span>
+        </button>
+        <button class="appearance-tile" data-open-view="uiref">
+          <span class="i" id="icoHubUiref"></span>
+          <span><b>UI-справка</b><span>Все классы и id элементов оболочки для собственных тем и расширений.</span></span>
+          <span class="arrow">›</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Внешний вид -->
+    <section class="view" id="view-appearance" hidden>
+      <div class="view-head"><h2>Внешний вид</h2><p>Тема, акцент, форма и материалы интерфейса.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoPalette"></span>Цветовая схема</h3>
+          <div class="themes" id="themes"></div>
+          <div class="hint">Применяется сразу ко всем окнам оболочки и сохраняется в профиле.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoAccent"></span>Акцентный цвет</h3>
+          <div class="swatches" id="swatches"></div>
+          <div class="hint">Акцент используется в кнопках, подсветке, точках запуска и градиентах.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoAutoLook"></span>Авто-оформление</h3>
+        <div class="row"><span>Светлая/тёмная тема по времени</span>
+          <label class="switch"><input type="checkbox" id="autoTheme"><span></span></label>
+        </div>
+        <div class="row"><span>Акцент из обоев</span>
+          <label class="switch"><input type="checkbox" id="accentWall"><span></span></label>
+        </div>
+        <div class="row"><span>Светлая с</span>
+          <input type="number" id="lightHour" min="0" max="23" style="width:76px"> ч
+          <span>Тёмная с</span>
+          <input type="number" id="darkHour" min="0" max="23" style="width:76px"> ч
+        </div>
+        <div class="hint" id="autoLookHint">Проверяется при входе, смене настроек и обоев; фоновый поток работает только при включённых опциях.</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoSliders"></span>Форма и материалы</h3>
+        <div class="row"><span>Скругление элементов</span><span><b class="v" id="radiusVal">14</b> px</span></div>
+        <div class="row"><input type="range" id="radius" min="0" max="24" step="1"></div>
+        <div class="row"><span>Стекло и прозрачность</span><span><b class="v" id="glassVal">72</b> %</span></div>
+        <div class="row"><input type="range" id="glass" min="20" max="100" step="1"></div>
+        <div class="row"><span>Масштаб интерфейса</span><span><b class="v" id="scaleVal">100</b> %</span></div>
+        <div class="row"><input type="range" id="scale" min="80" max="140" step="5"></div>
+        <div class="row"><span>Анимации</span>
+          <label class="switch"><input type="checkbox" id="anim"><span></span></label>
+        </div>
+        <div class="row"><span>Стиль иконок</span>
+          <div class="seg" id="iconStyle">
+            <button data-icons="color" class="active">Цветные</button>
+            <button data-icons="mono">Монохром</button>
+          </div>
+        </div>
+        <div class="row"><span>Эквалайзер на верхней границе дока</span>
+          <label class="switch"><input type="checkbox" id="dockEqualizer"><span></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoImage"></span>Обои рабочего стола</h3>
+        <div class="wallpapers" id="wallpapers"></div>
+        <div class="row" style="margin-top:10px"><span>Режим отображения</span>
+          <select class="field" id="wallpaperMode" style="width:200px"></select>
+        </div>
+        <div class="hint">Свои изображения кладите в ~/Pictures/Wallpapers — они появятся в списке ниже.</div>
+        <div id="workspaceWalls"></div>
+        <div class="hint">Обои по рабочим столам применяются с плавным переходом при переключении.</div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoIconPack"></span>Пакет иконок</h3>
+          <select class="field" id="iconTheme" style="width:100%"></select>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:10px;flex-wrap:wrap">
+            <button class="btn" id="applyIconTheme">Применить</button>
+            <label class="btn" style="cursor:pointer">Загрузить архив
+              <input type="file" id="iconThemeFile" accept=".zip,.tar,.gz,.tgz,.xz,.bz2" hidden>
+            </label>
+          </div>
+          <div class="row" style="gap:8px;padding-top:8px">
+            <input class="field" id="iconThemeUrl" placeholder="https://…/icons.zip" style="flex:1;min-width:0">
+            <button class="btn" id="downloadIconTheme">Скачать</button>
+          </div>
+          <div class="row"><span>Иконки папок и файлов из пака</span>
+            <label class="switch"><input type="checkbox" id="iconPackFiles"><span></span></label>
+          </div>
+          <div class="hint">Если в выбранном паке есть <code>folder</code>, <code>text-x-generic</code>, <code>image-x-generic</code> и другие, они заменят стандартные значки рабочего стола. Если нужных иконок в паке нет, останутся встроенные.</div>
+          <div class="hint">Поддерживаются паки иконок в формате index.theme (zip, tar.gz, tar.xz) — как в KDE и GNOME. Пак устанавливается в ~/.local/share/icons.</div>
+          <div class="state" id="stateIconTheme"></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoCursor"></span>Курсоры</h3>
+          <select class="field" id="cursorTheme" style="width:100%"></select>
+          <div class="row" style="margin-top:10px"><span>Размер курсора</span><span><b class="v" id="cursorSizeVal">24</b> px</span></div>
+          <div class="row"><input type="range" id="cursorSize" min="16" max="64" step="2"></div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:10px;flex-wrap:wrap">
+            <button class="btn" id="applyCursorTheme">Применить</button>
+            <label class="btn" style="cursor:pointer">Загрузить архив
+              <input type="file" id="cursorThemeFile" accept=".zip,.tar,.gz,.tgz,.xz,.bz2" hidden>
+            </label>
+          </div>
+          <div class="row" style="gap:8px;padding-top:8px">
+            <input class="field" id="cursorThemeUrl" placeholder="https://…/cursors.tar.gz" style="flex:1;min-width:0">
+            <button class="btn" id="downloadCursorTheme">Скачать</button>
+          </div>
+          <div class="hint">Тема курсора применяется к GTK-приложениям и оболочке сразу после выбора.</div>
+          <div class="state" id="stateCursorTheme"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoSlideshow"></span>Слайд-шоу обоев</h3>
+        <div class="row"><span>Менять обои автоматически</span>
+          <label class="switch"><input type="checkbox" id="slideshowEnabled"><span></span></label>
+        </div>
+        <div class="row"><span>Папка</span>
+          <input class="field" id="slideshowFolder" placeholder="~/Pictures/Wallpapers" style="flex:1;min-width:0">
+        </div>
+        <div class="row"><span>Интервал, секунд</span>
+          <input type="number" id="slideshowInterval" min="5" max="86400" style="width:110px">
+        </div>
+        <div class="row"><span>Переход</span>
+          <select class="field" id="slideshowTransition" style="width:180px">
+            <option value="fade">Плавно</option>
+            <option value="slide">Сдвиг</option>
+            <option value="zoom">Приближение</option>
+            <option value="dissolve">Растворение</option>
+          </select>
+        </div>
+        <div class="row"><span>Случайный порядок</span>
+          <label class="switch"><input type="checkbox" id="slideshowShuffle"><span></span></label>
+        </div>
+        <div class="hint">Видео и HTML выбираются в мини-приложении «Обои». Слайд-шоу работает с изображениями из указанной папки.</div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveAppearance">Сохранить оформление</button><span class="state" id="stateAppearance"></span></div>
+    
+      <div class="card">
+        <h3><span class="i" id="icoLanguage"></span>Язык интерфейса / Language</h3>
+        <div class="row"><span>Язык</span>
+          <select id="languageSelect" class="field" style="max-width:220px">
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div class="hint">Переключает язык оболочки и магазина. Сохраняется в конфиг и применяется сразу.</div>
+      </div>
+</section>
+
+    <!-- Поповеры -->
+    <section class="view" id="view-popovers" hidden>
+      <div class="view-head"><h2>Поповеры</h2><p>Единое оформление всплывающих панелей: Центр управления, уведомления, Wi-Fi, Bluetooth, плеер, буфер, трей, громкость и календарь.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoPopPreview"></span>Живой предпросмотр</h3>
+        <div class="row"><span>Пресеты</span>
+          <div class="pop-presets" id="popPresets">
+            <button class="btn pop-preset active" data-pop-preset="glass">Стекло</button>
+            <button class="btn pop-preset" data-pop-preset="midnight">Полночь</button>
+            <button class="btn pop-preset" data-pop-preset="light">Светлый</button>
+            <button class="btn pop-preset" data-pop-preset="neon">Неон</button>
+            <button class="btn pop-preset" data-pop-preset="minimal">Минимализм</button>
+          </div>
+        </div>
+        <div class="pop-preview" id="popPreview">
+          <div class="pop-preview-shell" id="popPreviewShell">
+            <div class="pop-preview-tabs" id="popPreviewTabs">
+              <span class="pop-preview-tab active">Центр</span>
+              <span class="pop-preview-tab">Wi-Fi</span>
+              <span class="pop-preview-tab">Звук</span>
+            </div>
+            <div class="pop-preview-body">
+              <div class="pop-preview-title">Центр управления</div>
+              <div class="pop-preview-row"><span class="dot"></span><span>Wi-Fi</span><span class="val">Home</span></div>
+              <div class="pop-preview-row"><span class="dot"></span><span>Bluetooth</span><span class="val">2 устройства</span></div>
+              <div class="pop-preview-row"><span class="dot"></span><span>Громкость</span><span class="val">72%</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">Предпросмотр использует те же переменные, что и настоящие поповеры. Изменения применяются к новым открытиям панелей.</div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoPopShape"></span>Форма и материал</h3>
+          <div class="row"><span>Скругление</span><span><b class="v" id="popRadiusVal">18</b> px</span></div>
+          <div class="row"><input type="range" id="popRadius" min="0" max="34" step="1"></div>
+          <div class="row"><span>Непрозрачность</span><span><b class="v" id="popOpacityVal">94</b> %</span></div>
+          <div class="row"><input type="range" id="popOpacity" min="40" max="100" step="1"></div>
+          <div class="row"><span>Внутренний отступ</span><span><b class="v" id="popPaddingVal">14</b> px</span></div>
+          <div class="row"><input type="range" id="popPadding" min="6" max="30" step="1"></div>
+          <div class="row"><span>Зазор между блоками</span><span><b class="v" id="popGapVal">10</b> px</span></div>
+          <div class="row"><input type="range" id="popGap" min="2" max="24" step="1"></div>
+          <div class="row"><span>Толщина рамки</span><span><b class="v" id="popBorderVal">1</b> px</span></div>
+          <div class="row"><input type="range" id="popBorder" min="0" max="4" step="1"></div>
+          <div class="row"><span>Тень</span>
+            <label class="switch"><input type="checkbox" id="popShadow"><span></span></label>
+          </div>
+          <div class="row"><span>Размах тени</span><span><b class="v" id="popShadowRangeVal">30</b> px</span></div>
+          <div class="row"><input type="range" id="popShadowRange" min="0" max="70" step="1"></div>
+          <div class="row"><span>Плотность тени</span><span><b class="v" id="popShadowOpacityVal">35</b> %</span></div>
+          <div class="row"><input type="range" id="popShadowOpacity" min="0" max="80" step="1"></div>
+          <div class="row"><span>Размытие фона</span>
+            <label class="switch"><input type="checkbox" id="popBlur"><span></span></label>
+          </div>
+          <div class="row"><span>Сила размытия</span><span><b class="v" id="popBlurStrengthVal">18</b> px</span></div>
+          <div class="row"><input type="range" id="popBlurStrength" min="0" max="40" step="1"></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoPopColors"></span>Цвета</h3>
+          <div class="row"><span>Фон</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="color" id="popBgPick" style="width:38px;height:28px;padding:0;border:0;background:transparent">
+              <input class="field" id="popBg" placeholder="авто" style="width:105px">
+            </div>
+          </div>
+          <div class="row"><span>Второй фон</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="color" id="popBg2Pick" style="width:38px;height:28px;padding:0;border:0;background:transparent">
+              <input class="field" id="popBg2" placeholder="авто" style="width:105px">
+            </div>
+          </div>
+          <div class="row"><span>Градиент</span>
+            <label class="switch"><input type="checkbox" id="popGradient"><span></span></label>
+          </div>
+          <div class="row"><span>Угол градиента</span><span><b class="v" id="popGradientAngleVal">135</b>°</span></div>
+          <div class="row"><input type="range" id="popGradientAngle" min="0" max="360" step="5"></div>
+          <div class="row"><span>Цвет рамки</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="color" id="popBorderColorPick" style="width:38px;height:28px;padding:0;border:0;background:transparent">
+              <input class="field" id="popBorderColor" placeholder="авто" style="width:105px">
+            </div>
+          </div>
+          <div class="row"><span>Основной текст</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="color" id="popTextPick" style="width:38px;height:28px;padding:0;border:0;background:transparent">
+              <input class="field" id="popText" placeholder="авто" style="width:105px">
+            </div>
+          </div>
+          <div class="row"><span>Вторичный текст</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="color" id="popMutedPick" style="width:38px;height:28px;padding:0;border:0;background:transparent">
+              <input class="field" id="popMuted" placeholder="авто" style="width:105px">
+            </div>
+          </div>
+          <div class="row"><span>Акцент поповеров</span>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="color" id="popAccentPick" style="width:38px;height:28px;padding:0;border:0;background:transparent">
+              <input class="field" id="popAccent" placeholder="из темы" style="width:105px">
+            </div>
+          </div>
+          <div class="hint">Пустое поле — значение берётся из темы. Цвета применяются только к поповерам, не к остальным окнам.</div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoPopTabs"></span>Вкладки и плотность</h3>
+          <div class="row"><span>Стиль вкладок</span>
+            <select class="field" id="popTabStyle" style="width:170px">
+              <option value="pills">Пилюли</option>
+              <option value="underline">Подчёркивание</option>
+              <option value="segmented">Сегменты</option>
+            </select>
+          </div>
+          <div class="row"><span>Иконки на вкладках</span>
+            <label class="switch"><input type="checkbox" id="popTabIcons"><span></span></label>
+          </div>
+          <div class="row"><span>Показывать вкладки</span>
+            <label class="switch"><input type="checkbox" id="popShowTabs"><span></span></label>
+          </div>
+          <div class="row"><span>Показывать заголовки</span>
+            <label class="switch"><input type="checkbox" id="popShowTitles"><span></span></label>
+          </div>
+          <div class="row"><span>Плотность</span>
+            <select class="field" id="popDensity" style="width:170px">
+              <option value="compact">Компактно</option>
+              <option value="comfortable">Обычно</option>
+              <option value="spacious">Просторно</option>
+            </select>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoPopMotion"></span>Размер и анимация</h3>
+          <div class="row"><span>Масштаб поповеров</span><span><b class="v" id="popScaleVal">100</b> %</span></div>
+          <div class="row"><input type="range" id="popScale" min="80" max="140" step="5"></div>
+          <div class="row"><span>Отступ от края</span><span><b class="v" id="popOffsetVal">8</b> px</span></div>
+          <div class="row"><input type="range" id="popOffset" min="0" max="32" step="1"></div>
+          <div class="row"><span>Появление</span>
+            <select class="field" id="popAnimation" style="width:170px">
+              <option value="jelly">Пружина</option>
+              <option value="fade">Плавно</option>
+              <option value="slide">Сдвиг</option>
+              <option value="scale">Масштаб</option>
+              <option value="none">Без анимации</option>
+            </select>
+          </div>
+          <div class="row"><span>Длительность</span><span><b class="v" id="popAnimationMsVal">180</b> мс</span></div>
+          <div class="row"><input type="range" id="popAnimationMs" min="80" max="800" step="20"></div>
+          <div class="hint">Масштаб и отступ применяются к GTK-окну поповера; остальное — к содержимому.</div>
+        </div>
+      </div>
+      <div class="savebar">
+        <button class="btn primary" id="popApply">Применить ко всем поповерам</button>
+        <button class="btn" id="popReset">Сбросить</button>
+        <span class="state" id="statePopover"></span>
+      </div>
+    </section>
+
+    <!-- Дисплей -->
+    <section class="view" id="view-display" hidden>
+      <div class="view-head"><h2>Дисплей и мониторы</h2><p>Разрешение, частота, масштаб, поворот и расположение экранов.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoDisplays"></span>Подключённые мониторы</h3>
+        <div id="monitorList"><div class="hint">Читаю список мониторов…</div></div>
+        <div class="row" style="justify-content:flex-start;gap:8px;padding-top:10px">
+          <button class="btn" id="refreshMonitors">Обновить список</button>
+          <span class="state" id="stateDisplay"></span>
+        </div>
+        <div class="hint">Настройки применяются сразу и сохраняются в профиле. Поворот: 0°, 90°, 180°, 270°. Масштаб — от 0.5 до 4.</div>
+      </div>
+    </section>
+
+    <!-- Док -->
+    <section class="view" id="view-dock" hidden>
+      <div class="view-head"><h2>Док и панель</h2><p>Плавающий док снизу или классическая панель на весь экран.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoDock"></span>Режим панели</h3>
+        <div class="seg" id="panelMode">
+          <button data-mode="dock">Плавающий док</button>
+          <button data-mode="bar">Панель на весь экран</button>
+        </div>
+        <div class="hint">В доке нет кнопки «Пуск» — меню открывается кнопкой в верхней панели или Super+D.</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoDockLayout"></span>Вид дока</h3>
+        <div class="seg" id="dockLayout">
+          <button data-layout="classic">Классический</button>
+          <button data-layout="islands">Острова</button>
+          <button data-layout="dynamic">Dynamic</button>
+          <button data-layout="minimal">Минимальный</button>
+        </div>
+        <div class="row" style="margin-top:10px"><span>Меню приложений</span>
+          <div class="seg" id="menuLayout">
+            <button data-layout="classic">Классическое</button>
+            <button data-layout="win11">Windows 11</button>
+            <button data-layout="macos">macOS</button>
+            <button data-layout="gnome">GNOME</button>
+            <button data-layout="orbit">Orbit</button>
+            <button data-layout="custom">Своё</button>
+          </div>
+        </div>
+        <div class="hint">Меню можно сменить целиком, как вид дока. «Своё» берёт <code>~/.config/infinityos/custom/menu.html</code> — так можно собрать собственный лаунчер из HTML/CSS/JS.</div>
+        <div class="row"><span>Единый центр управления</span>
+          <label class="switch"><input type="checkbox" id="dockGroup"><span></span></label>
+        </div>
+        <div class="hint">«Острова» разделяют приложения, текущий трек и статус. «Dynamic» — один компактный остров, раскрывающий центр управления. «Минимальный» прячет подписи и лишние отступы. Все размеры, фон, порядок и видимость кнопок ниже применяются к любому виду.</div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoSize"></span>Размеры</h3>
+          <div class="row"><span>Высота</span><span><b class="v" id="dockHeightVal">52</b> px</span></div>
+          <div class="row"><input type="range" id="dockHeight" min="44" max="72" step="2"></div>
+          <div class="row"><span>Ширина дока</span><span><b class="v" id="dockWidthVal">720</b> px</span></div>
+          <div class="row"><input type="range" id="dockWidth" min="440" max="1100" step="20"></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoEye"></span>Поведение</h3>
+          <div class="row"><span>Скрывать автоматически</span>
+            <label class="switch"><input type="checkbox" id="autohide"><span></span></label>
+          </div>
+          <div class="row"><span>Показывать «Сейчас играет» в доке</span>
+            <label class="switch"><input type="checkbox" id="showNowPlaying"><span></span></label>
+          </div>
+          <div class="row"><span>Расположение панели</span>
+            <div class="seg" id="panelPos">
+              <button data-pos="bottom">Снизу</button>
+              <button data-pos="top">Сверху</button>
+            </div>
+          </div>
+          <div class="row"><span>Скрыть панель целиком</span>
+            <label class="switch"><input type="checkbox" id="panelHidden"><span></span></label>
+          </div>
+          <div class="row"><span>Кнопка виджетов в доке</span>
+            <label class="switch"><input type="checkbox" id="dockWidgetsBtn"><span></span></label>
+          </div>
+          <div class="hint">Автоскрытие работает и у дока, и у классической панели: край экрана на 3 px остаётся чувствительным. «Скрыть панель целиком» убирает её полностью (вернуть — SUPER+SHIFT+B или снять галочку здесь).</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoRightButtons"></span>Кнопки справа в доке</h3>
+        <div class="hint">Снимите галочку, чтобы скрыть кнопку. Стрелки меняют порядок: сверху — ближе к часам, снизу — к краю.</div>
+        <div id="dockRightButtons"></div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoDockLook"></span>Кастомизация дока и панели</h3>
+        <div class="grid2" style="gap:0 22px">
+          <div>
+            <div class="row"><span>Скругление дока</span><span><b class="v" id="dockRadiusVal">22</b> px</span></div>
+            <div class="row"><input type="range" id="dockRadius" min="0" max="40" step="1"></div>
+            <div class="row"><span>Размер значков</span><span><b class="v" id="iconSizeVal">48</b> px</span></div>
+            <div class="row"><input type="range" id="iconSize" min="30" max="72" step="1"></div>
+            <div class="row"><span>Зазор между значками</span><span><b class="v" id="dockGapVal">6</b> px</span></div>
+            <div class="row"><input type="range" id="dockGap" min="0" max="20" step="1"></div>
+            <div class="row"><span>Отступ всплывающих панелей</span><span><b class="v" id="panelGapVal">20</b> px</span></div>
+            <div class="row"><input type="range" id="panelGap" min="0" max="60" step="1"></div>
+            <div class="row"><span>Зазор между островами</span><span><b class="v" id="islandGapVal">14</b> px</span></div>
+            <div class="row"><input type="range" id="islandGap" min="0" max="48" step="1"></div>
+          </div>
+          <div>
+            <div class="row"><span>Свой фон дока</span>
+              <label class="switch"><input type="checkbox" id="dockBgOn"><span></span></label>
+            </div>
+            <div class="row"><span>Первый цвет фона</span>
+              <input class="field" id="dockBg" type="color" value="#12121e" style="width:60px;padding:2px">
+            </div>
+            <div class="row"><span>Градиентный фон</span>
+              <label class="switch"><input type="checkbox" id="dockBgGradient"><span></span></label>
+            </div>
+            <div class="row"><span>Второй цвет</span>
+              <input class="field" id="dockBg2" type="color" value="#8a7ae0" style="width:60px;padding:2px">
+            </div>
+            <div class="row"><span>Угол градиента</span><span><b class="v" id="dockGradAngleVal">135</b>°</span></div>
+            <div class="row"><input type="range" id="dockGradAngle" min="0" max="360" step="1"></div>
+            <div class="row"><span>Прозрачность фона</span><span><b class="v" id="dockOpacityVal">100</b> %</span></div>
+            <div class="row"><input type="range" id="dockOpacity" min="0" max="100" step="1"></div>
+            <div class="row"><span>Подписи приложений</span>
+              <label class="switch"><input type="checkbox" id="dockLabels"><span></span></label>
+            </div>
+            <div class="row"><span>Индикатор запущенных</span>
+              <label class="switch"><input type="checkbox" id="dockIndicator"><span></span></label>
+            </div>
+            <div class="row"><span>Цвет текста дока</span>
+              <span style="display:flex;align-items:center;gap:8px">
+                <label class="switch"><input type="checkbox" id="dockTextOn"><span></span></label>
+                <input class="field" id="dockTextColor" type="color" value="#ffffff" style="width:60px;padding:2px">
+              </span>
+            </div>
+            <div class="row"><span>Цвет иконок дока</span>
+              <span style="display:flex;align-items:center;gap:8px">
+                <label class="switch"><input type="checkbox" id="dockIconOn"><span></span></label>
+                <input class="field" id="dockIconColor" type="color" value="#ffffff" style="width:60px;padding:2px">
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="hint">Прозрачность 0% полностью убирает фон, рамку и тень — остаются только значки. Если фон прозрачный, включите отдельные цвета текста и иконок дока, чтобы они не сливались с обоями. Градиент работает при включённом «своём фоне»: задайте два цвета и угол. При выключенном «своём фоне» используется фон темы с выбранной прозрачностью.</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoClock"></span>Часы</h3>
+        <div class="row"><span>24-часовой формат</span>
+          <label class="switch"><input type="checkbox" id="clock24"><span></span></label>
+        </div>
+        <div class="row"><span>Показывать секунды</span>
+          <label class="switch"><input type="checkbox" id="clockSec"><span></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoPin"></span>Закреплённые приложения</h3>
+        <div class="picker" id="dockPins"></div>
+        <div class="hint">Порядок значков в доке соответствует порядку в списке приложений; отметьте нужные.</div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveDock">Применить</button><span class="state" id="stateDock"></span></div>
+    </section>
+
+    <!-- Окна -->
+    <section class="view" id="view-windows" hidden>
+      <div class="view-head"><h2>Окна</h2><p>Тайлинговый режим по умолчанию или обычные плавающие окна с кнопками.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoWindows"></span>Режим управления окнами</h3>
+        <div class="seg" id="windowMode">
+          <button data-mode="tiling">Тайлинг (по умолчанию)</button>
+          <button data-mode="floating">Плавающие окна</button>
+        </div>
+        <div class="hint">В тайлинге окна автоматически делят экран. В плавающем режиме окна приложений получают заголовок с кнопками «свернуть / развернуть / закрыть» и открываются отдельными карточками.</div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoGaps"></span>Отступы и границы</h3>
+          <div class="row"><span>Отступ внутри</span><span><b class="v" id="gapsInVal">4</b> px</span></div>
+          <div class="row"><input type="range" id="gapsIn" min="0" max="24" step="1"></div>
+          <div class="row"><span>Отступ снаружи</span><span><b class="v" id="gapsOutVal">8</b> px</span></div>
+          <div class="row"><input type="range" id="gapsOut" min="0" max="48" step="1"></div>
+          <div class="row"><span>Толщина рамки</span><span><b class="v" id="borderVal">2</b> px</span></div>
+          <div class="row"><input type="range" id="border" min="0" max="8" step="1"></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoRound"></span>Оформление окон</h3>
+          <div class="row"><span>Скругление окон</span><span><b class="v" id="roundingVal">12</b> px</span></div>
+          <div class="row"><input type="range" id="rounding" min="0" max="32" step="1"></div>
+          <div class="row"><span>Размытие фона</span>
+            <label class="switch"><input type="checkbox" id="winBlur"><span></span></label>
+          </div>
+          <div class="row"><span>Заголовок с кнопками в приложениях</span>
+            <label class="switch"><input type="checkbox" id="csd"><span></span></label>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoWinColors"></span>Цвета рамок и эффекты</h3>
+        <div class="grid2" style="gap:0 22px">
+          <div>
+            <div class="row"><span>Активная рамка</span>
+              <input class="field" id="borderActive" type="color" value="#8a7ae0" style="width:60px;padding:2px">
+            </div>
+            <div class="row"><span>Градиент рамки</span>
+              <label class="switch"><input type="checkbox" id="borderGradient"><span></span></label>
+            </div>
+            <div class="row"><span>Второй цвет градиента</span>
+              <input class="field" id="borderActive2" type="color" value="#5eead4" style="width:60px;padding:2px">
+            </div>
+            <div class="row"><span>Угол градиента</span><span><b class="v" id="borderAngleVal">45</b>°</span></div>
+            <div class="row"><input type="range" id="borderAngle" min="0" max="360" step="1"></div>
+            <div class="row"><span>Неактивная рамка</span>
+              <input class="field" id="borderInactive" type="color" value="#3a3a52" style="width:60px;padding:2px">
+            </div>
+            <div class="row" style="justify-content:flex-start"><span class="hint">Кнопка «Сбросить цвета» вернёт цвета темы.</span></div>
+            <div class="row" style="justify-content:flex-start;padding-top:4px">
+              <button class="btn" id="resetWinColors">Сбросить цвета</button>
+            </div>
+          </div>
+          <div>
+            <div class="row"><span>Прозрачность активного окна</span><span><b class="v" id="winOpacityVal">100</b> %</span></div>
+            <div class="row"><input type="range" id="winOpacity" min="30" max="100" step="1"></div>
+            <div class="row"><span>Прозрачность неактивного</span><span><b class="v" id="winOpacityInactiveVal">100</b> %</span></div>
+            <div class="row"><input type="range" id="winOpacityInactive" min="30" max="100" step="1"></div>
+            <div class="row"><span>Тени окон</span>
+              <label class="switch"><input type="checkbox" id="winShadow"><span></span></label>
+            </div>
+            <div class="row"><span>Размер тени</span><span><b class="v" id="winShadowRangeVal">26</b></span></div>
+            <div class="row"><input type="range" id="winShadowRange" min="0" max="60" step="1"></div>
+            <div class="row"><span>Размер размытия</span><span><b class="v" id="winBlurSizeVal">8</b></span></div>
+            <div class="row"><input type="range" id="winBlurSize" min="0" max="24" step="1"></div>
+            <div class="row"><span>Проходы размытия</span><span><b class="v" id="winBlurPassesVal">2</b></span></div>
+            <div class="row"><input type="range" id="winBlurPasses" min="0" max="5" step="1"></div>
+          </div>
+        </div>
+        <div class="hint">Цвета и эффекты применяются к окнам композитора сразу. Настройки сохраняются в профиле и переживают смену темы.</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoWinButtons"></span>Кнопки и размер плавающих окон</h3>
+        <div class="row"><span>Расположение кнопок</span>
+          <div class="seg" id="btnPosition">
+            <button data-pos="right">Справа</button>
+            <button data-pos="left">Слева</button>
+          </div>
+        </div>
+        <div class="row"><span>Порядок кнопок</span>
+          <select class="field" id="btnOrder" style="width:260px">
+            <option value="minimize,maximize,close">Свернуть · Развернуть · Закрыть</option>
+            <option value="close,maximize,minimize">Закрыть · Развернуть · Свернуть</option>
+            <option value="minimize,close,maximize">Свернуть · Закрыть · Развернуть</option>
+          </select>
+        </div>
+        <div class="row"><span>Свои иконки кнопок окон Infinity</span><span class="hint" style="margin:0">PNG/SVG</span></div>
+        <div class="row"><span>Свернуть</span>
+          <input class="field" id="btnIconMin" placeholder="PNG или SVG" style="width:150px;min-width:0">
+          <button class="btn" data-btn-icon="minimize">Выбрать…</button>
+          <button class="btn" data-btn-icon-clear="minimize" title="Сбросить">×</button>
+        </div>
+        <div class="row"><span>Развернуть</span>
+          <input class="field" id="btnIconMax" placeholder="PNG или SVG" style="width:150px;min-width:0">
+          <button class="btn" data-btn-icon="maximize">Выбрать…</button>
+          <button class="btn" data-btn-icon-clear="maximize" title="Сбросить">×</button>
+        </div>
+        <div class="row"><span>Закрыть</span>
+          <input class="field" id="btnIconClose" placeholder="PNG или SVG" style="width:150px;min-width:0">
+          <button class="btn" data-btn-icon="close">Выбрать…</button>
+          <button class="btn" data-btn-icon-clear="close" title="Сбросить">×</button>
+        </div>
+        <div class="hint">Иконки применяются к новым окнам Infinity после сохранения. У сторонних приложений рамку рисует композитор (ShojiWM md3e); PNG/SVG в заголовке поддерживаются только для окон Infinity.</div>
+        <div class="row"><span>Стартовый размер окон</span>
+          <div class="seg" id="floatSize">
+            <button data-size="fit">По приложению</button>
+            <button data-size="percent">Доля экрана</button>
+          </div>
+        </div>
+        <div class="row"><span>Доля экрана</span><span><b class="v" id="floatScaleVal">62</b> %</span></div>
+        <div class="row"><input type="range" id="floatScale" min="30" max="95" step="1"></div>
+        <div class="hint">В плавающем режиме окна открываются не на весь экран. «По приложению» — комфортный размер каждого приложения, «Доля экрана» — единый процент рабочей области.</div>
+      </div>
+      <div class="card" id="windowStyleCard" hidden>
+        <h3><span class="i" id="icoWindowStyle"></span>Стиль панели окон (InfinityBars)</h3>
+        <div class="hint">Файл <code>~/.config/infinityos/window.css</code> — мини-язык плагина InfinityBars (Hyprland): высота, фон, скругление, шрифт и кнопки заголовков сторонних приложений. В ShojiWM плагин не используется — рамку рисует md3e/decoration, а окна Infinity получают GTK-заголовок оболочки.</div>
+        <textarea class="field" id="windowCss" rows="14" spellcheck="false" style="width:100%;font-family:ui-monospace,monospace;font-size:12px;line-height:1.5;margin-top:8px"></textarea>
+        <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px;flex-wrap:wrap">
+          <button class="btn primary" id="saveWindowCss">Применить стиль</button>
+          <button class="btn" id="themeWindowCss">Сбросить к теме</button>
+          <button class="btn" id="removeWindowCss">Как раньше</button>
+          <span class="state" id="stateWindowCss"></span>
+        </div>
+        <div class="hint" id="windowCssInfo"></div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveWindows">Применить настройки окон</button><span class="state" id="stateWindows"></span></div>
+    </section>
+
+    <!-- Мультимедиа -->
+    <section class="view" id="view-media" hidden>
+      <div class="view-head"><h2>Мультимедиа и графика</h2><p>Плавность видео, аппаратное декодирование и совместимость с виртуальными машинами.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoMediaGfx"></span>Видео</h3>
+          <div class="row"><span>Аппаратное декодирование</span>
+            <select class="field" id="mediaHwdec" style="width:200px">
+              <option value="auto">Авто (рекомендуется)</option>
+              <option value="off">Отключено (мягкое, для VM/llvmpipe)</option>
+            </select>
+          </div>
+          <div class="row"><span>Плавный вывод кадров</span>
+            <label class="switch"><input type="checkbox" id="mediaSmooth"><span></span></label>
+          </div>
+          <div class="row"><span>Режим совместимости с VM</span>
+            <label class="switch"><input type="checkbox" id="mediaVm"><span></span></label>
+          </div>
+          <div class="row"><span>Рендерер GTK4 (GSK)</span>
+            <select class="field" id="mediaGsk" style="width:200px">
+              <option value="auto">Авто (по профилю)</option>
+              <option value="gl">OpenGL</option>
+              <option value="ngl">NGL (новый GL)</option>
+              <option value="vulkan">Vulkan</option>
+              <option value="cairo">Cairo (программный)</option>
+            </select>
+          </div>
+          <div class="hint">Рендерер GTK4: «Авто» использует GL и на железе, и в VM. Cairo выбирайте вручную только при проблемах с GL — в некоторых VM он даёт чёрный экран. Применяется после перезапуска оболочки.</div>
+          <div class="hint">Режим VM отключает DMA-BUF в WebKit — это убирает чёрный экран и рывки видео в Hyper-V/VirtualBox/QEMU. Изменения применятся после перезапуска оболочки.</div>
+          <div class="hint" id="mediaDetected"></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoMediaTools"></span>Компоненты</h3>
+          <div class="kv" id="mediaTools"></div>
+          <div class="hint">mpv используется для аудиоплеера и мини-плеера в доке; видео в модуле «Медиа» проигрывает WebKitGTK.</div>
+        </div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveMedia">Сохранить настройки мультимедиа</button><span class="state" id="stateMedia"></span></div>
+    </section>
+
+    <!-- Раскладка -->
+    <section class="view" id="view-keyboard" hidden>
+      <div class="view-head"><h2>Клавиатура и раскладка</h2><p>Языки ввода и сочетание переключения.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoKeyboard"></span>Раскладки</h3>
+        <div class="chips" id="layoutChips"></div>
+        <div class="hint">Порядок важен: первый язык — основной. Нажмите на язык, чтобы добавить его в конец списка.</div>
+        <div class="row" style="margin-top:8px"><span>Доступные языки</span></div>
+        <div class="chips" id="layoutAdd"></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoSwap"></span>Переключение</h3>
+          <div class="row"><span>Сочетание</span>
+            <select class="field" id="switchOptions" style="width:200px"></select>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoDevices"></span>Устройства</h3>
+          <div id="keyboards" class="kv"></div>
+          <div class="row" style="margin-top:10px"><span>Жесты тачпада (3/4 пальца, pinch)</span>
+            <label class="switch"><input type="checkbox" id="gesturesToggle"><span></span></label>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoOsk"></span>Экранная клавиатура</h3>
+        <div class="row"><span>Состояние</span><b id="oskStatus">—</b></div>
+        <div class="row"><span>Доступные движки</span><span id="oskBackends" class="hint">—</span></div>
+        <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px">
+          <button class="btn primary" id="oskStart">Включить</button>
+          <button class="btn" id="oskStop">Выключить</button>
+          <span class="state" id="stateOsk"></span>
+        </div>
+        <div class="hint">wvkbd или squeekboard — для сенсорных экранов и планшетов. Клавиатура запускается в текущем сеансе Wayland и не блокирует ввод.</div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveKeyboard">Применить раскладку</button><span class="state" id="stateKeyboard"></span></div>
+    </section>
+
+    <!-- Речь: TTS/STT -->
+    <section class="view" id="view-speech" hidden>
+      <div class="view-head"><h2>Речь: синтез и распознавание</h2><p>Модели TTS/STT для чтения вслух, озвучки выделенного текста и голосового ввода в модулях.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoTts"></span>Синтез речи (TTS)</h3>
+          <div class="row"><span>Озвучка включена</span>
+            <label class="switch"><input type="checkbox" id="ttsEnabled"><span></span></label>
+          </div>
+          <div class="row"><span>Провайдер</span>
+            <select class="field" id="ttsProvider" style="width:210px">
+              <option value="local">Локально (Piper/eSpeak)</option>
+              <option value="openai">OpenAI TTS</option>
+              <option value="elevenlabs">ElevenLabs</option>
+              <option value="custom">Свой сервер (API)</option>
+            </select>
+          </div>
+          <div class="row"><span>Движок</span>
+            <select class="field" id="ttsEngine" style="width:210px">
+              <option value="auto">Авто (Piper → eSpeak)</option>
+              <option value="piper">Piper (нейронный)</option>
+              <option value="espeak">eSpeak NG</option>
+              <option value="command">Своя команда</option>
+            </select>
+          </div>
+          <div class="row"><span>Модель облака</span>
+            <input class="field" id="ttsCloudModel" placeholder="tts-1 / eleven_multilingual_v2" style="width:250px">
+          </div>
+          <div class="row"><span>Путь к модели</span>
+            <input class="field" id="ttsModel" placeholder="~/Models/tts/ru_RU-irina-medium.onnx" style="width:250px">
+          </div>
+          <div class="row"><span>Локальная модель</span>
+            <select class="field" id="ttsModelSelect" style="width:210px"></select>
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:2px">
+            <button class="btn" id="ttsModelDownload" type="button">Скачать</button>
+            <button class="btn" id="ttsModelPick" type="button">Указать путь</button>
+            <button class="btn" id="ttsPiperInstall" type="button">Скачать движок Piper</button>
+          </div>
+          <div class="hint" id="ttsModelProgress"></div>
+          <div class="row"><span>Голос / диктор</span>
+            <input class="field" id="ttsSpeaker" placeholder="xenia / af_heart / voice" style="width:250px">
+          </div>
+          <div class="row"><span>Скорость</span>
+            <span><b class="v" id="ttsRateVal">1.0</b>×</span>
+          </div>
+          <div class="row"><input type="range" id="ttsRate" min="0.5" max="2" step="0.1"></div>
+          <div class="row"><span>Высота тона</span><span><b class="v" id="ttsPitchVal">0</b></span></div>
+          <div class="row"><input type="range" id="ttsPitch" min="-12" max="12" step="1"></div>
+          <div class="row"><span>URL сервера TTS</span>
+            <input class="field" id="ttsUrl" placeholder="http://127.0.0.1:8000/v1/audio/speech" style="width:250px">
+          </div>
+          <div class="row"><span>API-ключ</span>
+            <input class="field" id="ttsKey" type="password" placeholder="необязательно" style="width:250px">
+          </div>
+          <div class="hint">Движок «Своя команда»: шаблон с полями <code>{text}</code>, <code>{out}</code>, <code>{model}</code>, <code>{voice}</code>, <code>{rate}</code>, <code>{pitch}</code>. Если <code>{out}</code> нет — аудио берётся из stdout.</div>
+          <div class="row"><span>Команда TTS</span>
+            <input class="field" id="ttsCommand" placeholder="my-tts --text {text} --out {out}" style="width:250px">
+          </div>
+          <div class="hint" id="ttsAvail">Проверяю доступные движки…</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoStt"></span>Распознавание речи (STT)</h3>
+          <div class="row"><span>Распознавание включено</span>
+            <label class="switch"><input type="checkbox" id="sttEnabled"><span></span></label>
+          </div>
+          <div class="row"><span>Провайдер</span>
+            <select class="field" id="sttProvider" style="width:210px">
+              <option value="local">Локально (Whisper)</option>
+              <option value="openai">OpenAI Whisper API</option>
+              <option value="custom">Свой сервер (API)</option>
+            </select>
+          </div>
+          <div class="row"><span>Движок</span>
+            <select class="field" id="sttEngine" style="width:210px">
+              <option value="local">Whisper.cpp (локально)</option>
+              <option value="whisper">OpenAI Whisper (Python)</option>
+              <option value="command">Своя команда</option>
+            </select>
+          </div>
+          <div class="row"><span>Модель облака</span>
+            <input class="field" id="sttCloudModel" placeholder="whisper-1" style="width:250px">
+          </div>
+          <div class="row"><span>Путь к модели</span>
+            <input class="field" id="sttModel" placeholder="~/Models/whisper/ggml-base.bin" style="width:250px">
+          </div>
+          <div class="row"><span>Локальная модель</span>
+            <select class="field" id="sttModelSelect" style="width:210px"></select>
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:2px">
+            <button class="btn" id="sttModelDownload" type="button">Скачать</button>
+            <button class="btn" id="sttModelPick" type="button">Указать путь</button>
+          </div>
+          <div class="hint" id="sttModelProgress"></div>
+          <div class="row"><span>Язык</span>
+            <select class="field" id="sttLanguage" style="width:150px">
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
+              <option value="auto">Определять автоматически</option>
+              <option value="de">Deutsch</option>
+              <option value="fr">Français</option>
+              <option value="es">Español</option>
+              <option value="zh">中文</option>
+            </select>
+          </div>
+          <div class="row"><span>URL сервера STT</span>
+            <input class="field" id="sttUrl" placeholder="http://127.0.0.1:8000/v1" style="width:250px">
+          </div>
+          <div class="row"><span>API-ключ</span>
+            <input class="field" id="sttKey" type="password" placeholder="необязательно" style="width:250px">
+          </div>
+          <div class="hint">Движок «Своя команда»: шаблон с полями <code>{audio}</code>, <code>{out}</code>, <code>{model}</code>, <code>{lang}</code>. Если <code>{out}</code> нет — текст берётся из stdout.</div>
+          <div class="row"><span>Команда STT</span>
+            <input class="field" id="sttCommand" placeholder="my-stt {audio} --lang {lang}" style="width:250px">
+          </div>
+          <div class="hint">Модели можно положить вручную в ~/Models/tts и ~/Models/whisper — модули читают пути из этих настроек.</div>
+          <div class="hint" id="sttAvail"></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoSpeechGlobal"></span>Глобальная речь</h3>
+          <div class="row"><span>Включить глобальную речь</span>
+            <label class="switch"><input type="checkbox" id="gsEnabled"><span></span></label>
+          </div>
+          <div class="hint" id="gsHint">Пока выключено, бинды молчат и микрофон не пишется. Модели и голос берутся из настроек TTS/STT выше.</div>
+          <div class="row"><span>Читать выделенное</span><span class="kbd">SUPER+Alt+T</span></div>
+          <div class="row"><span>Голосовой ввод</span><span class="kbd">SUPER+Alt+V</span></div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:6px">
+            <button class="btn" id="gsReadTest">Прочитать пробный текст</button>
+            <button class="btn" id="gsMicTest">Проверить микрофон</button>
+          </div>
+          <div class="hint" id="gsState"></div>
+        </div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveSpeech">Сохранить настройки речи</button><span class="state" id="stateSpeech"></span></div>
+    </section>
+
+    <!-- AI и llama.cpp -->
+    <section class="view" id="view-ai" hidden>
+      <div class="view-head"><h2>AI и локальный llama.cpp</h2><p>Локальный движок или облачная OpenAI-совместимая модель. Все модули и агент берут настройки отсюда.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoAi"></span>Провайдер модели</h3>
+        <div class="row"><span>Где выполнять запросы</span>
+          <select class="field" id="aiProvider" style="width:280px">
+            <option value="local">Локально — llama.cpp</option>
+            <option value="openai">OpenAI</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+            <option value="mistral">Mistral</option>
+            <option value="together">Together AI</option>
+            <option value="custom">Свой OpenAI-совместимый сервер</option>
+          </select>
+        </div>
+        <div class="row"><span>Base URL (облако)</span>
+          <input class="field" id="aiBaseUrl" placeholder="https://api.openai.com/v1" style="width:320px">
+        </div>
+        <div class="row"><span>Модель облака</span>
+          <input class="field" id="aiCloudModel" placeholder="gpt-4o-mini" style="width:240px">
+        </div>
+        <div class="row"><span>API-ключ</span>
+          <input class="field" id="aiKey" type="password" placeholder="sk-…" style="width:320px">
+        </div>
+        <div class="row"><span>При ошибке облака использовать локальный</span>
+          <label class="switch"><input type="checkbox" id="aiFallback"><span></span></label>
+        </div>
+        <div class="hint">Облачные модели подхватываются агентам, «Заметками», «Книгами» и ZIM так же, как локальные. Ключи хранятся только в локальном <code>shell.json</code>.</div>
+      </div>
+      <div class="card" id="hermesUpdateCard">
+        <h3><span class="i" id="icoHermesUpdate"></span>Обновление Hermes</h3>
+        <div class="hint">Версия: <b id="hermesCurrentVersion">—</b>. Новый backend ставится в отдельный каталог, профиль и настройки не меняются. При ошибке включается автоматический откат.</div>
+        <div class="row"><span>Манифест обновления (URL или файл)</span>
+          <input class="field" id="hermesUpdateUrl" placeholder="https://example.org/hermes-update.json" style="width:330px">
+          <button class="btn" id="hermesCheck">Проверить</button>
+        </div>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <button class="btn primary" id="hermesApply" disabled>Установить обновление</button>
+          <button class="btn" id="hermesRollback">Откатить</button>
+          <span class="state" id="stateHermesUpdate"></span>
+        </div>
+        <div class="hint" id="hermesUpdateInfo">Проверка ещё не выполнялась. Можно указать локальный архив в <code>~/.local/share/infinityos/hermes/updates/</code>.</div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoAiCore"></span>Движок</h3>
+          <div class="row"><span>URL OpenAI-совместимого API</span>
+            <input class="field" id="aiUrl" placeholder="http://127.0.0.1:8091/v1" style="width:250px">
+          </div>
+          <div class="row"><span>Порт llama-server</span>
+            <input class="field" id="aiPort" type="number" min="1024" max="65535" style="width:110px">
+          </div>
+          <div class="row"><span>Модель .gguf</span>
+            <select class="field" id="aiModel" style="width:250px"></select>
+          </div>
+          <div class="row"><span>Свой путь к модели</span>
+            <input class="field" id="aiModelPath" placeholder="~/Models/model.gguf" style="width:250px">
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px">
+            <button class="btn" id="aiTest">Проверить URL</button>
+            <button class="btn" id="aiStart">Запустить llama.cpp</button>
+            <button class="btn" id="aiStop">Остановить</button>
+            <span class="state" id="stateAi"></span>
+          </div>
+          <div class="hint" id="aiStatus">Проверяю состояние…</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoAiParams"></span>Параметры</h3>
+          <div class="row"><span>Контекст, токенов</span>
+            <input class="field" id="aiCtx" type="number" min="512" max="131072" step="512" style="width:120px">
+          </div>
+          <div class="row"><span>Слоёв на GPU</span>
+            <input class="field" id="aiGpu" type="number" min="0" max="999" style="width:110px">
+          </div>
+          <div class="row"><span>Потоков CPU (0 — авто)</span>
+            <input class="field" id="aiThreads" type="number" min="0" max="256" style="width:110px">
+          </div>
+          <div class="row"><span>Размер батча</span>
+            <input class="field" id="aiBatch" type="number" min="32" max="8192" step="32" style="width:120px">
+          </div>
+          <div class="row"><span>Микробатч (ubatch)</span>
+            <input class="field" id="aiUbatch" type="number" min="32" max="4096" step="32" style="width:120px">
+          </div>
+          <div class="row"><span>Параллельных слотов</span>
+            <input class="field" id="aiParallel" type="number" min="1" max="64" style="width:110px">
+          </div>
+          <div class="row"><span>Flash Attention</span>
+            <select class="field" id="aiFlash" style="width:150px">
+              <option value="auto">Авто</option>
+              <option value="on">Включено</option>
+              <option value="off">Выключено</option>
+            </select>
+          </div>
+          <div class="row"><span>Блокировать модель в RAM (--mlock)</span>
+            <label class="switch"><input type="checkbox" id="aiMlock"><span></span></label>
+          </div>
+          <div class="row"><span>Отключить mmap (--no-mmap)</span>
+            <label class="switch"><input type="checkbox" id="aiNoMmap"><span></span></label>
+          </div>
+          <div class="row"><span>top-p</span>
+            <input class="field" id="aiTopP" type="number" min="0" max="1" step="0.01" style="width:110px">
+          </div>
+          <div class="row"><span>top-k</span>
+            <input class="field" id="aiTopK" type="number" min="0" max="200" style="width:110px">
+          </div>
+          <div class="row"><span>Repeat penalty</span>
+            <input class="field" id="aiRepeat" type="number" min="0" max="4" step="0.05" style="width:110px">
+          </div>
+          <div class="row"><span>Seed (−1 — случайный)</span>
+            <input class="field" id="aiSeed" type="number" min="-1" max="2147483647" style="width:130px">
+          </div>
+          <div class="row"><span>min-p</span>
+            <input class="field" id="aiMinP" type="number" min="0" max="1" step="0.01" style="width:110px">
+          </div>
+          <div class="row"><span>typical</span>
+            <input class="field" id="aiTypicalP" type="number" min="0" max="1" step="0.01" style="width:110px">
+          </div>
+          <div class="row"><span>Repeat last N (−1 — весь контекст)</span>
+            <input class="field" id="aiRepeatLastN" type="number" min="-1" max="8192" style="width:110px">
+          </div>
+          <div class="row"><span>Потоков на батч (−1 — авто)</span>
+            <input class="field" id="aiThreadsBatch" type="number" min="-1" max="256" style="width:110px">
+          </div>
+          <div class="row"><span>Потоков HTTP (0 — авто)</span>
+            <input class="field" id="aiThreadsHttp" type="number" min="0" max="256" style="width:110px">
+          </div>
+          <div class="row"><span>Тип KV-кэша K</span>
+            <select class="field" id="aiCacheK" style="width:150px">
+              <option value="">По умолчанию</option>
+              <option value="f16">f16</option>
+              <option value="q8_0">q8_0</option>
+              <option value="q4_0">q4_0</option>
+            </select>
+          </div>
+          <div class="row"><span>Тип KV-кэша V</span>
+            <select class="field" id="aiCacheV" style="width:150px">
+              <option value="">По умолчанию</option>
+              <option value="f16">f16</option>
+              <option value="q8_0">q8_0</option>
+              <option value="q4_0">q4_0</option>
+            </select>
+          </div>
+          <div class="row"><span>Непрерывный батчинг (--cont-batching)</span>
+            <label class="switch"><input type="checkbox" id="aiContBatch"><span></span></label>
+          </div>
+          <div class="row"><span>Jinja-шаблон чата (--jinja)</span>
+            <label class="switch"><input type="checkbox" id="aiJinja"><span></span></label>
+          </div>
+          <div class="row"><span>Любые другие флаги (в argv как есть)</span>
+            <input class="field" id="aiCustomCmd" placeholder="--samplers top-k;typ-p;temp" style="width:250px">
+          </div>
+          <div class="row"><span>Температура</span>
+            <span><b class="v" id="aiTempVal">0.7</b></span>
+          </div>
+          <div class="row"><input type="range" id="aiTemp" min="0" max="2" step="0.05"></div>
+          <div class="row"><span>Макс. токенов ответа</span>
+            <input class="field" id="aiMaxTokens" type="number" min="64" max="32768" step="64" style="width:120px">
+          </div>
+          <div class="row"><span>Запускать при открытии агента</span>
+            <label class="switch"><input type="checkbox" id="aiAutostart"><span></span></label>
+          </div>
+          <div class="hint">Hermes Agent использует этот же URL и модель. Панель управления перенесена из эталонной админки.</div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoAiMem"></span>Загрузка и память</h3>
+          <div class="row"><span>Мультимодальный проектор (--mmproj)</span>
+            <input class="field" id="aiMmproj" placeholder="~/Models/mmproj.gguf" style="width:230px">
+          </div>
+          <div class="row"><span>Прогрев модели (--no-warmup отключает)</span>
+            <label class="switch"><input type="checkbox" id="aiWarmup"><span></span></label>
+          </div>
+          <div class="row"><span>Не выгружать KV-кэш на GPU (--no-kv-offload)</span>
+            <label class="switch"><input type="checkbox" id="aiNoKvOffload"><span></span></label>
+          </div>
+          <div class="row"><span>Единый KV-кэш (--kv-unified)</span>
+            <label class="switch"><input type="checkbox" id="aiKvUnified"><span></span></label>
+          </div>
+          <div class="row"><span>Переиспользование кэша (--cache-reuse, 0 — выкл.)</span>
+            <input class="field" id="aiCacheReuse" type="number" min="0" max="4096" style="width:110px">
+          </div>
+          <div class="row"><span>Порог дефрагментации (--defrag-thold, −1 — выкл.)</span>
+            <input class="field" id="aiDefragThold" type="number" min="-1" max="1" step="0.01" style="width:110px">
+          </div>
+          <div class="row"><span>Не сдвигать контекст (--no-context-shift)</span>
+            <label class="switch"><input type="checkbox" id="aiNoContextShift"><span></span></label>
+          </div>
+          <div class="row"><span>Полный SWA-кэш (--swa-full)</span>
+            <label class="switch"><input type="checkbox" id="aiSwaFull"><span></span></label>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoAiServer"></span>Сервер</h3>
+          <div class="row"><span>Псевдоним модели (--alias)</span>
+            <input class="field" id="aiAlias" placeholder="infinity" style="width:200px">
+          </div>
+          <div class="row"><span>Ключ API сервера (--api-key)</span>
+            <input class="field" id="aiServerKey" placeholder="не задан" style="width:230px">
+          </div>
+          <div class="row"><span>Таймаут запроса, с (--timeout)</span>
+            <input class="field" id="aiServerTimeout" type="number" min="1" max="86400" style="width:110px">
+          </div>
+          <div class="row"><span>Метрики Prometheus (--metrics)</span>
+            <label class="switch"><input type="checkbox" id="aiMetrics"><span></span></label>
+          </div>
+          <div class="row"><span>Слоты /v1/slots (--no-slots отключает)</span>
+            <label class="switch"><input type="checkbox" id="aiSlots"><span></span></label>
+          </div>
+          <div class="row"><span>Без встроенного web-UI (--no-webui)</span>
+            <label class="switch"><input type="checkbox" id="aiNoWebui"><span></span></label>
+          </div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoAiGpu"></span>GPU и CPU</h3>
+          <div class="row"><span>NUMA (--numa)</span>
+            <select class="field" id="aiNuma" style="width:170px">
+              <option value="">По умолчанию</option>
+              <option value="distribute">distribute</option>
+              <option value="isolate">isolate</option>
+              <option value="numactl">numactl</option>
+            </select>
+          </div>
+          <div class="row"><span>Разделение тензоров (--tensor-split)</span>
+            <input class="field" id="aiTensorSplit" placeholder="0.7,0.3" style="width:170px">
+          </div>
+          <div class="row"><span>Основной GPU (--main-gpu)</span>
+            <input class="field" id="aiMainGpu" type="number" min="0" max="64" style="width:110px">
+          </div>
+          <div class="row"><span>Режим разделения (--split-mode)</span>
+            <select class="field" id="aiSplitMode" style="width:170px">
+              <option value="">По умолчанию</option>
+              <option value="none">none</option>
+              <option value="layer">layer</option>
+              <option value="row">row</option>
+            </select>
+          </div>
+          <div class="row"><span>Приоритет процесса (--prio)</span>
+            <input class="field" id="aiPrio" type="number" min="0" max="3" style="width:110px">
+          </div>
+          <div class="row"><span>Приоритет батча (--prio-batch)</span>
+            <input class="field" id="aiPrioBatch" type="number" min="0" max="3" style="width:110px">
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoAiSampling"></span>Генерация и сэмплирование</h3>
+          <div class="row"><span>Токенов за ответ (--n-predict, −1 — без лимита)</span>
+            <input class="field" id="aiNPredict" type="number" min="-1" max="131072" style="width:110px">
+          </div>
+          <div class="row"><span>Оставить токенов при сдвиге (--keep)</span>
+            <input class="field" id="aiKeep" type="number" min="0" max="4096" style="width:110px">
+          </div>
+          <div class="row"><span>Бюджет рассуждений (--reasoning-budget)</span>
+            <input class="field" id="aiReasoningBudget" type="number" min="-1" max="32768" style="width:110px">
+          </div>
+          <div class="row"><span>Диапазон dynatemp (--dynatemp-range)</span>
+            <input class="field" id="aiDynatempRange" type="number" min="0" max="2" step="0.01" style="width:110px">
+          </div>
+          <div class="row"><span>Экспонента dynatemp (--dynatemp-exp)</span>
+            <input class="field" id="aiDynatempExp" type="number" min="0" max="4" step="0.01" style="width:110px">
+          </div>
+          <div class="row"><span>XTC probability (--xtc-probability)</span>
+            <input class="field" id="aiXtcProbability" type="number" min="0" max="1" step="0.01" style="width:110px">
+          </div>
+          <div class="row"><span>XTC threshold (--xtc-threshold)</span>
+            <input class="field" id="aiXtcThreshold" type="number" min="0" max="1" step="0.01" style="width:110px">
+          </div>
+          <div class="row"><span>Не останавливаться на EOS (--ignore-eos)</span>
+            <label class="switch"><input type="checkbox" id="aiIgnoreEos"><span></span></label>
+          </div>
+          <div class="row"><span>Масштаб RoPE (--rope-scaling)</span>
+            <select class="field" id="aiRopeScaling" style="width:170px">
+              <option value="">По умолчанию</option>
+              <option value="none">none</option>
+              <option value="linear">linear</option>
+              <option value="yarn">yarn</option>
+            </select>
+          </div>
+          <div class="row"><span>RoPE freq base (--rope-freq-base)</span>
+            <input class="field" id="aiRopeFreqBase" type="number" min="0" step="0.001" style="width:110px">
+          </div>
+          <div class="row"><span>RoPE freq scale (--rope-freq-scale)</span>
+            <input class="field" id="aiRopeFreqScale" type="number" min="0" step="0.001" style="width:110px">
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoAiHelp"></span>Все флаги llama.cpp</h3>
+        <div class="hint">Список не захардкожен: он читается из установленного
+          <code>llama-server --help</code>, поэтому всегда совпадает с версией
+          движка в системе. Любой флаг из списка можно вписать в «Любые другие
+          флаги» выше — он попадёт в argv как есть.</div>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <button class="btn" id="aiHelpLoad">Показать все флаги</button>
+          <button class="btn" id="aiHelpRefresh">Обновить из --help</button>
+          <span class="state" id="stateAiHelp"></span>
+        </div>
+        <pre class="ai-log" id="aiHelp">Нажмите «Показать все флаги».</pre>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoAiEngine"></span>Команда запуска и журнал</h3>
+        <div class="row" style="align-items:flex-start">
+          <span style="flex-shrink:0">Команда</span>
+          <div style="flex:1;min-width:0">
+            <code class="ai-cmd" id="aiCommand">—</code>
+            <div class="hint">Собирается из параметров выше; модель — из «Свой путь» или списка.</div>
+          </div>
+        </div>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <button class="btn" id="aiLogRefresh">Обновить журнал</button>
+          <span class="state" id="stateAiLog"></span>
+        </div>
+        <pre class="ai-log" id="aiLog">Журнал llama-server появится после запуска движка.</pre>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoMcp"></span>MCP — доступ агента к системе</h3>
+        <div class="row"><span>Сервер MCP включён</span>
+          <label class="switch"><input type="checkbox" id="mcpEnabled"><span></span></label>
+        </div>
+        <div class="row"><span>Разрешить изменение данных<br>
+          <small style="color:var(--text3)">заметки, календарь, запуск приложений, настройки</small></span>
+          <label class="switch"><input type="checkbox" id="mcpWrite"><span></span></label>
+        </div>
+        <div class="row"><span>Вести журнал вызовов</span>
+          <label class="switch"><input type="checkbox" id="mcpAudit"><span></span></label>
+        </div>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <button class="btn" id="mcpLogRefresh">Обновить журнал</button>
+          <span class="state" id="stateMcp"></span>
+        </div>
+        <pre class="ai-log" id="mcpLog">Журнал вызовов MCP пуст.</pre>
+        <div class="hint">Подключение: <code>infinity-mcp</code> (stdio). Полный список
+          инструментов и прав — <code>/usr/share/doc/infinityos/extensions.md</code>.</div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveAi">Сохранить настройки AI</button><span class="state" id="stateAiSave"></span></div>
+    </section>
+
+    <!-- База знаний (A2) -->
+    <section class="view" id="view-knowledge" hidden>
+      <div class="view-head"><h2>База знаний</h2><p>AI Ask отвечает по вашим заметкам, книгам и ZIM. Векторы хранит локальный Qdrant, считает модель multilingual-e5-small — всё офлайн.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoKbQdrant"></span>Qdrant
+            <span class="badge off" id="kbStatus"><i class="fas fa-circle"></i> проверка…</span></h3>
+          <div class="row"><span>Тип сервера</span>
+            <select class="field" id="kbBackend" style="width:250px">
+              <option value="qdrant">Встроенный Qdrant</option>
+              <option value="custom">Свой сервер (совместимый с Qdrant)</option>
+            </select>
+          </div>
+          <div class="row"><span>Адрес</span>
+            <input class="field" id="kbUrl" placeholder="http://127.0.0.1:6333" style="width:250px"></div>
+          <div class="row"><span>Префикс пути</span>
+            <input class="field" id="kbPathPrefix" placeholder="/qdrant — необязательно" style="width:250px"></div>
+          <div class="row"><span>API-ключ</span>
+            <input class="field" id="kbApiKey" type="password" placeholder="необязательно" style="width:250px"></div>
+          <div class="row"><span>Заголовок авторизации</span>
+            <input class="field" id="kbAuthHeader" placeholder="api-key" style="width:250px"></div>
+          <div class="row"><span>Префикс ключа</span>
+            <input class="field" id="kbAuthPrefix" placeholder="Bearer — необязательно" style="width:250px"></div>
+          <div class="row"><span>Коллекция</span>
+            <input class="field" id="kbCollection" placeholder="infinityos" style="width:250px"></div>
+          <div class="row" style="justify-content:flex-start;gap:8px">
+            <button class="btn" id="kbTest">Проверить подключение</button>
+            <span class="state" id="kbTestState"></span>
+          </div>
+          <div class="row"><span>Проиндексировано</span>
+            <span id="kbStats" class="muted">—</span></div>
+          <div class="row"><span>Автоиндексация новых материалов</span>
+            <label class="switch"><input type="checkbox" id="kbAutoIndex"><span></span></label>
+          </div>
+          <div class="row"><span>Автодобавление заметок</span>
+            <label class="switch"><input type="checkbox" id="kbAutoNotes"><span></span></label>
+          </div>
+          <div class="row"><span>Заметки</span>
+            <select class="field" id="kbNotesScope" style="width:190px">
+              <option value="all">Все заметки</option>
+              <option value="folder">Только папка</option>
+            </select>
+          </div>
+          <div class="row"><span>Папка для индексации</span>
+            <input class="field" id="kbNotesFolder" placeholder="inbox" style="width:190px">
+          </div>
+          <div class="row"><span>Обновлять базу</span>
+            <select class="field" id="kbRefreshMode" style="width:190px">
+              <option value="save">При сохранении</option>
+              <option value="daily">Раз в сутки</option>
+            </select>
+          </div>
+          <div class="row"><span>Источники индексации</span>
+            <span class="muted" style="font-size:11.5px">отметьте нужное</span></div>
+          <div class="row" style="justify-content:flex-start;gap:16px;flex-wrap:wrap">
+            <label class="muted" style="display:flex;align-items:center;gap:6px">
+              <input type="checkbox" id="kbSrcNotes"> Заметки</label>
+            <label class="muted" style="display:flex;align-items:center;gap:6px">
+              <input type="checkbox" id="kbSrcBooks"> Книги</label>
+            <label class="muted" style="display:flex;align-items:center;gap:6px">
+              <input type="checkbox" id="kbSrcZim"> ZIM</label>
+            <label class="muted" style="display:flex;align-items:center;gap:6px">
+              <input type="checkbox" id="kbSrcSettings"> Настройки</label>
+          </div>
+          <div class="row"><span>Объём индексации</span>
+            <select class="field" id="kbIndexMode" style="width:190px">
+              <option value="partial">Частично (быстро)</option>
+              <option value="full">Полностью</option>
+            </select>
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px">
+            <button class="btn primary" id="kbIndexSelected">Индексировать выбранное</button>
+            <button class="btn" id="kbIndexStop">Остановить</button>
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px">
+            <button class="btn" id="kbRefresh">Обновить</button>
+            <button class="btn" id="kbClear">Очистить базу</button>
+            <button class="btn" id="kbSaveCfg">Сохранить настройки</button>
+            <span class="state" id="kbState"></span>
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px">
+            <button class="btn primary" id="kbOpenChat">Открыть чат с базой</button>
+          </div>
+          <div class="hint" id="kbHint">Встроенный Qdrant слушает только 127.0.0.1:6333 и не выходит в сеть. Свой сервер должен отвечать на <code>/healthz</code> и <code>/collections/{имя}/points/*</code> так же, как Qdrant; адрес можно указать без схемы — подставится <code>http://</code>.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoKbModel"></span>Модель эмбеддингов
+            <span class="badge off" id="embStatus"><i class="fas fa-circle"></i> проверка…</span></h3>
+          <div class="row"><span>Модель</span><span id="embModel" class="muted">—</span></div>
+          <div class="row"><span>Папка</span>
+            <input class="field" id="embCache" style="width:250px" readonly></div>
+          <div class="row"><span>Считать на</span>
+            <select class="field" id="embDevice" style="width:150px">
+              <option value="cpu">CPU</option>
+              <option value="gpu">GPU</option>
+            </select>
+            <span class="badge off" id="embCuda"><i class="fas fa-circle"></i> CUDA: —</span>
+          </div>
+          <div class="row"><span>Только локальные файлы</span>
+            <label class="switch"><input type="checkbox" id="embLocalOnly"><span></span></label>
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px">
+            <button class="btn" id="btnDownloadModel">Скачать модель</button>
+            <button class="btn" id="btnSaveEmbed">Сохранить</button>
+            <span class="state" id="embLevel"></span>
+          </div>
+          <div class="meter" id="embProg" style="display:none"><i style="width:0%"></i></div>
+          <div class="hint" id="embMsg">Модель уже в образе — скачивание нужно только для ручной замены.</div>
+          <pre class="ai-log" id="embLive">Простой</pre>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoKbSearch"></span>Проверка поиска</h3>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <input class="field" id="kbQuery" placeholder="Спросите базу знаний…" style="flex:1">
+          <button class="btn" id="kbSearchBtn">Найти</button>
+        </div>
+        <div id="kbResults" class="hint">Здесь появятся найденные фрагменты.</div>
+      </div>
+    </section>
+
+    <!-- Звук -->
+    <section class="view" id="view-sound" hidden>
+      <div class="view-head"><h2>Звук</h2><p>Громкость, mute и устройство вывода PipeWire.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoVolume"></span>Основной выход</h3>
+        <div class="row"><span>Громкость</span><span><b class="v" id="volVal">—</b> %</span></div>
+        <div class="row"><input type="range" id="vol" min="0" max="130" step="1"></div>
+        <div class="row"><span>Без звука</span>
+          <label class="switch"><input type="checkbox" id="muted"><span></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoSpeaker"></span>Устройство вывода</h3>
+        <div id="sinks"></div>
+        <div class="hint">Устройства берутся из pactl. Выбор применяется сразу.</div>
+      </div>
+      <div class="savebar"><button class="btn" id="refreshAudio">Обновить</button><span class="state" id="stateAudio"></span></div>
+    </section>
+
+    <!-- Сеть -->
+    <section class="view" id="view-network" hidden>
+      <div class="view-head"><h2>Сеть</h2><p>Проводные и беспроводные подключения через NetworkManager.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoNet"></span>Подключения</h3>
+        <div id="netdevs"></div>
+        <div class="row"><span>Wi-Fi включён</span>
+          <label class="switch"><input type="checkbox" id="wifiToggle"><span></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoWifi"></span>Доступные сети</h3>
+        <div id="wifiList" style="max-height:250px;overflow-y:auto"></div>
+        <div class="savebar"><button class="btn" id="refreshNet">Сканировать</button><span class="state" id="stateNet"></span></div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoHost"></span>Имя компьютера</h3>
+        <div class="wifi-form" style="margin-left:0">
+          <input class="field" id="hostname" placeholder="infinityos">
+          <button class="btn primary" id="saveHostname">Сохранить</button>
+        </div>
+        <div class="hint">Имя применяется через hostnamectl и действует до следующей загрузки live-сессии.</div>
+      </div>
+    </section>
+
+    <!-- Горячие клавиши -->
+    <section class="view" id="view-hotkeys" hidden>
+      <div class="view-head"><h2>Горячие клавиши</h2><p>Встроенные сочетания системы и собственные привязки.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoKbd"></span>Свои сочетания</h3>
+        <div id="customHotkeys"></div>
+        <div class="hk-row" style="margin-top:8px">
+          <input class="field combo" id="newCombo" placeholder="Нажмите сочетание…"
+                 spellcheck="false" readonly title="Кликните и нажмите нужное сочетание клавиш">
+          <select class="field" id="newAction"></select>
+          <button class="btn" id="addHotkey">Добавить</button>
+        </div>
+        <div class="hint">Кликните по полю и нажмите нужные клавиши — сочетание запишется автоматически. В списке действий есть запуск любого установленного приложения.</div>
+        <div class="savebar"><button class="btn primary" id="saveHotkeys">Сохранить и применить</button><span class="state" id="stateHotkeys"></span></div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoList"></span>Встроенные сочетания</h3>
+        <table class="hotkeys-table" id="defaultHotkeys"></table>
+      </div>
+    </section>
+
+    <!-- Приложения -->
+    <section class="view" id="view-apps" hidden>
+      <div class="view-head"><h2>Приложения и модули</h2><p>Включение модулей и состав закреплённых приложений.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoModules"></span>Модули Infinity OS</h3>
+        <div id="modules"></div>
+        <div class="hint">Выключенный модуль исчезает из меню, дока и списка приложений. Данные модуля не удаляются.</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoHome"></span>Закреплённые на главной</h3>
+        <div class="picker" id="homePins"></div>
+        <div class="row" style="margin-top:10px"><span>Искать во всех приложениях<br>
+          <small style="color:var(--text3)">незакреплённые приложения тоже попадают в результаты поиска на главной</small></span>
+          <label class="switch"><input type="checkbox" id="homeSearchAll"><span></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoGtk"></span>GTK / GNOME-приложения</h3>
+        <div class="hint" style="margin-bottom:8px">У этих программ кнопки нарисованы внутри окна. Оболочка приводит их к общему порядку через <code>gtk-decoration-layout</code>, а при выключенных CSD-кнопках прячет — управление остаётся за доком и горячими клавишами.</div>
+        <div id="gtkApps" style="font-size:12px;color:var(--text2)">Загружаю список…</div>
+        <div class="row" style="justify-content:flex-start;gap:8px;padding-top:10px">
+          <button class="btn" id="refreshGtk">Обновить список</button>
+          <button class="btn" id="openWindows">Настройки окон</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoAppUi"></span>Поведение окон приложений</h3>
+        <div class="row"><span>Приложение</span>
+          <select class="field" id="appUiPick" style="width:280px"></select>
+        </div>
+        <div class="row"><span>Режим окна</span>
+          <div class="seg" id="appUiMode">
+            <button data-mode="auto">Как в системе</button>
+            <button data-mode="floating">Плавающее</button>
+            <button data-mode="tiling">Тайлинг</button>
+          </div>
+        </div>
+        <div class="row"><span>Масштаб плавающего окна</span><span><b class="v" id="appUiScaleVal">62</b> %</span></div>
+        <div class="row"><input type="range" id="appUiScale" min="30" max="95" step="1"></div>
+        <div class="row"><span>Своя рамка с кнопками</span>
+          <label class="switch"><input type="checkbox" id="appUiTitlebar"><span></span></label>
+        </div>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <button class="btn primary" id="appUiSave">Сохранить для приложения</button>
+          <button class="btn" id="appUiReset">Сбросить</button>
+          <span class="state" id="stateAppUi"></span>
+        </div>
+        <div class="hint">Переопределяет общий режим окон для выбранной программы. «Своя рамка» показывает кнопки свернуть / развернуть / закрыть в заголовке Infinity OS; выключение скрывает только кнопки — полоса заголовка остаётся, иначе окно GTK4 в ShojiWM осталось бы без хрома. Для сторонних приложений рамку рисует compositor.</div>
+        <div id="appUiList" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoMusic"></span>Мини-плеер</h3>
+        <div class="row"><span>Поведение при открытии из дока</span>
+          <select class="field" id="miniMode" style="width:250px">
+            <option value="docked">Привязан к доку — разворачивается на месте</option>
+            <option value="floating">Плавающий — отдельное перетаскиваемое окно</option>
+          </select>
+        </div>
+        <div class="hint">Плеер открывается кнопкой с эквалайзером в доке или кликом по виджету «Медиа». «Открыть в Медиа» продолжает воспроизведение в модуле «Медиа».</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoUpdates"></span>Обновления приложений</h3>
+        <div id="appUpdates"><div class="hint">Проверяю локальные архивы…</div></div>
+        <div class="row" style="justify-content:flex-start;gap:8px;padding-top:10px">
+          <button class="btn" id="checkAppUpdates">Проверить обновления</button>
+          <button class="btn" id="openStore">Магазин приложений</button>
+        </div>
+        <div class="hint" id="appUpdatesDirs">Архивы обновлений кладутся в <code>~/InfinityOS/Updates</code> или на флешку в <code>InfinityOS/Updates</code>.</div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveApps">Сохранить</button><span class="state" id="stateApps"></span></div>
+    </section>
+
+    <!-- Разрешения Flatpak -->
+    <section class="view" id="view-flatpak" hidden>
+      <div class="view-head"><h2>Разрешения Flatpak</h2><p>Доступ приложений Flatpak к сети, файлам и устройствам.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoFlatpak"></span>Приложения</h3>
+          <div class="row"><input class="field" id="flatpakSearch" type="search"
+               placeholder="Поиск по названию или ID" autocomplete="off" style="flex:1"></div>
+          <div id="flatpakApps" class="kv"><div class="hint">Читаю список Flatpak…</div></div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:10px">
+            <button class="btn" id="refreshFlatpak">Обновить</button>
+            <span class="state" id="stateFlatpak"></span>
+          </div>
+          <div class="hint">Показаны установленные приложения. Изменения сохраняются для текущего пользователя.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoFlatpakPerms"></span>Права доступа</h3>
+          <div id="flatpakDetails"><div class="hint">Выберите приложение слева.</div></div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:10px">
+            <button class="btn primary" id="saveFlatpakPerms" disabled>Сохранить права</button>
+            <button class="btn" id="resetFlatpakPerms" disabled>Сбросить overrides</button>
+            <span class="state" id="stateFlatpakPerms"></span>
+          </div>
+          <div class="hint">Флаги — пользовательские overrides (<code>flatpak override --user</code>). Снятый флаг снимает выданное разрешение; системные и фабричные настройки приложения не меняются.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoFlatpakRaw"></span>Текущие overrides</h3>
+        <pre id="flatpakRaw" class="hint" style="white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:11px;margin:0"></pre>
+      </div>
+    </section>
+
+    <!-- Виджеты -->
+    <section class="view" id="view-widgets" hidden>
+      <div class="view-head"><h2>Виджеты рабочего стола</h2><p>Карточки с погодой, загрузкой системы и медиа на главном экране. Данные обновляются автоматически.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoWidgets"></span>Включение</h3>
+          <div class="row"><span>Показывать виджеты</span>
+            <label class="switch"><input type="checkbox" id="widgetsEnabled"><span></span></label>
+          </div>
+          <div class="row"><span>Большой составной виджет</span>
+            <label class="switch"><input type="checkbox" id="widgetsBig"><span></span></label>
+          </div>
+          <div class="row"><span>Свободное размещение (перетаскивание)</span>
+            <label class="switch"><input type="checkbox" id="widgetsFloating"><span></span></label>
+          </div>
+          <div class="row"><span>Компактная раскладка</span>
+            <label class="switch"><input type="checkbox" id="widgetsCompact"><span></span></label>
+          </div>
+          <div class="row"><span>Раскладка по сетке</span>
+            <select class="field" id="widgetsColumns" style="width:170px">
+              <option value="0">Свободная (по позициям)</option>
+              <option value="1">1 колонка</option>
+              <option value="2">2 колонки</option>
+              <option value="3">3 колонки</option>
+              <option value="4">4 колонки</option>
+              <option value="5">5 колонок</option>
+              <option value="6">6 колонок</option>
+              <option value="7">7 колонок</option>
+              <option value="8">8 колонок</option>
+            </select>
+          </div>
+          <div class="row"><span>Зазор между виджетами</span><span><b class="v" id="widgetsGapVal">14</b> px</span></div>
+          <div class="row"><input type="range" id="widgetsGap" min="4" max="40" step="1"></div>
+          <div class="hint">Большой виджет объединяет часы, погоду, CPU, RAM, диск и сеть в одной карточке.</div>
+          <div class="row" style="justify-content:flex-start;padding-top:10px">
+            <button class="btn" id="openWidgetsBoard">Открыть доску виджетов</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoWeather"></span>Погода</h3>
+          <div class="row"><span>Город</span>
+            <input class="field" id="widgetCity" placeholder="Москва" style="width:220px">
+          </div>
+          <div class="row"><span>Широта</span>
+            <input class="field" id="widgetLat" type="number" step="0.0001" style="width:130px">
+          </div>
+          <div class="row"><span>Долгота</span>
+            <input class="field" id="widgetLon" type="number" step="0.0001" style="width:130px">
+          </div>
+          <div class="row" style="justify-content:flex-start"><span class="state" id="stateWidgetWeather"></span></div>
+          <div class="hint">Погода берётся из Open-Meteo и кэшируется на 15 минут; без сети показываются последние данные.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoWidgetList"></span>Набор виджетов</h3>
+        <div class="grid2" id="widgetItems" style="gap:0 22px"></div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoWidgetCustom"></span>Свой виджет</h3>
+        <div class="grid2">
+          <div>
+            <div class="row"><span>Название</span><input class="field" id="cwName" placeholder="Мой виджет" style="width:220px"></div>
+            <div class="row"><span>Иконка</span>
+              <select class="field" id="cwIcon" style="width:220px">
+                <option value="layers">Слои</option><option value="star">Звезда</option>
+                <option value="sparkles">Искры</option><option value="link">Ссылка</option>
+                <option value="note">Заметка</option><option value="clock">Часы</option>
+                <option value="image">Картинка</option><option value="robot">Робот</option>
+              </select>
+            </div>
+            <div class="row"><span>Крупное значение</span><input class="field" id="cwValue" placeholder="42" style="width:220px"></div>
+            <div class="row"><span>Акцент</span><input class="field" id="cwAccent" type="color" value="#8a7ae0" style="width:60px;padding:2px"></div>
+          </div>
+          <div>
+            <div class="row" style="align-items:flex-start"><span>Текст</span>
+              <textarea class="field" id="cwText" rows="4" style="width:240px" placeholder="Короткая заметка или описание"></textarea>
+            </div>
+            <div class="row"><span>Ссылка / приложение</span><input class="field" id="cwLink" placeholder="notes или https://…" style="width:240px"></div>
+            <div class="row" style="justify-content:flex-start;gap:8px;padding-top:6px">
+              <button class="btn primary" id="cwSave">Добавить виджет</button>
+              <button class="btn" id="cwReset">Новый</button>
+              <span class="state" id="stateCw"></span>
+            </div>
+          </div>
+        </div>
+        <div class="hint">Пользовательский виджет появляется на свободном полотне главной и участвует в перетаскивании и изменении размера.</div>
+        <div id="cwList" style="margin-top:10px"></div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveWidgets">Сохранить виджеты</button><span class="state" id="stateWidgets"></span></div>
+    </section>
+
+    <!-- Рабочий стол -->
+    <section class="view" id="view-desktop" hidden>
+      <div class="view-head"><h2>Рабочий стол</h2><p>Режим без сетки приложений, значки реального каталога ~/Desktop и обои.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoDesktop"></span>Режим рабочего стола</h3>
+          <div class="row"><span>Только рабочий стол (без сетки приложений)</span>
+            <label class="switch"><input type="checkbox" id="desktopOnly"><span></span></label>
+          </div>
+          <div class="row"><span>Показывать значки файлов</span>
+            <label class="switch"><input type="checkbox" id="desktopIcons"><span></span></label>
+          </div>
+          <div class="row"><span>Верхняя панель на главной</span>
+            <label class="switch"><input type="checkbox" id="homeToolbar"><span></span></label>
+          </div>
+          <div class="hint">В этом режиме главная страница превращается в рабочий стол: приложения запускаются из дока и меню, а на полотне лежат настоящие папки и файлы из ~/Desktop. Их можно создавать через контекстное меню и перетаскивать из файлового менеджера.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoDesktopWall"></span>Обои рабочего стола</h3>
+          <div class="row"><span>Готовые обои</span>
+            <select class="field" id="desktopWallpaper" style="width:240px"></select>
+          </div>
+          <div class="row"><span>Свой путь</span>
+            <input class="field" id="desktopWallpaperPath" placeholder="~/Pictures/wallpaper.jpg" style="width:200px">
+            <button class="btn" id="desktopWallPick">Выбрать изображение…</button>
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px">
+            <button class="btn" id="desktopWallUpload">Загрузить изображение</button>
+            <input type="file" id="desktopWallFile" accept="image/*" hidden>
+          </div>
+          <div class="hint">Обои применяются только к режиму «только рабочий стол». Пустое значение — фон темы.</div>
+        </div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveDesktop">Сохранить рабочий стол</button><span class="state" id="stateDesktop"></span></div>
+    </section>
+
+    <!-- Время и язык -->
+    <section class="view" id="view-time" hidden>
+      <div class="view-head"><h2>Время и язык</h2><p>Часовой пояс, локаль и формат времени.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoTime"></span>Часы и пояс</h3>
+          <div class="row"><span>Сейчас</span><span class="v" id="timeNow">—</span></div>
+          <div class="row"><span>Часовой пояс</span>
+            <select id="tzSelect"></select>
+          </div>
+          <div class="row"><span>Формат времени</span>
+            <select id="timeFormat">
+              <option value="24h">24 часа</option>
+              <option value="12h">12 часов</option>
+            </select>
+          </div>
+          <div class="row" style="justify-content:flex-start;padding-top:8px">
+            <button class="btn primary" id="saveTime">Применить</button>
+            <span class="state" id="stateTime"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoLocale"></span>Язык системы</h3>
+          <div class="row"><span>Локаль</span>
+            <select id="langSelect"></select>
+          </div>
+          <div class="hint">Смена локали применяется к новым программам и к следующему входу. Интерфейс Infinity OS остаётся русским.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Питание -->
+    <section class="view" id="view-power" hidden>
+      <div class="view-head"><h2>Питание</h2><p>Профиль производительности, сценарии и энергосбережение.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoScenario"></span>Сценарий работы</h3>
+        <div class="seg" id="scenarioSeg">
+          <button data-scenario="auto">Авто</button>
+          <button data-scenario="game">Игра</button>
+          <button data-scenario="battery">Батарея</button>
+          <button data-scenario="balanced">Сбалансированный</button>
+        </div>
+        <div class="hint" id="scenarioHint">Авто учитывает питание и полноэкранные приложения.</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoEnergy"></span>Профиль</h3>
+        <div class="row"><span>Режим работы</span>
+          <select id="powerProfile"></select>
+        </div>
+        <div class="hint" id="powerHint">Профили доступны, если установлен power-profiles-daemon.</div>
+        <div class="row"><span>Выключать экран, мин</span>
+          <input type="number" id="idleMinutes" min="0" max="240" style="width:90px">
+        </div>
+        <div class="row"><span>Сон, мин (0 — не уходить)</span>
+          <input type="number" id="suspendMinutes" min="0" max="480" style="width:90px">
+        </div>
+        <div class="row"><span>При закрытии крышки</span>
+          <select id="lidAction">
+            <option value="suspend">Сон</option>
+            <option value="lock">Блокировка</option>
+            <option value="ignore">Ничего</option>
+            <option value="poweroff">Выключение</option>
+          </select>
+        </div>
+        <div class="savebar"><button class="btn primary" id="savePower">Применить</button><span class="state" id="statePower"></span></div>
+      </div>
+    </section>
+
+    <!-- Устройства -->
+    <section class="view" id="view-a11y" hidden>
+      <div class="view-head"><h2>Доступность</h2><p>Экранный диктор Orca, контраст, крупные элементы и управление оболочкой с клавиатуры.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoA11yReader"></span>Экранный диктор</h3>
+          <div class="row"><span>Запускать Orca при входе</span>
+            <label class="switch"><input type="checkbox" id="a11yScreenReader"><span></span></label>
+          </div>
+          <div class="row"><span>Orca сейчас</span><b id="a11yOrcaState">—</b></div>
+          <div class="row"><span>Шина AT-SPI</span><b id="a11yAtspiState">—</b></div>
+          <div class="row" style="justify-content:flex-start;gap:8px">
+            <button class="btn" id="a11yLaunch">Запустить Orca</button>
+            <span class="state" id="stateA11y"></span>
+          </div>
+          <div class="hint">Orca читает кнопки, меню, поповеры и списки через AT-SPI. Для WebKit-поверхностей шина поднимается автоматически после входа.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoA11yVisual"></span>Визуальная доступность</h3>
+          <div class="row"><span>Крупные элементы управления</span>
+            <label class="switch"><input type="checkbox" id="a11yLargeTargets"><span></span></label>
+          </div>
+          <div class="row"><span>Высокий контраст</span>
+            <label class="switch"><input type="checkbox" id="a11yHighContrast"><span></span></label>
+          </div>
+          <div class="row"><span>Меньше анимаций</span>
+            <label class="switch"><input type="checkbox" id="a11yReduceMotion"><span></span></label>
+          </div>
+          <div class="hint">Навигация: <b>Tab</b>/<b>Shift+Tab</b> — фокус, <b>стрелки</b> — по меню и панелям, <b>Enter</b>/<b>Space</b> — действие, <b>Esc</b> — закрыть поповер или меню.</div>
+        </div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveA11y">Сохранить доступность</button><span class="state" id="stateA11ySave"></span></div>
+    </section>
+
+    <section class="view" id="view-devices" hidden>
+      <div class="view-head"><h2>Устройства</h2><p>Принтеры и Bluetooth.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoPrint"></span>Принтеры</h3>
+          <div id="printersBox"><div class="hint">Проверяю CUPS…</div></div>
+          <div class="hint" id="printerHint"></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoBt"></span>Bluetooth</h3>
+          <div class="row"><span>Адаптер включён</span>
+            <label class="switch"><input type="checkbox" id="btToggle"><span></span></label>
+          </div>
+          <div id="bluetoothBox"><div class="hint">Проверяю BlueZ…</div></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoClip"></span>История буфера обмена</h3>
+          <div class="row"><span>Вести историю<br>
+            <small class="muted">Только на этом устройстве. Пароли и секреты не записываются.</small></span>
+            <label class="switch"><input type="checkbox" id="clipToggle"><span></span></label>
+          </div>
+          <div class="control-status" id="clipStatus">
+            <span class="state-dot"></span><span>Проверяю…</span>
+          </div>
+          <div class="row row-actions">
+            <button class="btn" id="clipOpen">Открыть историю</button>
+            <button class="btn" id="clipClear">Очистить историю</button>
+            <span class="state" id="stateClip"></span>
+          </div>
+          <div class="hint" id="clipHint">Хранится только локально, пароли не записываются. Выключение очищает историю. Открыть: SUPER+Shift+V.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Хранилище -->
+    <section class="view" id="view-storage" hidden>
+      <div class="view-head"><h2>Хранилище и обновления</h2><p>Диски, кэши и локальный репозиторий пакетов.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoStorage"></span>Диски</h3>
+        <div id="storageBox"><div class="hint">Читаю разделы…</div></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoClean"></span>Кэши</h3>
+          <div id="cacheBox"></div>
+          <div class="row" style="justify-content:flex-start;padding-top:8px">
+            <button class="btn" id="cleanCache">Очистить кэши</button>
+            <span class="state" id="stateClean"></span>
+          </div>
+          <div class="hint">Корзина не удаляется: она остаётся карантином. Очищаются только эскизы и кэш шрифтов.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoSysUpdates"></span>Обновления системы</h3>
+          <div id="updatesBox"><div class="hint">Проверяю обновления…</div></div>
+          <div class="row" style="justify-content:flex-start;padding-top:8px">
+            <button class="btn" id="syncUpdates">Обновить систему</button>
+            <span class="state" id="stateUpdates"></span>
+          </div>
+          <div class="hint">Синхронизация выполняет pacman -Syu: базы и пакеты обновляются вместе, без частичного обновления. В live-сессии изменения не сохраняются.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Приложения по умолчанию -->
+    <section class="view" id="view-detools" hidden>
+      <div class="view-head"><h2>Система и службы</h2><p>Печать и сканеры, сеансы пользователей, диски и разделы, проводная сеть/VPN, профили питания, автозапуск служб и журнал.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoDePrint"></span>Печать и сканирование</h3>
+          <div id="dePrinters" class="hint">Читаю принтеры…</div>
+          <div id="deScanners" class="hint"></div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px">
+            <button class="btn" data-de-launch="printers">Настроить принтеры</button>
+            <button class="btn" data-de-launch="scanner">Сканировать</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoDeUsers"></span>Пользователи и сеансы</h3>
+          <div id="deSessions" class="hint">Читаю сеансы…</div>
+          <div class="hint">Завершение текущего сеанса возвращает на экран входа SDDM — так можно войти другим пользователем.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoDeDisks"></span>Диски и разделы</h3>
+          <div id="deDisks" class="hint">Читаю диски…</div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px">
+            <button class="btn" data-de-launch="disks">Открыть «Диски»</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoDeNetwork"></span>Проводная сеть и VPN</h3>
+          <div id="deNetwork" class="hint">Читаю соединения…</div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px">
+            <button class="btn" data-de-launch="network">Настроить сеть</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoDePower"></span>Профили питания</h3>
+          <div id="dePower" class="hint">Читаю профили…</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoDeServices"></span>Службы автозапуска</h3>
+          <div id="deServices" class="hint">Читаю службы…</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoDeLogs"></span>Журнал</h3>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <button class="btn" id="deLogsRefresh">Обновить журнал</button>
+          <span class="state" id="stateDeTools"></span>
+        </div>
+        <pre class="ai-log" id="deLogs">Журнал появится после загрузки.</pre>
+      </div>
+    </section>
+
+    <section class="view" id="view-shojiwm" hidden>
+      <div class="view-head"><h2>ShojiWM</h2><p>Настройки основного сеанса: тайлинг, рамки, плавающие окна и эффекты. Значения пишутся в <code>~/.config/shojiwm/src/infinity/settings.ts</code>.</p></div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoShojiStatus"></span>Состояние</h3>
+          <div class="row"><span>Бинарник</span><b id="shojiInstalled">—</b></div>
+          <div class="row"><span>Бит исполнения</span><b id="shojiExecutable">—</b></div>
+          <div class="row"><span>Сессия в SDDM</span><b id="shojiSession">—</b></div>
+          <div class="row"><span>Конфиг</span><code id="shojiPath" style="font-size:10px;overflow:hidden;text-overflow:ellipsis;max-width:250px">—</code></div>
+          <div class="hint">Изменения применяются при следующем входе в сеанс ShojiWM. В активном сеансе нажмите <b>Super+Shift+R</b> для перезагрузки конфига.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoShojiGreeter"></span>Greeter (L5)</h3>
+          <div class="row"><span>Активный greeter</span><b id="shojiGreeterActive">—</b></div>
+          <div class="row"><span>Выбран в настройках</span>
+            <select class="field" id="shojiGreeter" style="width:190px">
+              <option value="sddm">SDDM (InfinityOS)</option>
+              <option value="infinity-greeter">Infinity Greeter</option>
+            </select>
+          </div>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px">
+            <button class="btn" id="saveShojiGreeter">Сохранить выбор</button>
+            <span class="state" id="stateShojiGreeter"></span>
+          </div>
+          <div class="hint">SDDM с темой InfinityOS — по умолчанию. Infinity Greeter (greetd + tuigreet) включается командой <code>sudo infinity-greeter enable</code> и возвращается через <code>disable</code>.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoShojiWindows"></span>Окна</h3>
+          <div class="row"><span>Режим</span>
+            <select class="field" id="shojiMode" style="width:150px">
+              <option value="tiling">Тайлинг</option>
+              <option value="floating">Плавающие</option>
+            </select>
+          </div>
+          <div class="row"><span>Зазор между окнами</span><input class="field" type="number" id="shojiGaps" min="0" max="64" style="width:80px"></div>
+          <div class="row"><span>Внешний отступ</span><input class="field" type="number" id="shojiOuter" min="0" max="96" style="width:80px"></div>
+          <div class="row"><span>Прилипание к краям</span><label class="switch"><input type="checkbox" id="shojiSnap"><span></span></label></div>
+          <div class="row"><span>Фокус за мышью</span><label class="switch"><input type="checkbox" id="shojiFocusMouse"><span></span></label></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoShojiFrame"></span>Рамки и плавающие окна</h3>
+          <div class="row"><span>Рамка включена</span><label class="switch"><input type="checkbox" id="shojiFrame"><span></span></label></div>
+          <div class="row"><span>Высота заголовка</span><input class="field" type="number" id="shojiFrameHeight" min="20" max="80" style="width:80px"></div>
+          <div class="row"><span>Радиус</span><input class="field" type="number" id="shojiFrameRadius" min="0" max="32" style="width:80px"></div>
+          <div class="row"><span>Толщина рамки</span><input class="field" type="number" id="shojiFrameBorder" min="0" max="8" style="width:80px"></div>
+          <div class="row"><span>Прозрачность</span><input class="field" type="number" id="shojiFrameOpacity" min="0.3" max="1" step="0.05" style="width:80px"></div>
+          <div class="row"><span>Фон заголовка</span><input class="field" type="color" id="shojiFrameBg" style="width:60px;padding:2px"></div>
+          <div class="row"><span>Текст заголовка</span><input class="field" type="color" id="shojiFrameFg" style="width:60px;padding:2px"></div>
+          <div class="row"><span>Подсветка кнопок</span><input class="field" type="color" id="shojiFrameHover" style="width:60px;padding:2px"></div>
+          <div class="row"><span>Шрифт</span><input class="field" id="shojiFrameFont" style="width:150px"></div>
+          <div class="row"><span>Размер шрифта</span><input class="field" type="number" id="shojiFrameSize" min="8" max="24" style="width:80px"></div>
+          <div class="row"><span>Насыщенность</span><input class="field" type="number" id="shojiFrameWeight" min="100" max="900" step="100" style="width:80px"></div>
+          <div class="row"><span>Выравнивание</span>
+            <select class="field" id="shojiFrameAlign" style="width:130px">
+              <option value="left">Слева</option>
+              <option value="center">По центру</option>
+              <option value="right">Справа</option>
+            </select>
+          </div>
+          <div class="row"><span>Кнопки окна</span><label class="switch"><input type="checkbox" id="shojiFrameButtons"><span></span></label></div>
+          <div class="row"><span>Размер кнопок</span><input class="field" type="number" id="shojiButtonSize" min="12" max="40" style="width:80px"></div>
+          <div class="row"><span>Отступ кнопок</span><input class="field" type="number" id="shojiButtonGap" min="0" max="20" style="width:80px"></div>
+          <div class="row"><span>Ширина плавающих</span><input class="field" type="number" id="shojiFloatWidth" min="0.2" max="1" step="0.05" style="width:80px"></div>
+          <div class="row"><span>Высота плавающих</span><input class="field" type="number" id="shojiFloatHeight" min="0.2" max="1" step="0.05" style="width:80px"></div>
+          <div class="row"><span>Привязка плавающих</span>
+            <select class="field" id="shojiFloatAnchor" style="width:160px">
+              <option value="center">По центру</option>
+              <option value="top-left">Сверху слева</option>
+              <option value="top-right">Сверху справа</option>
+              <option value="bottom-left">Снизу слева</option>
+              <option value="bottom-right">Снизу справа</option>
+            </select>
+          </div>
+          <div class="row"><span>Радиус плавающих</span><input class="field" type="number" id="shojiFloatRadius" min="0" max="40" style="width:80px"></div>
+          <div class="row"><span>Рамка плавающих</span><input class="field" type="number" id="shojiFloatBorder" min="0" max="8" style="width:80px"></div>
+          <div class="row"><span>Прозрачность плавающих</span><input class="field" type="number" id="shojiFloatOpacity" min="0.3" max="1" step="0.05" style="width:80px"></div>
+          <div class="row"><span>Тень плавающих</span><label class="switch"><input type="checkbox" id="shojiFloatShadow"><span></span></label></div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoShojiEffects"></span>Эффекты</h3>
+          <div class="row"><span>Анимации</span><label class="switch"><input type="checkbox" id="shojiAnimations"><span></span></label></div>
+          <div class="row"><span>Скорость</span><input class="field" type="number" id="shojiSpeed" min="0.2" max="3" step="0.1" style="width:80px"></div>
+          <div class="row"><span>Размытие</span><label class="switch"><input type="checkbox" id="shojiBlur"><span></span></label></div>
+          <div class="row"><span>Сила размытия</span><input class="field" type="number" id="shojiBlurStrength" min="0" max="40" style="width:80px"></div>
+          <div class="row"><span>Затемнять неактивные</span><label class="switch"><input type="checkbox" id="shojiDim"><span></span></label></div>
+          <div class="row"><span>Открытие</span>
+            <select class="field" id="shojiOpen" style="width:150px"><option value="spring">spring</option><option value="fade">fade</option><option value="slide">slide</option><option value="scale">scale</option></select>
+          </div>
+          <div class="row"><span>Закрытие</span>
+            <select class="field" id="shojiClose" style="width:150px"><option value="fade">fade</option><option value="spring">spring</option><option value="slide">slide</option><option value="scale">scale</option></select>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoShojiShader"></span>Шейдеры</h3>
+          <div class="row"><span>Шейдер окна включён</span>
+            <label class="switch"><input type="checkbox" id="shaderEnabled"><span></span></label>
+          </div>
+          <div class="row"><span>Пресет</span>
+            <select class="field" id="shaderPreset" style="width:200px"></select>
+          </div>
+          <textarea class="field" id="shaderCode" rows="12" spellcheck="false"
+                    style="width:100%;font-family:ui-monospace,monospace;font-size:12px;line-height:1.5"></textarea>
+          <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px">
+            <button class="btn" id="shaderApplyPreset">Взять пресет</button>
+            <button class="btn primary" id="shaderSave">Сохранить шейдер</button>
+            <button class="btn" id="shaderReset">Сбросить</button>
+            <span class="state" id="stateShader"></span>
+          </div>
+          <div class="hint">GLSL-функция <code>shader_main(EffectContext effect)</code> применяется к окнам ShojiWM. После сохранения нажмите <b>Super+Shift+R</b> или перезайдите в сеанс. Файл: <code>~/.config/shojiwm/src/infinity/effect.frag</code>.</div>
+        </div>
+        <div class="card">
+          <h3><span class="i" id="icoShojiKeys"></span>Горячие клавиши</h3>
+          <div class="row"><span>Терминал</span><input class="field" id="shojiHotTerminal" style="width:170px"></div>
+          <div class="row"><span>Меню</span><input class="field" id="shojiHotMenu" style="width:170px"></div>
+          <div class="row"><span>Закрыть окно</span><input class="field" id="shojiHotClose" style="width:170px"></div>
+          <div class="row"><span>Полный экран</span><input class="field" id="shojiHotFullscreen" style="width:170px"></div>
+          <div class="row"><span>Плавающее окно</span><input class="field" id="shojiHotFloat" style="width:170px"></div>
+          <div class="row"><span>Скриншот</span><input class="field" id="shojiHotScreenshot" style="width:170px"></div>
+          <div class="row"><span>Блокировка</span><input class="field" id="shojiHotLock" style="width:170px"></div>
+          <div class="hint">Формат: <code>SUPER+Return</code>, <code>SUPER+SHIFT+Q</code>. Изменения применятся после перезапуска сеанса ShojiWM.</div>
+        </div>
+      </div>
+      <div class="savebar"><button class="btn primary" id="saveShojiwm">Сохранить ShojiWM</button><span class="state" id="stateShojiwm"></span></div>
+    </section>
+
+    <section class="view" id="view-defaults" hidden>
+      <div class="view-head"><h2>Приложения по умолчанию</h2><p>Чем открывать файлы и ссылки.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoDefaults"></span>Обработчики</h3>
+        <input class="field" id="defaultsSearch" type="search"
+               placeholder="Поиск приложения…" autocomplete="off"
+               style="width:100%;margin-bottom:8px">
+        <div id="defaultsBox"><div class="hint">Читаю ассоциации…</div></div>
+        <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px">
+          <button class="btn" id="resetDefaults">Сбросить пользовательские</button>
+          <span class="state" id="stateDefaults"></span>
+        </div>
+        <div class="hint">Списки MIME для книг, музыки и ZIM уже настроены системой; здесь можно переопределить обработчик для текущего пользователя.</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoConfigIO"></span>Экспорт и импорт настроек</h3>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <button class="btn" id="configExport">Скачать настройки</button>
+          <button class="btn" id="configImport">Импортировать настройки</button>
+          <input type="file" id="configImportFile" accept="application/json,.json" style="display:none">
+          <span class="state" id="stateConfigIO"></span>
+        </div>
+        <div class="hint">Один JSON-файл: shell.json с проверкой схемы, бэкапом и config_version. Импорт перезагрузит оболочку.</div>
+      </div>
+    </section>
+
+    <!-- Расширения -->
+    <section class="view" id="view-extensions" hidden>
+      <div class="view-head"><h2>Расширения</h2><p>Дополнения к Infinity OS на HTML, CSS, JavaScript и Python.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoExtensions"></span>Установленные расширения</h3>
+        <div id="extensionsBox"><div class="hint">Читаю список расширений…</div></div>
+        <div class="row" style="justify-content:flex-start;gap:8px;padding-top:10px">
+          <button class="btn primary" id="openExtensionsApp">Открыть менеджер расширений</button>
+          <button class="btn" id="refreshExtensions">Обновить</button>
+          <span class="state" id="stateExtensions"></span>
+        </div>
+        <div class="hint">Расширения создаются и редактируются в отдельном приложении. Каждое расширение может добавлять своё окно в меню и обращаться к API ОС.</div>
+      </div>
+    </section>
+
+    <!-- Кастомизация -->
+    <section class="view" id="view-custom" hidden>
+      <div class="view-head"><h2>Кастомизация оболочки</h2><p>Свои CSS, HTML и JavaScript для дока, меню, главной и всех поповеров.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoCustomCode"></span>Файлы кастомизации</h3>
+        <div class="row" style="justify-content:flex-start;gap:8px">
+          <select class="field" id="customFile" style="width:240px;flex-shrink:0">
+            <option value="custom.css">custom.css — стили всех компонентов</option>
+            <option value="custom.js">custom.js — скрипт после загрузки</option>
+            <option value="dock.html">dock.html — HTML внутри дока</option>
+            <option value="menu.html">menu.html — HTML внутри меню</option>
+            <option value="home.html">home.html — HTML на главной</option>
+          </select>
+          <button class="btn" id="customReload">Перечитать</button>
+        </div>
+        <textarea class="field" id="customCode" rows="18" spellcheck="false" style="width:100%;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px;line-height:1.5"></textarea>
+        <div class="row" style="justify-content:flex-start;gap:8px;padding-top:8px">
+          <button class="btn primary" id="customSave">Сохранить и применить</button>
+          <span class="state" id="stateCustom"></span>
+        </div>
+        <div class="hint" id="customDirHint">Файлы лежат в ~/.config/infinityos/custom/. Сохранение применяется сразу: оболочка перезагружает стили, разметку и скрипт без перезапуска.</div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoCustomDocs"></span>Стабильные классы</h3>
+        <div class="hint">
+          <b>.dock</b> — док, <b>.dock .apps .app</b> — иконка приложения,
+          <b>.dock .right .rbtn</b> — правая кнопка.<br>
+          <b>.menu .search</b> — поиск в меню, <b>.menu .pinned .app</b> — закреплённые.<br>
+          <b>.popover .card</b> — поповеры (громкость, Wi-Fi, уведомления).<br>
+          <b>.hero .nav-grid .nav-card</b> — плитки на главной.<br>
+          Токены темы: <b>--bg2</b>, <b>--text</b>, <b>--accent</b>, <b>--border</b>, <b>--radius</b>.
+        </div>
+      </div>
+      <div class="card">
+        <h3><span class="i" id="icoSessions"></span>Основной сеанс: ShojiWM</h3>
+        <div class="hint">ShojiWM — основной сеанс InfinityOS и выбирается в SDDM по умолчанию. Hyprland в состав ISO не входит; ShojiWM работает самостоятельно, с Infinity Shell через собственный IPC.</div>
+        <div class="row"><span>Статус</span>
+          <button class="btn" id="copyShojiCmd">Скопировать команду восстановления</button>
+        </div>
+        <div class="hint"><code>infinity-install-shojiwm</code> · <code>docs/shojiwm-integration.md</code></div>
+      </div>
+    </section>
+
+    <!-- UI-справка -->
+    <section class="view" id="view-uiref" hidden>
+      <div class="view-head"><h2>UI-справка</h2><p>Все классы и id элементов всех страниц оболочки — для ручной кастомизации через custom.css.</p></div>
+      <div class="card">
+        <div class="row"><input class="field" id="uirefSearch" placeholder="Фильтр: страница, класс или id" style="flex:1"></div>
+        <div class="hint">Нажмите на чип, чтобы скопировать селектор. Например: <code>#toolbar</code>, <code>.dock-island-left</code>, <code>.menu-layout-orbit .orbit-tile</code>.</div>
+        <div class="uiref-grid" id="uirefGrid"><div class="hint">Загрузка…</div></div>
+      </div>
+    </section>
+
+    <!-- О системе -->
+    <section class="view" id="view-about" hidden>
+      <div class="view-head"><h2>О системе</h2><p>Состояние live-сессии и оборудование.</p></div>
+      <div class="card">
+        <h3><span class="i" id="icoInfo"></span>Система</h3>
+        <div class="kv" id="sysinfo"></div>
+        <div class="meter"><i id="memBar" style="width:0%"></i></div>
+        <div class="hint" id="memHint"></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3><span class="i" id="icoRefresh"></span>Оболочка</h3>
+          <div class="row"><span>Перезапустить оболочку и док</span>
+            <button class="btn" id="restartShell">Перезапустить</button>
+          </div>
+          <div class="row"><span>Открыть терминал</span>
+            <button class="btn" id="openTerminal">Запустить</button>
+          </div>
+        </div>
+        <div class="card danger-zone">
+          <h3><span class="i" id="icoPower"></span>Установка</h3>
+          <div class="row"><span>Установить Infinity OS на диск</span>
+            <button class="btn primary" id="installBtn">Установщик</button>
+          </div>
+          <div class="hint">Доступно только в live-сессии. Установка офлайн, с диска ISO.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="diff-overlay" id="diffOverlay" hidden>
+  <div class="diff-modal" role="dialog" aria-modal="true" aria-label="Изменённые настройки">
+    <div class="diff-head">
+      <div>
+        <h3>Изменённые настройки</h3>
+        <p id="diffSummary">Сравнение текущего конфига со стандартным.</p>
+      </div>
+      <button class="icon-btn" id="diffClose" title="Закрыть">×</button>
+    </div>
+    <div class="diff-body" id="diffBody"></div>
+  </div>
+</div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/static/js/dialogs.js"></script>
+<script src="/apps/settings.js"></script>
+<script src="/static/js/qdrant_embed.js"></script>
+<script>
+(function () {
+  var sel = document.getElementById('languageSelect');
+  if (!sel) return;
+  fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) {
+    sel.value = (c && c.language === 'en') ? 'en' : 'ru';
+  }).catch(function () {});
+  sel.addEventListener('change', function () {
+    var lang = sel.value === 'en' ? 'en' : 'ru';
+    try { localStorage.setItem('infinity_lang', lang); } catch (e) {}
+    fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language: lang }) }).finally(function () { location.reload(); });
+  });
+})();
+</script>
+  <script src="/static/js/a11y.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Медиа
+Comment=Музыка и видео
+Exec=infinity-open --app media
+Icon=infinity-media
+Terminal=false
+Categories=AudioVideo;Player;
+StartupWMClass=infinity-media
+Keywords=media;музыка;видео;плеер;

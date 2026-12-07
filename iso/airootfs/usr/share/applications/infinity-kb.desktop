@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=База знаний
+Comment=Чат по заметкам, книгам и ZIM с источниками
+Exec=infinity-open --app kb
+Icon=infinity-kb
+Terminal=false
+Categories=Utility;
+StartupWMClass=infinity-kb
+Keywords=kb;knowledge;rag;база знаний;поиск;чат;

@@ -1,0 +1,2 @@
+# Store package policy: hold/pin edits IgnorePkg in /etc/pacman.conf.
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/infinityos-package-policy *

@@ -1,0 +1,90 @@
+#!/bin/sh
+# InfinityOS rescue shell starter.
+# Run from a text console (Ctrl+Alt+F2) when the graphical session does not
+# come up.  It stops the broken tty1 session, then tries Domicile normally and
+# falls back to CPU compositing if the first attempt exits.
+set -u
+
+MODE="${1:-auto}"
+CONFIG="${INFINITY_DOMICILE_CONFIG:-/etc/infinityos/domicile.json}"
+LOG=/tmp/infinityos-rescue.log
+printf '=== InfinityOS rescue shell ===\n' | tee "$LOG"
+printf 'mode: %s\n' "$MODE" | tee -a "$LOG"
+
+if [ ! -x /usr/bin/domicile ]; then
+    printf 'domicile binary is missing; use the installer or the live ISO.\n' | tee -a "$LOG"
+    exit 1
+fi
+if [ ! -r "$CONFIG" ]; then
+    printf 'missing config: %s\n' "$CONFIG" | tee -a "$LOG"
+    exit 1
+fi
+
+# The rescue shell must work without a sudoers rule: the live user may not
+# have permission to stop getty@tty1 or run arbitrary sudo commands.  Kill the
+# old compositor as the current user so the new one can become DRM master.
+IS_ROOT=0
+[ "$(id -u)" -eq 0 ] && IS_ROOT=1
+
+printf 'stopping the old tty1 session...\n' | tee -a "$LOG"
+if [ "$IS_ROOT" -eq 1 ]; then
+    systemctl stop getty@tty1 2>/dev/null || true
+fi
+pkill -f '/usr/bin/domicile' 2>/dev/null || true
+pkill -f infinity-domicile-session 2>/dev/null || true
+sleep 1
+
+TTY_NAME=$(tty 2>/dev/null || true)
+VTNR="${XDG_VTNR:-}"
+if [ -z "$VTNR" ]; then
+    case "$TTY_NAME" in
+        /dev/tty[0-9]*) VTNR="${TTY_NAME#/dev/tty}" ;;
+        *) VTNR=2 ;;
+    esac
+fi
+XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export XDG_RUNTIME_DIR XDG_VTNR="$VTNR"
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP='InfinityOS:domicile'
+export XDG_SESSION_DESKTOP=infinityos-domicile
+export XDG_SESSION_CLASS=user
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+export XCURSOR_THEME="${XCURSOR_THEME:-InfinityOS}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+
+printf 'tty=%s VTNR=%s runtime=%s\n' "${TTY_NAME:-?}" "$VTNR" "$XDG_RUNTIME_DIR" | tee -a "$LOG"
+
+run_normal() {
+    printf '\n[rescue] normal GPU attempt\n' | tee -a "$LOG"
+    dbus-run-session -- /usr/bin/domicile --config "$CONFIG" >>"$LOG" 2>&1
+}
+
+run_cpu() {
+    printf '\n[rescue] CPU compositing attempt\n' | tee -a "$LOG"
+    DOMICILE_SOFTWARE_COMPOSITING=yes \
+        dbus-run-session -- /usr/bin/domicile --config "$CONFIG" >>"$LOG" 2>&1
+}
+
+status=0
+case "$MODE" in
+    --cpu|cpu)
+        run_cpu || status=$?
+        ;;
+    --normal|normal)
+        run_normal || status=$?
+        ;;
+    *)
+        run_normal || status=$?
+        if [ "$status" -ne 0 ]; then
+            printf '\n[rescue] normal attempt exited with %s; trying CPU\n' "$status" | tee -a "$LOG"
+            run_cpu || status=$?
+        fi
+        ;;
+esac
+
+printf '\n[rescue] Domicile exited with %s\n' "$status" | tee -a "$LOG"
+printf '\n--- last log lines ---\n' | tee -a "$LOG"
+tail -n 25 "$LOG"
+printf '\nFull log: %s\n' "$LOG"
+printf 'If the screen is still black, run: infinityos-diagnose\n'
+exit "$status"

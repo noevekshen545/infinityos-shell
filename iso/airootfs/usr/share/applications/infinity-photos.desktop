@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+Comment=Minimal photo viewer for InfinityOS
+Exec=infinity-photos %f
+Icon=infinity-photos
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=image/png;image/jpeg;image/webp;image/gif;image/svg+xml;image/bmp;image/tiff;image/avif;image/heic;
+StartupWMClass=infinity-photos
+Keywords=photo;image;viewer;png;jpeg;webp;gif;svg;фото;изображения;просмотр;

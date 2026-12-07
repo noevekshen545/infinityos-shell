@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "themes": [
+    {
+      "id": "infinityos",
+      "name": "Infinity Ring",
+      "description": "Мягкое кольцо, орбы и фирменный знак.",
+      "preview": "/bootsplash-preview/infinityos.png",
+      "default": true
+    },
+    {
+      "id": "infinityos-minimal",
+      "name": "Minimal",
+      "description": "Тёмный фон, знак и тонкое кольцо без лишнего.",
+      "preview": "/bootsplash-preview/infinityos-minimal.png",
+      "default": false
+    },
+    {
+      "id": "infinityos-aurora",
+      "name": "Aurora",
+      "description": "Глубокий градиент с синими и фиолетовыми бликами.",
+      "preview": "/bootsplash-preview/infinityos-aurora.png",
+      "default": false
+    }
+  ]
+}

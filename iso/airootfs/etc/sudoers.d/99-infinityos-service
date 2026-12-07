@@ -1,0 +1,4 @@
+# InfinityOS Service Center privileged operations.
+# The helper validates devices against lsblk, refuses the live root disk and
+# non-USB write targets, and never accepts a raw command line from the UI.
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/infinityos-service *

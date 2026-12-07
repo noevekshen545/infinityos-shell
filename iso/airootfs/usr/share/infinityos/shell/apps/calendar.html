@@ -1,0 +1,1807 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Календарь — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/static/vendor/fa-all.min.css">
+<style>
+/* ── Стили календаря из эталонного рабочего стола ─────────────────── */
+.cal-header{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--border)}
+
+.cal-header h3{flex:1;font-size:14px;font-weight:600}
+
+.cal-header button{width:24px;height:24px;border-radius:50%;border:none;background:var(--bg3);color:var(--text);cursor:pointer;font-size:10px;display:flex;align-items:center;justify-content:center}
+
+.cal-header button:hover{background:var(--accent);color:#fff}
+
+.cal-weekdays{display:grid;grid-template-columns:repeat(7,1fr);padding:6px 8px 2px;text-align:center;font-size:10px;font-weight:600;color:var(--text3)}
+
+.cal-days{display:grid;grid-template-columns:repeat(7,1fr);padding:2px 8px 8px;gap:1px}
+
+.cal-day{width:100%;aspect-ratio:1;border-radius:50%;border:none;background:transparent;cursor:pointer;font-size:12px;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+
+.cal-day:hover{background:var(--bg3)}
+
+.cal-day.today{background:var(--accent);color:#fff;font-weight:700}
+
+.cal-day.selected{outline:2px solid var(--accent);outline-offset:-2px}
+
+.cal-day.holiday{color:var(--red)}
+
+.cal-day.other-month{color:var(--text3);opacity:.4}
+
+.cal-day .dot{width:4px;height:4px;border-radius:50%;position:absolute;bottom:2px}
+
+.cal-events{border-top:1px solid var(--border);max-height:160px;overflow-y:auto;padding:8px}
+
+.cal-events-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+
+.cal-events-header h4{font-size:12px;font-weight:600}
+
+.cal-events-header button{padding:3px 8px;background:var(--accent);border:none;border-radius:4px;color:#fff;cursor:pointer;font-size:10px}
+
+.cal-event-item{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:3px;margin-bottom:3px;font-size:11px;background:var(--bg3)}
+
+.cal-event-item .evt-color{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+
+.cal-event-item .evt-text{flex:1}
+
+.cal-event-item .evt-time{color:var(--text3);font-size:9px}
+
+.cal-event-item .evt-del{opacity:0;background:none;border:none;color:var(--red);cursor:pointer;font-size:10px}
+
+.cal-event-item:hover .evt-del{opacity:1}
+
+.cal-modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:100004;display:none;align-items:center;justify-content:center}
+
+.cal-modal.show{display:flex}
+
+.cal-full{background:var(--bg2);border:1px solid var(--border);border-radius:16px;width:95%;max-width:1200px;height:90vh;max-height:800px;display:grid;grid-template-columns:280px 1fr;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.5)}
+
+.cal-full.fullscreen{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;max-width:none;max-height:none;border-radius:0;z-index:100007}
+
+.cal-sidebar{background:linear-gradient(180deg,var(--accent),#1a4fa0);padding:20px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+
+.cal-sidebar::-webkit-scrollbar{width:4px}
+
+.cal-sidebar::-webkit-scrollbar-thumb{background:rgba(255,255,255,.3);border-radius:2px}
+
+.cal-new-event{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);border:none;color:#fff;font-size:13px;cursor:pointer;padding:10px 12px;border-radius:6px;transition:background .2s;width:100%;justify-content:center}
+
+.cal-new-event:hover{background:rgba(255,255,255,.22)}
+
+.cal-mini-cal{background:rgba(255,255,255,.08);border-radius:8px;padding:10px}
+
+.cal-mini-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600;font-size:12px}
+
+.cal-mini-nav{display:flex;gap:4px}
+
+.cal-mini-nav button{background:rgba(255,255,255,.15);border:none;color:#fff;width:20px;height:20px;border-radius:4px;cursor:pointer;font-size:10px;display:flex;align-items:center;justify-content:center}
+
+.cal-mini-nav button:hover{background:rgba(255,255,255,.3)}
+
+.cal-mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;text-align:center;font-size:9px}
+
+.cal-mini-day-name{font-size:8px;padding:2px;opacity:.7;font-weight:600}
+
+.cal-mini-day{padding:2px;font-size:10px;cursor:pointer;border-radius:50%;transition:all .15s;width:22px;height:22px;display:flex;align-items:center;justify-content:center;margin:0 auto;position:relative}
+
+.cal-mini-day:hover{background:rgba(255,255,255,.2)}
+
+.cal-mini-day.today{background:var(--bg2);color:var(--accent);font-weight:700}
+
+body.light .cal-mini-day.today{background:var(--accent);color:#fff}
+
+.cal-mini-day.selected{background:rgba(255,255,255,.3);font-weight:600}
+
+.cal-mini-day.other{opacity:.3}
+
+.cal-cats{margin-top:8px}
+
+.cal-cat-title{font-size:11px;opacity:.6;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
+
+.cal-cat-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:12px;transition:background .2s}
+
+.cal-cat-item:hover{background:rgba(255,255,255,.1)}
+
+.cal-cat-dot{width:12px;height:12px;border-radius:3px;flex-shrink:0}
+
+.cal-cat-dot.tasks{background:#10b981}
+
+.cal-cat-dot.reminders{background:#f59e0b}
+
+.cal-cat-dot.shopping{background:#ef4444}
+
+.cal-cat-dot.notes{background:#8b5cf6}
+
+.cal-main{display:flex;flex-direction:column;overflow:hidden}
+
+.cal-main-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border);background:var(--bg2);flex-wrap:wrap;gap:10px}
+
+.cal-main-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+.cal-search{display:flex;align-items:center;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:7px 12px;width:180px}
+
+.cal-search input{border:none;background:transparent;outline:none;margin-left:8px;font-size:13px;width:100%;color:var(--text)}
+
+.cal-title{font-size:20px;font-weight:300;color:var(--text)}
+
+.cal-title span{font-weight:600}
+
+.cal-view-btns{display:flex;gap:4px}
+
+.cal-view-btn{padding:7px 14px;border:1px solid var(--border);background:var(--bg2);border-radius:6px;cursor:pointer;font-size:12px;color:var(--text2);transition:all .2s}
+
+.cal-view-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.cal-view-btn:hover:not(.active){background:var(--bg3)}
+
+.cal-nav-arrows{display:flex;align-items:center;gap:8px}
+
+.cal-nav-arrow{width:32px;height:32px;border:1px solid var(--border);background:var(--bg2);border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--text2);transition:all .2s}
+
+.cal-nav-arrow:hover{background:var(--bg3)}
+
+.cal-btn-today{padding:7px 14px;border:1px solid var(--border);background:var(--bg2);border-radius:6px;cursor:pointer;font-size:12px;color:var(--text);transition:all .2s}
+
+.cal-btn-today:hover{background:var(--bg3)}
+
+.cal-views{flex:1;overflow:hidden;position:relative}
+
+.cal-month-view,.cal-week-view,.cal-day-view{display:none;height:100%;overflow-y:auto;background:var(--bg2);padding:10px 20px}
+
+.cal-month-view.active{display:block}
+
+.cal-week-view.active{display:block}
+
+.cal-day-view.active{display:flex;flex-direction:column}
+
+.cal-month-header{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;margin-bottom:10px}
+
+.cal-month-day-name{text-align:center;padding:10px;font-size:12px;font-weight:600;color:var(--text2);text-transform:uppercase}
+
+.cal-month-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--border);border-radius:8px;overflow:hidden}
+
+.cal-month-day{background:var(--bg2);min-height:90px;padding:8px;cursor:pointer;transition:background .15s;position:relative}
+
+.cal-month-day:hover{background:var(--bg3)}
+
+.cal-month-day.other{opacity:.5}
+
+.cal-month-day.today{box-shadow:inset 0 0 0 2px var(--accent)}
+
+.cal-month-num{font-size:14px;font-weight:600;color:var(--text);margin-bottom:4px;display:flex;align-items:center;gap:4px}
+
+.cal-month-evs{display:flex;flex-direction:column;gap:2px}
+
+.cal-month-ev{padding:2px 5px;border-radius:3px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-left:2px solid}
+
+.cal-month-ev.tasks{background:rgba(16,185,129,.16);color:var(--text);border-left-color:#10b981}
+
+.cal-month-ev.reminders{background:rgba(245,158,11,.18);color:var(--text);border-left-color:#f59e0b}
+
+.cal-month-ev.shopping{background:rgba(239,68,68,.16);color:var(--text);border-left-color:#ef4444}
+
+.cal-month-ev.notes{background:rgba(139,92,246,.18);color:var(--text);border-left-color:#8b5cf6}
+
+.cal-week-grid{display:grid;grid-template-columns:50px repeat(7,1fr);gap:0}
+
+.cal-week-grid::-webkit-scrollbar{width:6px}
+
+.cal-week-grid::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+.cal-col-time{border-right:1px solid var(--border)}
+
+.cal-col-day{border-left:1px solid var(--border);min-height:100%}
+
+.cal-day-head{text-align:center;padding:12px 4px;border-bottom:2px solid var(--border);position:sticky;top:0;background:var(--bg2);z-index:10;cursor:pointer}
+
+.cal-day-head.is-today{border-bottom-color:var(--accent)}
+
+.cal-day-head.holiday{background:linear-gradient(135deg,#fff5f5,#ffe8e8);border-bottom-color:#c0392b!important}
+
+.cal-day-head.holiday.official{background:linear-gradient(135deg,#fef2f2,#fee2e2)}
+
+.cal-day-head.holiday::after{content:"\f06b";font-family:"Font Awesome 6 Free";font-weight:900;display:block;font-size:10px;margin-top:2px}
+
+.cal-day-head.holiday.official::after{content:"\f005";font-family:"Font Awesome 6 Free";font-weight:900}
+
+.cal-day-head-name{font-size:11px;color:var(--text2);text-transform:uppercase}
+
+.cal-day-head-num{font-size:20px;font-weight:600;color:var(--text);margin-top:2px}
+
+.cal-day-head.is-today .cal-day-head-num{color:var(--accent)}
+
+.cal-day-head.holiday .cal-day-head-num{color:#c0392b}
+
+.cal-time-slot{height:70px;border-top:1px solid var(--border);display:flex}
+
+.cal-time-label{width:50px;font-size:11px;color:var(--text2);padding-right:8px;text-align:right;position:relative;top:-6px;flex-shrink:0}
+
+.cal-day-cell{position:relative;flex:1 1 auto;min-width:0;width:100%;min-height:70px;border-left:1px solid var(--border);cursor:pointer;transition:background .15s}
+
+.cal-day-cell:hover{background:var(--bg3)}
+
+.cal-ev-block{position:absolute;left:3px;right:3px;border-radius:4px;padding:4px 6px;font-size:10px;cursor:grab;overflow:hidden;z-index:5;border-left:3px solid}
+
+.cal-ev-block:active{cursor:grabbing}
+
+.cal-ev-block:hover{transform:translateX(2px);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+
+.cal-ev-block.tasks{background:rgba(16,185,129,.14);color:var(--text);border-left-color:#10b981}
+
+.cal-ev-block.reminders{background:rgba(245,158,11,.16);color:var(--text);border-left-color:#f59e0b}
+
+.cal-ev-block.shopping{background:rgba(239,68,68,.14);color:var(--text);border-left-color:#ef4444}
+
+.cal-ev-block.notes{background:rgba(139,92,246,.16);color:var(--text);border-left-color:#8b5cf6}
+
+.cal-day-view-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+
+.cal-day-view-title{font-size:20px;font-weight:600;color:var(--text)}
+
+.cal-day-view-evs{display:flex;flex-direction:column;gap:8px}
+
+.cal-day-ev-item{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:8px;cursor:pointer;transition:background .15s;border-left:4px solid}
+
+.cal-day-ev-item:hover{background:var(--bg3)}
+
+.cal-day-ev-item.tasks{border-left-color:#10b981;background:rgba(16,185,129,.10)}
+
+.cal-day-ev-item.reminders{border-left-color:#f59e0b;background:rgba(245,158,11,.12)}
+
+.cal-day-ev-item.shopping{border-left-color:#ef4444;background:rgba(239,68,68,.10)}
+
+.cal-day-ev-item.notes{border-left-color:#8b5cf6;background:rgba(139,92,246,.12)}
+
+.cal-day-ev-time{font-size:12px;color:var(--text2);min-width:60px;font-weight:600}
+
+.cal-day-ev-info{flex:1}
+
+.cal-day-ev-name{font-size:14px;font-weight:600;color:var(--text)}
+
+.cal-day-ev-desc{font-size:12px;color:var(--text2);margin-top:2px}
+
+.cal-no-evs{text-align:center;padding:40px;color:var(--text3);font-size:14px}
+
+.cal-add-event-btn{margin-top:16px;padding:10px;background:var(--bg3);border:2px dashed var(--border);border-radius:8px;color:var(--text2);font-size:13px;cursor:pointer;transition:all .2s;text-align:center}
+
+.cal-add-event-btn:hover{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+
+.cal-event-modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);z-index:100005;display:none;align-items:center;justify-content:center}
+
+.cal-event-modal.show{display:flex}
+
+.cal-new-event-modal{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:24px;width:420px;max-width:90vw;box-shadow:0 25px 80px rgba(0,0,0,0.4);animation:modalIn .25s ease}
+
+.cal-modal-title{font-size:18px;font-weight:600;color:var(--text);margin-bottom:20px;display:flex;align-items:center;gap:10px}
+
+.cal-type-selector{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+
+.cal-type-option{flex:1;min-width:80px;padding:12px 8px;border:2px solid var(--border);border-radius:8px;text-align:center;cursor:pointer;font-size:12px;font-weight:600;transition:all .2s}
+
+.cal-type-option:hover{border-color:var(--accent)}
+
+.cal-type-option.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+
+.cal-type-option.selected.tasks{background:rgba(16,185,129,.16);border-color:#10b981;color:var(--text)}
+
+.cal-type-option.selected.reminders{background:rgba(245,158,11,.18);border-color:#f59e0b;color:var(--text)}
+
+.cal-type-option.selected.shopping{background:rgba(239,68,68,.16);border-color:#ef4444;color:var(--text)}
+
+.cal-type-option.selected.notes{background:rgba(139,92,246,.18);border-color:#8b5cf6;color:var(--text)}
+
+.cal-type-emoji{font-size:18px;display:block;margin-bottom:4px}
+
+.cal-modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:100006;backdrop-filter:blur(4px)}
+
+.cal-modal-overlay.active{display:flex}
+
+.cal-modal-full{background:var(--bg2);border-radius:16px;padding:28px;width:480px;max-width:90vw;box-shadow:0 25px 80px rgba(0,0,0,0.3);animation:modalIn .25s ease;max-height:90vh;overflow-y:auto}
+
+.cal-modal-title{font-size:20px;font-weight:600;color:var(--text);margin-bottom:20px}
+
+.cal-form-group{margin-bottom:14px}
+
+.cal-form-group label{display:block;font-size:12px;font-weight:600;color:var(--text2);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.5px}
+
+.cal-form-group input,.cal-form-group select,.cal-form-group textarea{width:100%;padding:10px 12px;border:1px solid var(--border-2);border-radius:8px;font-size:14px;color:var(--text);outline:none;transition:border-color 0.2s,box-shadow 0.2s;background:var(--bg2)}
+
+.cal-form-group input:focus,.cal-form-group select:focus,.cal-form-group textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+.cal-form-group textarea{resize:vertical;min-height:60px}
+
+.cal-form-row{display:flex;gap:10px}
+
+.cal-form-row .cal-form-group{flex:1}
+
+.cal-type-selector{display:flex;gap:8px;flex-wrap:wrap}
+
+.cal-type-option{flex:1;min-width:80px;padding:10px;border:2px solid var(--border);border-radius:8px;text-align:center;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s}
+
+.cal-type-option:hover{border-color:var(--accent)}
+
+.cal-type-option.selected.tasks{border-color:#10b981;background:rgba(16,185,129,.16);color:var(--text)}
+
+.cal-type-option.selected.reminders{border-color:#f59e0b;background:rgba(245,158,11,.18);color:var(--text)}
+
+.cal-type-option.selected.shopping{border-color:#ef4444;background:rgba(239,68,68,.16);color:var(--text)}
+
+.cal-type-option.selected.notes{border-color:#8b5cf6;background:rgba(139,92,246,.18);color:var(--text)}
+
+.cal-type-emoji{font-size:18px;display:block;margin-bottom:3px}
+
+.cal-color-picker-group{display:flex;align-items:center;gap:10px}
+
+.cal-color-picker{width:40px;height:40px;border:none;border-radius:8px;cursor:pointer;background:transparent;padding:0}
+
+.cal-color-picker::-webkit-color-swatch{border:2px solid var(--border);border-radius:6px}
+
+.cal-color-presets{display:flex;gap:4px}
+
+.cal-color-preset{width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:transform 0.15s}
+
+.cal-color-preset:hover{transform:scale(1.1)}
+
+.cal-color-preset.selected{border-color:var(--text)}
+
+.cal-repeat-options{display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--bg3);border-radius:8px;margin-top:8px}
+
+.cal-repeat-option{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+
+.cal-repeat-option input{cursor:pointer}
+
+.cal-notification-toggle{display:flex;align-items:center;gap:10px;padding:10px;background:var(--bg3);border-radius:8px}
+
+.cal-toggle-switch{position:relative;width:44px;height:24px;background:var(--border);border-radius:12px;cursor:pointer;transition:background 0.2s}
+
+.cal-toggle-switch.active{background:var(--accent)}
+
+.cal-toggle-switch::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;background:var(--bg2);border-radius:50%;transition:transform 0.2s}
+
+.cal-toggle-switch.active::after{transform:translateX(20px)}
+
+.cal-modal-actions{display:flex;gap:10px;margin-top:20px}
+
+.cal-btn-save{flex:1;padding:12px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:background 0.2s}
+
+.cal-btn-save:hover{background:var(--accent2)}
+
+.cal-btn-cancel{padding:12px 24px;background:var(--bg3);color:var(--text2);border:none;border-radius:8px;font-size:14px;cursor:pointer;transition:background 0.2s}
+
+.cal-btn-cancel:hover{background:var(--border)}
+
+.cal-btn-delete{padding:12px 16px;background:rgba(239,68,68,.12);color:var(--danger);border:none;border-radius:8px;font-size:14px;cursor:pointer;transition:background 0.2s}
+
+.cal-btn-delete:hover{background:rgba(239,68,68,.22)}
+
+.cal-holiday-panel{background:rgba(192,57,43,.10);border-left:4px solid #c0392b;padding:12px 16px;border-radius:0 8px 8px 0;margin:8px 0;cursor:pointer;transition:transform .15s,box-shadow .15s}
+
+.cal-holiday-panel:hover{transform:translateX(4px);box-shadow:0 4px 12px rgba(231,76,60,.2)}
+
+.cal-holiday-panel.official{background:rgba(192,57,43,.15);border-left-color:#c0392b}
+
+.cal-holiday-panel-name{font-weight:700;color:var(--danger);font-size:14px;display:flex;align-items:center;gap:6px}
+
+.cal-holiday-panel-desc{font-size:12px;color:var(--text-2);margin-top:4px;line-height:1.4}
+
+.cal-mini-day.holiday{background:linear-gradient(135deg,#ff6b6b,#ee5a24);color:#fff;font-weight:700;box-shadow:0 2px 8px rgba(238,90,36,.4)}
+
+.cal-mini-day.holiday.official{background:linear-gradient(135deg,#c0392b,#e74c3c);box-shadow:0 2px 8px rgba(231,76,60,.5)}
+
+.cal-mini-day.holiday::before{content:"\f06b";font-family:"Font Awesome 6 Free";font-weight:900;position:absolute;top:-8px;right:-6px;font-size:10px}
+
+.cal-mini-day.holiday.official::before{content:"\f005";font-family:"Font Awesome 6 Free";font-weight:900}
+
+.holiday-tooltip{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);max-width:160px;background:var(--bg3);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:10px;line-height:1.35;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .15s;z-index:30}
+
+.holiday-tooltip strong{font-weight:700}
+
+.cal-mini-day.holiday:hover .holiday-tooltip,.day-head.holiday:hover .holiday-tooltip{opacity:1}
+
+.cal-month-day.holiday,.cal-week-view .cal-day-head.holiday,.cal-day-view .day-head.holiday{background:rgba(192,57,43,.10)}
+
+.cal-month-day.holiday.official,.cal-week-view .cal-day-head.holiday.official,.cal-day-view .day-head.holiday.official{background:rgba(192,57,43,.15)}
+
+.cal-day-head.holiday,.cal-day-head.holiday.official{border-bottom-color:#c0392b!important}
+
+.cal-day-head.holiday::after{content:"\f06b";font-family:"Font Awesome 6 Free";font-weight:900;display:block;font-size:10px;margin-top:2px}
+
+.cal-day-head.holiday.official::after{content:"\f005";font-family:"Font Awesome 6 Free";font-weight:900}
+
+.cal-ev-block.holiday,.cal-month-ev.holiday,.cal-day-ev-item.holiday,.all-day-tag.holiday{background:rgba(192,57,43,.12);color:var(--danger);border-left-color:#c0392b}
+
+.cal-month-ev.holiday{background:rgba(192,57,43,.12);color:var(--danger);border-left-color:#c0392b}
+
+.cal-lunar{position:absolute;top:4px;right:4px;font-size:14px}
+
+.cal-month-day .cal-lunar,.cal-mini-day .cal-lunar,.cal-day-head .cal-lunar{position:static;display:inline-block;margin-left:4px}
+
+.cal-year-view{display:none;grid-template-columns:repeat(3,1fr);gap:12px;padding:12px}
+
+.cal-year-view.active{display:grid}
+
+.cal-year-month{background:var(--bg3);border-radius:8px;padding:12px;cursor:pointer;transition:all .2s}
+
+.cal-year-month:hover{background:var(--accent);color:#fff}
+
+.cal-year-month-title{font-size:12px;font-weight:600;margin-bottom:8px}
+
+.cal-year-days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:10px}
+
+.cal-year-day{width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:50%}
+
+.cal-year-day.other{opacity:.3}
+
+.cal-year-day.today{background:var(--accent);color:#fff;font-weight:700}
+
+.cal-year-day.has-event{position:relative}
+
+.cal-year-day.has-event::after{content:'';position:absolute;bottom:0;width:4px;height:4px;background:var(--accent);border-radius:50%}
+
+.cal-detail-modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:100006;display:none;align-items:center;justify-content:center}
+
+.cal-detail-modal.show{display:flex}
+
+.cal-detail-content{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:24px;width:400px;max-width:90vw}
+
+.cal-detail-type{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600;margin-bottom:12px}
+
+.cal-detail-type.tasks{background:#d1fae5;color:#065f46}
+
+.cal-detail-type.reminders{background:#fef3c7;color:#92400e}
+
+.cal-detail-type.shopping{background:#fee2e2;color:#991b1b}
+
+.cal-detail-type.notes{background:#ede9fe;color:#5b21b6}
+
+.cal-detail-type.holiday{background:#fef2f2;color:#c0392b}
+
+.cal-detail-title{font-size:22px;font-weight:700;color:var(--text);margin-bottom:8px}
+
+.cal-detail-date{font-size:14px;color:var(--text2);margin-bottom:12px}
+
+.cal-detail-desc{font-size:14px;color:var(--text);line-height:1.6;padding:12px;background:var(--bg3);border-radius:8px}
+
+.cal-detail-actions{display:flex;gap:8px;margin-top:16px}
+
+.cal-detail-actions button{flex:1;padding:10px;border-radius:8px;border:1px solid var(--border);cursor:pointer;font-size:13px;font-weight:600;transition:all .15s}
+
+.cal-detail-actions button:first-child{background:var(--accent);border-color:var(--accent);color:#fff}
+
+.cal-detail-actions button:first-child:hover{background:var(--accent2)}
+
+.cal-detail-actions .delete{background:transparent;border-color:var(--red);color:var(--red)}
+
+.cal-detail-actions .delete:hover{background:var(--red);color:#fff}
+
+.cal-ev-block.dragging{opacity:.8;transform:scale(1.02);box-shadow:0 8px 25px rgba(0,0,0,.3);z-index:100}
+
+.cal-empty-state{text-align:center;padding:40px;color:var(--text3)}
+
+.cal-empty-icon{font-size:40px;margin-bottom:10px}
+
+.cal-all-day-row{grid-column:1/-1;display:grid;grid-template-columns:50px repeat(7,1fr);gap:0;border-bottom:1px solid var(--border);min-height:40px;max-height:100px;overflow-y:auto}
+
+.cal-all-day-spacer{border-right:1px solid var(--border)}
+
+.cal-all-day-cell{border-left:1px solid var(--border);padding:2px 2px;display:flex;flex-wrap:wrap;gap:2px;min-height:26px}
+
+.cal-all-day-tag{padding:2px 6px;border-radius:4px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+
+.cal-all-day-tag.tasks{background:#d1fae5;color:#065f46}
+
+.cal-all-day-tag.reminders{background:#fef3c7;color:#92400e}
+
+.cal-all-day-tag.shopping{background:#fee2e2;color:#991b1b}
+
+.cal-all-day-tag.notes{background:#ede9fe;color:#5b21b6}
+
+.cal-all-day-tag.holiday{background:#fef2f2;color:#c0392b;border:1px solid #c0392b}
+
+.cal-mini-day.has-events::after{content:'';position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:4px;height:4px;background:#ffd700;border-radius:50%}
+
+.cal-toast-container{position:fixed;bottom:20px;right:20px;z-index:2000;display:flex;flex-direction:column;gap:10px}
+
+.cal-toast{background:var(--bg2);border-left:4px solid var(--accent);padding:12px 20px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);color:var(--text);font-size:14px;animation:toastIn .3s ease;display:flex;align-items:center;gap:10px;max-width:350px}
+
+.cal-toast.success{border-left-color:#10b981}
+
+.cal-toast.error{border-left-color:#ef4444}
+
+.cal-toast.warning{border-left-color:#f59e0b}
+
+.cal-day-cell.drag-over{background:color-mix(in srgb,var(--accent) 10%,transparent);border:2px dashed var(--accent)}
+
+.cal-ev-block.draggable{cursor:grab}
+
+.cal-ev-block.draggable:active{cursor:grabbing}
+
+.cal-event-block.all-day{top:2px;height:22px;font-size:10px;display:flex;align-items:center;gap:4px}
+
+.cal-event-icon{margin-right:3px}
+
+.cal-event-time-label{font-size:9px;opacity:0.7;margin-top:2px}
+
+.cal-event-repeat{font-size:9px;margin-left:4px;opacity:0.8}
+
+.cal-month-ev{background:#d1fae5;color:#065f46}
+
+@media(max-width:1024px){.cal-calendar-app{flex-direction:column;height:95vh}.cal-sidebar{width:100%;flex-direction:row;flex-wrap:wrap;padding:10px}.cal-mini-cal{display:none}.cal-categories{display:flex;gap:8px}.cal-main-header{padding:10px}.cal-search{width:150px}.cal-week-grid{font-size:11px}.cal-time-label{font-size:10px}}
+
+@media(max-width:600px){.cal-header-left{flex-direction:column;align-items:flex-start}.cal-view-btns{width:100%;justify-content:center}.cal-header-actions{width:100%;justify-content:center}.cal-month-day{min-height:80px;padding:4px}.cal-month-day-num{font-size:12px}.cal-month-ev{font-size:9px;padding:2px 4px}}
+
+/* ========================================
+   КАЛЕНДАРЬ 2.0 — серверные события
+   Новый слой поверх старых правил: имена классов и вся логика вьюх
+   сохранены, меняются только внешний вид и сетка.
+   ======================================== */
+.cal-modal{padding:24px;background:rgba(6,8,15,.64);backdrop-filter:blur(18px) saturate(1.25)}
+
+.cal-full{width:96%;max-width:1280px;height:min(92vh,900px);grid-template-columns:300px 1fr;border-radius:24px;border:1px solid rgba(255,255,255,.08);background:var(--bg2);box-shadow:0 40px 120px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.05) inset}
+
+.cal-sidebar{padding:20px 18px;gap:16px;background:radial-gradient(130% 90% at 15% 0%,#3f73e8 0%,#27459b 42%,#151a33 100%);position:relative;overflow-y:auto}
+
+.cal-sidebar::before{content:"";position:absolute;inset:0;background:radial-gradient(90% 45% at 100% 100%,rgba(139,92,246,.42),transparent 70%);pointer-events:none}
+
+.cal-sidebar>*{position:relative;z-index:1}
+
+.cal-sidebar-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+
+.cal-sidebar .sidebar-title{font-size:17px;font-weight:650;letter-spacing:-.01em;display:flex;align-items:center;gap:9px;color:#fff}
+
+.cal-new-event{border-radius:11px;padding:11px 14px;font-weight:600;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(6px)}
+
+.cal-new-event:hover{background:rgba(255,255,255,.24);transform:translateY(-1px)}
+
+.cal-sync{display:flex;align-items:center;gap:7px;font-size:10.5px;letter-spacing:.03em;color:rgba(255,255,255,.68);padding:0 4px;margin-top:-2px}
+
+.cal-sync-dot{width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.18)}
+
+.cal-sync.offline .cal-sync-dot{background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.18)}
+
+.cal-mini-cal{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px;backdrop-filter:blur(8px)}
+
+.cal-mini-head{font-size:13px;letter-spacing:.01em}
+
+.cal-mini-nav button{width:24px;height:24px;border-radius:7px;background:rgba(255,255,255,.14)}
+
+.cal-mini-grid{gap:2px;font-size:10px}
+
+.cal-mini-day-name{font-size:8.5px;letter-spacing:.06em;opacity:.65;padding:3px 0}
+
+.cal-mini-day{width:26px;height:26px;font-size:11px;border-radius:9px}
+
+.cal-mini-day:hover{background:rgba(255,255,255,.22)}
+
+.cal-mini-day.today{background:#fff;color:#27459b;box-shadow:0 4px 12px rgba(0,0,0,.22)}
+
+.cal-mini-day.selected{background:rgba(255,255,255,.34);box-shadow:0 0 0 1px rgba(255,255,255,.5) inset}
+
+.cal-cats{margin-top:2px}
+
+.cal-cat-title{font-size:10px;letter-spacing:.14em;opacity:.55;margin:0 0 6px 4px}
+
+.cal-cat-item{padding:8px 10px;border-radius:10px;font-size:12.5px;color:rgba(255,255,255,.92)}
+
+.cal-cat-item:hover{background:rgba(255,255,255,.14)}
+
+.cal-cat-item.off{opacity:.4}
+
+.cal-cat-dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
+
+.cal-main{background:linear-gradient(180deg,var(--bg2),color-mix(in srgb,var(--bg2) 88%,var(--bg)))}
+
+.cal-main-header{padding:15px 22px;background:color-mix(in srgb,var(--bg2) 82%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);position:relative;z-index:15}
+
+.cal-main-left{gap:14px}
+
+.cal-search{width:210px;background:var(--bg3);border:1px solid var(--border);border-radius:11px;padding:8px 12px;transition:border-color .18s,box-shadow .18s}
+
+.cal-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+.cal-title{font-size:22px;font-weight:600;letter-spacing:-.02em}
+
+.cal-title span{background:linear-gradient(120deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+
+.cal-nav-arrows{gap:6px;padding:3px;border-radius:12px;background:var(--bg3);border:1px solid var(--border)}
+
+.cal-nav-arrow,.cal-btn-today{border:none;background:transparent;border-radius:8px}
+
+.cal-nav-arrow{width:30px;height:30px}
+
+.cal-nav-arrow:hover,.cal-btn-today:hover{background:var(--surface-hover)}
+
+.cal-btn-today{font-weight:600}
+
+.cal-view-btns{gap:2px;padding:4px;background:var(--bg3);border:1px solid var(--border);border-radius:12px}
+
+.cal-view-btn{border:none;background:transparent;border-radius:8px;padding:7px 14px;font-weight:600;color:var(--text2)}
+
+.cal-view-btn:hover:not(.active){background:var(--surface-hover)}
+
+.cal-view-btn.active{background:var(--accent);color:#fff;border-color:transparent;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 40%,transparent)}
+
+.cal-month-view,.cal-week-view,.cal-day-view{padding:18px 22px 26px;overflow-x:hidden}
+
+.cal-month-header{gap:8px;margin-bottom:10px}
+
+.cal-month-day-name{padding:4px 0 8px;font-size:10.5px;letter-spacing:.12em;color:var(--text3)}
+
+.cal-month-grid{gap:8px;background:transparent;border-radius:0;overflow:visible;grid-template-columns:repeat(7,minmax(0,1fr))}
+
+.cal-month-day{min-width:0;min-height:106px;padding:9px;border-radius:13px;border:1px solid var(--border);background:color-mix(in srgb,var(--bg3) 45%,transparent);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease,background .16s ease}
+
+.cal-month-day:hover{background:var(--bg3);border-color:color-mix(in srgb,var(--accent) 42%,var(--border));transform:translateY(-2px);box-shadow:0 12px 26px rgba(0,0,0,.16)}
+
+.cal-month-day.other{opacity:.42}
+
+.cal-month-day.today{box-shadow:0 0 0 2px var(--accent),0 10px 28px color-mix(in srgb,var(--accent) 22%,transparent)}
+
+.cal-month-num{font-size:12.5px;font-weight:650;margin-bottom:7px;color:var(--text2)}
+
+.cal-month-day.today .cal-month-num{color:var(--accent)}
+
+.cal-month-evs{gap:3px}
+
+.cal-month-ev{padding:3px 7px;border-radius:6px;border-left:none;font-size:10.5px;font-weight:550;background:color-mix(in srgb,var(--bg2) 55%,transparent)}
+
+.cal-month-ev.tasks{border-left:none;background:rgba(16,185,129,.16)}
+
+.cal-month-ev.reminders{border-left:none;background:rgba(245,158,11,.17)}
+
+.cal-month-ev.shopping{border-left:none;background:rgba(239,68,68,.15)}
+
+.cal-month-ev.notes{border-left:none;background:rgba(139,92,246,.17)}
+
+.cal-month-ev:hover{filter:brightness(1.12)}
+
+.cal-week-grid{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--bg2)}
+
+.cal-day-head{padding:12px 6px;background:var(--bg3);border-bottom:1px solid var(--border)}
+
+.cal-day-head-name{font-size:10px;letter-spacing:.1em}
+
+.cal-day-head-num{font-size:19px}
+
+.cal-day-head.is-today{background:color-mix(in srgb,var(--accent) 12%,var(--bg3))}
+
+.cal-time-slot{height:64px}
+
+.cal-time-label{top:-7px;font-size:10px}
+
+.cal-day-cell{border-left:1px solid color-mix(in srgb,var(--border) 60%,transparent)}
+
+.cal-day-cell:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+
+.cal-ev-block{left:4px;right:4px;border-radius:7px;padding:4px 7px;border-left:3px solid;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+
+.cal-ev-block:hover{transform:translateY(-1px)}
+
+.cal-day-view-header{margin-bottom:18px;gap:12px;flex-wrap:wrap}
+
+.cal-day-view-title{font-size:22px;letter-spacing:-.02em}
+
+.cal-day-view-evs{gap:10px}
+
+.cal-day-ev-item{border-radius:13px;padding:14px 16px;border-left-width:3px;background:color-mix(in srgb,var(--bg3) 50%,transparent)}
+
+.cal-day-ev-item:hover{background:var(--bg3);transform:translateX(2px)}
+
+.cal-day-ev-time{font-size:11px;letter-spacing:.04em;text-transform:uppercase;min-width:74px}
+
+.cal-day-ev-name{font-size:14.5px}
+
+.cal-add-event-btn{margin-top:18px;border-radius:12px;padding:12px;font-weight:600}
+
+.cal-year-view{grid-template-columns:repeat(4,1fr);gap:14px;padding:18px 22px 26px}
+
+.cal-year-month{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:14px;transition:transform .16s,border-color .16s,box-shadow .16s}
+
+.cal-year-month:hover{background:var(--bg2);border-color:var(--accent);color:inherit;transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.15)}
+
+.cal-year-month-title{font-size:12.5px;letter-spacing:.02em;color:var(--text)}
+
+.cal-year-day{width:22px;height:22px;border-radius:8px;font-size:10px}
+
+.cal-year-day.today{background:var(--accent)}
+
+.cal-new-event-modal{width:470px;padding:26px;border-radius:22px;border:1px solid var(--border);background:linear-gradient(180deg,var(--bg2),color-mix(in srgb,var(--bg2) 90%,var(--bg3)));box-shadow:0 30px 90px rgba(0,0,0,.5)}
+
+.cal-modal-title{font-size:19px;letter-spacing:-.01em;margin-bottom:18px}
+
+.cal-form-group{margin-bottom:15px}
+
+.cal-form-group label{font-size:10.5px;letter-spacing:.09em;color:var(--text3)}
+
+.cal-form-group input,.cal-form-group select,.cal-form-group textarea{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:11px 12px}
+
+.cal-form-group input:focus,.cal-form-group select:focus,.cal-form-group textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+.cal-type-selector{gap:8px}
+
+.cal-type-option{border-radius:12px;padding:11px 6px;border:1px solid var(--border);background:var(--bg3);font-weight:600;font-size:11.5px}
+
+.cal-type-option:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border))}
+
+.cal-type-option.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+
+.cal-color-picker-group{gap:14px}
+
+.cal-color-picker-group .cal-color-picker{width:44px!important;height:44px!important;min-width:44px;flex:0 0 44px;padding:0!important;border:none!important;background:transparent!important;box-shadow:none!important}
+
+.cal-color-picker::-webkit-color-swatch-wrapper{padding:0}
+
+.cal-color-picker::-webkit-color-swatch{border:2px solid var(--border);border-radius:10px}
+
+.cal-color-preset{width:26px;height:26px;border-radius:9px}
+
+.cal-modal-actions{gap:10px;margin-top:22px}
+
+.cal-btn-save,.cal-btn-cancel,.cal-btn-delete{border-radius:11px;padding:12px;font-weight:600}
+
+.cal-btn-save{background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 35%,transparent)}
+
+.cal-btn-save:hover{filter:brightness(1.08);background:linear-gradient(135deg,var(--accent),var(--accent2))}
+
+.cal-detail-content{width:440px;padding:26px;border-radius:22px;border:1px solid var(--border);background:linear-gradient(180deg,var(--bg2),color-mix(in srgb,var(--bg2) 90%,var(--bg3)));box-shadow:0 30px 90px rgba(0,0,0,.5)}
+
+.cal-detail-title{font-size:23px;letter-spacing:-.02em}
+
+.cal-detail-date{font-size:13px}
+
+.cal-detail-desc{padding:14px;border-radius:12px;font-size:13.5px;line-height:1.65}
+
+.cal-detail-meta{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+
+.cal-detail-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:var(--bg3);border:1px solid var(--border);font-size:11px;color:var(--text2)}
+
+.cal-detail-done{display:flex;align-items:center;gap:9px;padding:11px 14px;margin-top:12px;border-radius:12px;background:var(--bg3);font-size:13px;cursor:pointer}
+
+.cal-detail-done input{width:17px;height:17px;accent-color:var(--accent)}
+
+.cal-detail-actions button{border-radius:11px;padding:11px}
+
+.cal-toast{border-radius:12px}
+
+@media(max-width:1100px){.cal-full{grid-template-columns:250px 1fr}.cal-year-view{grid-template-columns:repeat(3,1fr)}.cal-search{width:160px}}
+
+@media(max-width:820px){
+  .cal-modal{padding:0}
+  .cal-full{width:100vw;height:100dvh;max-height:none;border-radius:0;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);border:none}
+  .cal-sidebar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:10px 12px;overflow:visible}
+  .cal-sidebar-top{flex:0 0 auto}
+  .cal-sidebar .sidebar-title{font-size:14px;white-space:nowrap}
+  .cal-sidebar .cal-new-event{width:auto!important;white-space:nowrap;padding:8px 12px}
+  .cal-mini-cal{display:none}
+  .cal-cats{display:flex;flex:1 1 100%;gap:6px;overflow-x:auto;margin:0;padding:2px 0 0}
+  .cal-cat-title{display:none}
+  .cal-cat-item{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.12);font-size:11.5px;white-space:nowrap;flex:0 0 auto}
+  .cal-cat-dot{width:8px;height:8px;box-shadow:none}
+  .cal-main-header{padding:10px 12px;gap:8px}
+  .cal-main-left{flex:1 1 100%;order:1;gap:8px}
+  .cal-search{flex:1;width:auto;min-width:0}
+  .cal-title{font-size:17px;white-space:nowrap}
+  .cal-nav-arrows{order:2;margin-left:auto}
+  .cal-view-btns{order:3;flex:1 1 100%;justify-content:center;padding:3px}
+  .cal-view-btn{flex:1;padding:7px 8px;font-size:11.5px}
+  .cal-month-view,.cal-week-view,.cal-day-view,.cal-year-view{padding:10px 12px 18px}
+  .cal-month-grid{gap:4px}
+  .cal-month-day{min-height:74px;padding:5px;border-radius:9px}
+  .cal-month-num{font-size:11px;margin-bottom:3px}
+  .cal-month-ev{font-size:9px;padding:2px 4px}
+  .cal-week-grid{border-radius:10px}
+  .cal-time-slot{height:54px}
+  .cal-day-view-title{font-size:18px}
+  .cal-year-view{grid-template-columns:repeat(2,1fr);gap:8px;padding:10px 12px 18px}
+  .cal-year-month{padding:10px;border-radius:10px}
+  .cal-new-event-modal,.cal-detail-content{width:100%;max-width:100%;border-radius:18px;padding:20px}
+  .cal-event-modal,.cal-detail-modal{padding:10px}
+}
+
+@media(max-width:520px){
+  .cal-search{display:none}
+  .cal-month-day{min-height:64px}
+  .cal-month-ev:nth-child(n+3){display:none}
+  .cal-day-head{padding:8px 3px}
+  .cal-day-head-name{font-size:9px}
+  .cal-day-head-num{font-size:16px}
+  .cal-day-head .holiday-tooltip{display:none}
+  .cal-detail-actions{flex-wrap:wrap}
+  .cal-detail-actions button{min-width:120px}
+}
+
+body.light .cal-modal{background:rgba(15,20,35,.38)}
+
+body.light .cal-sidebar{background:radial-gradient(130% 90% at 15% 0%,#5b8cff 0%,#3157b8 45%,#1f2f63 100%)}
+
+body.light .cal-month-day{background:color-mix(in srgb,var(--bg3) 60%,#fff)}
+
+body.light .cal-full{box-shadow:0 40px 120px rgba(15,20,35,.35)}
+
+/* ===== Вторичные кнопки: не «слишком тёмные», а приподнятые =====
+     Кнопки на var(--surface)=--bg2 сливались с фоном панели. Берём --bg4
+     (на ступень светлее панели в светлой теме и заметно светлее в тёмной) —
+     кнопки читаются как отдельные элементы в обеих темах. Акцент/primary
+     не трогаем. */
+  .cal-btn-cancel,.cal-add-event-btn,
+  .notif-clear-btn,.notif-date-nav button,
+  .msg-quick,.msg-conv-actions button,.msg-popup-read{
+    background:var(--bg4)!important;
+    border:1px solid var(--border-2);
+    color:var(--text);
+  }
+
+.cal-btn-cancel:hover,.cal-add-event-btn:hover,
+  .notif-clear-btn:hover,.notif-date-nav button:hover,
+  .msg-conv-actions button:hover,.msg-popup-read:hover{
+    background:var(--bg3)!important;
+    color:var(--text);
+    border-color:var(--accent);
+  }
+
+/* Тяжёлые blur-слои: backdrop-filter только у реально открывающихся оверлеев.
+   Скрытые панели в композитинг не попадают, поэтому общий blur не стоит ничего,
+   пока меню закрыто. Плитки папок, кнопка «Новое событие» и мини-календарь
+   blur не получают — им он не нужен, а слой с размытием на каждой плитке
+   обходится дороже заливки. */
+.taskbar, .taskbar-menu, .tm-side-panel, .cal-modal,
+.cal-main-header, .dash-overlay, .dash-modal {
+  backdrop-filter: blur(10px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(150%) !important;
+}
+
+.tm-folder-item, .cal-new-event, .cal-mini-cal {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.desk-skin .cal-header{padding:14px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent)}
+
+body.desk-skin .cal-header h3{font-size:14px;letter-spacing:.2px}
+
+body.desk-skin .cal-header button{width:26px;height:26px;border-radius:9px}
+
+body.desk-skin .cal-weekdays{padding:8px 10px 2px;letter-spacing:.6px}
+
+body.desk-skin .cal-days{padding:4px 10px 10px;gap:2px}
+
+body.desk-skin .cal-day{border-radius:11px;font-variant-numeric:tabular-nums}
+
+body.desk-skin .cal-day:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+
+body.desk-skin .cal-day.today{box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 45%,transparent)}
+
+body.desk-skin .cal-day.selected{outline:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 55%,transparent)}
+
+body.desk-skin .cal-events{padding:10px}
+
+body.desk-skin .cal-event-item{border-radius:8px}
+
+body.desk-skin .cal-event-item:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+
+/* ---------- 8. Календарь: полноэкранный модуль ---------- */
+body.desk-skin .cal-full{border-radius:22px;box-shadow:0 32px 90px rgba(0,0,0,.55)}
+
+body.desk-skin .cal-full.fullscreen{border-radius:0}
+
+body.desk-skin .cal-sidebar{
+  background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#101528));
+}
+
+body.desk-skin .cal-new-event{border-radius:11px;font-weight:600}
+
+body.desk-skin .cal-mini-cal{border-radius:13px}
+
+body.desk-skin .cal-cat-item{border-radius:10px}
+
+body.desk-skin .cal-main-header{padding:14px 22px;background:color-mix(in srgb,var(--bg2) 92%,var(--accent) 8%)}
+
+body.desk-skin .cal-title{font-size:19px}
+
+body.desk-skin .cal-search{border-radius:11px;width:200px}
+
+body.desk-skin .cal-view-btns{gap:2px;padding:3px;border-radius:12px;background:var(--bg3)}
+
+body.desk-skin .cal-view-btn{border:none;background:transparent;border-radius:9px;padding:6px 14px;font-weight:500}
+
+body.desk-skin .cal-view-btn.active{background:var(--accent);box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 40%,transparent)}
+
+body.desk-skin .cal-view-btn:hover:not(.active){background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+
+body.desk-skin .cal-nav-arrow,body.desk-skin .cal-btn-today{border-radius:10px;height:32px}
+
+body.desk-skin .cal-nav-arrow:hover,body.desk-skin .cal-btn-today:hover{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+
+body.desk-skin .cal-month-grid{border-radius:12px}
+
+body.desk-skin .cal-month-day:hover{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+
+body.desk-skin .cal-day-head{border-bottom-width:2px}
+
+body.desk-skin .cal-header{
+  padding:14px 16px;border-bottom:1px solid color-mix(in srgb,var(--text) 8%,transparent);
+}
+
+body.desk-skin .cal-header h3{font-size:13.5px;font-weight:650}
+
+body.desk-skin .cal-header button{
+  width:28px;height:28px;border-radius:9px;font-size:10px;
+  background:color-mix(in srgb,var(--text) 7%,transparent);
+}
+
+body.desk-skin .cal-header button:hover{background:var(--accent);color:#fff}
+
+body.desk-skin .cal-weekdays{
+  padding:10px 12px 2px;font-size:9.5px;letter-spacing:.5px;text-transform:uppercase;
+}
+
+body.desk-skin .cal-days{padding:4px 12px 12px;gap:2px}
+
+body.desk-skin .cal-day{
+  border-radius:12px;font-size:12.5px;font-variant-numeric:tabular-nums;
+  transition:background .15s,color .15s,box-shadow .15s;
+}
+
+body.desk-skin .cal-day:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+
+body.desk-skin .cal-day.today{
+  background:var(--accent);color:#fff;font-weight:650;
+  box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 42%,transparent);
+}
+
+body.desk-skin .cal-day.selected{
+  outline:none;background:color-mix(in srgb,var(--accent) 16%,transparent);
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 60%,transparent);
+}
+
+body.desk-skin .cal-day.today.selected{
+  background:var(--accent);color:#fff;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 32%,transparent),
+             0 6px 16px color-mix(in srgb,var(--accent) 42%,transparent);
+}
+
+body.desk-skin .cal-events{
+  border-top:1px solid color-mix(in srgb,var(--text) 8%,transparent);
+  padding:10px 12px 12px;max-height:180px;
+}
+
+body.desk-skin .cal-events-header h4{
+  font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text2);
+}
+
+body.desk-skin .cal-events-header button{padding:4px 10px;border-radius:9px;font-weight:600}
+
+body.desk-skin .cal-event-item{
+  border-radius:11px;padding:6px 8px;gap:8px;
+  background:color-mix(in srgb,var(--text) 5%,transparent);
+}
+
+body.desk-skin .cal-event-item:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+
+body.desk-skin .cal-event-item .evt-time{font-size:9.5px;font-variant-numeric:tabular-nums}
+
+/* 11.8 Полноэкранный календарь */
+body.desk-skin .cal-modal{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+body.desk-skin .cal-full{
+  border-radius:24px;border:1px solid color-mix(in srgb,var(--text) 10%,transparent);
+  box-shadow:0 40px 110px rgba(0,0,0,.6);
+}
+
+body.desk-skin .cal-sidebar{
+  background:linear-gradient(165deg,
+    color-mix(in srgb,var(--accent) 88%,#0b1020),
+    color-mix(in srgb,var(--accent) 42%,#0b1020));
+}
+
+body.desk-skin .cal-main-header{
+  background:color-mix(in srgb,var(--bg2) 92%,var(--accent) 8%);
+}
+
+body.desk-skin .cal-view-btns{background:color-mix(in srgb,var(--text) 6%,transparent)}
+
+body.desk-skin .cal-view-btn.active{
+  box-shadow:0 2px 10px color-mix(in srgb,var(--accent) 35%,transparent);
+}
+
+/* Сетка месяца: номер дня и «сегодня» читаются сразу */
+body.desk-skin .cal-month-num{
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:14px;font-weight:650;color:var(--text);
+}
+
+body.desk-skin .cal-month-day.today{
+  background:color-mix(in srgb,var(--accent) 7%,var(--bg2));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent);
+}
+
+body.desk-skin .cal-month-day.today .cal-month-num{
+  background:var(--accent);color:#fff;font-weight:700;
+  border-radius:8px;min-width:24px;height:24px;padding:0 6px;justify-content:center;
+}
+
+body.desk-skin .cal-month-evs{gap:3px;margin-top:6px}
+
+body.desk-skin .cal-month-ev{
+  border-radius:7px;padding:3px 7px;border-left-width:3px;font-size:10px;
+}
+
+/* Быстрый ввод и «Ближайшие» в календаре */
+body.desk-skin .cal-quick-add{
+  display:flex;align-items:center;gap:10px;margin:10px 14px 0;padding:0 14px;height:42px;
+  border-radius:12px;border:1px solid color-mix(in srgb,var(--text) 10%,transparent);
+  background:color-mix(in srgb,var(--text) 4%,transparent);
+  transition:border-color .16s,box-shadow .16s;
+}
+
+body.desk-skin .cal-quick-add:focus-within{
+  border-color:color-mix(in srgb,var(--accent) 45%,transparent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent);
+}
+
+body.desk-skin .cal-quick-add > i{color:var(--accent);font-size:13px}
+
+body.desk-skin .cal-quick-add input[type="text"]{
+  flex:1;min-width:0;height:auto!important;padding:0!important;
+  background:transparent!important;border:none!important;box-shadow:none!important;
+  color:var(--text)!important;font-size:13px;
+}
+
+body.desk-skin .cal-quick-add input[type="text"]::placeholder{color:var(--text3)}
+
+body.desk-skin .cal-quick-hint{
+  font-size:9.5px;font-weight:700;letter-spacing:.5px;color:var(--text3);
+  border:1px solid color-mix(in srgb,var(--text) 14%,transparent);
+  border-radius:5px;padding:2px 6px;
+}
+
+body.desk-skin .cal-upcoming{margin-top:4px}
+
+body.desk-skin .cal-up-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:rgba(255,255,255,.62);margin:0 0 8px 2px;
+}
+
+body.desk-skin .cal-up-count{
+  min-width:18px;text-align:center;padding:1px 6px;border-radius:5px;
+  background:rgba(255,255,255,.14);font-size:9.5px;color:#fff;
+}
+
+body.desk-skin .cal-upcoming-list{display:flex;flex-direction:column;gap:6px}
+
+body.desk-skin .cal-up-item{
+  display:flex;gap:9px;align-items:flex-start;padding:8px 10px;border-radius:10px;
+  background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.12);
+  cursor:pointer;transition:background .16s,border-color .16s,transform .16s;
+}
+
+body.desk-skin .cal-up-item:hover{
+  background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.24);transform:translateX(2px);
+}
+
+body.desk-skin .cal-up-dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex-shrink:0}
+
+body.desk-skin .cal-up-body{display:flex;flex-direction:column;gap:1px;min-width:0}
+
+body.desk-skin .cal-up-title{
+  font-size:12px;font-weight:600;color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+body.desk-skin .cal-up-meta{font-size:10px;color:rgba(255,255,255,.72)}
+
+body.desk-skin .cal-upcoming-empty{
+  font-size:11.5px;color:rgba(255,255,255,.62);padding:9px 10px;
+  border:1px dashed rgba(255,255,255,.2);border-radius:10px;text-align:center;
+}
+
+/* ── Режим отдельного окна приложения ──────────────────────────────
+   В эталоне календарь — модальное окно поверх рабочего стола. Здесь это
+   приложение: тот же `.cal-full`, но без затемнения и на всю площадь окна. */
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  overflow: hidden;
+}
+.cal-modal {
+  position: static; inset: auto; display: flex; padding: 0;
+  background: transparent; height: 100vh; box-sizing: border-box;
+}
+.cal-full {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  border: none; border-radius: 0; box-shadow: none;
+}
+/* Шапка окна приложения не нужна: заголовок уже есть в сайдбаре. */
+.cal-sidebar-top .cal-new-event[title="Экспорт в .ics"] { flex-shrink: 0; }
+/* Ресайз окна: grid/flex-детям нужно разрешение сжиматься, иначе контент
+   выталкивает колонку и раскладка «плывёт» при уменьшении окна. */
+.cal-full { grid-template-columns: 280px minmax(0, 1fr); }
+.cal-main, .cal-views, .cal-sidebar { min-width: 0; min-height: 0; }
+.cal-sidebar { overflow-y: auto; }
+.cal-main-header { flex-shrink: 0; }
+.cal-month-view, .cal-week-view, .cal-day-view { min-height: 0; }
+
+/* Calendar app: activating the refined "desk skin" above must not turn the
+   whole-window calendar back into a floating modal card. */
+body.desk-skin .cal-full {
+  border: none; border-radius: 0; box-shadow: none; box-sizing: border-box;
+}
+
+/* Accent-tinted scrollbars keep long views readable without a bright native
+   scrollbar in the middle of the dark surface. */
+.cal-views ::-webkit-scrollbar,
+.cal-sidebar::-webkit-scrollbar { width: 6px; height: 6px; }
+.cal-views ::-webkit-scrollbar-thumb,
+.cal-sidebar::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  border-radius: 6px;
+}
+.cal-views ::-webkit-scrollbar-track,
+.cal-sidebar::-webkit-scrollbar-track { background: transparent; }
+</style>
+<script src="/static/js/i18n.js"></script>
+<link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body class="desk-skin">
+<div class="cal-modal" id="calModal">
+  <div class="cal-full" id="calFullArea">
+    <div class="cal-sidebar">
+      <div class="cal-sidebar-top">
+        <div class="sidebar-title"><i class="fas fa-calendar-days"></i> Календарь</div>
+        <div style="display:flex;gap:4px">
+          <button onclick="calExportIcs()" class="cal-new-event" style="width:auto;padding:6px 10px" title="Экспорт в .ics"><i class="fas fa-file-arrow-down"></i></button>
+        </div>
+      </div>
+      <button class="cal-new-event" onclick="calOpenNewEvent()"><span style="font-size:16px">+</span> Новое событие</button>
+      <div class="cal-sync" id="calSyncState"><span class="cal-sync-dot"></span><span id="calSyncText">Синхронизация…</span></div>
+      <div class="cal-mini-cal">
+        <div class="cal-mini-head">
+          <span id="calMiniMonth">Апрель 2026</span>
+          <div class="cal-mini-nav">
+            <button onclick="calChangeMiniMonth(-1)">◀</button>
+            <button onclick="calChangeMiniMonth(1)">▶</button>
+          </div>
+        </div>
+        <div class="cal-mini-grid" id="calMiniGrid"></div>
+      </div>
+      <div class="cal-cats">
+        <div class="cal-cat-title">Категории</div>
+        <div class="cal-cat-item" onclick="calToggleCat('tasks')"><div class="cal-cat-dot tasks"></div><span>Задания</span></div>
+        <div class="cal-cat-item" onclick="calToggleCat('reminders')"><div class="cal-cat-dot reminders"></div><span>Напоминания</span></div>
+        <div class="cal-cat-item" onclick="calToggleCat('shopping')"><div class="cal-cat-dot shopping"></div><span>Покупки</span></div>
+        <div class="cal-cat-item" onclick="calToggleCat('notes')"><div class="cal-cat-dot notes"></div><span>Заметки</span></div>
+      </div>
+      <div class="cal-upcoming">
+        <div class="cal-up-heading"><span>Ближайшие</span><span class="cal-up-count" id="calUpCount"></span></div>
+        <div class="cal-upcoming-list" id="calUpcomingList">
+          <div class="cal-upcoming-empty">Нет событий</div>
+        </div>
+      </div>
+    </div>
+    <div class="cal-main">
+      <div class="cal-main-header">
+        <div class="cal-main-left">
+          <div class="cal-search"><span><i class="fas fa-magnifying-glass"></i></span><input type="text" placeholder="Поиск..." id="calSearch" oninput="calFilter()"></div>
+          <div class="cal-title" id="calTitleMain">Май <span>2026</span></div>
+        </div>
+        <div class="cal-nav-arrows">
+          <button class="cal-nav-arrow" onclick="calNavigate(-1)">◀</button>
+          <button class="cal-btn-today" onclick="calGoToToday()">Сегодня</button>
+          <button class="cal-nav-arrow" onclick="calNavigate(1)">▶</button>
+        </div>
+        <div class="cal-view-btns">
+          <button class="cal-view-btn active" onclick="calSwitchView('day')" id="calBtnDay">День</button>
+          <button class="cal-view-btn" onclick="calSwitchView('week')" id="calBtnWeek">Неделя</button>
+          <button class="cal-view-btn" onclick="calSwitchView('month')" id="calBtnMonth">Месяц</button>
+          <button class="cal-view-btn" onclick="calSwitchView('year')" id="calBtnYear">Год</button>
+        </div>
+      </div>
+      <div class="cal-quick-add">
+        <i class="fas fa-wand-magic-sparkles"></i>
+        <input id="calQuickAdd" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Быстро: «завтра 15:00 Позвонить маме», Enter — добавить"
+               onkeydown="calQuickAddKey(event)">
+        <span class="cal-quick-hint">Enter</span>
+      </div>
+      <div class="cal-views">
+        <div class="cal-month-view" id="calMonthView">
+          <div class="cal-month-header" id="calMonthHeader"></div>
+          <div class="cal-month-grid" id="calMonthGrid"></div>
+        </div>
+        <div class="cal-week-view" id="calWeekView">
+          <div class="cal-week-grid" id="calWeekGrid"></div>
+        </div>
+        <div class="cal-day-view" id="calDayView">
+          <div class="cal-day-view-header">
+            <div class="cal-day-view-title" id="calDayTitle"></div>
+            <button class="cal-add-event-btn" onclick="calAddEventForDay()">+ Добавить событие</button>
+          </div>
+          <div class="cal-day-view-evs" id="calDayEventsList"></div>
+        </div>
+        <div class="cal-year-view" id="calYearView"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cal-event-modal" id="calEventModal">
+  <div class="cal-new-event-modal">
+    <div class="cal-modal-title" id="calModalTitle"><i class="fas fa-calendar-plus"></i> Новое событие</div>
+    
+    <div class="cal-form-group">
+      <label>Тип</label>
+      <div class="cal-type-selector" id="calTypeSelector">
+        <div class="cal-type-option tasks selected" data-type="tasks" onclick="calSelectType(this)">
+          <span class="cal-type-emoji"><i class="fas fa-circle-check"></i></span>Задание
+        </div>
+        <div class="cal-type-option reminders" data-type="reminders" onclick="calSelectType(this)">
+          <span class="cal-type-emoji"><i class="fas fa-clock"></i></span>Напоминание
+        </div>
+        <div class="cal-type-option shopping" data-type="shopping" onclick="calSelectType(this)">
+          <span class="cal-type-emoji"><i class="fas fa-cart-shopping"></i></span>Покупка
+        </div>
+        <div class="cal-type-option notes" data-type="notes" onclick="calSelectType(this)">
+          <span class="cal-type-emoji"><i class="fas fa-note-sticky"></i></span>Заметка
+        </div>
+      </div>
+    </div>
+
+    <div class="cal-form-group">
+      <label>Название *</label>
+      <input type="text" id="evtTitle" placeholder="Введите название...">
+    </div>
+
+    <div class="cal-form-row">
+      <div class="cal-form-group">
+        <label>Дата *</label>
+        <input type="date" id="evtDate">
+      </div>
+      <div class="cal-form-group">
+        <label>Время</label>
+        <input type="time" id="evtTime">
+      </div>
+    </div>
+
+    <div class="cal-form-group">
+      <label>Цвет метки</label>
+      <div class="cal-color-picker-group">
+        <input type="color" class="cal-color-picker" id="evtColorPicker" value="#10b981">
+        <div class="cal-color-presets">
+          <div class="cal-color-preset selected" style="background:#10b981" onclick="calSetColor('#10b981',this)"></div>
+          <div class="cal-color-preset" style="background:#f59e0b" onclick="calSetColor('#f59e0b',this)"></div>
+          <div class="cal-color-preset" style="background:#ef4444" onclick="calSetColor('#ef4444',this)"></div>
+          <div class="cal-color-preset" style="background:#8b5cf6" onclick="calSetColor('#8b5cf6',this)"></div>
+          <div class="cal-color-preset" style="background:#3b82f6" onclick="calSetColor('#3b82f6',this)"></div>
+          <div class="cal-color-preset" style="background:#ec4899" onclick="calSetColor('#ec4899',this)"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cal-form-group">
+      <label>Повторение</label>
+      <select id="evtRepeat" onchange="calSyncRepeatUntil()">
+        <option value="none">Не повторять</option>
+        <option value="daily">Ежедневно</option>
+        <option value="weekly">Еженедельно</option>
+        <option value="monthly">Ежемесячно</option>
+        <option value="yearly">Ежегодно</option>
+      </select>
+    </div>
+
+    <div class="cal-form-group" id="evtRepeatUntilGroup" style="display:none">
+      <label>Повторять до</label>
+      <input type="date" id="evtRepeatUntil">
+    </div>
+
+    <div class="cal-form-group">
+      <label>Описание</label>
+      <textarea id="evtDesc" placeholder="Добавьте описание..."></textarea>
+    </div>
+
+    <div class="cal-modal-actions">
+      <button class="cal-btn-cancel" onclick="document.getElementById('calEventModal').classList.remove('show')">Отмена</button>
+      <button class="cal-btn-save" id="calSaveEventBtn" onclick="calSaveEvent()">Сохранить</button>
+    </div>
+  </div>
+</div>
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/static/js/dialogs.js"></script>
+<script>
+// ── Заглушки функций рабочего стола эталона ───────────────────────────
+// Календарь в эталоне живёт на общей странице, поэтому местами обращается
+// к её функциям. В отдельном приложении они не нужны, но должны существовать.
+function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function __notifVisible(){return false;}
+function getNotifReadIds(){return [];}
+function updateNotifBadge(){}
+function renderNotifications(){}
+function renderTaskbar(){}
+function navigateSite(){}
+function deskApplySettings(){}
+
+let calendarEvents=JSON.parse(localStorage.getItem('cal_events')||'[]');
+let calEditingId=null,calLoaded=false,calLoadPromise=null;
+
+let calYear,calMonth,calSelectedDate='',calCurrentView='day',calViewDate=new Date(),calMiniDate=new Date(),calCategories={tasks:true,reminders:true,shopping:true,notes:true,holiday:true},calSearchQuery='',calShowHolidays=true;
+const russianHolidays={fixed:{'1-1':{name:'Новый год',desc:'Главный праздник года. Начало новогодних каникул.',official:true},'1-2':{name:'Новогодние каникулы',desc:'Выходной день в рамках новогодних праздников.',official:true},'1-3':{name:'Новогодние каникулы',desc:'Выходной день в рамках новогодних праздников.',official:true},'1-4':{name:'Новогодние каникулы',desc:'Выходной день в рамках новогодних праздников.',official:true},'1-5':{name:'Новогодние каникулы',desc:'Выходной день в рамках новогодних праздников.',official:true},'1-6':{name:'Новогодние каникулы',desc:'Выходной день в рамках новогодних праздников.',official:true},'1-7':{name:'Рождество Христово',desc:'Православный праздник рождения Иисуса Христа.',official:true},'1-8':{name:'Новогодние каникулы',desc:'Завершение новогодних праздников.',official:true},'1-25':{name:'Татьянин день',desc:'День российского студенчества.',official:false},'2-14':{name:'День святого Валентина',desc:'День всех влюблённых.',official:false},'2-23':{name:'День защитника Отечества',desc:'Праздник в честь воинов и защитников страны.',official:true},'3-8':{name:'Международный женский день',desc:'Праздник весны и женственности.',official:true},'4-12':{name:'День космонавтики',desc:'Памятная дата в честь первого полёта человека в космос.',official:false},'5-1':{name:'Праздник Весны и Труда',desc:'Международный день солидарности трудящихся.',official:true},'5-9':{name:'День Победы',desc:'Праздник в честь победы СССР над нацистской Германией.',official:true},'6-1':{name:'День защиты детей',desc:'Международный праздник в честь детей.',official:false},'6-12':{name:'День России',desc:'Государственный праздник в честь суверенитета РФ.',official:true},'6-22':{name:'День памяти и скорби',desc:'День начала Великой Отечественной войны (1941).',official:false},'9-1':{name:'День знаний',desc:'Начало учебного года.',official:false},'9-2':{name:'День окончания Второй мировой войны',desc:'Памятная дата России.',official:false},'10-5':{name:'День учителя',desc:'Профессиональный праздник педагогов.',official:false},'11-4':{name:'День народного единства',desc:'Праздник в честь освобождения Москвы в 1612 году.',official:true},'12-12':{name:'День Конституции РФ',desc:'Памятная дата в честь принятия Конституции России.',official:false},'12-31':{name:'Новый год (канун)',desc:'Предпраздничный день.',official:false}}};
+const russianHolidaysOrthodox={easter:{name:'Пасха Христова',desc:'Величайший православный праздник — Воскресение Христово.',official:false},radonitsa:{name:'Радоница',desc:'День поминовения усопших.',official:false},trinity:{name:'День Святой Троицы',desc:'Один из главных православных праздников.',official:false}};
+
+function getMovableHolidays(year){const holidays={};const easter=calGetEaster(year);holidays[calFormatDate(easter)]={...russianHolidaysOrthodox.easter};let radonitsa=new Date(easter);radonitsa.setDate(radonitsa.getDate()+9);while(radonitsa.getDay()!==2)radonitsa.setDate(radonitsa.getDate()+1);holidays[calFormatDate(radonitsa)]={...russianHolidaysOrthodox.radonitsa};let trinity=new Date(radonitsa);trinity.setDate(trinity.getDate()+7);holidays[calFormatDate(trinity)]={...russianHolidaysOrthodox.trinity};const motherDay=new Date(year,10,1);const dayOfWeek=motherDay.getDay();if(dayOfWeek!==0)motherDay.setDate(motherDay.getDate()+(7-dayOfWeek));holidays[calFormatDate(motherDay)]={name:'День матери',desc:'Праздник для матерей.',official:false};return holidays}
+const calMonthNames=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const calDayNames=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const calTypeIcons={tasks:'<i class="fas fa-circle-check cal-type-i"></i>',reminders:'<i class="fas fa-clock cal-type-i"></i>',shopping:'<i class="fas fa-cart-shopping cal-type-i"></i>',notes:'<i class="fas fa-note-sticky cal-type-i"></i>',holiday:'<i class="fas fa-gift cal-type-i"></i>'};
+// Фазы луны: одна иконка fa-moon + фаза через класс (форма сохраняется, размер — из CSS)
+const lunarPhases=['<i class="fas fa-moon lp lp-0" title="Новолуние"></i>','<i class="fas fa-moon lp lp-1" title="Растущий серп"></i>','<i class="fas fa-moon lp lp-2" title="Растущая четверть"></i>','<i class="fas fa-moon lp lp-3" title="Растущая выпуклость"></i>','<i class="fas fa-moon lp lp-4" title="Полнолуние"></i>','<i class="fas fa-moon lp lp-5" title="Убывающая выпуклость"></i>','<i class="fas fa-moon lp lp-6" title="Убывающая четверть"></i>','<i class="fas fa-moon lp lp-7" title="Убывающий серп"></i>'];
+const lunarNames=['Новолуние','Растущий серп','Растущая четверть','Растущая выпуклость','Полнолуние','Убывающая выпуклость','Убывающая четверть','Убывающий серп'];
+
+// Знаки зодиака: `sign` — астрологический глиф (♈…♓), `emoji`/`element` — Font Awesome
+// иконки (рисуются через innerHTML в calShowDateInfo).
+const zodiacSigns=[{sign:'♈',name:'Овен',emoji:'<i class="fas fa-fire"></i>',dates:[{m:2,d:21},{m:2,d:31},{m:3,d:1},{m:3,d:19}],element:'огонь',traits:'Энергичный, инициативный, лидер'},{sign:'♉',name:'Телец',emoji:'<i class="fas fa-earth-asia"></i>',dates:[{m:3,d:20},{m:4,d:30},{m:5,d:1},{m:5,d:20}],element:'земля',traits:'Надёжный, практичный, упорный'},{sign:'♊',name:'Близнецы',emoji:'<i class="fas fa-wind"></i>',dates:[{m:5,d:21},{m:5,d:31},{m:6,d:1},{m:6,d:20}],element:'воздух',traits:'Коммуникабельный, любознательный, гибкий'},{sign:'♋',name:'Рак',emoji:'<i class="fas fa-droplet"></i>',dates:[{m:6,d:21},{m:6,d:30},{m:7,d:1},{m:7,d:22}],element:'вода',traits:'Эмоциональный, заботливый, интуитивный'},{sign:'♌',name:'Лев',emoji:'<i class="fas fa-fire"></i>',dates:[{m:7,d:23},{m:7,d:31},{m:8,d:1},{m:8,d:22}],element:'огонь',traits:'Яркий, щедрый, харизматичный'},{sign:'♍',name:'Дева',emoji:'<i class="fas fa-earth-asia"></i>',dates:[{m:8,d:23},{m:8,d:31},{m:9,d:1},{m:9,d:22}],element:'земля',traits:'Аналитичный, аккуратный, служебный'},{sign:'♎',name:'Весы',emoji:'<i class="fas fa-wind"></i>',dates:[{m:9,d:23},{m:9,d:30},{m:10,d:1},{m:10,d:22}],element:'воздух',traits:'Гармоничный, дипломатичный, эстет'},{sign:'♏',name:'Скорпион',emoji:'<i class="fas fa-droplet"></i>',dates:[{m:10,d:23},{m:10,d:31},{m:11,d:1},{m:11,d:21}],element:'вода',traits:'Страстный, решительный, проницательный'},{sign:'♐',name:'Стрелец',emoji:'<i class="fas fa-fire"></i>',dates:[{m:11,d:22},{m:11,d:30},{m:12,d:1},{m:12,d:21}],element:'огонь',traits:'Оптимистичный, свободолюбивый, философ'},{sign:'♑',name:'Козерог',emoji:'<i class="fas fa-earth-asia"></i>',dates:[{m:12,d:22},{m:12,d:31},{m:1,d:1},{m:1,d:19}],element:'земля',traits:'Дисциплинированный, амбициозный, терпеливый'},{sign:'♒',name:'Водолей',emoji:'<i class="fas fa-wind"></i>',dates:[{m:1,d:20},{m:1,d:31},{m:2,d:1},{m:2,d:18}],element:'воздух',traits:'Новаторский, независимый, гуманист'},{sign:'♓',name:'Рыбы',emoji:'<i class="fas fa-droplet"></i>',dates:[{m:2,d:19},{m:2,d:28},{m:3,d:1},{m:3,d:20}],element:'вода',traits:'Чувствительный, творческий, эмпатичный'}];
+
+// Восточный календарь: `animal` — Font Awesome иконка (рисуется через innerHTML)
+const chineseZodiac=[{animal:'<i class="fas fa-paw"></i>',name:'Крыса',elements:['Вода','Огонь'],years:[2020,2032,1996,1984],traits:'Умная, хитрая, расчётливая, трудолюбивая'},{animal:'<i class="fas fa-cow"></i>',name:'Бык',elements:['Металл','Вода'],years:[2021,2033,1997,1985],traits:'Надёжный, упорный, консервативный, честный'},{animal:'<i class="fas fa-cat"></i>',name:'Тигр',elements:['Вода','Дерево'],years:[2022,2034,1998,1986],traits:'Храбрый, энергичный, амбициозный, импульсивный'},{animal:'<i class="fas fa-carrot"></i>',name:'Кролик (Кот)',elements:['Вода','Дерево'],years:[2023,2035,1999,1987],traits:'Добрый, осторожный, дипломатичный, чувствительный'},{animal:'<i class="fas fa-dragon"></i>',name:'Дракон',elements:['Дерево','Огонь'],years:[2024,2036,2000,1988],traits:'Сильный, харизматичный, лидер, перфекционист'},{animal:'<i class="fas fa-worm"></i>',name:'Змея',elements:['Дерево','Огонь'],years:[2025,2037,2001,1989],traits:'Мудрая, интуитивная, загадочная, скрытная'},{animal:'<i class="fas fa-horse"></i>',name:'Лошадь',elements:['Огонь','Земля'],years:[2026,2038,2002,1990],traits:'Энергичная, свободолюбивая, страстная, нетерпеливая'},{animal:'<i class="fas fa-otter"></i>',name:'Коза (Овца)',elements:['Огонь','Земля'],years:[2027,2039,2003,1991],traits:'Творческая, добрая, эмоциональная, нерешительная'},{animal:'<i class="fas fa-user"></i>',name:'Обезьяна',elements:['Земля','Металл'],years:[2028,2040,2004,1992],traits:'Остроумная, гибкая, изобретательная, хитрая'},{animal:'<i class="fas fa-feather"></i>',name:'Петух',elements:['Земля','Металл'],years:[2029,2041,2005,1993],traits:'Ответственный, точный, гордый, прямолинейный'},{animal:'<i class="fas fa-dog"></i>',name:'Собака',elements:['Металл','Вода'],years:[2030,2042,2006,1994],traits:'Верная, честная, преданная, критичная'},{animal:'<i class="fas fa-piggy-bank"></i>',name:'Свинья (Кабан)',elements:['Металл','Вода'],years:[2031,2043,2007,1995],traits:'Щедрая, искренняя, добродушная, наивная'}];
+
+const orthodoxHolidays={'1-7':{name:'Рождество Христово',desc:'Рождение Иисуса Христа'},'1-14':{name:'Обрезание Господне',desc:'Память св. Василия Великого'},'1-19':{name:'Крещение Господне (Богоявление)',desc:'Крещение Христа в Иордане'},'2-15':{name:'Сретение Господне',desc:'Встреча Христа с Симеоном'},'4-7':{name:'Благовещение Пресвятой Богородицы',desc:'Весть Архангела Гавриила Деве Марии'},'8-19':{name:'Преображение Господне',desc:'Преображение Христа на горе Фавор'},'8-28':{name:'Успение Пресвятой Богородицы',desc:'Кончина и восхождение Богородицы'},'9-11':{name:'Усекновение главы Иоанна Предтечи',desc:'Память мученической кончины Иоанна Крестителя'},'9-21':{name:'Рождество Богородицы',desc:'Рождение Девы Марии'},'9-27':{name:'Воздвижение Креста Господня',desc:'Обретение Животворящего Креста'},'12-4':{name:'Введение во храм Пресвятой Богородицы',desc:'Посвящение Марии служению в храме'}};
+
+const fastPeriods=[{name:'Великий пост',start:'02-23',end:'04-11',days:48},{name:'Петров (Апостольский) пост',start:'06-08',end:'07-11',days:34},{name:'Успенский пост',start:'08-14',end:'08-27',days:14},{name:'Рождественский пост',start:'11-28',end:'01-06',days:40}];
+
+const nameDays={'1-1':['Василий','Владимир','Илья','Фома'],'1-2':['Аркадий','Иван','Пётр'],'1-7':['Рождество Христово'],'1-14':['Василий','Мария'],'1-19':['Крещение Господне'],'1-25':['Татьянин день'],'2-14':['Валентин'],'2-23':['Василий','Георгий','Михаил'],'3-8':['Анна','Ольга'],'4-12':['Иван','Косма'],'5-1':['Иван','Яков'],'5-9':['Василий','Георгий'],'6-1':['Дмитрий','Иван'],'6-12':['Андрей','Иван'],'7-7':['Иван','Лукерья'],'7-12':['Пётр','Степан'],'8-19':['Илья','Максим'],'8-28':['Мария','Степан'],'9-21':['Иван','Мария'],'9-28':['Никита','Степан'],'10-14':['Покров Пресвятой Богородицы'],'11-4':['Анна','Казанская'],'11-28':['Григорий','Пётр'],'12-4':['Ананий','Даниил'],'12-12':['Константин','Мария'],'12-19':['Николай','Степан'],'12-31':['Даниил','Матрёна']};
+
+function getZodiacInfo(date){const m=date.getMonth()+1,d=date.getDate();for(const z of zodiacSigns){for(const pd of z.dates){if(pd.m===m&&d>=pd.d&&(pd.d===z.dates[z.dates.length-1].d||(pd.m===z.dates[z.dates.length-1].m&&d<=z.dates[z.dates.length-1].d)||d<z.dates[z.dates.length-1].d))return z;if(pd.m===m&&d>=pd.d)return z;}}return null}
+function getChineseZodiac(year){for(const cz of chineseZodiac){if(cz.years.includes(year))return cz;}return chineseZodiac[0]}
+function getOrthodoxHoliday(m,d){const key=`${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;return orthodoxHolidays[key]||null}
+function getNameDay(m,d){const key=`${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;return nameDays[key]||null}
+function getFastInfo(date){for(const f of fastPeriods){const sm=f.start.split('-').map(Number);const em=f.end.split('-').map(Number);const sd=new Date(date.getFullYear(),sm[0]-1,sm[1]);const ed=new Date(date.getFullYear(),em[0]-1,em[1]);if(date>=sd&&date<=ed)return f.name;}return null}
+
+function calShowDateInfo(dateStr){const d=new Date(dateStr+'T00:00:00');const m=d.getMonth()+1;const day=d.getDate();const y=d.getFullYear();const lunar=getLunarInfo(d);const holiday=getHolidayInfo(d);const z=zodiacSigns.find(z=>{for(const pd of z.dates){if(pd.m===m&&(day>=pd.d||pd.d>day)){const nextIdx=z.dates.indexOf(pd)+1;if(nextIdx<z.dates.length&&m<z.dates[nextIdx].m||nextIdx===z.dates.length)return true;}}return false});const cz=getChineseZodiac(y);const ort=orthodoxHolidays[`${String(m).padStart(2,'0')}-${String(day).padStart(2,'0')}`];const nd=getNameDay(m,day);const fast=getFastInfo(d);let html=`<div style="padding:16px;max-width:320px"><h3 style="margin:0 0 12px;font-size:16px;display:flex;align-items:center;gap:8px"><i class="fas fa-calendar-days cal-info-ic"></i>${d.toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'})}</h3>`;if(z)html+=`<p style="margin:4px 0"><b>${z.sign} ${z.name}</b> ${z.emoji}<br><span style="font-size:11px;color:var(--text2)">Стихия: ${z.element}<br>${z.traits}</span></p>`;html+=`<p style="margin:4px 0"><b><i class="fas fa-yin-yang cal-info-ic"></i> Восточный календарь:</b> ${cz.animal} ${cz.name}<br><span style="font-size:11px;color:var(--text2)">${cz.elements[0]}/${cz.elements[1]}<br>${cz.traits}</span></p>`;if(lunar)html+=`<p style="margin:4px 0"><b>${lunar.icon} Фаза луны:</b> ${lunar.name}</p>`;if(holiday)html+=`<p style="margin:4px 0"><b><i class="fas fa-gift cal-info-ic"></i> Праздник:</b> ${holiday.name}<br><span style="font-size:11px;color:var(--text2)">${holiday.desc}</span></p>`;if(ort)html+=`<p style="margin:4px 0"><b><i class="fas fa-place-of-worship cal-info-ic"></i> Православный:</b> ${ort.name}<br><span style="font-size:11px;color:var(--text2)">${ort.desc}</span></p>`;if(nd&&nd.length>0)html+=`<p style="margin:4px 0"><b><i class="fas fa-user-tag cal-info-ic"></i> Именины:</b> ${nd.join(', ')}</p>`;if(fast)html+=`<p style="margin:4px 0"><b><i class="fas fa-bread-slice cal-info-ic"></i> Пост:</b> ${fast}</p>`;html+='</div>';const existing=document.getElementById('calDateInfoModal');if(existing)existing.remove();const modal=document.createElement('div');modal.id='calDateInfoModal';modal.className='cal-modal-overlay';modal.innerHTML=`<div class="cal-new-event-modal">${html}<button onclick="document.getElementById('calDateInfoModal').remove()" style="margin-top:12px;padding:8px 16px;background:var(--accent);color:#fff;border:none;border-radius:6px;cursor:pointer;width:100%">Закрыть</button></div>`;document.body.appendChild(modal)}
+
+function getMoonPhase(date){const y=date.getFullYear(),m=date.getMonth(),d=date.getDate();const jd=Math.floor((1461*(y+4800+(m-14)/12))/4)+Math.floor((367*(m-2+12*((m-14)/12)))/12)-Math.floor((3*((y+4900+(m-14)/12)/100))/4)+d-32075;const iphase=(jd+5)%8;return iphase}
+function getLunarInfo(date){const phase=getMoonPhase(date);const names=['Новолуние','Растущий серп','Растущая четверть','Растущая выпуклость','Полнолуние','Убывающая выпуклость','Убывающая четверть','Убывающий серп'];return{phase:phase,name:names[phase],icon:lunarPhases[phase],desc:names[phase]}}
+function getHolidayInfo(date){const key=`${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;if(russianHolidays.fixed[key])return russianHolidays.fixed[key];const y=date.getFullYear();const easter=calGetEaster(y);if(calFormatDate(date)===calFormatDate(easter))return russianHolidaysOrthodox.easter;const radonitsa=new Date(easter);radonitsa.setDate(radonitsa.getDate()+9);while(radonitsa.getDay()!==2)radonitsa.setDate(radonitsa.getDate()+1);if(calFormatDate(date)===calFormatDate(radonitsa))return russianHolidaysOrthodox.radonitsa;const trinity=new Date(radonitsa);trinity.setDate(trinity.getDate()+7);if(calFormatDate(date)===calFormatDate(trinity))return russianHolidaysOrthodox.trinity;const motherDay=new Date(y,10,1);const dayOfWeek=motherDay.getDay();if(dayOfWeek!==0)motherDay.setDate(motherDay.getDate()+(7-dayOfWeek));if(calFormatDate(date)===calFormatDate(motherDay))return{name:'День матери',desc:'Праздник для матерей.',official:false};return null}
+function calGetEaster(year){const a=year%19,b=Math.floor(year/100),c=year%19,d=Math.floor(b/4),e=Math.floor(b/4),f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*c+15)%30,j=Math.floor(c/4),k=(32+2*e+g)%7,l=(c+11*h)%30;if(l===29||l===28)l-=1;const m=34-l;return new Date(year,3,((m+21)%30)+14)}
+function calToggleHolidayView(){calShowHolidays=!calShowHolidays;calRenderAll()}
+function toggleCalendar(){const m=document.getElementById('calModal');if(m.classList.contains('show')){m.classList.remove('show');}else{calViewDate=new Date();calMiniDate=new Date();calCurrentView='day';calSelectedDate='';calRenderAll();m.classList.add('show');calLoadEvents()}}
+function calRenderAll(){calRenderMini();calRenderUpcoming();calSwitchView(calCurrentView)}
+/* «Ближайшие» в сайдбаре: 5 ближайших событий на 14 дней вперёд.
+   Считается из уже загруженного calendarEvents, без сети. */
+function calRenderUpcoming(){
+  const box=document.getElementById('calUpcomingList');
+  if(!box)return;
+  const today=new Date();today.setHours(0,0,0,0);
+  const items=[];
+  for(let i=0;i<14&&items.length<5;i++){
+    const d=new Date(today);d.setDate(d.getDate()+i);
+    const key=calFormatDate(d);
+    calEventsOn(key,{ignoreSearch:true}).forEach(function(ev){
+      if(items.length<5)items.push({ev:ev,key:key});
+    });
+  }
+  const cnt=document.getElementById('calUpCount');
+  if(cnt)cnt.textContent=items.length?String(items.length):'';
+  if(!items.length){
+    box.innerHTML='<div class="cal-upcoming-empty">Нет событий</div>';
+    return;
+  }
+  box.innerHTML=items.map(function(it){
+    const d=new Date(it.key+'T00:00:00');
+    const day=d.toLocaleDateString('ru',{day:'numeric',month:'short'});
+    const time=it.ev.time||'весь день';
+    return `<div class="cal-up-item" onclick="calShowEventDetail('${it.ev.id}')">
+      <span class="cal-up-dot" style="background:${it.ev.color||'var(--accent)'}"></span>
+      <span class="cal-up-body">
+        <span class="cal-up-title">${esc(it.ev.title||'')}</span>
+        <span class="cal-up-meta">${esc(day)} · ${esc(time)}</span>
+      </span>
+    </div>`;
+  }).join('');
+}
+function calRenderMini(){var y=calMiniDate.getFullYear();var m=calMiniDate.getMonth();document.getElementById('calMiniMonth').textContent=calMonthNames[m]+' '+y;var firstDay=new Date(y,m,1);var startDay=firstDay.getDay();if(startDay===0)startDay=7;startDay=startDay-1;var daysInMonth=new Date(y,m+1,0).getDate();var prevDays=new Date(y,m,0).getDate();var html='<div class="cal-mini-day-name">Вс</div><div class="cal-mini-day-name">Пн</div><div class="cal-mini-day-name">Вт</div><div class="cal-mini-day-name">Ср</div><div class="cal-mini-day-name">Чт</div><div class="cal-mini-day-name">Пт</div><div class="cal-mini-day-name">Сб</div>';var today=new Date();var lunar=getLunarInfo(new Date());for(var i=startDay-1;i>=0;i--){var d=prevDays-i;var h=calShowHolidays?getHolidayInfo(new Date(y,m-1,d)):null;var cls='cal-mini-day other';var tip='';if(h){cls=cls+' holiday'+(h.official?' official':'');tip='<div class="holiday-tooltip"><strong>'+h.name+'</strong><br>'+h.desc+'</div>'}html=html+'<div class="'+cls+'">'+d+tip+'</div>'}for(var d=1;d<=daysInMonth;d++){var dateStr=y+'-'+(m+1)+'-'+((d<10)?'0'+d:d);var isToday=(dateStr===today.getFullYear()+'-'+(today.getMonth()+1)+'-'+((today.getDate()<10)?'0'+today.getDate():today.getDate()));var isSel=calSelectedDate===dateStr;var h=calShowHolidays?getHolidayInfo(new Date(y,m,d)):null;var evs=calEventsOn(dateStr);var cls='cal-mini-day'+(isToday?' today':'')+(isSel?' selected':'');var extra='';if(h){cls=cls+' holiday'+(h.official?' official':'');extra='<div class="holiday-tooltip"><strong>'+h.name+'</strong><br>'+h.desc+(h.official?'<br><span class="holiday-badge">Выходной</span>':'')+'</div>'}else if(evs.length>0){extra='<span class="cal-lunar">'+lunar.icon+'</span>'}html=html+'<div class="'+cls+'" onclick="calSelectMiniDay('+y+','+m+','+d+',event)">'+d+extra+'</div>'}var total=startDay+daysInMonth;for(var d=1;d<=42-total;d++){var h=calShowHolidays?getHolidayInfo(new Date(y,m+1,d)):null;var cls='cal-mini-day other';var tip='';if(h){cls=cls+' holiday'+(h.official?' official':'');tip='<div class="holiday-tooltip"><strong>'+h.name+'</strong><br>'+h.desc+'</div>'}html=html+'<div class="'+cls+'">'+d+tip+'</div>'}document.getElementById('calMiniGrid').innerHTML=html;}
+function calSelectMiniDay(y,m,d,event){if(event)event.stopPropagation();const ds=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;calShowDateInfo(ds);calSelectedDate=ds;calViewDate=new Date(y,m,d);calRenderMini();calSwitchView('day')}
+function calChangeMiniMonth(delta){calMiniDate.setMonth(calMiniDate.getMonth()+delta);calRenderMini()}
+function calNavigate(delta){if(calCurrentView==='month')calViewDate.setMonth(calViewDate.getMonth()+delta);else if(calCurrentView==='week')calViewDate.setDate(calViewDate.getDate()+delta*7);else{calViewDate.setDate(calViewDate.getDate()+delta);calSelectedDate=calFormatDate(calViewDate)}calRenderAll()}
+function calGoToToday(){calViewDate=new Date();calSelectedDate=`${calViewDate.getFullYear()}-${String(calViewDate.getMonth()+1).padStart(2,'0')}-${String(calViewDate.getDate()).padStart(2,'0')}`;calRenderAll()}
+function calSwitchView(v){console.log('calSwitchView:',v);calCurrentView=v;document.querySelectorAll('.cal-view-btn').forEach(b=>b.classList.remove('active'));const btn=document.getElementById('calBtn'+v.charAt(0).toUpperCase()+v.slice(1));if(btn)btn.classList.add('active');document.querySelectorAll('.cal-month-view,.cal-week-view,.cal-day-view,.cal-year-view').forEach(el=>el.classList.remove('active'));const viewMap={month:'calMonthView',week:'calWeekView',day:'calDayView',year:'calYearView'};const viewId=viewMap[v];const viewEl=document.getElementById(viewId);if(viewEl){viewEl.classList.add('active');console.log('Added active to:',viewId);}if(v==='month')calRenderMonthView();else if(v==='week')calRenderWeekView();else if(v==='year')calRenderYearView();else{if(calSelectedDate)calViewDate=new Date(calSelectedDate+'T00:00:00');else calSelectedDate=calFormatDate(calViewDate);calRenderDayView()}}
+function calRenderMonthView(){var y=calViewDate.getFullYear();var m=calViewDate.getMonth();document.getElementById('calTitleMain').innerHTML=calMonthNames[m]+' <span>'+y+'</span>';var header=document.getElementById('calMonthHeader');var daysHtml='';for(var i=0;i<calDayNames.length;i++){daysHtml=daysHtml+'<div class="cal-month-day-name">'+calDayNames[i]+'</div>'}header.innerHTML=daysHtml;var firstDay=new Date(y,m,1);var startDay=firstDay.getDay();if(startDay===0)startDay=7;startDay=startDay-1;var daysInMonth=new Date(y,m+1,0).getDate();var prevDays=new Date(y,m,0).getDate();var grid=document.getElementById('calMonthGrid');var html='';for(var i=startDay-1;i>=0;i--){var date=new Date(y,m-1,prevDays-i);html=html+calRenderMonthDay(date,true)}for(var d=1;d<=daysInMonth;d++){var date=new Date(y,m,d);html=html+calRenderMonthDay(date,false)}var total=startDay+daysInMonth;for(var d=1;d<=42-total;d++){var date=new Date(y,m+1,d);html=html+calRenderMonthDay(date,true)}grid.innerHTML=html}
+function calRenderMonthDay(date,isOther){var key=calFormatDate(date);var today=new Date();var isToday=key===calFormatDate(today);var h=calShowHolidays?getHolidayInfo(date):null;var dayEvents=calEventsOn(key);var cls='cal-month-day'+(isOther?' other':'')+(isToday?' today':'');if(h){cls=cls+' holiday'+(h.official?' official':'')}var evsHtml='';dayEvents.slice(0,3).forEach(function(ev){evsHtml=evsHtml+'<div class="cal-month-ev '+ev.type+'" onclick="event.stopPropagation();calShowEventDetail(\''+ev.id+'\')" title="'+escAttr(ev.title)+'">'+calTypeIcons[ev.type]+' '+esc(ev.title)+'</div>'});if(dayEvents.length>3){evsHtml=evsHtml+'<div class="cal-month-ev" style="font-size:9px;color:var(--text2)">'+(dayEvents.length-3)+' ещё</div>'}var extra='';var lun='';if(!isOther){lun=getLunarInfo(date);if(lun.desc){lun='<span class="cal-lunar" title="'+lun.desc+'" style="cursor:help">'+lun.icon+'</span>'}}if(h){extra='<i class="fas fa-star cal-hol-ic official-ic"></i>'}return'<div class="'+cls+'" onclick="calSelectDay(\''+key+'\')"><div class="cal-month-num">'+date.getDate()+extra+lun+'</div><div class="cal-month-evs">'+evsHtml+'</div></div>'}
+function calSelectDay(ds){calSelectedDate=ds;calViewDate=new Date(ds+'T00:00:00');calRenderMini();calSwitchView('day')}
+function calRenderWeekView(){const mon=calGetMonday(calViewDate);const wkEnd=new Date(mon);wkEnd.setDate(wkEnd.getDate()+6);document.getElementById('calTitleMain').innerHTML=(mon.getMonth()===wkEnd.getMonth()?calMonthNames[mon.getMonth()]:calMonthNames[mon.getMonth()]+' – '+calMonthNames[wkEnd.getMonth()])+' <span>'+wkEnd.getFullYear()+'</span>';const grid=document.getElementById('calWeekGrid');let html='';const weekDates=[];for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(d.getDate()+i);weekDates.push(d);}
+html+='<div class="cal-col-time"><div class="cal-day-head"></div></div>';
+weekDates.forEach(d=>{const key=calFormatDate(d);const isToday=key===calFormatDate(new Date());const h=calShowHolidays?getHolidayInfo(d):null;const holidayClass=h?' holiday'+(h.official?' official':''):'';html+=`<div class="cal-col-day"><div class="cal-day-head${isToday?' is-today':''}${holidayClass}" onclick="calSelectDay('${key}')"><div class="cal-day-head-name">${calDayNames[d.getDay()===0?6:d.getDay()-1]}</div><div class="cal-day-head-num">${d.getDate()}</div>${h?'<i class="fas fa-star cal-hol-ic'+(h.official?' official-ic':'')+'"></i> '+h.name:''}</div></div></div>`});
+html+='<div class="cal-all-day-row"><div class="cal-all-day-spacer"></div>';
+weekDates.forEach(d=>{const key=calFormatDate(d);const evs=calEventsOn(key).filter(e=>!e.time);const cellHtml=evs.map(ev=>`<div class="cal-all-day-tag ${ev.type}" onclick="calShowEventDetail('${ev.id}')">${calTypeIcons[ev.type]} ${esc(ev.title)}</div>`).join('');html+=`<div class="cal-all-day-cell">${cellHtml}</div>`});html+='</div>';
+for(let h=6;h<=22;h++){html+=`<div class="cal-col-time"><div class="cal-time-slot"><div class="cal-time-label">${h}:00</div></div></div>`;for(let i=0;i<7;i++){const key=calFormatDate(weekDates[i]);const evs=calEventsOn(key).filter(e=>e.time&&parseInt(e.time.split(':')[0])===h);html+=`<div class="cal-col-day"><div class="cal-time-slot"><div class="cal-day-cell" onclick="calAddEventAt('${key}','${h}:00')">`;evs.forEach(ev=>{html+=`<div class="cal-ev-block ${ev.type}" onclick="event.stopPropagation();calShowEventDetail('${ev.id}')" title="${escAttr(ev.title)}">${calTypeIcons[ev.type]} ${esc(ev.title)}${ev.time?'<div class="cal-event-time-label">'+ev.time+'</div>':''}</div>`});html+=`</div></div></div>`}}grid.innerHTML=html}
+function calRenderDayView(){var key=calSelectedDate||calFormatDate(new Date());var d=new Date(key+'T00:00:00');document.getElementById('calTitleMain').innerHTML=calMonthNames[d.getMonth()]+' <span>'+d.getFullYear()+'</span>';var h=calShowHolidays?getHolidayInfo(d):null;var lunar=getLunarInfo(d);var title=d.toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long'});title=title+' <span style="font-size:12px;margin-left:8px">'+lunar.icon+'</span>';if(h){title=title+' <span class="cal-day-hol'+(h.official?' cal-day-hol-official':'')+'"><i class="fas fa-star cal-hol-ic'+(h.official?' official-ic':'')+'"></i> '+h.name+'</span>'}document.getElementById('calDayTitle').innerHTML=title;var evs=calEventsOn(key);var list=document.getElementById('calDayEventsList');if(evs.length===0){list.innerHTML='<div class="cal-empty-state"><div class="cal-empty-icon"><i class="fas fa-calendar-days"></i></div><div>Нет событий на этот день</div></div>';return}var html='';evs.forEach(function(ev){html=html+'<div class="cal-day-ev-item '+ev.type+'" onclick="calShowEventDetail(\''+ev.id+'\')">';html=html+'<div class="cal-day-ev-time">'+(ev.time||'Весь день')+'</div>';html=html+'<div class="cal-day-ev-info"><div class="cal-day-ev-name">'+(calTypeIcons[ev.type]||'')+' '+esc(ev.title)+(ev.repeat&&ev.repeat!=='none'?' <span class="cal-event-repeat"><i class="fas fa-arrows-rotate"></i> '+calRepeatLabel(ev.repeat)+'</span>':'')+'</div>'+(ev.description?'<div class="cal-day-ev-desc">'+esc(ev.description)+'</div>':'')+'</div>';html=html+'<button onclick="event.stopPropagation();calDeleteEvent(\''+ev.id+'\')" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:14px"><i class="fas fa-xmark"></i></button></div>'});list.innerHTML=html}
+function calGetMonday(d){const m=new Date(d);m.setDate(m.getDate()-((m.getDay()+6)%7));return m}
+function calFormatDate(d){return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+
+// ── Серверные события ────────────────────────────────────────────────────
+// calendarEvents — «сырые» записи с сервера (серии повторений не развёрнуты).
+// calEventsOn(date) разворачивает повтор на конкретный день; сервер — источник
+// истины, localStorage остаётся только как офлайн-кэш и источник миграции.
+async function calApi(path,opts){
+  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));
+  let d={};try{d=await r.json()}catch(e){}
+  if(!r.ok||d.ok===false)throw new Error(d.error||('HTTP '+r.status));
+  return d;
+}
+async function calMigrateLegacy(){
+  let legacy=[];try{legacy=JSON.parse(localStorage.getItem('cal_events')||'[]')}catch(e){}
+  if(!Array.isArray(legacy)||!legacy.length)return false;
+  // Импорт идемпотентен по id на сервере, поэтому повторный вызов после
+  // переключения профиля безопасен: чужие уже сохранённые id пропускаются.
+  await calApi('/api/calendar/import',{method:'POST',body:JSON.stringify({events:legacy})});
+  return true;
+}
+async function calLoadEvents(){
+  if(calLoadPromise)return calLoadPromise;
+  calLoadPromise=(async()=>{
+    try{
+      let d=await calApi('/api/calendar/events');
+      if(!d.legacy_imported&&await calMigrateLegacy())d=await calApi('/api/calendar/events');
+      calendarEvents=Array.isArray(d.events)?d.events:[];
+      calLoaded=true;
+      try{localStorage.setItem('cal_events',JSON.stringify(calendarEvents))}catch(e){}
+      const sync=document.getElementById('calSyncState');
+      if(sync){sync.classList.remove('offline');const t=document.getElementById('calSyncText');if(t)t.textContent='Сохранено на сервере'}
+    }catch(e){
+      console.warn('Календарь: сервер недоступен, показываю локальный кэш',e);
+      try{calendarEvents=JSON.parse(localStorage.getItem('cal_events')||'[]')}catch(_){calendarEvents=[]}
+      calLoaded=false;
+      const sync=document.getElementById('calSyncState');
+      if(sync){sync.classList.add('offline');const t=document.getElementById('calSyncText');if(t)t.textContent='Локальный кэш · нет связи'}
+    }finally{
+      calLoadPromise=null;
+      calRenderAll();
+      if(document.getElementById('notificationsPanel')?.classList.contains('show'))renderNotifications();
+    }
+  })();
+  return calLoadPromise;
+}
+function calExpandEvent(ev,key){
+  if(!ev||!ev.date)return null;
+  if(!ev.repeat||ev.repeat==='none')return ev.date===key?ev:null;
+  if(key<ev.date)return null;
+  if(ev.repeat_until&&key>ev.repeat_until)return null;
+  const start=new Date(ev.date+'T00:00:00'),d=new Date(key+'T00:00:00');
+  if(isNaN(start)||isNaN(d))return null;
+  const days=Math.round((d-start)/86400000);
+  let ok=false;
+  if(ev.repeat==='daily')ok=true;
+  else if(ev.repeat==='weekly')ok=days%7===0;
+  else if(ev.repeat==='monthly')ok=d.getDate()===start.getDate();
+  else if(ev.repeat==='yearly')ok=d.getMonth()===start.getMonth()&&d.getDate()===start.getDate();
+  if(!ok)return null;
+  return Object.assign({},ev,{date:key,occurrence_date:key,series_id:ev.id,is_recurring:true});
+}
+function calEventsOn(key,opts){
+  opts=opts||{};
+  const q=(calSearchQuery||'').trim().toLowerCase();
+  const out=[];
+  calendarEvents.forEach(function(ev){
+    if(!opts.ignoreCategories&&calCategories&&calCategories[ev.type]===false)return;
+    if(!opts.ignoreSearch&&q){
+      const hay=((ev.title||'')+' '+(ev.description||'')).toLowerCase();
+      if(hay.indexOf(q)===-1)return;
+    }
+    const o=calExpandEvent(ev,key);
+    if(o)out.push(o);
+  });
+  out.sort(function(a,b){return(a.time||'00:00').localeCompare(b.time||'00:00')});
+  return out;
+}
+function calRepeatLabel(r){return{daily:'каждый день',weekly:'каждую неделю',monthly:'каждый месяц',yearly:'каждый год'}[r]||''}
+function calSyncRepeatUntil(){
+  const s=document.getElementById('evtRepeat'),g=document.getElementById('evtRepeatUntilGroup');
+  if(g)g.style.display=(s&&s.value!=='none')?'':'none';
+}
+function calPrepareForm(ev){
+  calEditingId=ev?ev.id:null;
+  document.getElementById('calModalTitle').innerHTML=ev?'<i class="fas fa-pen"></i> Редактировать событие':'<i class="fas fa-calendar-plus"></i> Новое событие';
+  document.getElementById('evtTitle').value=ev?(ev.title||''):'';
+  document.getElementById('evtDate').value=ev?ev.date:(calSelectedDate||calFormatDate(new Date()));
+  document.getElementById('evtTime').value=(ev&&!ev.all_day)?(ev.time||''):'';
+  document.getElementById('evtDesc').value=ev?(ev.description||''):'';
+  document.getElementById('evtRepeat').value=ev?(ev.repeat||'none'):'none';
+  document.getElementById('evtRepeatUntil').value=ev?(ev.repeat_until||''):'';
+  window.calSelectedType=(ev&&ev.type)||'tasks';
+  document.getElementById('evtColorPicker').value=(ev&&ev.color)||'#10b981';
+  document.querySelectorAll('.cal-type-option').forEach(function(o){o.classList.toggle('selected',o.dataset.type===window.calSelectedType)});
+  document.querySelectorAll('.cal-color-preset').forEach(function(o){o.classList.remove('selected')});
+  calSyncRepeatUntil();
+  const btn=document.getElementById('calSaveEventBtn');
+  if(btn)btn.innerHTML='<i class="fas fa-check"></i> '+(ev?'Сохранить':'Добавить');
+}
+function calToggleCat(cat){calCategories[cat]=!calCategories[cat];const order=['tasks','reminders','shopping','notes'];const el=document.querySelectorAll('.cal-cat-item')[order.indexOf(cat)];if(el)el.classList.toggle('off',!calCategories[cat]);calRenderAll()}
+function calFilter(){calSearchQuery=document.getElementById('calSearch').value.toLowerCase();calRenderAll()}
+function calAddEventAt(date,time){calSelectedDate=date;calPrepareForm(null);document.getElementById('evtDate').value=date;document.getElementById('evtTime').value=time||'';document.getElementById('calEventModal').classList.add('show');setTimeout(()=>document.getElementById('evtTitle').focus(),100)}
+function calAddEventForDay(){const key=calSelectedDate||calFormatDate(new Date());calPrepareForm(null);document.getElementById('evtDate').value=key;document.getElementById('calEventModal').classList.add('show');setTimeout(()=>document.getElementById('evtTitle').focus(),100)}
+function calOpenNewEvent(){calAddEventForDay()}
+
+/* Быстрое добавление: «завтра 15:00 Позвонить маме» → событие на сервере.
+   Понимает сегодня/завтра/послезавтра, дд.мм[.гггг], пн…вс и время HH:MM;
+   остаток строки становится названием. */
+function calQuickAddKey(e){if(e.key==='Enter'){e.preventDefault();calQuickAdd()}}
+function calQuickAddParse(raw){
+  let text=' '+String(raw||'').replace(/\s+/g,' ').trim()+' ';
+  const now=new Date();
+  const cut=function(re){text=text.replace(re,' ')};
+  let date='',time='',m;
+  m=text.match(/(?:^|\s)(?:в\s*)?(\d{1,2})[:.](\d{2})(?=\s)/i);
+  if(m&&+m[1]<24&&+m[2]<60){time=String(+m[1]).padStart(2,'0')+':'+m[2];cut(m[0]);}
+  else{
+    m=text.match(/(?:^|\s)в\s+(\d{1,2})(?=\s)/i);
+    if(m&&+m[1]<24){time=String(+m[1]).padStart(2,'0')+':00';cut(m[0]);}
+  }
+  const rel=[['послезавтра',2],['завтра',1],['сегодня',0]];
+  for(let i=0;i<rel.length&&!date;i++){
+    const mm=text.match(new RegExp('(?:^|\\s)'+rel[i][0]+'(?=\\s)','i'));
+    if(mm){const d=new Date(now);d.setDate(d.getDate()+rel[i][1]);date=calFormatDate(d);cut(mm[0]);}
+  }
+  if(!date){
+    m=text.match(/(?:^|\s)(\d{1,2})\.(\d{1,2})(?:\.(\d{2}|\d{4}))?(?=\s)/);
+    if(m){
+      const y=m[3]?(m[3].length===2?2000+Number(m[3]):Number(m[3])):now.getFullYear();
+      const d=new Date(y,Number(m[2])-1,Number(m[1]));
+      if(d.getDate()===Number(m[1])&&d.getMonth()===Number(m[2])-1){date=calFormatDate(d);cut(m[0]);}
+    }
+  }
+  if(!date){
+    const wd={пн:1,вт:2,ср:3,чт:4,пт:5,сб:6,вс:7};
+    m=text.match(/(?:^|\s)(пн|вт|ср|чт|пт|сб|вс)(?=\s)/i);
+    if(m){
+      const target=wd[m[1].toLowerCase()], cur=now.getDay()||7;
+      let diff=target-cur;if(diff<=0)diff+=7;
+      const d=new Date(now);d.setDate(d.getDate()+diff);date=calFormatDate(d);cut(m[0]);
+    }
+  }
+  return {title:text.replace(/\s+/g,' ').trim(),date:date||calFormatDate(now),time:time};
+}
+async function calQuickAdd(){
+  const input=document.getElementById('calQuickAdd');
+  if(!input)return;
+  const raw=input.value.trim();
+  if(!raw)return;
+  const p=calQuickAddParse(raw);
+  if(!p.title){showToast('Добавьте название события');input.focus();return;}
+  const payload={title:p.title,date:p.date,time:p.time,color:'#10b981',type:'tasks',
+                 description:'',repeat:'none',repeat_until:'',all_day:!p.time};
+  try{
+    await calApi('/api/calendar/events',{method:'POST',body:JSON.stringify(payload)});
+    input.value='';
+    calSelectedDate=p.date;
+    await calLoadEvents();
+    showToast('Добавлено: '+p.title);
+  }catch(e){
+    InfinityDialogs.askAlert('Не удалось добавить событие: '+e.message);
+  }
+}
+
+/* Экспорт всех событий в один .ics (RFC 5545, локальное время). */
+function calExportIcs(){
+  if(!calendarEvents.length){showToast('Нет событий для экспорта');return;}
+  const pad=function(n){return String(n).padStart(2,'0')};
+  const dt=function(dateStr,timeStr){
+    const p=dateStr.split('-');
+    if(!timeStr)return p[0]+pad(p[1])+pad(p[2]);
+    const t=timeStr.split(':');
+    return p[0]+pad(p[1])+pad(p[2])+'T'+pad(t[0])+pad(t[1])+'00';
+  };
+  const escIcs=function(v){return String(v||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')};
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z';
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//InfinitySearch//Calendar//RU','CALSCALE:GREGORIAN'];
+  calendarEvents.forEach(function(ev){
+    if(!ev||!ev.date)return;
+    lines.push('BEGIN:VEVENT','UID:'+ev.id+'@infinitysearch','DTSTAMP:'+stamp);
+    if(ev.time){
+      const end=new Date(ev.date+'T'+ev.time+':00');
+      end.setHours(end.getHours()+1);
+      lines.push('DTSTART:'+dt(ev.date,ev.time),'DTEND:'+dt(calFormatDate(end),pad(end.getHours())+':'+pad(end.getMinutes())));
+    }else{
+      const end=new Date(ev.date+'T00:00:00');end.setDate(end.getDate()+1);
+      lines.push('DTSTART;VALUE=DATE:'+dt(ev.date,''),'DTEND;VALUE=DATE:'+dt(calFormatDate(end),''));
+    }
+    lines.push('SUMMARY:'+escIcs(ev.title));
+    if(ev.description)lines.push('DESCRIPTION:'+escIcs(ev.description));
+    if(ev.repeat&&ev.repeat!=='none'){
+      const freq={daily:'DAILY',weekly:'WEEKLY',monthly:'MONTHLY',yearly:'YEARLY'}[ev.repeat];
+      if(freq)lines.push('RRULE:FREQ='+freq+(ev.repeat_until?';UNTIL='+dt(ev.repeat_until,'')+'T235959Z':''));
+    }
+    lines.push('END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  const blob=new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='calendar.ics';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},5000);
+  showToast('Экспортировано событий: '+calendarEvents.length);
+}
+async function calSaveEvent(){
+  const date=document.getElementById('evtDate').value;
+  const title=document.getElementById('evtTitle').value.trim();
+  const time=document.getElementById('evtTime').value;
+  const color=document.getElementById('evtColorPicker').value;
+  const desc=document.getElementById('evtDesc')?.value||'';
+  const type=window.calSelectedType||'tasks';
+  const repeat=document.getElementById('evtRepeat').value||'none';
+  const repeat_until=repeat!=='none'?(document.getElementById('evtRepeatUntil').value||''):'';
+  if(!title){InfinityDialogs.askAlert('Введите название');return}
+  if(!date){InfinityDialogs.askAlert('Выберите дату');return}
+  if(repeat_until&&repeat_until<date){InfinityDialogs.askAlert('Дата окончания повтора раньше даты события');return}
+  const payload={title,date,time,color,type,description:desc,repeat,repeat_until,all_day:!time};
+  const btn=document.getElementById('calSaveEventBtn');
+  if(btn)btn.disabled=true;
+  try{
+    if(calEditingId)await calApi('/api/calendar/events/'+encodeURIComponent(calEditingId),{method:'PATCH',body:JSON.stringify(payload)});
+    else await calApi('/api/calendar/events',{method:'POST',body:JSON.stringify(payload)});
+    calSelectedDate=date;
+    calEditingId=null;
+    document.getElementById('calEventModal').classList.remove('show');
+    await calLoadEvents();
+  }catch(e){
+    InfinityDialogs.askAlert('Не удалось сохранить событие: '+e.message);
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+}
+
+function calSelectType(el){document.querySelectorAll('.cal-type-option').forEach(o=>o.classList.remove('selected'));el.classList.add('selected');window.calSelectedType=el.dataset.type;const colors={tasks:'#10b981',reminders:'#f59e0b',shopping:'#ef4444',notes:'#8b5cf6'};document.getElementById('evtColorPicker').value=colors[el.dataset.type]||'#10b981'}
+
+function calSetColor(color,el){if(!el)return;document.getElementById('evtColorPicker').value=color;document.querySelectorAll('.cal-color-preset').forEach(o=>o.classList.remove('selected'));el.classList.add('selected')}
+async function calDeleteEvent(id){
+  if(!(await InfinityDialogs.askConfirm('Удалить событие?')))return;
+  calApi('/api/calendar/events/'+encodeURIComponent(id),{method:'DELETE'})
+    .then(function(){
+      if(window.calDetailEventId===id){document.getElementById('calDetailModal')?.classList.remove('show');window.calDetailEventId=null}
+      return calLoadEvents();
+    })
+    .catch(function(e){InfinityDialogs.askAlert('Не удалось удалить событие: '+e.message)});
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function calShowEventDetail(id){
+  const ev=calendarEvents.find(e=>e.id===id)||calEventsOn(calSelectedDate||calFormatDate(new Date()),{ignoreCategories:true,ignoreSearch:true}).find(e=>e.id===id);
+  if(!ev)return;
+  let el=document.getElementById('calDetailModal');
+  if(!el){
+    const modal=document.createElement('div');
+    modal.id='calDetailModal';modal.className='cal-detail-modal';
+    modal.innerHTML=`<div class="cal-detail-content">
+      <div class="cal-detail-type" id="calDetailType"></div>
+      <div class="cal-detail-title" id="calDetailTitle"></div>
+      <div class="cal-detail-date" id="calDetailDate"></div>
+      <div class="cal-detail-meta" id="calDetailMeta"></div>
+      <div class="cal-detail-desc" id="calDetailDesc"></div>
+      <label class="cal-detail-done" id="calDetailDoneWrap" style="display:none"><input type="checkbox" id="calDetailDone" onchange="calToggleDetailDone(this.checked)"> Выполнено</label>
+      <div class="cal-detail-actions">
+        <button onclick="calEditEvent(window.calDetailEventId)"><i class="fas fa-pen"></i> Изменить</button>
+        <button onclick="document.getElementById('calDetailModal').classList.remove('show')">Закрыть</button>
+        <button class="delete" onclick="calDeleteDetailEvent()">Удалить</button>
+      </div>
+    </div>`;
+    document.body.appendChild(modal);
+    el=modal;
+  }
+  const when=ev.occurrence_date||ev.date;
+  const d=new Date(when+'T00:00:00');
+  document.getElementById('calDetailType').className='cal-detail-type '+ev.type;
+  document.getElementById('calDetailType').innerHTML=calTypeIcons[ev.type]+' '+(ev.type==='tasks'?'Задание':ev.type==='reminders'?'Напоминание':ev.type==='shopping'?'Покупка':'Заметка');
+  document.getElementById('calDetailTitle').textContent=ev.title;
+  document.getElementById('calDetailDate').textContent=d.toLocaleDateString('ru',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+(ev.time?' в '+ev.time:' · весь день');
+  const chips=[];
+  if(ev.repeat&&ev.repeat!=='none')chips.push('<span class="cal-detail-chip"><i class="fas fa-arrows-rotate"></i> '+calRepeatLabel(ev.repeat)+(ev.repeat_until?' до '+ev.repeat_until:'')+'</span>');
+  if(ev.priority==='high')chips.push('<span class="cal-detail-chip"><i class="fas fa-flag"></i> Высокий приоритет</span>');
+  if(ev.type==='tasks')chips.push('<span class="cal-detail-chip">'+(ev.done?'<i class="fas fa-circle-check"></i> Выполнено':'<i class="fas fa-hourglass-half"></i> В работе')+'</span>');
+  document.getElementById('calDetailMeta').innerHTML=chips.join('');
+  document.getElementById('calDetailDesc').textContent=ev.description||'Нет описания';
+  const doneWrap=document.getElementById('calDetailDoneWrap');
+  doneWrap.style.display=ev.type==='tasks'?'flex':'none';
+  document.getElementById('calDetailDone').checked=!!ev.done;
+  window.calDetailEventId=ev.id;
+  el.classList.add('show');
+}
+function calEditEvent(id){
+  const ev=calendarEvents.find(e=>e.id===id);
+  if(!ev){InfinityDialogs.askAlert('Событие не найдено — обновите календарь');return}
+  document.getElementById('calDetailModal')?.classList.remove('show');
+  calPrepareForm(ev);
+  document.getElementById('calEventModal').classList.add('show');
+  setTimeout(()=>document.getElementById('evtTitle').focus(),100);
+}
+async function calToggleDetailDone(done){
+  const id=window.calDetailEventId;if(!id)return;
+  try{
+    await calApi('/api/calendar/events/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({done:!!done})});
+    await calLoadEvents();
+    if(window.calDetailEventId===id)calShowEventDetail(id);
+  }catch(e){InfinityDialogs.askAlert('Не удалось обновить задачу: '+e.message)}
+}
+async function calDeleteDetailEvent(){
+  const id=window.calDetailEventId;
+  if(!id||!(await InfinityDialogs.askConfirm('Удалить событие?')))return;
+  calApi('/api/calendar/events/'+encodeURIComponent(id),{method:'DELETE'})
+    .then(function(){
+      document.getElementById('calDetailModal')?.classList.remove('show');
+      window.calDetailEventId=null;
+      return calLoadEvents();
+    })
+    .catch(function(e){InfinityDialogs.askAlert('Не удалось удалить событие: '+e.message)});
+}
+function calRenderYearView(){const y=calViewDate.getFullYear();document.getElementById('calTitleMain').innerHTML=y+'<span> год</span>';const grid=document.getElementById('calYearView');let html='';for(let m=0;m<12;m++){const firstDay=new Date(y,m,1);const daysInMonth=new Date(y,m+1,0).getDate();const startDay=firstDay.getDay();const start=(startDay+6)%7;html+=`<div class="cal-year-month" onclick="calSelectYearMonth(${y},${m})"><div class="cal-year-month-title">${calMonthNames[m]}</div><div class="cal-year-days">`+('<div class="cal-year-day empty"></div>'.repeat(start));for(let d=1;d<=daysInMonth;d++){const dateStr=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;const today=new Date();const isToday=dateStr===calFormatDate(today);const hasEv=calEventsOn(dateStr).length>0;const holiday=calShowHolidays?getHolidayInfo(new Date(y,m,d)):null;html+=`<div class="cal-year-day${isToday?' today':''}${hasEv||holiday?' has-event':''}">${d}</div>`}html+='</div></div>'}grid.innerHTML=html}
+function calSelectYearMonth(y,m){calViewDate=new Date(y,m,1);calSwitchView('month')}
+
+// ── Запуск приложения ─────────────────────────────────────────────────
+// Тема берётся из общего конфига оболочки (initTheme в assets/common.js).
+document.addEventListener('DOMContentLoaded', function () {
+  if (typeof initTheme === 'function') { initTheme().catch(function(){}); }
+  calLoadEvents();
+});
+
+// Горячие клавиши эталонного календаря: не перехватывают ввод в полях.
+document.addEventListener('keydown', function (e) {
+  var t = e.target || {}, tag = (t.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || t.isContentEditable) return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  var k = e.key;
+  if (k === 'Escape') {
+    var m = document.getElementById('calEventModal');
+    if (m) m.classList.remove('show');
+    var d = document.getElementById('calDetailModal');
+    if (d) d.classList.remove('show');
+    return;
+  }
+  if (k === 'n' || k === 'N' || k === 'т' || k === 'Т') { e.preventDefault(); calOpenNewEvent(); }
+  else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') { e.preventDefault(); calGoToToday(); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); calNavigate(-1); }
+  else if (k === 'ArrowRight') { e.preventDefault(); calNavigate(1); }
+  else if (k === '1' || k === '2' || k === '3' || k === '4') {
+    e.preventDefault();
+    calSwitchView(['day', 'week', 'month', 'year'][Number(k) - 1]);
+  } else if (k === '/') {
+    e.preventDefault();
+    var s = document.getElementById('calSearch');
+    if (s) s.focus();
+  }
+});
+function showToast(msg, type){
+  type = type || 'info';
+  let c = document.getElementById('toastStack');
+  if(!c){
+    c = document.createElement('div');
+    c.id = 'toastStack';
+    c.style.cssText = 'position:fixed;top:84px;right:18px;left:auto;z-index:300000;display:flex;flex-direction:column;gap:10px;pointer-events:none;max-width:min(360px,calc(100vw - 36px))';
+    document.body.appendChild(c);
+  }
+  const bg = type === 'success' ? 'linear-gradient(135deg,#43a047,#1b5e20)'
+           : type === 'error'   ? 'linear-gradient(135deg,#e53935,#b71c1c)'
+           : 'linear-gradient(135deg,#3b82f6,#2563eb)';
+  const icon = type === 'success' ? 'fa-check-circle'
+             : type === 'error' ? 'fa-exclamation-circle'
+             : 'fa-info-circle';
+  const t = document.createElement('div');
+  t.style.cssText = 'display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:12px;' +
+    'color:#fff;font:600 13px/1.3 system-ui,Segoe UI,Roboto,sans-serif;background:' + bg + ';' +
+    'box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;transform:translateX(120%);' +
+    'transition:opacity .3s ease, transform .35s cubic-bezier(.22,1,.36,1);pointer-events:auto;max-width:100%';
+  t.innerHTML = '<i class="fas ' + icon + '" style="font-size:15px"></i><span>' + esc(msg) + '</span>';
+  c.appendChild(t);
+  void t.offsetWidth;
+  t.style.opacity = '1';
+  t.style.transform = 'translateX(0)';
+  setTimeout(function(){
+    t.style.opacity = '0';
+    t.style.transform = 'translateX(120%)';
+    setTimeout(function(){ if(t.parentNode) t.parentNode.removeChild(t); }, 400);
+  }, 2600);
+}
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

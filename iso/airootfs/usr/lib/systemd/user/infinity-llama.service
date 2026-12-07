@@ -1,0 +1,18 @@
+[Unit]
+Description=InfinityOS local llama.cpp server
+Documentation=https://github.com/ggml-org/llama.cpp
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/infinity-llama-server
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+# A fresh profile has no .gguf yet.  The helper exits cleanly in that case so
+# the unit stays inactive instead of entering a failed restart loop.
+SuccessExitStatus=0
+
+[Install]
+WantedBy=default.target

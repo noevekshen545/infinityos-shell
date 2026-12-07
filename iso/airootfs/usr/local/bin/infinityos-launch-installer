@@ -1,0 +1,41 @@
+#!/bin/sh
+# Запуск установщика из live-сеанса.
+# Отдельный скрипт нужен потому, что Hyprland разбирает строку exec_cmd по пробелам
+# и не передаёт последовательности вида "a && b"; поэтому здесь только exec.
+#
+# --autostart передаётся из hyprland.lua при старте сеанса. В этом режиме
+# пункт меню GRUB выбирает поведение через infinityos.autostart=...:
+#   live       — просто live-сеанс, установщик не открывать;
+#   installer  — открыть Calamares (поведение по умолчанию);
+#   diag       — открыть терминал с диагностикой оборудования.
+# Ручной запуск (SUPER+I) всегда открывает установщик.
+
+MODE="installer"
+
+if [ "${1:-}" = "--autostart" ]; then
+    for arg in $(cat /proc/cmdline); do
+        case "$arg" in
+            infinityos.autostart=*) MODE="${arg#infinityos.autostart=}" ;;
+        esac
+    done
+fi
+
+sleep 3
+infinityos-is-live || exit 0
+
+if [ "$MODE" = "live" ]; then
+    exit 0
+fi
+
+if [ "$MODE" = "diag" ]; then
+    command -v foot > /dev/null || exit 0
+    exec foot --app-id=infinityos-diagnostics -e /usr/local/bin/infinityos-diagnostics
+fi
+
+command -v calamares > /dev/null || exit 0
+# Локаль задаётся в окружении, а не через `env`: live-sudoers разрешает только
+# /usr/bin/calamares и не открывает произвольный запуск. LANG/LANGUAGE входят
+# в env_keep, поэтому sudo их сохраняет.
+export LANG=ru_RU.UTF-8
+export LANGUAGE=ru
+exec sudo calamares

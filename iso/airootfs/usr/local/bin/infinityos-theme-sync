@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""GTK-free theme sync for InfinityOS user services.
+
+Writes GTK/Qt/XSETTINGS/portal settings through shell.system without loading
+GTK or WebKit.  Safe to run at login and after resume; it is idempotent.
+"""
+from __future__ import annotations
+
+import sys
+
+sys.path.insert(0, "/usr/lib/infinityos")
+
+
+def main() -> int:
+    try:
+        from shell import system
+    except Exception as exc:  # pragma: no cover - startup diagnostics only
+        print("infinityos-theme-sync: cannot import shell.system: %s" % exc,
+              file=sys.stderr)
+        return 1
+    sync = getattr(system, "sync_theme", None)
+    if sync is None:
+        sync = getattr(system, "sync_hypr_theme", None)
+    if sync is None:
+        print("infinityos-theme-sync: shell.system has no theme sync function",
+              file=sys.stderr)
+        return 1
+    try:
+        sync()
+    except Exception as exc:  # pragma: no cover - startup diagnostics only
+        print("infinityos-theme-sync: %s" % exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,111 @@
+#!/bin/sh
+# Регистрирует MIME-типы Infinity OS и ассоциации файлов для текущего пользователя.
+# Запускается при входе; повторно ничего не перезаписывает.
+set -eu
+
+MIME_DB=/usr/share/mime
+
+# Пакет shared-mime-info обновляет базу при установке пакетов, но файл
+# /usr/share/mime/packages/infinityos.xml кладётся в образ уже после pacman.
+if [ -d "$MIME_DB" ] && { ! grep -qs 'text/win-bat' "$MIME_DB/globs2" || [ "$MIME_DB/packages/infinityos-windows.xml" -nt "$MIME_DB/globs2" ]; }; then
+    if [ "$(id -u)" -eq 0 ]; then
+        update-mime-database "$MIME_DB" >/dev/null 2>&1 || true
+    else
+        sudo -n update-mime-database "$MIME_DB" >/dev/null 2>&1 || true
+    fi
+fi
+
+USER_MIME="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
+USER_APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+# build30: Falkon удалён, браузер по умолчанию — Zen. У пользователей, которые
+# уже входили в систему, в ~/.config/mimeapps.list остались строки с
+# infinity-falkon.desktop. Правки в /etc/xdg/mimeapps.list их не перекрывают,
+# поэтому миграция нужна отдельно и независимо от блока ниже.
+if [ -f "$USER_MIME" ] && grep -qs 'infinity-falkon\.desktop' "$USER_MIME"; then
+    sed -i 's/infinity-falkon\.desktop/zen.desktop/g' "$USER_MIME" 2>/dev/null || true
+fi
+
+# Launcher migration: user copies of app .desktop files may still invoke the
+# old GTK shell. Rewrite only the Exec= line in the user's own directory;
+# system files stay untouched. Running this again is a no-op.
+if [ -d "$USER_APPS" ]; then
+    for f in "$USER_APPS"/*.desktop; do
+        [ -f "$f" ] || continue
+        grep -Eqs '^Exec=infinity-shell( |$)' "$f" || continue
+        sed -i -e 's|^Exec=infinity-shell |Exec=infinity-open |' \
+               -e 's|^Exec=infinity-shell$|Exec=infinity-open|' \
+               "$f" 2>/dev/null || true
+    done
+fi
+
+if [ -d "$(dirname "$USER_MIME")" ]; then
+    # Each association is repaired on its own: an older release may have set
+    # books (or media) already, and a shared guard used to skip the rest.
+    if ! grep -qs 'infinity-books-open\.desktop' "$USER_MIME"; then
+        for type in \
+            application/epub+zip application/x-fictionbook+xml application/pdf \
+            application/x-mobipocket-ebook application/vnd.amazon.ebook \
+            image/vnd.djvu application/x-cbz
+        do
+            xdg-mime default infinity-books-open.desktop "$type" 2>/dev/null || true
+        done
+    fi
+    if ! grep -qs 'infinity-media-open\.desktop' "$USER_MIME"; then
+        for type in \
+            audio/mpeg audio/flac audio/ogg audio/opus audio/x-wav audio/mp4 \
+            video/mp4 video/x-matroska video/webm video/quicktime video/x-msvideo
+        do
+            xdg-mime default infinity-media-open.desktop "$type" 2>/dev/null || true
+        done
+    fi
+    if ! grep -qs 'infinity-photos\.desktop' "$USER_MIME"; then
+        for type in \
+            image/png image/jpeg image/webp image/gif image/svg+xml \
+            image/bmp image/tiff image/avif image/heic
+        do
+            xdg-mime default infinity-photos.desktop "$type" 2>/dev/null || true
+        done
+    fi
+    if ! grep -qs 'infinity-zim-open\.desktop' "$USER_MIME"; then
+        xdg-mime default infinity-zim-open.desktop application/x-infinity-zim 2>/dev/null || true
+    fi
+    # Windows-файлы по умолчанию открываются через PortProton.
+    if ! grep -qs 'infinity-windows-open\.desktop' "$USER_MIME"; then
+        for type in application/x-ms-dos-executable application/x-msdownload \
+                    application/x-ms-shortcut; do
+            xdg-mime default infinity-windows-open.desktop "$type" 2>/dev/null || true
+        done
+    fi
+    if ! grep -qs 'zen\.desktop' "$USER_MIME"; then
+        for type in \
+            text/html application/xhtml+xml \
+            x-scheme-handler/http x-scheme-handler/https x-scheme-handler/ftp
+        do
+            xdg-mime default zen.desktop "$type" 2>/dev/null || true
+        done
+    fi
+fi
+
+# Photos: give profiles created before infinity-photos the new default too.
+# Once the file mentions the viewer the loop is not repeated, so a later manual
+# choice by the user is not overwritten on every login.
+if [ -f "$USER_MIME" ] && ! grep -qs 'infinity-photos\.desktop' "$USER_MIME"; then
+    for type in \
+        image/png image/jpeg image/webp image/gif image/svg+xml \
+        image/bmp image/tiff image/avif image/heic
+    do
+        xdg-mime default infinity-photos.desktop "$type" 2>/dev/null || true
+    done
+fi
+
+# Windows files always route to the PortProton wrapper, including for users
+# whose books/media associations were set by an earlier release.
+for type in application/x-ms-dos-executable application/x-msdownload \
+            application/x-msi application/x-ms-shortcut \
+            application/x-ms-regedit text/win-bat; do
+    xdg-mime default infinity-windows-open.desktop "$type" 2>/dev/null || true
+done
+update-desktop-database "${XDG_DATA_HOME:-$HOME/.local/share}/applications" >/dev/null 2>&1 || true
+
+exit 0

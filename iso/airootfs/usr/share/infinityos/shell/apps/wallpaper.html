@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Обои — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; overflow: hidden;
+  }
+  .wrap { height: 100%; display: flex; flex-direction: column; }
+  .head {
+    display: flex; align-items: center; gap: 10px; padding: 16px 18px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .head .ico {
+    width: 34px; height: 34px; border-radius: 10px; display: flex;
+    align-items: center; justify-content: center; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+  }
+  .head .ico .i { width: 18px; height: 18px; }
+  .head h1 { font-size: 16px; margin: 0; letter-spacing: -.2px; }
+  .head p { margin: 3px 0 0; color: var(--text3); font-size: 10.5px; }
+  .head .close {
+    margin-left: auto; width: 30px; height: 30px; border-radius: 9px;
+    border: 1px solid var(--border); background: transparent; color: var(--text2);
+    cursor: pointer;
+  }
+  .head .close:hover { color: var(--red); border-color: var(--red); }
+  .folderbar {
+    display: flex; gap: 8px; padding: 12px 18px;
+    border-bottom: 1px solid var(--border); align-items: center;
+  }
+  .folderbar input {
+    flex: 1; min-width: 0; height: 34px; padding: 0 11px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--bg3); color: var(--text);
+    font: 11.5px 'Inter', system-ui, sans-serif; outline: none;
+  }
+  .folderbar input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-light); }
+  .btn {
+    height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--bg3); color: var(--text2); font: 600 11px 'Inter', system-ui, sans-serif;
+    cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); color: #fff; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 10px 18px;
+    align-items: center; border-bottom: 1px solid var(--border);
+  }
+  .ctl {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 10.5px; color: var(--text2); white-space: nowrap;
+  }
+  .ctl select, .ctl input[type=number], .ctl input[type=text] {
+    height: 30px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg3); color: var(--text); font: 11px 'Inter', system-ui, sans-serif;
+    padding: 0 8px; outline: none;
+  }
+  .ctl select:focus, .ctl input:focus { border-color: var(--accent); }
+  .ctl input[type=number] { width: 78px; }
+  .ctl input[type=checkbox] { accent-color: var(--accent); width: 14px; height: 14px; }
+  .ctl.grow { flex: 1 1 210px; min-width: 170px; }
+  .ctl.grow input { flex: 1; min-width: 0; }
+  .preview {
+    position: relative; margin: 10px 18px 0; height: 128px; flex: 0 0 128px;
+    border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
+    background: var(--bg3);
+  }
+  .pv-media {
+    position: absolute; inset: 0; background-position: center;
+    background-repeat: no-repeat; background-size: cover;
+  }
+  .pv-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pv-media .pv-html {
+    width: 100%; height: 100%; display: flex; align-items: center;
+    justify-content: center; gap: 8px; color: var(--text3); font-size: 12px;
+    background: repeating-linear-gradient(135deg, var(--bg3), var(--bg3) 12px,
+      var(--bg2) 12px, var(--bg2) 24px);
+  }
+  .pv-media .pv-html .i { width: 26px; height: 26px; }
+  .pv-info {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 11px 7px;
+    background: linear-gradient(180deg, transparent, rgba(0,0,0,.74));
+    color: #fff; display: flex; align-items: baseline; gap: 8px;
+    pointer-events: none;
+  }
+  .pv-info b {
+    flex: 1; min-width: 0; font-size: 11px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .pv-info span { font-size: 9px; opacity: .85; flex: 0 0 auto; }
+  .hint {
+    padding: 8px 18px; color: var(--text3); font-size: 10.5px; line-height: 1.45;
+  }
+  .grid {
+    flex: 1; overflow-y: auto; padding: 2px 18px 18px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 12px; align-content: start;
+  }
+  .wall {
+    position: relative; border-radius: 12px; overflow: hidden; cursor: pointer;
+    border: 2px solid transparent; background: var(--bg3); aspect-ratio: 16 / 10;
+    padding: 0; transition: border-color .15s, transform .15s;
+  }
+  .wall:hover { border-color: var(--border2); transform: translateY(-1px); }
+  .wall.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-light); }
+  .wall img, .wall video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .wall .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text3); }
+  .wall .ph .i { width: 30px; height: 30px; }
+  .wall video { position: relative; z-index: 1; }
+  .wall .badge, .wall .name { z-index: 2; }
+  .wall .badge {
+    position: absolute; top: 7px; left: 7px; padding: 1px 7px;
+    border-radius: 999px; font-size: 8.5px; font-weight: 700;
+    letter-spacing: .03em; text-transform: uppercase; color: #fff;
+    background: rgba(20, 20, 30, .62); backdrop-filter: blur(6px);
+  }
+  .wall .name {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 7px;
+    background: linear-gradient(180deg, transparent, rgba(0,0,0,.72));
+    color: #fff; font-size: 9.5px; text-align: left; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .empty {
+    grid-column: 1 / -1; padding: 40px 10px; text-align: center;
+    color: var(--text3); font-size: 12px;
+  }
+</style>
+<script src="/static/js/i18n.js"></script>
+<link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <span class="ico" id="headIco"></span>
+    <div><h1>Обои рабочего стола</h1><p>Картинки, видео и HTML · режимы · слайд-шоу</p></div>
+    <button class="close" id="closeBtn" title="Закрыть">✕</button>
+  </div>
+  <div class="folderbar">
+    <input id="folder" placeholder="~/Pictures/Wallpapers" spellcheck="false">
+    <button class="btn" id="saveFolder">Применить папку</button>
+    <button class="btn" id="refresh">Обновить</button>
+    <button class="btn primary" id="pickMedia">Видео или HTML…</button>
+  </div>
+  <div class="controls">
+    <label class="ctl">Режим <select id="mode"></select></label>
+    <label class="ctl"><input type="checkbox" id="showEnabled"> Слайд-шоу</label>
+    <label class="ctl">Интервал, с <input type="number" id="showInterval" min="5" max="86400" step="5" value="300"></label>
+    <label class="ctl">Переход <select id="showTransition"></select></label>
+    <label class="ctl"><input type="checkbox" id="showShuffle"> Перемешать</label>
+    <label class="ctl grow">Папка слайд-шоу <input type="text" id="showFolder" placeholder="как папка обоев" spellcheck="false"></label>
+  </div>
+  <div class="preview" id="preview">
+    <div class="pv-media" id="pvMedia"></div>
+    <div class="pv-info"><b id="pvName">—</b><span id="pvKind"></span></div>
+  </div>
+  <div class="hint">Поддерживаются PNG, JPG, WEBP, AVIF, MP4, WEBM, MKV и HTML. Фон показывается в режиме рабочего стола; для HTML относительные CSS/JS/картинки можно класть рядом с файлом.</div>
+  <div class="grid" id="grid"><div class="empty">Загрузка…</div></div>
+</div>
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+(function () {
+  'use strict';
+  const grid = document.getElementById('grid');
+  const folder = document.getElementById('folder');
+  const modeEl = document.getElementById('mode');
+  const showEnabled = document.getElementById('showEnabled');
+  const showInterval = document.getElementById('showInterval');
+  const showTransition = document.getElementById('showTransition');
+  const showShuffle = document.getElementById('showShuffle');
+  const showFolder = document.getElementById('showFolder');
+  const pvMedia = document.getElementById('pvMedia');
+  const pvName = document.getElementById('pvName');
+  const pvKind = document.getElementById('pvKind');
+  const MODES = [
+    ['fill', 'Заполнить экран'], ['fit', 'Вписать целиком'],
+    ['stretch', 'Растянуть'], ['center', 'По центру'],
+    ['repeat', 'Мозаикой'], ['repeat-x', 'Мозаикой по горизонтали'],
+    ['repeat-y', 'Мозаикой по вертикали']
+  ];
+  const TRANSITIONS = [
+    ['fade', 'Плавно'], ['slide', 'Сдвиг'],
+    ['zoom', 'Приближение'], ['dissolve', 'Растворение']
+  ];
+  const KIND_LABEL = { image: 'Изображение', video: 'Видео', html: 'HTML' };
+  const state = {
+    items: [], current: '', mode: 'fill', kind: 'image',
+    slideshow: { enabled: false, folder: '', interval: 300,
+                 transition: 'fade', transition_ms: 900, shuffle: false }
+  };
+
+  document.getElementById('headIco').innerHTML = ico('image');
+  document.getElementById('closeBtn').addEventListener('click', () => {
+    postJson('/api/window/action', { app: 'wallpaper', action: 'close' }).catch(() => {});
+  });
+
+  function kindOf(path) {
+    const ext = String(path || '').split('.').pop().toLowerCase();
+    if (['mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv'].indexOf(ext) !== -1) return 'video';
+    if (['html', 'htm'].indexOf(ext) !== -1) return 'html';
+    return 'image';
+  }
+  function baseName(path) {
+    return String(path || '').split(/[\\/]/).pop();
+  }
+  function fileUrl(path) {
+    return '/api/wallpaper/file?path=' + encodeURIComponent(path || '');
+  }
+  function applyMode(el, mode) {
+    const sizes = {
+      fill: 'cover', fit: 'contain', stretch: '100% 100%',
+      center: 'auto', repeat: 'auto', 'repeat-x': 'auto', 'repeat-y': 'auto'
+    };
+    const repeats = { repeat: 'repeat', 'repeat-x': 'repeat-x', 'repeat-y': 'repeat-y' };
+    el.style.backgroundSize = sizes[mode] || 'cover';
+    el.style.backgroundRepeat = repeats[mode] || 'no-repeat';
+    el.style.backgroundPosition = mode === 'repeat-x' ? 'center top'
+      : mode === 'repeat-y' ? 'left center' : 'center center';
+  }
+  function renderModeOptions() {
+    modeEl.innerHTML = MODES.map(([id, label]) =>
+      `<option value="${id}">${esc(label)}</option>`).join('');
+    modeEl.value = state.mode;
+  }
+  function renderTransitionOptions() {
+    showTransition.innerHTML = TRANSITIONS.map(([id, label]) =>
+      `<option value="${id}">${esc(label)}</option>`).join('');
+    showTransition.value = state.slideshow.transition || 'fade';
+  }
+  function updateModeAvailability() {
+    const isHtml = state.kind === 'html';
+    const isVideo = state.kind === 'video';
+    modeEl.disabled = isHtml;
+    Array.from(modeEl.options).forEach(opt => {
+      opt.disabled = isVideo &&
+        (opt.value === 'repeat' || opt.value === 'repeat-x' || opt.value === 'repeat-y');
+    });
+  }
+  function applyPreview() {
+    pvMedia.replaceChildren();
+    pvMedia.style.backgroundImage = '';
+    pvName.textContent = state.current ? baseName(state.current) : 'Фон не выбран';
+    pvKind.textContent = state.current ? (KIND_LABEL[state.kind] || '') : '';
+    if (!state.current) return;
+    if (state.kind === 'video') {
+      const v = document.createElement('video');
+      v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
+      v.src = fileUrl(state.current);
+      v.style.objectFit = state.mode === 'fit' ? 'contain'
+        : state.mode === 'stretch' ? 'fill'
+        : state.mode === 'center' ? 'none' : 'cover';
+      pvMedia.appendChild(v);
+      v.play().catch(() => {});
+    } else if (state.kind === 'html') {
+      const d = document.createElement('div');
+      d.className = 'pv-html';
+      d.innerHTML = ico('code') + '<span>HTML-фон</span>';
+      pvMedia.appendChild(d);
+    } else {
+      pvMedia.style.backgroundImage = `url("${fileUrl(state.current)}")`;
+      applyMode(pvMedia, state.mode);
+    }
+  }
+  function render() {
+    if (!state.items.length) {
+      grid.innerHTML = '<div class="empty">В этой папке нет фонов.<br>Положите PNG/JPG/WEBP/MP4/HTML или укажите другую папку.</div>';
+      return;
+    }
+    grid.innerHTML = state.items.map(item => {
+      const kind = item.kind || kindOf(item.path);
+      let thumb;
+      if (kind === 'video') {
+        thumb = `<span class="ph">${ico('film')}</span><video src="${esc(fileUrl(item.path))}" muted preload="metadata" playsinline></video>`;
+      } else if (kind === 'html') {
+        thumb = `<span class="ph">${ico('code')}</span>`;
+      } else {
+        thumb = `<img src="${esc(item.url || fileUrl(item.path))}" alt="" loading="lazy">`;
+      }
+      const badge = kind === 'video' ? '<span class="badge">Видео</span>'
+        : kind === 'html' ? '<span class="badge">HTML</span>' : '';
+      return `<button class="wall${item.path === state.current ? ' active' : ''}" data-path="${esc(item.path)}" data-kind="${kind}" title="${esc(item.path)}">${thumb}${badge}<span class="name">${esc(item.name || baseName(item.path))}</span></button>`;
+    }).join('');
+    grid.querySelectorAll('.wall').forEach(btn => {
+      btn.addEventListener('click', () => applyPath(btn.dataset.path, btn.dataset.kind));
+    });
+  }
+  async function applyPath(path, kind) {
+    try {
+      const res = await postJson('/api/wallpaper', { path, mode: state.mode });
+      if (!res || res.ok === false) throw new Error((res && res.error) || 'не удалось применить');
+      state.current = path;
+      state.kind = kind || kindOf(path);
+      if (state.kind !== 'image') {
+        state.slideshow.enabled = false;
+        showEnabled.checked = false;
+      }
+      if (!state.items.some(item => item.path === path)) {
+        state.items.unshift({ path, name: baseName(path), kind: state.kind, url: fileUrl(path) });
+      }
+      render();
+      updateModeAvailability();
+      applyPreview();
+      toast('Фон применён');
+    } catch (err) {
+      toast((err && err.message) || 'Не удалось применить фон');
+    }
+  }
+  function slideConfig() {
+    return {
+      enabled: !!showEnabled.checked,
+      folder: showFolder.value.trim(),
+      interval: Math.max(5, Math.min(86400, parseInt(showInterval.value, 10) || 300)),
+      transition: showTransition.value || 'fade',
+      transition_ms: 900,
+      shuffle: !!showShuffle.checked
+    };
+  }
+  async function saveSlideshow() {
+    state.slideshow = slideConfig();
+    try {
+      await postJson('/api/config', { appearance: { slideshow: state.slideshow } });
+      toast(state.slideshow.enabled ? 'Слайд-шоу включено' : 'Слайд-шоу выключено');
+    } catch (e) { toast('Не удалось сохранить слайд-шоу'); }
+  }
+  async function saveFolder() {
+    const value = folder.value.trim() || '~/Pictures/Wallpapers';
+    try {
+      await postJson('/api/config', { appearance: { wallpaper_folder: value } });
+      folder.value = value;
+      toast('Папка сохранена');
+      await loadWallpapers();
+    } catch (e) { toast('Не удалось сохранить папку'); }
+  }
+  async function pickMedia() {
+    try {
+      const res = await postJson('/api/wallpaper/pick?kind=media', {});
+      if (res && res.ok === false) throw new Error(res.error || 'выбор недоступен');
+      if (res && res.path) await applyPath(res.path, kindOf(res.path));
+    } catch (err) { toast((err && err.message) || 'Не удалось выбрать файл'); }
+  }
+  async function loadWallpapers() {
+    try {
+      const data = await api('/api/wallpapers');
+      state.items = (data && data.items) || [];
+      state.current = (data && data.current) || state.current;
+      state.mode = (data && data.mode) || 'fill';
+      state.kind = (data && data.kind) || kindOf(state.current);
+      state.slideshow = Object.assign({}, state.slideshow, (data && data.slideshow) || {});
+      if (state.current && !state.items.some(item => item.path === state.current)) {
+        state.items.unshift({ path: state.current, name: baseName(state.current),
+          kind: state.kind, url: fileUrl(state.current) });
+      }
+      renderModeOptions();
+      renderTransitionOptions();
+      showEnabled.checked = !!state.slideshow.enabled;
+      showInterval.value = state.slideshow.interval || 300;
+      showShuffle.checked = !!state.slideshow.shuffle;
+      showFolder.value = state.slideshow.folder || '';
+      render();
+      updateModeAvailability();
+      applyPreview();
+    } catch (e) {
+      grid.innerHTML = '<div class="empty">Не удалось загрузить список фонов</div>';
+    }
+  }
+
+  modeEl.addEventListener('change', async () => {
+    state.mode = modeEl.value;
+    applyPreview();
+    if (state.current && state.kind !== 'html') {
+      try { await postJson('/api/wallpaper', { path: state.current, mode: state.mode }); } catch (e) {}
+    }
+  });
+  [showEnabled, showTransition, showShuffle].forEach(el => el.addEventListener('change', saveSlideshow));
+  showInterval.addEventListener('change', saveSlideshow);
+  showFolder.addEventListener('change', saveSlideshow);
+  document.getElementById('saveFolder').addEventListener('click', saveFolder);
+  document.getElementById('refresh').addEventListener('click', loadWallpapers);
+  document.getElementById('pickMedia').addEventListener('click', pickMedia);
+  folder.addEventListener('keydown', e => { if (e.key === 'Enter') saveFolder(); });
+
+  loadConfig().then(cfg => {
+    try { applyThemeAndLook(cfg, (cfg && cfg.theme) || 'light'); } catch (e) { /* ignore */ }
+    folder.value = ((cfg && cfg.appearance && cfg.appearance.wallpaper_folder)
+      || '~/Pictures/Wallpapers');
+    loadWallpapers();
+  }).catch(loadWallpapers);
+})();
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+[Unit]
+Description=InfinityOS DRM flip-timeout watchdog
+After=systemd-udevd.service
+ConditionPathExists=/usr/local/bin/infinityos-display-guard
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/infinityos-display-guard
+RuntimeDirectory=infinityos
+RuntimeDirectoryMode=0755
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=scx_lavd sched_ext scheduler (Infinity OS experimental)
+Documentation=https://github.com/sched-ext/scx
+ConditionPathExists=/sys/kernel/sched_ext
+# sched-ext is experimental.  The Optimization Center starts and stops this
+# unit on request; it is not enabled in a normal live or installed session.
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/scx_lavd --autopilot
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

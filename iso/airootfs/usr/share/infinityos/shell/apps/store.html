@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Магазин приложений — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/apps/app.css">
+<style>
+  .store-body { flex: 1; overflow-y: auto; padding: 16px 20px 28px; min-height: 0; }
+  .hero {
+    position: relative; overflow: hidden; border: 1px solid var(--border);
+    background: linear-gradient(135deg,
+      color-mix(in srgb, var(--accent) 18%, transparent),
+      color-mix(in srgb, var(--accent) 7%, transparent) 55%, transparent);
+    border-radius: var(--radius-lg); padding: 18px 20px; margin-bottom: 14px;
+  }
+  .hero::after {
+    content: ''; position: absolute; right: -60px; top: -80px; width: 280px; height: 280px;
+    background: radial-gradient(circle, var(--accent-glow), transparent 65%); pointer-events: none;
+  }
+  .hero h1 { font-size: 21px; font-weight: 750; letter-spacing: -.3px; margin-bottom: 4px; }
+  .hero p { font-size: 12px; color: var(--text2); max-width: 620px; line-height: 1.6; }
+  .hero .metrics { display: flex; gap: 24px; margin-top: 14px; flex-wrap: wrap; }
+  .metric .v { font-size: 18px; font-weight: 750; }
+  .metric .l { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: .5px; }
+  .chips { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 14px; }
+  .chip {
+    border: 1px solid var(--border); background: var(--bg2); color: var(--text2);
+    border-radius: 999px; padding: 6px 13px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; transition: var(--tr);
+  }
+  .chip:hover { color: var(--text); border-color: var(--border2); }
+  .chip.active { background: var(--accent-light); color: var(--accent); border-color: transparent; }
+  .chip .n { font-size: 10px; opacity: .8; }
+  .toolbar { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar .grow { flex: 1; }
+  .searchbox { width: 290px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(258px, 1fr)); gap: 12px; }
+  .app-card {
+    position: relative; display: flex; flex-direction: column; min-height: 196px;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 14px; transition: var(--tr); overflow: hidden;
+  }
+  .app-card:hover { border-color: var(--border2); transform: translateY(-1px); box-shadow: var(--shadow); }
+  .app-card::before {
+    content: ''; position: absolute; inset: 0 0 auto 0; height: 3px;
+    background: linear-gradient(90deg, var(--card-accent, var(--accent)), transparent);
+    opacity: .85;
+  }
+  .app-head { display: flex; align-items: flex-start; gap: 11px; }
+  .app-ico {
+    width: 44px; height: 44px; border-radius: 13px; flex-shrink: 0; display: flex;
+    align-items: center; justify-content: center; overflow: hidden; font-size: 19px; font-weight: 800;
+    color: #fff; background: var(--card-accent, var(--accent));
+    box-shadow: 0 6px 16px -8px var(--card-accent, var(--accent));
+  }
+  .app-ico img { width: 100%; height: 100%; object-fit: contain; padding: 5px; }
+  .shots { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; margin: 6px 0 4px; }
+  .shots img { height: 150px; border-radius: 10px; border: 1px solid var(--border); cursor: zoom-in; flex: none; object-fit: cover; }
+  .shots img:hover { border-color: var(--accent); }
+  .shot-view { position: fixed; inset: 0; background: rgba(0,0,0,.82); display: none; align-items: center; justify-content: center; z-index: 300; padding: 24px; }
+  .shot-view.open { display: flex; }
+  .shot-view img { max-width: 92vw; max-height: 88vh; border-radius: 12px; box-shadow: 0 20px 70px rgba(0,0,0,.6); }
+  .app-title { min-width: 0; flex: 1; }
+  .app-title h3 { font-size: 14px; font-weight: 700; line-height: 1.25; display: flex; align-items: center; gap: 6px; }
+  .app-title .vendor { font-size: 10.5px; color: var(--text3); margin-top: 2px; }
+  .app-desc {
+    font-size: 11.5px; color: var(--text2); line-height: 1.55; margin: 11px 0 10px;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex: 1;
+  }
+  .app-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 11px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+    font-size: 10px; font-weight: 650; border: 1px solid var(--border); color: var(--text3); background: var(--bg3);
+  }
+  .badge.green { color: var(--green); border-color: var(--green); background: var(--green-light); }
+  .badge.blue { color: var(--accent); border-color: var(--accent); background: var(--accent-light); }
+  .badge.yellow { color: var(--yellow); border-color: var(--yellow); background: var(--yellow-light); }
+  .app-actions { display: flex; gap: 6px; margin-top: auto; }
+  .app-actions .btn { flex: 1; justify-content: center; font-size: 11.5px; padding: 7px 10px; }
+  .app-actions .icon-btn { flex: 0 0 auto; width: 32px; height: 32px; }
+  .empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    padding: 70px 20px; color: var(--text3); text-align: center;
+  }
+  .empty .big { font-size: 42px; opacity: .3; }
+  .empty h3 { color: var(--text2); font-size: 15px; }
+  .empty p { font-size: 12px; max-width: 460px; line-height: 1.6; }
+  .side-card {
+    border: 1px solid var(--border); background: var(--bg2); border-radius: var(--radius);
+    padding: 11px 12px; font-size: 10.8px; color: var(--text3); line-height: 1.65; margin-bottom: 9px;
+  }
+  .side-card b { color: var(--text2); }
+  .side-card code { font: 10px ui-monospace, "DejaVu Sans Mono", monospace; background: var(--bg3); padding: 1px 4px; border-radius: 4px; color: var(--text2); word-break: break-all; }
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,.58); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; z-index: 200; padding: 20px;
+  }
+  .modal-mask.open { display: flex; }
+  .modal-card {
+    width: min(640px, 94vw); background: var(--bg2); border: 1px solid var(--border2);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: 20px;
+    max-height: 92vh; display: flex; flex-direction: column;
+  }
+  .modal-head { display: flex; gap: 13px; align-items: flex-start; margin-bottom: 14px; }
+  .modal-head .app-ico { width: 56px; height: 56px; border-radius: 16px; }
+  .modal-head h2 { font-size: 19px; font-weight: 750; }
+  .modal-head .sub { font-size: 11.5px; color: var(--text3); margin-top: 3px; }
+  .modal-scroll { overflow-y: auto; min-height: 0; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 7px 12px; font-size: 11.8px; margin: 14px 0; }
+  .kv .k { color: var(--text3); }
+  .kv .v { color: var(--text2); word-break: break-word; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .warn {
+    background: var(--yellow-light); border: 1px solid var(--yellow); border-radius: var(--radius-sm);
+    padding: 9px 11px; font-size: 11.5px; color: var(--text); line-height: 1.5; margin-bottom: 10px;
+  }
+  .update-row {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); margin-bottom: 7px; background: var(--bg3);
+  }
+  .update-row .m { flex: 1; min-width: 0; }
+  .update-row .t { font-size: 12px; font-weight: 600; }
+  .update-row .s { font-size: 10.5px; color: var(--text3); margin-top: 2px; word-break: break-all; }
+  .spin { display: inline-block; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .mode-tabs { display: flex; gap: 4px; padding: 3px; background: var(--bg2);
+    border: 1px solid var(--border); border-radius: 10px; margin-bottom: 14px; width: fit-content; }
+  .mode-tabs .btn { border: 0; background: transparent; }
+  .mode-tabs .btn.active { background: var(--accent-light); color: var(--accent); }
+  .repo-panel { display: flex; flex-direction: column; gap: 12px; }
+  .repo-toolbar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .repo-toolbar .searchbox { flex: 1; min-width: 220px; }
+  .repo-tabs { display: flex; gap: 4px; padding: 3px; background: var(--bg2);
+    border: 1px solid var(--border); border-radius: 10px; }
+  .repo-tabs .btn { border: 0; background: transparent; }
+  .repo-tabs .btn.active { background: var(--accent-light); color: var(--accent); }
+  .pkg-list { display: flex; flex-direction: column; gap: 7px; }
+  .pkg-row { display: flex; align-items: center; gap: 12px; padding: 11px 13px;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+  .pkg-row:hover { border-color: var(--border2); }
+  .pkg-logo { width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid;
+    place-items: center; font-weight: 800; font-size: 14px; color: #fff;
+    background: linear-gradient(135deg, #1793d1, #0f6fa3); }
+  .pkg-logo.aur { background: linear-gradient(135deg, #f0a02a, #c97c0a); }
+  .pkg-main { flex: 1; min-width: 0; }
+  .pkg-name { font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .pkg-desc { font-size: 11px; color: var(--text3); margin-top: 3px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .pkg-meta { font-size: 10.5px; color: var(--text3); margin-top: 3px; }
+  .pkg-actions { display: flex; gap: 6px; flex: none; }
+  .job-box { border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--bg2); padding: 10px 12px; }
+  .job-head { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
+  .job-head .grow { flex: 1; }
+  .job-box pre { margin: 8px 0 0; max-height: 190px; overflow: auto; white-space: pre-wrap;
+    font: 10.5px ui-monospace, "DejaVu Sans Mono", monospace; color: var(--text3); }
+  .job-box.done { border-color: var(--green); }
+  .job-box.error { border-color: var(--red, #e5484d); }
+  .repo-note { font-size: 11px; color: var(--text3); line-height: 1.6; }
+  .repo-note code { font: 10.5px ui-monospace, "DejaVu Sans Mono", monospace;
+    background: var(--bg3); padding: 1px 4px; border-radius: 4px; }
+  .hidden { display: none !important; }
+  @media (max-width: 900px) {
+    .searchbox { width: 100%; }
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+<script src="/static/js/i18n.js"></script>
+<link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<header class="appbar">
+  <div class="brand">
+    <span class="mark">∞</span>
+    <div class="names"><span class="t">Магазин приложений</span><span class="s">Infinity OS · офлайн-каталог</span></div>
+  </div>
+  <div class="spacer"></div>
+  <span class="badge" id="netBadge"></span>
+  <button class="icon-btn" id="refreshBtn" title="Обновить каталог"></button>
+  <button class="icon-btn" id="themeBtn" title="Сменить тему"></button>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="section-label">Категории</div>
+    <div class="chips" id="categories" style="flex-direction:column;align-items:stretch"></div>
+    <div class="section-label">Обновления</div>
+    <div class="side-card" id="updatesInfo">Проверка локальных папок…</div>
+    <button class="btn" id="checkUpdates" style="width:100%;justify-content:center"></button>
+    <div class="section-label">О магазине</div>
+    <div class="side-card">
+      Все приложения уже в образе и работают без интернета. Обновления можно принести на флешке:
+      положите архив в <code>InfinityOS/Updates</code> и нажмите «Проверить обновления».
+    </div>
+  </aside>
+
+  <section class="content">
+    <div class="store-body">
+      <div class="mode-tabs" id="modeTabs">
+        <button class="btn active" data-mode="catalog">Приложения Infinity OS</button>
+        <button class="btn" data-mode="repo">Arch и AUR</button>
+      </div>
+      <div id="catalogView">
+      <div class="hero">
+        <h1>Приложения Infinity OS</h1>
+        <p>САПР, BIM, 3D, аудио и документы. Всё локально, без аккаунтов и сетевых профилей. Установка и обновления — из проверенных локальных архивов.</p>
+        <div class="metrics">
+          <div class="metric"><div class="v" id="mAll">0</div><div class="l">приложений</div></div>
+          <div class="metric"><div class="v" id="mInstalled">0</div><div class="l">установлено</div></div>
+          <div class="metric"><div class="v" id="mUpdates">0</div><div class="l">обновлений</div></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="tabs" style="display:flex;gap:4px;padding:3px;background:var(--bg2);border:1px solid var(--border);border-radius:10px">
+          <button class="btn tabbtn active" data-filter="all">Все</button>
+          <button class="btn tabbtn" data-filter="installed">Установленные</button>
+          <button class="btn tabbtn" data-filter="available">Доступные</button>
+          <button class="btn tabbtn" data-filter="updates">Обновления</button>
+        </div>
+        <span class="grow"></span>
+        <div class="searchbox"><span class="i" id="searchIcon"></span><input id="searchInput" placeholder="Поиск приложения"></div>
+      </div>
+
+      <div class="warn" id="noUpdates" style="display:none"></div>
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty" style="display:none">
+        <div class="big">∞</div>
+        <h3 id="emptyTitle">Ничего не найдено</h3>
+        <p id="emptyText">Измените запрос или категорию.</p>
+      </div>
+      </div><!-- /catalogView -->
+
+      <div id="repoView" class="repo-panel hidden">
+        <div class="warn" id="repoWarn" style="display:none"></div>
+        <div class="repo-toolbar">
+          <div class="repo-tabs" id="repoTabs">
+            <button class="btn active" data-rtab="arch">Arch</button>
+            <button class="btn" data-rtab="aur">AUR</button>
+            <button class="btn" data-rtab="installed">Установленные</button>
+          </div>
+          <div class="searchbox">
+            <span class="i" id="repoSearchIcon"></span>
+            <input id="repoSearch" placeholder="Имя пакета, например dolphin" autocomplete="off">
+          </div>
+          <button class="btn primary" id="repoSearchBtn">Найти</button>
+        </div>
+        <div class="repo-note" id="repoHint"></div>
+        <div class="job-box hidden" id="jobBox">
+          <div class="job-head"><span id="jobTitle"></span><span class="grow"></span>
+            <span id="jobStatus" class="badge"></span>
+            <button class="icon-btn" id="jobHide" title="Скрыть">✕</button></div>
+          <pre id="jobLog"></pre>
+        </div>
+        <div class="pkg-list" id="pkgList"></div>
+        <div class="empty" id="repoEmpty" style="display:none">
+          <div class="big">⌘</div>
+          <h3 id="repoEmptyTitle">Найдите пакет</h3>
+          <p id="repoEmptyText">Введите имя программы и нажмите «Найти». Установка идёт из официальных репозиториев Arch и AUR.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal-mask" id="detailModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="app-ico" id="detailIco"></div>
+      <div style="flex:1;min-width:0">
+        <h2 id="detailName"></h2>
+        <div class="sub" id="detailSub"></div>
+      </div>
+      <button class="icon-btn" id="detailClose" title="Закрыть">✕</button>
+    </div>
+    <div class="modal-scroll">
+      <div class="shots" id="detailShots"></div>
+      <p style="font-size:12.5px;color:var(--text2);line-height:1.65;white-space:pre-line" id="detailDesc"></p>
+      <div class="kv" id="detailKv"></div>
+      <div id="detailUpdateBox"></div>
+    </div>
+    <div class="modal-actions" id="detailActions"></div>
+  </div>
+</div>
+
+<div class="shot-view" id="shotView"><img id="shotImg" alt=""></div>
+
+<div class="modal-mask" id="updatesModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div class="app-ico" style="background:var(--accent)">↻</div>
+      <div style="flex:1"><h2>Обновления приложений</h2><div class="sub" id="updatesSub"></div></div>
+      <button class="icon-btn" id="updatesClose" title="Закрыть">✕</button>
+    </div>
+    <div class="modal-scroll" id="updatesList"></div>
+    <div class="modal-actions"><button class="btn" id="updatesClose2">Закрыть</button></div>
+  </div>
+</div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script src="/static/js/dialogs.js"></script>
+<script>
+(function () {
+  let state = { apps: [], updates: [], dirs: [], filter: 'all', category: 'all', query: '', busy: false };
+  const repo = { mode: 'catalog', tab: 'arch', query: '', results: [], busy: false,
+    jobId: '', jobTimer: 0, live: false, helper: '', pacman: true };
+
+  const CATEGORIES = [
+    ['all', 'Все приложения'],
+    ['cad', 'САПР'],
+    ['bim', 'BIM и генплан'],
+    ['3d', '3D и скульптинг'],
+    ['audio', 'Аудио'],
+    ['docs', 'Документы']
+  ];
+
+  $('#themeBtn').innerHTML = ico('palette');
+  $('#refreshBtn').innerHTML = ico('refresh');
+  $('#searchIcon').innerHTML = ico('search');
+  $('#repoSearchIcon').innerHTML = ico('search');
+  $('#checkUpdates').innerHTML = ico('refresh') + ' Проверить обновления';
+
+  function iconHtml(app, big) {
+    const fallback = '/api/icon?name=' + encodeURIComponent(app.id || app.name || 'app');
+    const src = app.icon || fallback;
+    // Если иконка есть — не рисуем поверх неё букву. Если иконки нет или
+    // ссылка битая, используем сгенерированную иконку, чтобы у каждого
+    // приложения в магазине был значок.
+    return '<img src="' + esc(src) + '" alt="" loading="lazy" ' +
+      "onerror=\"this.onerror=null;this.src='" + fallback + "'\">";
+  }
+
+  function appCard(app) {
+    const upd = updateFor(app.id);
+    const isFlatpak = app.kind === 'flatpak';
+    const status = !app.available
+      ? '<span class="badge yellow">нет сборки</span>'
+      : app.installed
+      ? (upd ? '<span class="badge yellow">обновление ' + esc(upd.version) + '</span>'
+             : '<span class="badge green">установлено</span>')
+      : (upd ? '<span class="badge yellow">доступно к установке</span>'
+             : '<span class="badge">не установлено</span>');
+    let primary;
+    if (!app.available) {
+      primary = '<button class="btn" disabled>Недоступно</button>';
+    } else if (isFlatpak) {
+      primary = app.installed
+        ? '<button class="btn primary" data-act="fp-open" data-id="' + esc(app.id) + '">Открыть</button>'
+        : '<button class="btn primary" data-act="fp-install" data-id="' + esc(app.id) +
+          '" data-fpid="' + esc(app.flatpak_id || '') + '">Установить</button>';
+    } else if (upd) {
+      primary = '<button class="btn primary" data-act="install" data-file="' + esc(upd.file) + '">' +
+        (app.installed ? 'Обновить' : 'Установить') + '</button>';
+    } else if (app.installed) {
+      primary = '<button class="btn primary" data-act="open" data-id="' + esc(app.id) + '">Открыть</button>';
+    } else {
+      primary = '<button class="btn" disabled>Нет в системе</button>';
+    }
+    const more = '<button class="icon-btn" data-act="detail" data-id="' + esc(app.id) + '" title="Подробнее">' + ico('info') + '</button>';
+    let removeBtn = '';
+    if (app.installed && !app.protected) {
+      if (app.hidden) {
+        removeBtn = '<button class="icon-btn" data-act="unhide" data-id="' + esc(app.id) +
+          '" title="Вернуть на место">' + ico('eye') + '</button>';
+      } else if (isFlatpak) {
+        removeBtn = '<button class="icon-btn" data-act="fp-remove" data-id="' + esc(app.id) +
+          '" title="Удалить">' + ico('trash') + '</button>';
+      } else {
+        // Один клик: пользовательскую копию — в корзину, предустановленную —
+        // скрыть. Реальное удаление пакета — в подробностях приложения.
+        removeBtn = '<button class="icon-btn" data-act="remove" data-id="' + esc(app.id) +
+          '" title="Удалить">' + ico('trash') + '</button>';
+      }
+    }
+    const updBtn = upd && app.installed && !isFlatpak
+      ? '<button class="icon-btn" data-act="install" data-file="' + esc(upd.file) + '" title="Установить обновление">' + ico('refresh') + '</button>'
+      : '';
+    const kindBadge = isFlatpak ? '<span class="badge blue">flathub</span>'
+      : (app.kind === 'native' ? '<span class="badge blue">native</span>' : '<span class="badge blue">web</span>');
+    return '<article class="app-card" style="--card-accent:' + esc(app.accent || '#6366f1') + '">' +
+      '<div class="app-head"><div class="app-ico">' + iconHtml(app) + '</div>' +
+      '<div class="app-title"><h3>' + esc(app.name) + '</h3><div class="vendor">' + esc(app.vendor || '') +
+      ' · ' + esc(app.category_label || '') + '</div></div></div>' +
+      '<p class="app-desc">' + esc(app.description || '') + '</p>' +
+      '<div class="app-meta">' + status + '<span class="badge">' + esc(app.effective_version || app.version || '') + '</span>' +
+      kindBadge + '</div>' +
+      '<div class="app-actions">' + primary + updBtn + removeBtn + more + '</div></article>';
+  }
+
+  function updateFor(id) {
+    return state.updates.find(u => u.id === id && u.newer);
+  }
+
+  function renderCategories() {
+    const counts = {}, labels = {};
+    state.apps.forEach(a => {
+      const id = a.category || 'other';
+      counts[id] = (counts[id] || 0) + 1;
+      if (!labels[id]) labels[id] = a.category_label || id;
+    });
+    const items = [['all', 'Все приложения', state.apps.length]];
+    Object.keys(counts).sort().forEach(id => items.push([id, labels[id], counts[id]]));
+    $('#categories').innerHTML = items.map(([id, label, n]) =>
+      '<button class="chip' + (state.category === id ? ' active' : '') + '" data-cat="' + id + '">' +
+      esc(label) + ' <span class="n">' + n + '</span></button>').join('');
+  }
+
+  function filtered() {
+    const q = state.query.trim().toLowerCase();
+    return state.apps.filter(app => {
+      if (state.category !== 'all' && app.category !== state.category) return false;
+      if (state.filter === 'installed' && !app.installed) return false;
+      if (state.filter === 'available' && app.installed && !app.hidden) return false;
+      if (state.filter === 'updates' && !updateFor(app.id)) return false;
+      if (!q) return true;
+      return [app.name, app.vendor, app.description, app.category_label].join(' ').toLowerCase().includes(q);
+    });
+  }
+
+  function render() {
+    const apps = filtered();
+    $('#mAll').textContent = String(state.apps.length);
+    $('#mInstalled').textContent = String(state.apps.filter(a => a.installed).length);
+    const count = state.updates.filter(u => u.newer).length;
+    $('#mUpdates').textContent = String(count);
+    $('#netBadge').className = 'badge ' + (count ? 'yellow' : 'green');
+    $('#netBadge').textContent = count ? count + ' обновл.' : 'офлайн-каталог';
+
+    document.querySelectorAll('#categories .chip').forEach(el => el.classList.toggle('active', el.dataset.cat === state.category));
+    document.querySelectorAll('.tabbtn').forEach(el => el.classList.toggle('active', el.dataset.filter === state.filter));
+
+    $('#grid').innerHTML = apps.map(appCard).join('');
+    $('#grid').style.display = apps.length ? '' : 'none';
+    $('#empty').style.display = apps.length ? 'none' : 'flex';
+    if (!apps.length) {
+      $('#emptyTitle').textContent = state.query ? 'Ничего не найдено' : 'Здесь пока пусто';
+      $('#emptyText').textContent = state.query ? 'Измените запрос или выберите другую категорию.'
+        : (state.filter === 'updates' ? 'Новых обновлений нет. Положите архивы в папку InfinityOS/Updates.'
+          : state.filter === 'available' ? 'Все приложения из каталога уже установлены.'
+          : 'Нет приложений в этой категории.');
+    }
+
+    const dirs = state.dirs || [];
+    $('#updatesInfo').innerHTML = dirs.length
+      ? 'Папки обновлений:<br>' + dirs.map(d => '<code>' + esc(d) + '</code>').join('<br>')
+      : 'Папки обновлений не найдены. Создайте <code>~/InfinityOS/Updates</code>.';
+  }
+
+  function openDetail(app) {
+    $('#detailName').textContent = app.name;
+    $('#detailSub').textContent = (app.vendor || '') + ' · ' + (app.category_label || '');
+    $('#detailDesc').textContent = app.description || '';
+    $('#detailIco').style.background = app.accent || 'var(--accent)';
+    const fallbackIco = '/api/icon?name=' + encodeURIComponent(app.id || app.name || 'app');
+    const detailSrc = app.icon || fallbackIco;
+    $('#detailIco').innerHTML = '<img src="' + esc(detailSrc) + '" alt="" ' +
+      "onerror=\"this.onerror=null;this.src='" + fallbackIco + "'\">";
+    // Скриншоты (Flathub): 3–5 картинок, клик открывает полноэкранный просмотр.
+    const shots = Array.isArray(app.screenshots) ? app.screenshots.slice(0, 5) : [];
+    const shotsBox = $('#detailShots');
+    shotsBox.innerHTML = shots.map(u =>
+      '<img src="' + esc(u) + '" alt="" loading="lazy" data-shot="' + esc(u) + '">').join('');
+    shotsBox.style.display = shots.length ? '' : 'none';
+    const upd = updateFor(app.id);
+    const isFlatpak = app.kind === 'flatpak';
+    const kindLabel = isFlatpak ? 'Flathub (flatpak)' : (app.kind === 'native' ? 'нативное приложение' : 'веб-приложение');
+    const sourceLabel = isFlatpak ? 'Flathub' : (app.source === 'user' ? 'пользовательское обновление' : 'образ Infinity OS');
+    const rows = [
+      ['Версия', app.effective_version || app.version || '—'],
+      ['Источник', sourceLabel],
+      ['Тип', kindLabel],
+      ['Лицензия', app.license || '—'],
+      ['Сайт', app.homepage || '—'],
+      ['Размер', app.size_mb ? app.size_mb + ' МБ' : '—']
+    ];
+    if (isFlatpak && app.flatpak_id) rows.push(['Flatpak ID', app.flatpak_id]);
+    if (app.note) rows.push(['Примечание', app.note]);
+    $('#detailKv').innerHTML = rows.map(([k, v]) => '<div class="k">' + esc(k) + '</div><div class="v">' +
+      (k === 'Сайт' && /^https?:/.test(v) ? '<span style="color:var(--text3)">' + esc(v) + '</span>' : esc(v)) + '</div>').join('');
+    $('#detailUpdateBox').innerHTML = upd
+      ? '<div class="update-row"><div class="m"><div class="t">Доступно обновление ' + esc(upd.version) +
+        '</div><div class="s">' + esc(upd.filename) + '</div></div>' +
+        '<button class="btn primary" data-act="install" data-file="' + esc(upd.file) + '">Установить</button></div>'
+      : '';
+    const actions = [];
+    if (isFlatpak) {
+      if (app.installed) {
+        actions.push('<button class="btn primary" data-act="fp-open" data-id="' + esc(app.id) + '">Открыть</button>');
+        actions.push('<button class="btn danger" data-act="fp-remove" data-id="' + esc(app.id) + '">Удалить</button>');
+      } else {
+        actions.push('<button class="btn primary" data-act="fp-install" data-id="' + esc(app.id) +
+          '" data-fpid="' + esc(app.flatpak_id || '') + '">Установить из Flathub</button>');
+      }
+    } else {
+      if (app.installed && app.available) actions.push('<button class="btn primary" data-act="open" data-id="' + esc(app.id) + '">Открыть</button>');
+      if (upd && app.available) actions.push('<button class="btn" data-act="install" data-file="' + esc(upd.file) + '">Обновить до ' + esc(upd.version) + '</button>');
+      if (app.source === 'user') actions.push('<button class="btn danger" data-act="reset" data-id="' + esc(app.id) + '">Вернуть версию из образа</button>');
+      if (app.installed && !app.protected) {
+        if (app.hidden) {
+          actions.push('<button class="btn primary" data-act="unhide" data-id="' + esc(app.id) + '">Вернуть ярлык</button>');
+        } else {
+          actions.push('<button class="btn danger" data-act="remove" data-id="' + esc(app.id) + '">Удалить</button>');
+          // Для системной сборки файлы в /usr защищены — реальное удаление
+          // пакета доступно отдельной кнопкой (спросит пароль администратора).
+          if (app.package) {
+            actions.push('<button class="btn danger" data-act="purge" data-pkg="' + esc(app.package) +
+              '" data-id="' + esc(app.id) + '">Удалить пакет</button>');
+          }
+        }
+      }
+    }
+    actions.push('<button class="btn" data-act="close">Закрыть</button>');
+    $('#detailActions').innerHTML = actions.join('');
+    $('#detailModal').classList.add('open');
+  }
+
+  function openApp(app) {
+    if (app.kind === 'web') {
+      postJson('/api/open', { app: 'web:' + app.id }).then(res => {
+        if (res && res.ok) return;
+        bridge({ t: 'open', app: 'web:' + app.id });
+      }).catch(() => bridge({ t: 'open', app: 'web:' + app.id }));
+    } else {
+      const id = app.desktop || ('infinity-app-' + app.id);
+      postJson('/api/launch', { id }).then(res => {
+        if (!res || !res.ok) bridge({ t: 'launch', id });
+      }).catch(() => bridge({ t: 'launch', id }));
+    }
+  }
+
+  async function installUpdate(file) {
+    if (state.busy) return;
+    state.busy = true;
+    $('#refreshBtn').classList.add('spin');
+    try {
+      const res = await postJson('/api/store/update', { file });
+      if (!res.ok) throw new Error(res.error || 'Не удалось установить приложение');
+      toast('Установлено: ' + res.version);
+      $('#detailModal').classList.remove('open');
+      await load();
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    } finally {
+      state.busy = false;
+      $('#refreshBtn').classList.remove('spin');
+    }
+  }
+
+  async function resetApp(id) {
+    if (!(await InfinityDialogs.askConfirm('Вернуть системную версию приложения? Пользовательское обновление будет перемещено в корзину.'))) return;
+    try {
+      const res = await postJson('/api/store/reset', { id });
+      if (!res.ok) throw new Error(res.error || 'Не удалось вернуть версию');
+      toast('Восстановлена версия из образа');
+      $('#detailModal').classList.remove('open');
+      await load();
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    }
+  }
+
+  async function removeApp(id) {
+    const app = state.apps.find(a => a.id === id);
+    const isSystem = app && app.source === 'system';
+    const msg = isSystem
+      ? 'Удалить «' + (app.name || id) + '»? Ярлык приложения будет скрыт (NoDisplay). Вернуть можно через вкладку «Доступные».'
+      : 'Удалить «' + ((app && app.name) || id) + '»? Пользовательская копия переместится в корзину, версия из образа останется.';
+    if (!(await InfinityDialogs.askConfirm(msg))) return;
+    try {
+      const res = await postJson('/api/store/remove', { id });
+      if (!res.ok) throw new Error(res.error || 'Не удалось удалить приложение');
+      toast(isSystem ? 'Ярлык скрыт' : 'Приложение удалено');
+      if (res.job) watchStoreJob(res.job.id || res.job, id);
+      $('#detailModal').classList.remove('open');
+      await load();
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    }
+  }
+
+  async function hideApp(id) {
+    try {
+      const res = await postJson('/api/store/hide', { id });
+      if (!res.ok) throw new Error(res.error || 'Не удалось скрыть');
+      toast('Ярлык скрыт');
+      $('#detailModal').classList.remove('open');
+      await load();
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    }
+  }
+
+  async function unhideApp(id) {
+    try {
+      const res = await postJson('/api/store/unhide', { id });
+      if (!res.ok) throw new Error(res.error || 'Не удалось вернуть ярлык');
+      toast('Ярлык возвращён');
+      $('#detailModal').classList.remove('open');
+      await load();
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    }
+  }
+
+  async function purgeApp(pkg) {
+    if (!(await InfinityDialogs.askConfirm('Удалить пакет «' + pkg + '» из системы? Потребуется пароль администратора, действие необратимо.'))) return;
+    try {
+      const res = await postJson('/api/store/pkg/remove', { name: pkg, source: 'arch' });
+      if (!res.ok) throw new Error(res.error || 'Не удалось удалить пакет');
+      toast('Удаление пакета запущено: ' + pkg);
+      if (res.job) watchStoreJob(res.job.id || res.job, pkg);
+      $('#detailModal').classList.remove('open');
+      setTimeout(load, 2500);
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    }
+  }
+
+  // ---- Flathub / flatpak -------------------------------------------------
+  function flatpakIdFor(id) {
+    const app = state.apps.find(a => a.id === id);
+    return (app && (app.flatpak_id || (app.id || '').replace(/^flatpak:/, ''))) || '';
+  }
+
+  async function flatpakAction(id, action) {
+    if (state.busy) return;
+    const app = state.apps.find(a => a.id === id);
+    const fpid = flatpakIdFor(id);
+    if (!fpid) return toast('Не найден идентификатор flatpak');
+    const name = (app && app.name) || fpid;
+    if (action === 'install' && !(await InfinityDialogs.askConfirm('Установить «' + name + '» из Flathub? Потребуется подключение к интернету.'))) return;
+    if (action === 'remove' && !(await InfinityDialogs.askConfirm('Удалить «' + name + '»? Приложение и его данные будут удалены.'))) return;
+    state.busy = true;
+    $('#refreshBtn').classList.add('spin');
+    try {
+      const res = await postJson('/api/store/flatpak/' + action, { id: fpid });
+      if (!res.ok) throw new Error(res.error || 'Не удалось выполнить действие');
+      toast(action === 'install' ? 'Установка запущена: ' + name
+        : action === 'remove' ? 'Удаление запущено: ' + name : 'Запуск: ' + name);
+      if (res.job) watchStoreJob(res.job.id || res.job, name);
+      $('#detailModal').classList.remove('open');
+      setTimeout(load, 2500);
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    } finally {
+      state.busy = false;
+      $('#refreshBtn').classList.remove('spin');
+    }
+  }
+
+  async function openFlatpak(id) {
+    const fpid = flatpakIdFor(id);
+    if (!fpid) return toast('Не найден идентификатор flatpak');
+    try {
+      const res = await postJson('/api/store/flatpak/launch', { id: fpid });
+      if (res.ok) return;
+    } catch (e) { /* переходим к bridge */ }
+    // Фолбэк: системный запуск .desktop через оболочку.
+    const app = state.apps.find(a => a.id === id);
+    const desktop = (app && app.desktop) || (fpid + '.desktop');
+    try { bridge({ t: 'launch', id: desktop }); } catch (e) { toast('Не удалось запустить'); }
+  }
+
+  let storeJobTimer = 0;
+  function watchStoreJob(job, name) {
+    if (typeof job === 'string') job = { id: job };
+    if (!job || !job.id) return;
+    clearInterval(storeJobTimer);
+    const tick = async () => {
+      try {
+        const res = await api('/api/store/jobs?id=' + encodeURIComponent(job.id));
+        const j = res.job || res;
+        if (!j || !j.status) return;
+        if (j.status === 'done' || j.status === 'error') {
+          clearInterval(storeJobTimer);
+          toast(j.status === 'done' ? 'Готово: ' + (j.name || name)
+            : 'Ошибка: ' + (j.name || name));
+          await load();
+        }
+      } catch (e) { /* сеть моргнула — продолжаем */ }
+    };
+    storeJobTimer = setInterval(tick, 1800);
+    tick();
+  }
+
+  function showUpdates() {
+    const items = state.updates;
+    $('#updatesSub').textContent = items.length
+      ? items.length + ' архив(ов) в локальных папках'
+      : 'Локальные архивы не найдены';
+    $('#updatesList').innerHTML = items.length
+      ? items.map(u => '<div class="update-row"><div class="m"><div class="t">' + esc(u.name) + ' → ' + esc(u.version) +
+          ' ' + (u.newer ? '<span class="badge yellow">новее</span>' : '<span class="badge">актуально</span>') +
+          '</div><div class="s">' + esc(u.file) + '</div></div>' +
+          (u.newer ? '<button class="btn primary" data-act="install" data-file="' + esc(u.file) + '">Установить</button>' : '') +
+          '</div>').join('')
+      : '<div class="side-card">Положите архивы обновлений в <code>~/InfinityOS/Updates</code> или на флешку в <code>InfinityOS/Updates</code>, затем нажмите «Проверить обновления».</div>';
+    $('#updatesModal').classList.add('open');
+  }
+
+  // ------------------------------------------------ пакеты Arch и AUR
+  function applyRepoMeta(meta) {
+    if (!meta) return;
+    repo.live = !!meta.live;
+    repo.helper = meta.aur_helper || '';
+    repo.pacman = meta.pacman !== false;
+    if (repo.live) {
+      $('#repoWarn').style.display = 'block';
+      $('#repoWarn').textContent = 'Система запущена с Live-носителя: раздел только для чтения, установка пакетов недоступна. Установите Infinity OS на диск.';
+    } else {
+      $('#repoWarn').style.display = 'none';
+    }
+    const hint = [];
+    if (repo.tab === 'arch') {
+      hint.push('Официальные репозитории Arch через <code>pacman</code>. Пакеты ставятся с правами администратора (pkexec).');
+    } else if (repo.tab === 'aur') {
+      hint.push(repo.helper
+        ? 'AUR через <code>' + esc(repo.helper) + '</code>. Сборка идёт в фоне.'
+        : 'AUR необязателен: поиск по Arch работает без него. Для AUR установите <code>paru</code>/<code>yay</code> или используйте <code>git</code> + <code>makepkg</code> (base-devel).');
+    } else {
+      hint.push('Установленные пакеты системы. «Удалить» выполняет <code>pacman -Rns</code> — полностью, вместе с зависимостями, которые больше не нужны.');
+    }
+    $('#repoHint').innerHTML = hint.join(' ');
+  }
+
+  function pkgRow(p) {
+    const source = p.source === 'aur' ? 'aur' : (p.source === 'local' ? 'local' : 'arch');
+    const letter = (p.name || '?').slice(0, 1).toUpperCase();
+    const installed = source === 'local' || p.installed;
+    const repoLabel = source === 'aur' ? 'AUR' : (source === 'local' ? 'local' : (p.repo || 'arch'));
+    let actions = '';
+    if (source === 'local') {
+      actions = '<button class="btn danger" data-pkg-remove="' + esc(p.name) + '">Удалить</button>';
+    } else if (installed) {
+      actions = '<button class="btn danger" data-pkg-remove="' + esc(p.name) + '">Удалить</button>';
+    } else {
+      actions = '<button class="btn primary" data-pkg-install="' + esc(p.name) +
+        '" data-source="' + esc(source) + '">Установить</button>';
+    }
+    const meta = [];
+    meta.push('<span class="badge ' + (source === 'aur' ? 'yellow' : 'blue') + '">' + esc(repoLabel) + '</span>');
+    if (p.version) meta.push('<span class="badge">' + esc(p.version) + '</span>');
+    if (installed) meta.push('<span class="badge green">установлен' +
+      (p.installed_version ? ' ' + esc(p.installed_version) : '') + '</span>');
+    if (p.votes) meta.push('<span class="badge">★ ' + esc(String(p.votes)) + '</span>');
+    if (p.out_of_date) meta.push('<span class="badge yellow">устарел в AUR</span>');
+    const desc = p.description || (source === 'local' ? 'Явно установленный пакет' : '');
+    return '<div class="pkg-row">' +
+      '<div class="pkg-logo' + (source === 'aur' ? ' aur' : '') + '">' + esc(letter) + '</div>' +
+      '<div class="pkg-main"><div class="pkg-name">' + esc(p.name) + ' ' + meta.join(' ') + '</div>' +
+      (desc ? '<div class="pkg-desc" title="' + esc(desc) + '">' + esc(desc) + '</div>' : '') +
+      '</div><div class="pkg-actions">' + actions + '</div></div>';
+  }
+
+  function renderRepo() {
+    $('#repoEmpty').style.display = repo.results.length ? 'none' : 'flex';
+    $('#pkgList').innerHTML = repo.results.map(pkgRow).join('');
+    if (!repo.results.length) {
+      $('#repoEmptyTitle').textContent = repo.tab === 'installed' ? 'Пакеты не найдены' : 'Найдите пакет';
+      $('#repoEmptyText').textContent = repo.tab === 'installed'
+        ? 'Измените запрос или очистите поле поиска.'
+        : 'Введите имя программы и нажмите «Найти». Установка идёт из официальных репозиториев Arch и AUR.';
+    }
+    document.querySelectorAll('#repoTabs .btn').forEach(el =>
+      el.classList.toggle('active', el.dataset.rtab === repo.tab));
+    applyRepoMeta({ live: repo.live, aur_helper: repo.helper, pacman: repo.pacman });
+  }
+
+  async function repoSearch() {
+    const q = $('#repoSearch').value.trim();
+    repo.query = q;
+    if (repo.tab !== 'installed' && !q) {
+      repo.results = [];
+      renderRepo();
+      return;
+    }
+    $('#repoSearchBtn').classList.add('spin');
+    try {
+      let url = '/api/store/' + repo.tab;
+      if (q) url += '?q=' + encodeURIComponent(q);
+      const data = await api(url);
+      repo.results = data.results || [];
+      if (data.error) toast(data.error);
+      renderRepo();
+    } catch (e) {
+      toast('Ошибка поиска: ' + e.message);
+    } finally {
+      $('#repoSearchBtn').classList.remove('spin');
+    }
+  }
+
+  async function pkgAction(name, source, action) {
+    if (repo.live) return toast('В Live-режиме установка и удаление недоступны');
+    if (action === 'remove' && !(await InfinityDialogs.askConfirm('Полностью удалить пакет «' + name + '»?\nОн будет удалён вместе с ненужными зависимостями.'))) return;
+    try {
+      const res = await postJson('/api/store/pkg/' + action, { name, source });
+      if (!res.ok) throw new Error(res.error || 'Не удалось запустить задачу');
+      toast((action === 'install' ? 'Установка: ' : 'Удаление: ') + name);
+      showJob({ name: name, status: 'queued', log: '', kind: action });
+      pollJob(res.job && res.job.id);
+    } catch (e) {
+      toast('Ошибка: ' + e.message);
+    }
+  }
+
+  function showJob(job) {
+    if (!job) return;
+    const box = $('#jobBox');
+    if (!repo.jobHidden) box.classList.remove('hidden');
+    box.classList.remove('done', 'error');
+    if (job.status === 'done') box.classList.add('done');
+    if (job.status === 'error') box.classList.add('error');
+    $('#jobTitle').textContent = (job.kind === 'remove' ? 'Удаление ' : 'Установка ') + (job.name || '');
+    const statusMap = { queued: 'в очереди', running: 'выполняется', done: 'готово', error: 'ошибка' };
+    $('#jobStatus').className = 'badge ' + (job.status === 'done' ? 'green' : job.status === 'error' ? 'yellow' : 'blue');
+    $('#jobStatus').textContent = statusMap[job.status] || job.status;
+    $('#jobLog').textContent = job.log || '';
+    if (job.log) $('#jobLog').scrollTop = $('#jobLog').scrollHeight;
+  }
+
+  function pollJob(id) {
+    if (!id) return;
+    repo.jobId = id;
+    // Новое задание — снова показываем окно журнала, даже если прошлое скрыли.
+    repo.jobHidden = false;
+    $('#jobBox').classList.remove('hidden');
+    clearInterval(repo.jobTimer);
+    const tick = async () => {
+      try {
+        const job = await api('/api/store/jobs?id=' + encodeURIComponent(id));
+        if (!job || job.ok === false) { clearInterval(repo.jobTimer); return; }
+        showJob(job);
+        if (job.status === 'done' || job.status === 'error') {
+          clearInterval(repo.jobTimer);
+          toast(job.status === 'done' ? 'Готово: ' + job.name : 'Ошибка: ' + job.name);
+          repoSearch();
+        }
+      } catch (e) { /* сеть моргнула — продолжаем опрос */ }
+    };
+    tick();
+    repo.jobTimer = setInterval(tick, 1800);
+  }
+
+  async function load() {
+    try {
+      const data = await api('/api/store/summary');
+      state.apps = data.apps || [];
+      state.updates = data.updates || [];
+      state.dirs = data.update_dirs || [];
+      repo.live = !!data.live;
+      repo.helper = data.aur_helper || '';
+      repo.pacman = data.pacman !== false;
+      renderCategories();
+      render();
+      if (repo.mode === 'repo') renderRepo();
+    } catch (e) {
+      toast('Не удалось загрузить каталог: ' + e.message);
+    }
+  }
+
+  function handleAct(act, btn) {
+    const app = state.apps.find(a => a.id === btn.dataset.id);
+    if (act === 'open' && app) return openApp(app);
+    if (act === 'detail' && app) return openDetail(app);
+    if (act === 'install') return installUpdate(btn.dataset.file);
+    if (act === 'reset') return resetApp(btn.dataset.id);
+    if (act === 'remove') return removeApp(btn.dataset.id);
+    if (act === 'hide') return hideApp(btn.dataset.id);
+    if (act === 'unhide') return unhideApp(btn.dataset.id);
+    if (act === 'purge') return purgeApp(btn.dataset.pkg || btn.dataset.id);
+    if (act === 'fp-install') return flatpakAction(btn.dataset.id, 'install');
+    if (act === 'fp-remove') return flatpakAction(btn.dataset.id, 'remove');
+    if (act === 'fp-open') return openFlatpak(btn.dataset.id);
+  }
+
+  $('#grid').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    handleAct(btn.dataset.act, btn);
+  });
+
+  $('#detailActions').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    if (btn.dataset.act === 'close') return $('#detailModal').classList.remove('open');
+    handleAct(btn.dataset.act, btn);
+  });
+
+  // Просмотр скриншотов: клик по миниатюре — полноэкранно, клик/Esc — закрыть.
+  $('#detailShots').addEventListener('click', e => {
+    const img = e.target.closest('img[data-shot]');
+    if (!img) return;
+    $('#shotImg').src = img.dataset.shot;
+    $('#shotView').classList.add('open');
+  });
+  $('#shotView').addEventListener('click', () => {
+    $('#shotView').classList.remove('open');
+    $('#shotImg').src = '';
+  });
+
+  $('#updatesList').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act="install"]');
+    if (btn) installUpdate(btn.dataset.file);
+  });
+
+  $('#categories').addEventListener('click', e => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    state.category = chip.dataset.cat;
+    renderCategories();
+    render();
+  });
+
+  document.querySelectorAll('.tabbtn').forEach(btn => btn.addEventListener('click', () => {
+    state.filter = btn.dataset.filter;
+    if (state.filter === 'updates') showUpdates();
+    render();
+  }));
+
+  $('#searchInput').addEventListener('input', e => { state.query = e.target.value; render(); });
+  $('#refreshBtn').addEventListener('click', () => {
+    if (state.busy) return;
+    if (repo.mode === 'repo') repoSearch(); else load();
+  });
+
+  // Переключение «Приложения OS» / «Arch и AUR»
+  $('#modeTabs').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-mode]');
+    if (!btn) return;
+    repo.mode = btn.dataset.mode;
+    document.querySelectorAll('#modeTabs .btn').forEach(el =>
+      el.classList.toggle('active', el.dataset.mode === repo.mode));
+    $('#catalogView').classList.toggle('hidden', repo.mode !== 'catalog');
+    $('#repoView').classList.toggle('hidden', repo.mode !== 'repo');
+    if (repo.mode === 'repo') {
+      renderRepo();
+      if (repo.tab === 'installed' || repo.query) repoSearch();
+      setTimeout(() => $('#repoSearch').focus(), 30);
+    }
+  });
+
+  $('#repoTabs').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-rtab]');
+    if (!btn) return;
+    repo.tab = btn.dataset.rtab;
+    repo.results = [];
+    repo.query = '';
+    renderRepo();
+    if (repo.tab === 'installed') repoSearch();
+  });
+
+  $('#repoSearchBtn').addEventListener('click', repoSearch);
+  $('#repoSearch').addEventListener('keydown', e => {
+    if (e.key === 'Enter') repoSearch();
+  });
+  $('#pkgList').addEventListener('click', e => {
+    const install = e.target.closest('button[data-pkg-install]');
+    if (install) return pkgAction(install.dataset.pkgInstall, install.dataset.source, 'install');
+    const remove = e.target.closest('button[data-pkg-remove]');
+    if (remove) return pkgAction(remove.dataset.pkgRemove, 'arch', 'remove');
+  });
+  $('#jobHide').addEventListener('click', () => {
+    repo.jobHidden = true;
+    $('#jobBox').classList.add('hidden');
+  });
+
+  $('#checkUpdates').addEventListener('click', async () => {
+    await load();
+    showUpdates();
+  });
+  $('#updatesClose').addEventListener('click', () => $('#updatesModal').classList.remove('open'));
+  $('#updatesClose2').addEventListener('click', () => $('#updatesModal').classList.remove('open'));
+  $('#detailClose').addEventListener('click', () => $('#detailModal').classList.remove('open'));
+  document.querySelectorAll('.modal-mask').forEach(mask => mask.addEventListener('click', e => {
+    if (e.target === mask) mask.classList.remove('open');
+  }));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-mask.open').forEach(m => m.classList.remove('open'));
+      // Полноэкранный просмотр скриншота — не .modal-mask, закрываем отдельно.
+      const sv = $('#shotView');
+      if (sv && sv.classList.contains('open')) {
+        sv.classList.remove('open');
+        const img = $('#shotImg');
+        if (img) img.removeAttribute('src');
+      }
+    }
+  });
+
+  (async function main() {
+    await initTheme();
+    await load();
+    if (state.updates.some(u => u.newer)) {
+      $('#noUpdates').style.display = 'block';
+      $('#noUpdates').textContent = 'Найдены локальные обновления. Откройте вкладку «Обновления» или нажмите ↻ у приложения.';
+    }
+  })().catch(() => {});
+})();
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

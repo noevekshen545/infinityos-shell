@@ -1,0 +1,81 @@
+#!/bin/sh
+# infinityos-autostart — идемпотентный запуск окружения Infinity OS.
+#
+# Вызывается из infinityos-session после старта Domicile. Скрипт можно
+# вызывать повторно (сторож оболочки делает это): уже запущенные процессы не
+# дублируются, поэтому второй док не появится.
+
+set -u
+
+LOG="${INFINITY_SESSION_LOG:-/tmp/infinityos-session.log}"
+RUNDIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+say() {
+    printf '[autostart %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >>"$LOG" 2>/dev/null || true
+}
+
+# Один экземпляр одновременно: Lua-событие и ожидание сокета в
+# infinityos-session срабатывают почти одновременно.
+if command -v flock >/dev/null 2>&1 && [ -d "$RUNDIR" ] && : >"$RUNDIR/infinityos-autostart.lock" 2>/dev/null; then
+    exec 9>"$RUNDIR/infinityos-autostart.lock"
+    if ! flock -n 9; then
+        say "another instance is already running"
+        exit 0
+    fi
+fi
+
+have() { pgrep -f "$1" >/dev/null 2>&1; }
+
+start_if_missing() {
+    pattern="$1"
+    shift
+    if have "$pattern"; then
+        say "$pattern already running"
+        return 0
+    fi
+    say "starting: $*"
+    "$@" >>"$LOG" 2>&1 &
+}
+
+say "start home=$HOME xdg=$RUNDIR"
+
+# Domicile is the only session: it owns wallpapers, windows and idle timers,
+# so no legacy compositor daemons are started here.
+if [ "${INFINITY_AUTOSTART_SYSTEMD:-0}" != "1" ]; then
+    # Агент polkit. Без него pkexec отказывает с «No authentication agent found»,
+    # и в Центре управления не работают установка/удаление пакетов, обновление
+    # системы и монтирование разделов.
+    if [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
+        start_if_missing "polkit-gnome" /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+    else
+        say "polkit agent not found: pkexec will not be able to prompt"
+    fi
+fi
+
+# GTK/Qt/portal settings for apps; Domicile itself uses its own CSS theme.
+if [ -x /usr/local/bin/infinityos-theme-sync ]; then
+    /usr/local/bin/infinityos-theme-sync >>"$LOG" 2>&1 &
+fi
+
+# Пользовательские папки и MIME-обработчики. Повторный запуск безопасен, но
+# ~24 вызова xdg-mime занимают секунды — на медленном госте это заметная
+# задержка до первого кадра, поэтому уводим в фон.
+(
+    xdg-user-dirs-update || say "xdg-user-dirs-update failed"
+    /usr/local/bin/infinityos-mime-setup || say "infinityos-mime-setup failed"
+) >>"$LOG" 2>&1 &
+
+# Установщик открывается сам только в live-сеансе. Повторный вызов не должен
+# открыть второй Calamares: после старта лаунчер делает exec в sudo calamares,
+# и сторож оболочки уже не увидит исходного имени процесса.
+if [ -x /usr/local/bin/infinityos-launch-installer ]; then
+    if have "infinityos-launch-installer --autostart" || have "bin/calamares"; then
+        say "installer already running"
+    else
+        say "starting: infinityos-launch-installer --autostart"
+        /usr/local/bin/infinityos-launch-installer --autostart >>"$LOG" 2>&1 &
+    fi
+fi
+
+say "done"
+exit 0

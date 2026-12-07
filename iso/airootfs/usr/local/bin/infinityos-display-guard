@@ -1,0 +1,106 @@
+#!/bin/sh
+# Watch the kernel for a DRM page-flip timeout and leave a flag for the live
+# session watchdog.  The session answers by cycling Domicile's displays, which
+# forces a modeset/relight without a manual VT switch.  If the session cannot
+# clear the flag in time, cycle the VT from this root service as a last resort.
+set -u
+FLAG=/run/infinityos/display-recover
+SINCE=/run/infinityos/display-recover.since
+LOG=/tmp/infinityos-display-guard.log
+GRACE=40
+mkdir -p /run/infinityos 2>/dev/null || true
+chmod 0755 /run/infinityos 2>/dev/null || true
+# Preserve a flag written by the session before a service restart; only create
+# the file when it does not exist yet.
+[ -e "$FLAG" ] || : >"$FLAG" 2>/dev/null || true
+chmod 0666 "$FLAG" 2>/dev/null || true
+rm -f "$SINCE" 2>/dev/null || true
+
+log_msg() {
+    _msg=$(printf '%s %s' "$(date '+%Y-%m-%d %H:%M:%S')" "$*")
+    printf '%s\n' "$_msg" >>"$LOG" 2>/dev/null || true
+    # Also make the important lines visible in journalctl -b.
+    if command -v logger >/dev/null 2>&1; then
+        logger -t infinityos-display-guard "$_msg" 2>/dev/null || true
+    fi
+}
+
+# Capture the GPU/display context once so a recovered black screen is still
+# diagnosable afterwards.
+{
+    printf '=== InfinityOS display guard %s ===\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+    printf 'kernel: %s\n' "$(uname -r)"
+    printf 'cmdline: %s\n' "$(tr '\n' ' ' </proc/cmdline 2>/dev/null)"
+    printf 'nvidia: '
+    cat /proc/driver/nvidia/version 2>/dev/null || echo none
+    printf 'fb0: %s\n' "$(cat /sys/class/graphics/fb0/name 2>/dev/null || echo none)"
+    printf 'dri:\n'
+    ls -l /dev/dri 2>&1 || true
+} >>"$LOG" 2>/dev/null || true
+
+# Match only real DRM/NVIDIA failure lines.  dmesg -W below starts at the end
+# of the ring, so normal boot messages are never replayed; the failure terms
+# also keep ordinary mode-set chatter ("page flip", "drm_atomic" debug) quiet.
+DRM_FAILURE_RE='flip_done|Atomic update failure|atomic update failure|GPU has fallen off the bus|NVRM: Xid|Xid \(PCI|nvidia-modeset.*(timed out|timeout|failed|failure|error|fatal)|nvidia-drm.*(timed out|timeout|failed|failure|error|fatal)|drm_atomic.*(timed out|timeout|failed|failure|error)|(timed out|timeout|failed|failure|error).*drm_atomic|page flip.*(timed out|timeout|failed|failure|error)|drm_crtc_commit.*timed out'
+
+watch_kernel() {
+    while :; do
+        # -W (not -w) only prints messages that arrive after dmesg starts, so a
+        # boot-time timeout is not replayed and cannot blink the desktop later.
+        dmesg -W 2>/dev/null | while IFS= read -r line; do
+            if printf '%s\n' "$line" | grep -Eiq "$DRM_FAILURE_RE"; then
+                log_msg "dmesg: $line"
+                printf '%s\n' "$line" >"$FLAG" 2>/dev/null || true
+            fi
+        done
+        sleep 2
+    done
+}
+
+watch_kernel &
+
+# The session recovers a timeout by cycling its displays and then clearing the
+# flag only after the scanout is actually lit.  If the flag survives GRACE
+# seconds the compositor could not relight, so switch away from the desktop VT
+# and back: Domicile drops and retakes DRM master and performs a full modeset.
+# Only do this while tty1 (the live desktop) is in front, so a user working on
+# another console is never dragged back.
+while :; do
+    sleep 5
+    if [ ! -s "$FLAG" ]; then
+        if [ -s "$SINCE" ]; then
+            log_msg "display-recover flag cleared by the session"
+        fi
+        rm -f "$SINCE" 2>/dev/null || true
+        continue
+    fi
+    _active=$(cat /sys/class/tty/tty0/active 2>/dev/null || true)
+    [ "$_active" = "tty1" ] || continue
+    now=$(date +%s)
+    if [ ! -s "$SINCE" ]; then
+        printf '%s\n' "$now" >"$SINCE" 2>/dev/null || true
+        continue
+    fi
+    since=$(cat "$SINCE" 2>/dev/null || true)
+    case "$since" in
+        ''|*[!0-9]*) since=$now ;;
+    esac
+    [ $((now - since)) -ge "$GRACE" ] || continue
+    log_msg "VT fallback after $((now - since))s unrecovered display event"
+    if chvt 2 >/dev/null 2>&1; then
+        sleep 1
+        _after=$(cat /sys/class/tty/tty0/active 2>/dev/null || true)
+        if [ "$_after" = "tty2" ]; then
+            chvt 1 >/dev/null 2>&1 || true
+            log_msg "VT cycle tty1 -> tty2 -> tty1 attempted"
+        else
+            # The user switched to another console during the sleep.  Leave
+            # them there instead of pulling them back to the desktop.
+            log_msg "user moved to ${_after:-another tty} during VT fallback; not returning to tty1"
+        fi
+    else
+        log_msg "chvt 2 failed; VT fallback unavailable"
+    fi
+    : >"$FLAG" 2>/dev/null || true
+    rm -f "$SINCE" 2>/dev/null || true
+done

@@ -1,0 +1,15 @@
+[Unit]
+Description=InfinityOS automated self-test and AutoFDO profile collection
+ConditionKernelCommandLine=infinityos.selftest=1
+After=local-fs.target systemd-modules-load.service
+Wants=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/infinityos-selftest
+TimeoutStartSec=infinity
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

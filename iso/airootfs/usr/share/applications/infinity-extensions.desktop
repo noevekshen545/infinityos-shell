@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Расширения
+Comment=Создание и редактирование расширений Infinity OS
+Exec=infinity-open --app extensions
+Icon=infinity-extensions
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=infinity-extensions
+Keywords=расширения;extension;плагины;builder;python;

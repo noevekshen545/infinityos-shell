@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Сохранение live-системы
+Name[en]=Live persistence
+Comment=Подготовить раздел, чтобы настройки и файлы сохранялись между перезагрузками
+Comment[en]=Prepare a partition so settings and files survive reboots
+Exec=foot -e sudo /usr/local/bin/infinityos-persistence
+Icon=infinity-persistence
+Terminal=false
+Categories=System;Settings;
+Keywords=persistence;live;save;partition;сохранение;раздел;флешка;
+StartupNotify=true

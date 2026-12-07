@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Downloads
+Name[ru]=Загрузки
+Comment=Download manager and torrent queue
+Comment[ru]=Менеджер загрузок и очередь торрентов
+Exec=infinity-open --app downloads
+Icon=infinity-downloads
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+StartupWMClass=infinity-downloads
+Keywords=downloads;download manager;torrent;magnet;files;загрузки;менеджер загрузок;торренты;

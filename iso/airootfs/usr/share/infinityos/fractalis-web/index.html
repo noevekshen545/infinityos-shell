@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#03040b">
+    <title>Fractique</title>
+    
+<script>
+(function () {
+    function report(message) {
+        try {
+            parent.postMessage({ type: "fractalis-error", message: String(message || "unknown") }, "*");
+        } catch (error) {}
+    }
+    window.addEventListener("error", function (event) {
+        report((event && event.message) || "script error");
+    });
+    window.addEventListener("unhandledrejection", function (event) {
+        var reason = event && event.reason;
+        report((reason && (reason.message || reason)) || "unhandled rejection");
+    });
+})();
+</script>
+<script type="module">
+import init, * as bindings from './fractique-gui-ceaaa1558999e1dd.js';
+const wasm = await init({ module_or_path: './fractique-gui-31fbdc53c61a8049_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+// Tell the InfinityOS loader when the first frames had a chance to draw.
+// The iframe's generic `load` event fires before the WASM renderer paints.
+function notifyReady() {
+    try {
+        parent.postMessage({ type: "fractalis-ready" }, "*");
+    } catch (error) {}
+}
+requestAnimationFrame(function () {
+    requestAnimationFrame(function () {
+        setTimeout(notifyReady, 1500);
+    });
+});
+
+</script>
+    <link rel="icon" href="./icon-64-5a39e7726de18a82.png" integrity="sha384-UFV3XB1vf6kMRXmMiCmlgWcI32zilLA0Ztrb3sEfiIbbFZU6FOyMaHj4DQdVKBmy"/>
+    <style>
+        html, body { margin: 0; height: 100%; background: #03040b; overflow: hidden; }
+        canvas { display: block; width: 100%; height: 100%; outline: none; }
+    </style>
+<link rel="modulepreload" href="./fractique-gui-ceaaa1558999e1dd.js" crossorigin="anonymous" integrity="sha384-bzay+XnSd0XN+9rHC70AyMBq3VXXfs/jiII/1tldsWfI8j3HidY2qvJg3A2ho9yd"><link rel="preload" href="./fractique-gui-31fbdc53c61a8049_bg.wasm" crossorigin="anonymous" integrity="sha384-226YBgQVU88LbcpHN3AtAtMFH0zsQU1CPHGlNrruCQI4zS5/cpUo5/BfhJos/UMv" as="fetch" type="application/wasm"></head>
+<body>
+    <canvas id="canvas"></canvas>
+</body>
+</html>

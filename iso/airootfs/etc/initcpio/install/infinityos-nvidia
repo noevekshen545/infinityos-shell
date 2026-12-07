@@ -1,0 +1,35 @@
+#!/usr/bin/ash
+# InfinityOS: load the open NVIDIA modules before the kms hook and Plymouth.
+#
+# Without this, a machine whose firmware leaves a 1024x768 framebuffer runs
+# Plymouth and the first seconds of the session on simpledrm.  nvidia-drm
+# switches the CRTC to its native mode later, which is why the shutdown splash
+# is sharp while the boot splash is not.  Loading the modules here gives both
+# the same mode, and means Domicile opens a render node instead of falling back
+# to CPU compositing.
+#
+# The modules are only probed when a 0x10de PCI device is present, so Intel,
+# AMD and virtual machines are untouched.
+
+build() {
+    # In the build container `uname -r` is the host kernel, not the kernel this
+    # initramfs is for.  mkinitcpio exports KERNELVERSION; ask modinfo for that.
+    _kernel="${KERNELVERSION:-$(uname -r)}"
+    for _module in nvidia nvidia_modeset nvidia_drm nvidia_uvm; do
+        if modinfo -k "$_kernel" "$_module" >/dev/null 2>&1; then
+            add_module "$_module"
+            # The open driver loads its GSP firmware before it can modeset.
+            # Without these files in the initramfs nvidia-drm may never bind,
+            # and Plymouth stays on the firmware framebuffer.
+            for _firmware in $(modinfo -k "$_kernel" -F firmware "$_module" 2>/dev/null); do
+                add_firmware "$_firmware"
+            done
+        fi
+    done
+
+    # Install the runtime hook itself.  `run_hook` used to live in this
+    # install script, where mkinitcpio never executes it; the result was a
+    # clean boot at the firmware resolution (soft Plymouth splash) until
+    # systemd loaded NVIDIA after switch_root.
+    add_runscript
+}

@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infinity Palette</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: transparent !important; overflow: hidden;
+  }
+  body {
+    font-family: var(--font);
+    color: var(--text);
+    -webkit-user-select: none; user-select: none;
+  }
+  .pal-root {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center;
+    padding-top: 88px;
+    background: rgba(0, 0, 0, .28);
+    opacity: 0;
+    transition: opacity .16s ease;
+  }
+  .pal-root.open { opacity: 1; }
+  .pal-root[hidden] { display: none; }
+
+  .pal-box {
+    width: min(760px, calc(100vw - 64px));
+    background: color-mix(in srgb, var(--bg2) 88%, transparent);
+    border: 1px solid var(--glass-border, var(--border));
+    border-radius: 16px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+    overflow: hidden;
+    transform: translateY(-10px) scale(.97);
+    opacity: 0;
+    transition: transform .18s cubic-bezier(.2,.9,.25,1), opacity .16s ease;
+  }
+  .pal-root.open .pal-box { transform: translateY(0) scale(1); opacity: 1; }
+
+  .pal-head {
+    display: flex; align-items: center; gap: 12px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .pal-head .ico { width: 22px; height: 22px; color: var(--accent); flex: none; }
+  .pal-head .ico svg { width: 100%; height: 100%; }
+  #q {
+    flex: 1; min-width: 0;
+    background: none; border: 0; outline: 0;
+    color: var(--text); font-family: inherit;
+    font-size: 19px; letter-spacing: .1px;
+  }
+  #q::placeholder { color: var(--text3); }
+  .pal-hint {
+    font-size: 10.5px; color: var(--text3); border: 1px solid var(--border);
+    border-radius: 6px; padding: 2px 6px; flex: none;
+  }
+
+  .pal-results {
+    max-height: 396px; overflow-y: auto; padding: 8px;
+    scrollbar-width: thin;
+  }
+  .pal-results::-webkit-scrollbar { width: 8px; }
+  .pal-results::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 8px; }
+
+  .group-title {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .09em;
+    color: var(--text3); padding: 8px 10px 4px;
+  }
+  .row {
+    display: flex; align-items: center; gap: 11px;
+    padding: 9px 11px; border-radius: 10px;
+    border: 1px solid transparent; cursor: pointer;
+    color: var(--text2); font-size: 13px;
+  }
+  .row:hover { background: var(--hover); }
+  .row.sel { background: var(--accent-light); border-color: var(--accent); color: var(--text); }
+  .row .row-ico { width: 26px; height: 26px; flex: none; display: flex; align-items: center; justify-content: center; }
+  .row .row-ico img { width: 26px; height: 26px; object-fit: contain; }
+  .row .row-ico svg { width: 19px; height: 19px; color: var(--text3); }
+  .row .row-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .row-sub { color: var(--text3); font-size: 11px; max-width: 46%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .row .row-action { font-size: 10px; color: var(--text3); flex: none; }
+  .row .row-value {
+    font-family: var(--mono, monospace); color: var(--accent);
+    font-size: 15px; letter-spacing: .3px;
+  }
+  .empty {
+    color: var(--text3); font-size: 12px; text-align: center; padding: 26px 10px;
+  }
+  .pal-foot {
+    display: flex; gap: 16px; justify-content: center;
+    padding: 9px 14px; border-top: 1px solid var(--border);
+    font-size: 10.5px; color: var(--text3);
+  }
+  .pal-foot b { color: var(--text2); font-weight: 600; }
+</style>
+<script src="/static/js/i18n.js"></script>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div class="pal-root" id="root" hidden>
+  <div class="pal-box">
+    <div class="pal-head">
+      <span class="ico" id="headIco"></span>
+      <input id="q" placeholder="Приложение, настройка, окно, файл или выражение…" autocomplete="off" spellcheck="false">
+      <span class="pal-hint">Esc</span>
+    </div>
+    <div class="pal-results" id="results"></div>
+    <div class="pal-foot">
+      <span><b>↑↓</b> выбрать</span>
+      <span><b>Enter</b> открыть</span>
+      <span><b>&gt;</b> команды</span>
+      <span><b>Esc</b> закрыть</span>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const root = document.getElementById('root');
+  const input = document.getElementById('q');
+  const resultsEl = document.getElementById('results');
+  const headIco = document.getElementById('headIco');
+
+  const ICON_SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+  const ICON_APP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>';
+  const ICON_FILE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3.5h7l5 5v12H6z"/><path d="M13 3.5V9h5"/></svg>';
+  const ICON_FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/></svg>';
+  const ICON_CALC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="3" width="16" height="18" rx="2.4"/><path d="M8 7h8M8 12h2M12 12h2M16 12h.01M8 16h2M12 16h2M16 16h.01"/></svg>';
+  const ICON_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M19.4 4.6L18 6M6 18l-1.4 1.4"/></svg>';
+  const ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="2.4"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>';
+  const ICON_POWER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/></svg>';
+  const ICON_WINDOW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M6.5 7h.01M9 7h.01"/></svg>';
+
+  // KRunner-подобные провайдеры: настройки открываются сразу на нужном
+  // разделе, системные действия выполняются без похода в меню.
+  const SETTINGS_SECTIONS = [
+    ['appearance', 'Оформление', 'тема, акцент, обои'],
+    ['dock', 'Док и панель', 'вид дока, кнопки, острова'],
+    ['windows', 'Окна', 'тайлинг, плавающие окна, рамки'],
+    ['hotkeys', 'Горячие клавиши', 'сочетания и запуск приложений'],
+    ['apps', 'Приложения', 'модули, поведение окон'],
+    ['keyboard', 'Клавиатура', 'раскладка и переключение'],
+    ['sound', 'Звук', 'громкость и устройства'],
+    ['network', 'Сеть', 'Wi-Fi, Bluetooth, хост'],
+    ['display', 'Экран', 'мониторы, масштаб, ночной свет'],
+    ['power', 'Питание', 'энергосбережение и яркость'],
+    ['time', 'Время', 'часы, часовой пояс, дата'],
+    ['widgets', 'Виджеты', 'погода, система, медиа'],
+    ['custom', 'Кастомизация', 'CSS, JS, HTML дока'],
+    ['desktop', 'Рабочий стол', 'значки и обои'],
+    ['ai', 'AI', 'локальная модель и llama.cpp'],
+    ['knowledge', 'База знаний', 'Qdrant и индексация'],
+    ['about', 'О системе', 'версия и оборудование']
+  ];
+  const POWER_ACTIONS = [
+    ['lock', 'Заблокировать экран', 'swaylock', ICON_LOCK],
+    ['reboot', 'Перезагрузить', 'завершить и включить снова', ICON_POWER],
+    ['poweroff', 'Выключить', 'завершить работу', ICON_POWER],
+    ['suspend', 'Спящий режим', 'низкое энергопотребление', ICON_POWER],
+    ['logout', 'Выйти из сеанса', 'закрыть ShojiWM', ICON_POWER]
+  ];
+
+  headIco.innerHTML = ICON_SEARCH;
+
+  let apps = [];
+  let windows = [];
+  let homePath = '';
+  let rows = [];
+  let sel = 0;
+  let searchTimer = 0;
+  let seq = 0;
+
+  // ---------------------------------------------------------------- математика
+  function applyFn(name, v) {
+    switch (name) {
+      case 'sqrt': return Math.sqrt(v);
+      case 'abs': return Math.abs(v);
+      case 'sin': return Math.sin(v);
+      case 'cos': return Math.cos(v);
+      case 'tan': return Math.tan(v);
+      case 'log': return Math.log10(v);
+      case 'ln': return Math.log(v);
+      case 'round': return Math.round(v);
+      case 'floor': return Math.floor(v);
+      case 'ceil': return Math.ceil(v);
+      default: throw new Error('fn');
+    }
+  }
+
+  function evalExpr(src) {
+    let i = 0;
+    const peek = () => src[i];
+    function atom() {
+      if (peek() === '(') { i++; const v = expr(); if (peek() === ')') i++; else throw 0; return v; }
+      const num = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(src.slice(i));
+      if (num) { i += num[0].length; return parseFloat(num[0]); }
+      const name = /^[a-z]+/i.exec(src.slice(i));
+      if (name) {
+        i += name[0].length;
+        const key = name[0].toLowerCase();
+        if (peek() === '(') {
+          i++;
+          const arg = expr();
+          if (peek() === ')') i++; else throw 0;
+          return applyFn(key, arg);
+        }
+        if (key === 'pi') return Math.PI;
+        if (key === 'e') return Math.E;
+      }
+      throw 0;
+    }
+    function unary() {
+      if (peek() === '-') { i++; return -unary(); }
+      if (peek() === '+') { i++; return unary(); }
+      return atom();
+    }
+    function power() {
+      const base = unary();
+      if (peek() === '^') { i++; return Math.pow(base, power()); }
+      return base;
+    }
+    function term() {
+      let v = power();
+      while (peek() === '*' || peek() === '/' || peek() === '%') {
+        const op = src[i++];
+        const r = power();
+        if (op === '*') v *= r;
+        else if (op === '/') v /= r;
+        else v %= r;
+      }
+      return v;
+    }
+    function expr() {
+      let v = term();
+      while (peek() === '+' || peek() === '-') {
+        const op = src[i++];
+        const r = term();
+        v = op === '+' ? v + r : v - r;
+      }
+      return v;
+    }
+    const value = expr();
+    if (i !== src.length) return null;
+    return Number.isFinite(value) ? value : null;
+  }
+
+  function tryMath(raw) {
+    let text = String(raw || '').trim();
+    if (!text) return null;
+    const forced = text.startsWith('=');
+    if (forced) text = text.slice(1).trim();
+    text = text.replace(/,/g, '.').replace(/×/g, '*').replace(/÷/g, '/').replace(/\s+/g, '');
+    if (!text || !/\d/.test(text)) return null;
+    if (!/^[0-9a-z+\-*/%^().]+$/i.test(text)) return null;
+    const looksMath = forced || /[+\-*/%^()]/.test(text) || /^(pi|e)$/i.test(text);
+    if (!looksMath) return null;
+    const value = evalExpr(text);
+    if (value === null) return null;
+    const readable = Math.abs(value) >= 1e12 || (Math.abs(value) < 1e-6 && value !== 0)
+      ? value.toExponential(6)
+      : String(Math.round(value * 1e10) / 1e10);
+    return readable;
+  }
+
+  // ---------------------------------------------------------------- данные
+  async function ensureData() {
+    if (!apps.length) {
+      try { apps = (await api('/api/apps')).apps || []; } catch (e) { apps = []; }
+    }
+    if (!homePath) {
+      try {
+        const quick = await api('/api/files/quick');
+        const home = (quick.items || []).find(it => it.id === 'home');
+        homePath = home ? home.path : '';
+      } catch (e) { homePath = ''; }
+    }
+    if (!windows.length) {
+      try { windows = ((await api('/api/clients')).clients) || []; }
+      catch (e) { windows = []; }
+    }
+  }
+
+  function fileIcon(item) {
+    if (item.dir) return ICON_FOLDER;
+    const kind = String(item.kind || '');
+    if (kind === 'image') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg>';
+    if (kind === 'audio' || kind === 'video') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg>';
+    return ICON_FILE;
+  }
+
+  function render() {
+    if (!rows.length) {
+      resultsEl.innerHTML = '<div class="empty">Ничего не найдено</div>';
+      return;
+    }
+    let html = '';
+    let lastGroup = '';
+    rows.forEach((row, index) => {
+      if (row.group !== lastGroup) {
+        lastGroup = row.group;
+        html += '<div class="group-title">' + esc(row.group) + '</div>';
+      }
+      const icon = row.iconHtml || (row.iconUrl
+        ? '<img src="' + esc(row.iconUrl) + '" alt="">'
+        : row.app ? ICON_APP : ICON_FILE);
+      const sub = row.sub ? '<span class="row-sub">' + esc(row.sub) + '</span>' : '';
+      const action = row.hint ? '<span class="row-action">' + esc(row.hint) + '</span>' : '';
+      const name = row.value
+        ? '<span class="row-value">' + esc(row.value) + '</span>'
+        : '<span class="row-name">' + esc(row.name) + '</span>';
+      html += '<div class="row' + (index === sel ? ' sel' : '') + '" data-i="' + index + '">' +
+        '<span class="row-ico">' + icon + '</span>' + name + sub + action + '</div>';
+    });
+    resultsEl.innerHTML = html;
+    const active = resultsEl.querySelector('.row.sel');
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function buildRows(query) {
+    const next = [];
+    const q = query.trim();
+    const lower = q.toLowerCase();
+    const commandMode = lower.startsWith('>');
+    const needle = commandMode ? lower.slice(1).trim() : lower;
+
+    const math = tryMath(q);
+    if (math !== null && !commandMode) {
+      next.push({ group: 'Вычислить', value: '= ' + math, iconHtml: ICON_CALC,
+        hint: 'копировать' });
+    }
+
+    if (commandMode || !needle) {
+      POWER_ACTIONS.forEach(([action, name, sub, icon]) => {
+        if (needle && !(name.toLowerCase().includes(needle) || sub.includes(needle))) return;
+        next.push({ group: 'Система', name, sub, iconHtml: icon, power: action });
+      });
+      SETTINGS_SECTIONS.forEach(([view, name, sub]) => {
+        if (needle && !(name.toLowerCase().includes(needle) || sub.includes(needle))) return;
+        next.push({ group: 'Настройки', name, sub, iconHtml: ICON_GEAR,
+          settingsView: view });
+      });
+      windows.forEach(win => {
+        const title = String(win.title || win.class || '');
+        if (!title) return;
+        const cls = String(win.class || '');
+        if (needle && !(title.toLowerCase().includes(needle) ||
+                        cls.toLowerCase().includes(needle))) return;
+        next.push({ group: 'Открытые окна', name: title, sub: cls,
+          iconHtml: ICON_WINDOW, window: win });
+      });
+    }
+
+    if (!commandMode) {
+      if (needle) {
+        const found = apps.filter(a =>
+          String(a.name || '').toLowerCase().includes(needle) ||
+          String(a.id || '').toLowerCase().includes(needle) ||
+          String(a.comment || '').toLowerCase().includes(needle)).slice(0, 7);
+        for (const app of found) {
+          next.push({
+            group: 'Приложения', name: app.name || app.id, sub: app.comment || '',
+            iconUrl: app.icon_url || ('/api/icon?name=' + encodeURIComponent(app.icon || app.id)),
+            app
+          });
+        }
+        SETTINGS_SECTIONS.filter(([, name, sub]) =>
+          name.toLowerCase().includes(needle) || sub.includes(needle)).slice(0, 4)
+          .forEach(([view, name, sub]) => {
+            if (next.some(row => row.settingsView === view)) return;
+            next.push({ group: 'Настройки', name, sub, iconHtml: ICON_GEAR,
+              settingsView: view });
+          });
+      } else {
+        // Пустой запрос — самые нужные приложения и недавние окна.
+        const favs = ['infinity-files', 'infinity-settings', 'infinity-terminal', 'infinity-notes'];
+        const picked = [];
+        for (const id of favs) {
+          const app = apps.find(a => a.id === id);
+          if (app) picked.push(app);
+        }
+        for (const app of (picked.length ? picked : apps.slice(0, 6))) {
+          next.push({
+            group: 'Приложения', name: app.name || app.id,
+            iconUrl: app.icon_url || ('/api/icon?name=' + encodeURIComponent(app.icon || app.id)),
+            app
+          });
+        }
+        windows.slice(0, 3).forEach(win => {
+          const title = String(win.title || win.class || '');
+          if (!title) return;
+          next.push({ group: 'Открытые окна', name: title, sub: win.class || '',
+            iconHtml: ICON_WINDOW, window: win });
+        });
+      }
+    }
+
+    rows = next;
+    if (sel >= rows.length) sel = Math.max(0, rows.length - 1);
+    render();
+  }
+
+  async function update() {
+    await ensureData();
+    buildRows(input.value);
+    const q = input.value.trim();
+    if (q.length < 2 || !homePath) return;
+    const mine = ++seq;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(async () => {
+      try {
+        const data = await api('/api/files/search?path=' + encodeURIComponent(homePath) +
+          '&q=' + encodeURIComponent(q) + '&content=0');
+        if (mine !== seq) return;
+        const files = (data.items || []).slice(0, 7);
+        for (const item of files) {
+          rows.push({
+            group: 'Файлы', name: item.name || String(item.path).split('/').pop(),
+            sub: item.path, iconHtml: fileIcon(item), item
+          });
+        }
+        if (files.length) render();
+      } catch (e) { /* поиск файлов необязателен */ }
+    }, 220);
+  }
+
+  function close() {
+    root.classList.remove('open');
+    bridge({ t: 'palette-close' });
+  }
+
+  async function activate(row) {
+    if (!row) return;
+    if (row.value) {
+      try {
+        await navigator.clipboard.writeText(row.value.replace(/^=\s*/, ''));
+      } catch (e) { /* clipboard может быть недоступен */ }
+      close();
+      return;
+    }
+    if (row.app) {
+      launchApp(row.app);
+      close();
+      return;
+    }
+    if (row.settingsView) {
+      close();
+      postJson('/api/open', { app: 'settings', params: '?view=' + row.settingsView })
+        .catch(() => {});
+      return;
+    }
+    if (row.window) {
+      close();
+      postJson('/api/activate', { address: row.window.address || '' }).catch(() => {});
+      return;
+    }
+    if (row.power) {
+      close();
+      powerAction(row.power);
+      return;
+    }
+    if (row.item) {
+      const item = row.item;
+      close();
+      if (item.dir) {
+        postJson('/api/open', { app: 'files', params: '?path=' + encodeURIComponent(item.path) }).catch(() => {});
+      } else {
+        postJson('/api/files/open', { path: item.path }).catch(() => {});
+      }
+    }
+  }
+
+  input.addEventListener('input', () => { sel = 0; update(); });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      sel = rows.length ? (sel + 1) % rows.length : 0;
+      render();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      sel = rows.length ? (sel - 1 + rows.length) % rows.length : 0;
+      render();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      activate(rows[sel]);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    }
+  });
+
+  resultsEl.addEventListener('click', (event) => {
+    const node = event.target.closest('.row');
+    if (!node) return;
+    activate(rows[Number(node.dataset.i)]);
+  });
+  resultsEl.addEventListener('mousemove', (event) => {
+    const node = event.target.closest('.row');
+    if (!node) return;
+    const index = Number(node.dataset.i);
+    if (index !== sel) { sel = index; render(); }
+  });
+
+  // Клик по пустому месту (вне панели) закрывает палитру.
+  root.addEventListener('mousedown', (event) => {
+    if (!event.target.closest('.pal-box')) close();
+  });
+
+  window.infinityPaletteOpen = function () {
+    root.hidden = false;
+    input.value = '';
+    rows = [];
+    sel = 0;
+    // Окна и файлы перечитываем при каждом открытии: список мог измениться.
+    windows = [];
+    resultsEl.innerHTML = '';
+    // даём кадру отрисоваться, затем запускаем анимацию
+    requestAnimationFrame(() => {
+      root.classList.add('open');
+      input.focus();
+      update();
+    });
+  };
+
+  window.infinityPaletteClose = function () {
+    root.classList.remove('open');
+    input.value = '';
+    rows = [];
+    root.hidden = true;
+  };
+
+  loadConfig().then(cfg => { applyThemeAndLook(cfg, (cfg && cfg.theme) || 'light'); }).catch(() => {});
+})();
+</script>
+  <script src="/static/js/a11y.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+[Unit]
+Description=InfinityOS input method (fcitx5/ibus)
+PartOf=infinityos-session.target
+After=infinityos-session.target graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/infinityos/ime
+Restart=on-failure
+RestartSec=2
+SyslogIdentifier=infinity-ime
+
+[Install]
+WantedBy=infinityos-session.target

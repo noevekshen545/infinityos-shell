@@ -1,0 +1,442 @@
+# base system
+base
+linux
+linux-lts
+linux-firmware
+# NVIDIA open modules for the standard, Zen and LTS kernels.  DKMS builds
+# them for every installed kernel; the matching headers stay in the image so
+# kernel updates can rebuild the modules on an installed system.
+nvidia-open-dkms
+nvidia-utils
+dkms
+linux-headers
+linux-zen-headers
+linux-lts-headers
+egl-wayland
+# linux-firmware-marvell: ARM/Marvell SoC firmware; на x86-ISO не нужен.
+zram-generator
+amd-ucode
+intel-ucode
+mkinitcpio
+mkinitcpio-archiso
+mkinitcpio-nfs-utils
+syslinux
+dbus
+sudo
+nano
+less
+# pv — прогресс-бар при копировании airootfs в RAM (copytoram=y): хук archiso
+# подхватывает pv в initramfs автоматически, если он есть в системе.
+pv
+# hardware inventory for Settings -> Drivers (pciutils also pulls hwdata)
+pciutils
+usbutils
+
+# containers: Docker Engine + compose and Podman (fallback/daemonless)
+docker
+docker-compose
+podman
+podman-compose
+networkmanager
+modemmanager
+usb_modeswitch
+wireless-regdb
+pacman-mirrorlist
+iwd
+avahi
+nss-mdns
+# MTP/телефоны и камеры в файловом менеджере (GVFS)
+gvfs
+gvfs-mtp
+gvfs-gphoto2
+
+# bluetooth, printers and power management
+bluez
+bluez-utils
+cups
+cups-filters
+cups-pk-helper
+system-config-printer
+sane
+sane-airscan
+# сканер: простое графическое приложение для sane
+simple-scan
+power-profiles-daemon
+# Intel thermal daemon; exits cleanly on non-Intel systems.
+thermald
+brightnessctl
+# доступность: экранный диктор Orca и шина AT-SPI для GTK/WebKit
+orca
+at-spi2-core
+speech-dispatcher
+nftables
+# iptables-nft — виртуальное имя; пакет iptables предоставляет его
+# (nft-интерфейс), поэтому в офлайн-кэше достаточно iptables.
+iptables
+
+# AUR / package building (магазин приложений)
+base-devel
+git
+# curl — проверка зеркал pacman и fallback-загрузки
+curl
+
+# flatpak: каталог Flathub в магазине (500 приложений)
+flatpak
+
+# graphics and desktop: Domicile is the compositor and shell host.
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+xdg-utils
+# H/J: темизирование и совместимость приложений
+xsettingsd
+# Qt5-приложений в ISO больше нет: qt5ct/qt5-wayland только тянули
+# qt5-base/declarative/translations (~110 МиБ). Qt6 остаётся для Calamares,
+# SDDM, fcitx5-qt и audacious.
+qt6ct
+tumbler
+fcitx5
+fcitx5-gtk
+fcitx5-qt
+# xembedsniproxy — AUR/KDE Plasma (xembed-sni-proxy), не входит в базовый ISO.
+# Сервис-обёртка /usr/lib/infinityos/xembedsniproxy остаётся; бинарник
+# ставится отдельно из AUR при необходимости (Steam/Wine XEmbed tray).
+colord
+gamemode
+polkit
+# generic polkit agent for the Domicile session
+polkit-gnome
+# Domicile compositor and X11-app compatibility.
+xorg-xwayland
+xcb-util-cursor
+libxcb
+libxkbcommon
+libinput
+libdrm
+libdisplay-info
+seatd
+mesa
+# vainfo — проверка аппаратного декодирования в «О системе»
+libva-utils
+ttf-dejavu
+foot
+# LAN file sender (Warpinator)
+warpinator
+# Peer-to-peer virtual Ethernet for LAN games (Infinity Social -> LAN)
+n2n
+# браузер: Zen (Firefox-based). zen-browser-bin нет в official-репах:
+# build.sh кладёт pkg.tar.zst из кэша в локальный репозиторий [infinityos-local].
+zen-browser-bin
+lemon-studio
+
+# стандартный набор программ (полный набор для повседневной работы)
+# ВАЖНО: комментарии только отдельными строками. mkarchiso вырезает `#...`,
+# но оставляет пробелы перед ним, и pacman получает имя пакета с хвостом
+# пробелов → "target not found" (см. bugs.md, BUG-15).
+# браузер по умолчанию — Zen; Falkon удалён в build30 (см. BUILD30-CHANGES.md)
+# текстовый редактор
+# просмотр изображений
+eog
+# PDF
+zathura
+zathura-pdf-poppler
+# pdftotext — извлечение текста для поиска по книгам/базе знаний
+poppler
+# djvu: просмотр и извлечение текста
+djvulibre
+# архивы
+file-roller
+# 7z/rar-архивы
+7zip
+unzip
+zip
+# Service Center: recovery and Windows ISO FAT32 preparation.
+foremost
+wimlib
+# Service Center: QEMU/KVM, systemd-vmspawn and Firecracker.
+qemu-system-x86
+qemu-img
+qemu-desktop
+edk2-ovmf
+swtpm
+firecracker
+# Service Center: disk formatting and partition management.
+xfsprogs
+exfatprogs
+ntfs-3g
+ntfsprogs
+# Security Center storage: Btrfs zstd compression and gocryptfs vaults.
+btrfs-progs
+compsize
+gocryptfs
+fuse3
+zstd
+# офис: Writer/Calc/Impress
+# N5: LibreOffice убран (тяжёлый, не нужен для повседневного сценария)
+# почта: mailcraft (нативный клиент)
+# видеоплеер (GUI к mpv)
+celluloid
+# музыкальный плеер
+audacious
+# торрент-клиент (RPC для раздела «Торренты» в медиа)
+aria2
+yt-dlp
+# GUI-клиент для тех же торрентов
+transmission-gtk
+gnome-system-monitor
+gnome-disk-utility
+# partition editor and a fast TUI resource monitor
+gparted
+btop
+# firmware updates for UEFI, SSDs and peripherals (Drivers page)
+fwupd
+# N4/N6: монтирование флешек через udisks2 (polkit, без root)
+udisks2
+# Dolphin убран: встроенные «Файлы» покрывают сценарий, а KDE-стек
+# (kio/baloo/breeze-icons/smbclient) добавлял ~240 МиБ.
+# A2: база знаний AI Ask — локальная векторная БД (AUR, репозиторий pkgs)
+qdrant-bin
+# Bluetooth
+blueman
+# настройка сети
+nm-connection-editor
+# выделение области для скриншотов
+slurp
+# запись экрана
+wf-recorder
+# OBS Studio: запись/стриминг, браузерные сцены через CEF
+obs-studio
+# 3D/рендеринг; тяжёлый пакет с зависимостями
+blender
+# game overlay and nested fullscreen compositor
+mangohud
+gamescope
+gst-plugins-base
+gst-plugins-good
+gst-plugins-bad
+gst-plugins-ugly
+gst-libav
+qt6-wayland
+noto-fonts
+noto-fonts-emoji
+ttf-liberation
+gnome-keyring
+libsecret
+
+# infinity shell (home + panel + apps)
+domicile
+nodejs
+playerctl
+python
+python-gobject
+# zsh + современная консоль (bash остаётся /bin/sh для скриптов)
+zsh
+zsh-completions
+zsh-autosuggestions
+zsh-syntax-highlighting
+starship
+fzf
+bat
+eza
+zoxide
+fd
+ripgrep
+# console toolkit: terminal, multiplexer and daily TUI/CLI tools
+alacritty
+tmux
+ncdu
+duf
+procs
+gitui
+lf
+jq
+yq
+tealdeer
+hyperfine
+bandwhich
+iotop
+lsof
+strace
+sysstat
+smartmontools
+nvme-cli
+mtr
+httpie
+borg
+tesseract
+tesseract-data-deu
+tesseract-data-eng
+tesseract-data-fra
+tesseract-data-ita
+tesseract-data-pol
+tesseract-data-por
+tesseract-data-rus
+tesseract-data-spa
+tesseract-data-tur
+tesseract-data-ukr
+shfmt
+# pycairo — прозрачные скруглённые углы окон оболочки
+python-cairo
+# mutagen — длительность/теги треков в мини-плеере
+python-mutagen
+# генератор темы курсоров InfinityOS (mkcursors.py) собирается в образе
+python-pillow
+python-weasyprint
+gtk3
+gtk-layer-shell
+webkit2gtk-4.1
+gtk4
+hicolor-icon-theme
+papirus-icon-theme
+# Полный набор системных иконок: без него у приложений (camera-photo,
+# applications-utilities и т.п.) нет файлов иконок и в доке остаются буквы.
+adwaita-icon-theme
+xdg-user-dirs
+mpv
+mpv-mpris
+grim
+wl-clipboard
+# Live session: re-enable a blanked output if the compositor's idle path fires.
+wlopm
+# 5: вставка распознанного текста в активное поле (virtual-keyboard) и
+# запасной путь «wl-copy + Ctrl+V» для длинных фраз.
+wtype
+
+# vulkan
+vulkan-icd-loader
+vulkan-radeon
+vulkan-intel
+lib32-vulkan-icd-loader
+lib32-vulkan-radeon
+lib32-vulkan-intel
+lib32-mesa
+
+# audio
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-lib
+alsa-ucm-conf
+alsa-utils
+sof-firmware
+# локальный TTS (резерв, если нет piper): Озвучка в настройках «Речь»
+espeak-ng
+# whisper.cpp — локальное распознавание речи (бинарь whisper-cli).
+whisper-cpp
+
+# session
+plymouth
+sddm
+# SDDM is configured for its X11 greeter; the Wayland session itself does not
+# need Xorg, but the login screen does.
+xorg-server
+
+# real-hardware support for the Domicile session
+rtkit
+hwdata
+upower
+
+# snapshots
+timeshift
+cronie
+rsync
+
+# sandbox for extension Python (P4-5) and offline signatures (P4-6)
+bubblewrap
+minisign
+# Security centre engines: sandbox, antivirus, audit, rules, access control.
+# Signature databases are downloaded on first use and are not baked into the ISO.
+firejail
+apparmor
+clamav
+lynis
+yara
+# Rootkit, USB device control and CVE checking.
+rkhunter
+usbguard
+arch-audit
+# Disk encryption management and the encrypted password vault.
+cryptsetup
+libfido2
+tpm2-tss
+python-cryptography
+
+# Optimization Center: cleaning, disk analysis, duplicates and priorities.
+bleachbit
+gdu
+fclones
+pacman-contrib
+# irqbalance is intentionally absent: on desktops and laptops it can wake idle
+# cores and worsen latency and battery life. Multi-socket servers can install it
+# manually with `pacman -S irqbalance`.
+ananicy-cpp
+
+# installer prerequisites
+efibootmgr
+dosfstools
+e2fsprogs
+f2fs-tools
+parted
+grub
+os-prober
+calamares
+# Secure Boot: памятка в finishedq.qml и /etc/infinityos/secure-boot.txt
+sbctl
+
+# creative and development
+# Godot и Zed — официальные пакеты extra. Blender убран из базового ISO:
+# Arch-пакет тянет intel-oneapi/OpenVDB/USD/MaterialX/clang (~3 ГиБ
+# установленных). Blender ставится из магазина/Flatpak по желанию.
+godot
+zed
+# fastfetch — быстрый вывод сведений о системе (около 2 МБ).
+fastfetch
+
+# third-party
+# PortProton's launcher script checks for yad even in `cli` mode; keep it
+# explicit so a --nodeps package install cannot silently break .exe launches.
+yad
+portproton
+llama.cpp-vulkan-bin
+io.tangencylabs.solidcraft
+mailcraft
+ai.storyteller.anicraft
+ai.artcraft.app
+
+# Hermes agent (полный перенос): Python 3.13 + uv для venv
+uv
+
+# ZIM (эталонный читатель /library): kiwix-serve из официального extra.
+# Python-биндинги libzim ставятся отдельно из vendor-колеса (см. build.sh).
+kiwix-tools
+
+# infinityos app store: browser editions + native apps
+infinityos-app-cadcraft
+infinityos-app-partcraft
+infinityos-app-modelcraft
+infinityos-app-bimcraft
+infinityos-app-civilcraft
+infinityos-app-markupcraft
+infinityos-app-takeoffcraft
+infinityos-app-detailcraft
+infinityos-app-jumpstart-3d
+infinityos-app-sculptforge
+
+# craft apps
+ai.storyteller.photocraft
+ai.storyteller.pdfcraft
+ai.storyteller.filmcraft
+ai.storyteller.vectorcraft
+ai.storyteller.lightcraft
+ai.storyteller.designcraft
+ai.storyteller.effectcraft
+ai.storyteller.gridcraft
+ai.storyteller.cadcraft
+ai.storyteller.deckcraft
+ai.storyteller.soundcraft
+ai.storyteller.wordcraft
+ai.storyteller.figcraft
+ai.storyteller.texturecraft
+ai.storyteller.materialcraft
+ai.storyteller.artcraft-launcher
+ai.storyteller.craft-anything

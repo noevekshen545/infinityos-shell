@@ -1,0 +1,4 @@
+# InfinityOS Security Center privileged operations.
+# The helper validates every action, device id and unit; it never accepts a
+# raw command line from the web UI.
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/infinityos-security *

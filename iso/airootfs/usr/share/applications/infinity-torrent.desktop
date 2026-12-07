@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Торренты
+Name[ru]=Торренты
+Name[en]=Torrents
+Comment=Загрузка и раздача торрентов через aria2
+Comment[ru]=Загрузка и раздача торрентов через aria2
+Comment[en]=Download and seed torrents with aria2
+Exec=infinity-open --app torrent
+Icon=infinity-torrent
+Terminal=false
+Categories=Network;FileTransfer;P2P;
+StartupWMClass=infinity-torrent
+Keywords=torrent;torrents;magnet;download;bittorrent;aria2;yt-dlp;media;video;music;торрент;торренты;раздача;скачать;загрузка;

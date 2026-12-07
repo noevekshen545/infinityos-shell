@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Infinity OS — медиа
+Comment=Открыть аудио или видео во встроенном плеере
+Exec=infinity-open --open-file %f
+Icon=infinity-media
+Terminal=false
+NoDisplay=true
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/opus;audio/x-wav;audio/mp4;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;
+StartupWMClass=infinity-media

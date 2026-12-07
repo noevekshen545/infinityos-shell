@@ -1,0 +1,12 @@
+[SddmGreeterTheme]
+Name=Infinity OS
+Description=Infinity OS login theme
+Author=Infinity OS
+Copyright=(c) 2026 Infinity OS
+License=MIT
+Type=sddm-theme
+Version=0.1
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=infinityos
+Theme-API=2.0

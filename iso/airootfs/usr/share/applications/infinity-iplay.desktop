@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=IPlay
+Name[ru]=IPlay
+Name[en]=IPlay
+Comment=Windows games, Proton and DB compatibility
+Comment[ru]=Windows-игры, Proton и база совместимости DB
+Comment[en]=Windows games, Proton and DB compatibility
+Exec=infinity-open --app iplay
+Icon=infinity-iplay
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=infinity-iplay
+Keywords=iplay;istart;games;steam;proton;wine;windows;db;protondb;игры;конфиги;запуск;

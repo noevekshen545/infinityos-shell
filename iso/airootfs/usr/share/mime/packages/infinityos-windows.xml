@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-ms-dos-executable">
+    <comment>Windows executable</comment>
+    <glob pattern="*.exe"/>
+    <glob pattern="*.com"/>
+    <glob pattern="*.bat"/>
+    <glob pattern="*.cmd"/>
+  </mime-type>
+  <mime-type type="application/x-msdownload">
+    <comment>Windows installer</comment>
+    <glob pattern="*.msi"/>
+  </mime-type>
+  <mime-type type="application/x-msi">
+    <comment>Windows installer package</comment>
+    <glob pattern="*.msi"/>
+    <alias type="application/x-msdownload"/>
+  </mime-type>
+  <mime-type type="application/x-ms-shortcut">
+    <comment>Windows shortcut</comment>
+    <glob pattern="*.lnk"/>
+  </mime-type>
+  <mime-type type="application/x-ms-regedit">
+    <comment>Windows registry file</comment>
+    <glob pattern="*.reg"/>
+  </mime-type>
+  <mime-type type="text/win-bat">
+    <comment>Windows batch file</comment>
+    <glob pattern="*.bat"/>
+  </mime-type>
+</mime-info>

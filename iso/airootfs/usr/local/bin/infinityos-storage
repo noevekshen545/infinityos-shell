@@ -1,0 +1,478 @@
+#!/usr/bin/env python3
+"""Storage helper for the InfinityOS Security Center.
+
+Actions:
+  compress-info <path>                 filesystem and compression state
+  compress-enable <path> <algorithm>   set Btrfs inode compression
+  compress-existing <path> <algorithm> recompress existing files
+  compress-stats <path>                compsize statistics
+  vault-init <cipher> <mount>          create a gocryptfs vault (password on stdin)
+  vault-mount <cipher> <mount>         mount a gocryptfs vault (password on stdin)
+  vault-unmount <mount>                unmount a gocryptfs vault
+  vault-passwd <cipher>                change password (old/new on stdin)
+
+Transparent compression is implemented with Btrfs inode properties: new files
+created inside a directory inherit `compression=zstd`.  gocryptfs mounts run as
+the desktop user through setpriv; passwords are read from stdin and never
+appear in the process list.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import fcntl
+from pathlib import Path
+
+LOG_PATH = "/var/log/infinityos-storage.log"
+
+
+def emit(payload, code=0):
+    print(json.dumps(payload, ensure_ascii=False))
+    return code
+
+
+def problem(message, **extra):
+    payload = {"ok": False, "error": str(message)}
+    payload.update(extra)
+    return payload
+
+
+def fail(message, code=1, **extra):
+    return emit(problem(message, **extra), code)
+
+
+def log(message):
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(LOG_PATH, "a", encoding="utf-8") as handle:
+            handle.write("[%s] %s\n" % (stamp, message))
+    except OSError:
+        pass
+
+
+def run(args, input_text=None, timeout=120):
+    try:
+        proc = subprocess.run(
+            list(args), input=input_text, capture_output=True,
+            timeout=max(3, int(timeout)), text=True, errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc), "output": "", "stdout": ""}
+    output = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        return {"ok": False, "error": output or ("exit %d" % proc.returncode),
+                "output": output, "stdout": proc.stdout or ""}
+    return {"ok": True, "output": output, "stdout": proc.stdout or ""}
+
+
+def read_line(prompt_error="Пароль не передан"):
+    line = sys.stdin.readline()
+    if not line:
+        raise ValueError(prompt_error)
+    return line.rstrip("\r\n")
+
+
+def _user_ids():
+    uid = int(os.environ.get("SUDO_UID") or 1000)
+    gid = int(os.environ.get("SUDO_GID") or 1000)
+    if os.geteuid() != 0:
+        return os.getuid(), os.getgid()
+    return uid, gid
+
+
+def _assert_user_path(path):
+    """Reject root-owned targets and symlinks for mutating storage actions."""
+    raw = os.path.abspath(os.path.expanduser(str(path or "")))
+    if os.path.islink(raw):
+        raise ValueError("символические ссылки запрещены")
+    real = os.path.realpath(raw)
+    probe = real
+    while not os.path.exists(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    try:
+        stat = os.stat(probe)
+    except OSError as exc:
+        raise ValueError("не удалось проверить папку: %s" % exc)
+    uid, _gid = _user_ids()
+    if stat.st_uid != uid:
+        raise ValueError("папка должна принадлежать текущему пользователю")
+    return real
+
+
+def _user_prefix():
+    uid, gid = _user_ids()
+    if os.geteuid() == 0 and uid != 0:
+        return ["setpriv", "--reuid", str(uid), "--regid", str(gid),
+                "--init-groups"]
+    return []
+
+
+def _validate_dir(value, create=False):
+    path = os.path.abspath(os.path.expanduser(str(value or "")))
+    if path == "/" or path.startswith(("/proc", "/sys", "/dev", "/run")):
+        raise ValueError("недопустимый путь")
+    if create:
+        os.makedirs(path, exist_ok=True)
+    if not os.path.isdir(path):
+        raise ValueError("папка не найдена: %s" % path)
+    return path
+
+
+def _fstype(path):
+    result = run(["findmnt", "-n", "-o", "FSTYPE", "-T", path], timeout=8)
+    return (result.get("stdout") or "").strip()
+
+
+def _mountpoint(path):
+    result = run(["findmnt", "-n", "-o", "TARGET", "-T", path], timeout=8)
+    return (result.get("stdout") or "").strip()
+
+
+def _btrfs_mount(value):
+    path = os.path.realpath(os.path.abspath(os.path.expanduser(str(value or "") or "/")))
+    if not os.path.isdir(path):
+        raise ValueError("каталог не найден: %s" % path)
+    if not shutil.which("btrfs"):
+        raise ValueError("btrfs-progs не установлен")
+    if _fstype(path) != "btrfs":
+        raise ValueError("это не Btrfs: %s" % path)
+    return _mountpoint(path) or path
+
+
+def btrfs_scrub_status(path):
+    mount = _btrfs_mount(path)
+    result = run(["btrfs", "scrub", "status", "-d", mount], timeout=30)
+    return {"ok": True, "mount": mount, "output": (result.get("output") or "").strip()}
+
+
+def btrfs_scrub_start(path):
+    mount = _btrfs_mount(path)
+    log("btrfs scrub start %s" % mount)
+    result = run(["btrfs", "scrub", "start", "-Bd", mount], timeout=86400)
+    if not result.get("ok"):
+        return problem(result.get("error") or "btrfs scrub не удался",
+                       output=(result.get("output") or "")[-2000:])
+    return {"ok": True, "mount": mount, "output": (result.get("output") or "")[-4000:]}
+
+
+def btrfs_scrub_cancel(path):
+    mount = _btrfs_mount(path)
+    result = run(["btrfs", "scrub", "cancel", mount], timeout=60)
+    if not result.get("ok"):
+        return problem(result.get("error") or "не удалось остановить scrub")
+    return {"ok": True, "mount": mount}
+
+
+def btrfs_balance_start(path, usage):
+    mount = _btrfs_mount(path)
+    try:
+        value = int(usage)
+    except (TypeError, ValueError):
+        return problem("порог должен быть числом 0–100")
+    if not 0 <= value <= 100:
+        return problem("порог должен быть 0–100")
+    log("btrfs balance start %s dusage=%d" % (mount, value))
+    result = run(["btrfs", "balance", "start", "-dusage=%d" % value, mount],
+                 timeout=86400)
+    if not result.get("ok"):
+        return problem(result.get("error") or "btrfs balance не удался",
+                       output=(result.get("output") or "")[-2000:])
+    return {"ok": True, "mount": mount, "output": (result.get("output") or "")[-4000:]}
+
+
+def btrfs_balance_cancel(path):
+    mount = _btrfs_mount(path)
+    result = run(["btrfs", "balance", "cancel", mount], timeout=60)
+    if not result.get("ok"):
+        return problem(result.get("error") or "не удалось остановить balance")
+    return {"ok": True, "mount": mount}
+
+
+def _btrfs_property(path):
+    result = run(["btrfs", "property", "get", path, "compression"], timeout=10)
+    text = (result.get("output") or "").strip()
+    if "=" in text:
+        return text.split("=", 1)[1].strip()
+    return ""
+
+
+def _compsize(path):
+    result = run(["compsize", "-b", path], timeout=600)
+    if not result.get("ok"):
+        return None
+    total = None
+    types = {}
+    for line in (result.get("stdout") or "").splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if parts[0].upper() == "TOTAL" and len(parts) >= 4:
+            try:
+                total = {
+                    "percent": parts[1],
+                    "disk": int(parts[2]),
+                    "uncompressed": int(parts[3]),
+                    "referenced": int(parts[4]) if len(parts) > 4 else int(parts[3]),
+                }
+            except (ValueError, IndexError):
+                pass
+        elif parts[0].lower() in ("zstd", "lzo", "zlib", "none") and len(parts) >= 4:
+            try:
+                types[parts[0].lower()] = {
+                    "percent": parts[1],
+                    "disk": int(parts[2]),
+                    "uncompressed": int(parts[3]),
+                }
+            except (ValueError, IndexError):
+                pass
+    if total is None:
+        total = {"percent": "0%", "disk": 0, "uncompressed": 0, "referenced": 0}
+    total["types"] = types
+    return total
+
+
+def compress_info(path):
+    path = _validate_dir(path)
+    fstype = _fstype(path)
+    btrfs = fstype == "btrfs"
+    return {
+        "ok": True,
+        "path": path,
+        "fstype": fstype,
+        "btrfs": btrfs,
+        "mountpoint": _mountpoint(path),
+        "compression": _btrfs_property(path) if btrfs else "",
+        "stats": _compsize(path) if btrfs and shutil.which("compsize") else None,
+        "compsize": bool(shutil.which("compsize")),
+        "algorithms": ["zstd", "lzo", "zlib", "none"] if btrfs else [],
+    }
+
+
+def compress_enable(path, algorithm):
+    path = _validate_dir(path)
+    try:
+        _assert_user_path(path)
+    except ValueError as exc:
+        return problem(str(exc))
+    if _fstype(path) != "btrfs":
+        return problem("прозрачное сжатие доступно только на Btrfs")
+    algorithm = str(algorithm or "zstd").lower()
+    if algorithm not in ("zstd", "lzo", "zlib", "none"):
+        return problem("неподдерживаемый алгоритм сжатия")
+    result = run(["btrfs", "property", "set", path, "compression", algorithm],
+                 timeout=30)
+    if not result.get("ok"):
+        return problem(result.get("error") or "не удалось включить сжатие",
+                       output=(result.get("output") or "")[-800:])
+    run(["btrfs", "filesystem", "sync", path], timeout=120)
+    log("compress enable %s %s" % (path, algorithm))
+    return compress_info(path)
+
+
+def compress_existing(path, algorithm):
+    path = _validate_dir(path)
+    try:
+        _assert_user_path(path)
+    except ValueError as exc:
+        return problem(str(exc))
+    if _fstype(path) != "btrfs":
+        return problem("прозрачное сжатие доступно только на Btrfs")
+    algorithm = str(algorithm or "zstd").lower()
+    if algorithm not in ("zstd", "lzo", "zlib"):
+        return problem("неподдерживаемый алгоритм сжатия")
+    result = run(["btrfs", "filesystem", "defragment", "-r",
+                  "-c" + algorithm, path], timeout=7200)
+    if not result.get("ok"):
+        return problem(result.get("error") or "дефрагментация завершилась с ошибкой",
+                       output=(result.get("output") or "")[-1500:])
+    run(["btrfs", "filesystem", "sync", path], timeout=120)
+    log("compress existing %s %s" % (path, algorithm))
+    return compress_info(path)
+
+
+# ------------------------------------------------------------------ vaults
+def _vault_state(cipher, mount):
+    cipher = _validate_dir(cipher)
+    _assert_user_path(cipher)
+    mount_path = os.path.abspath(os.path.expanduser(str(mount or "")))
+    if os.path.exists(mount_path):
+        _assert_user_path(mount_path)
+    else:
+        _assert_user_path(os.path.dirname(mount_path) or mount_path)
+    mount = _validate_dir(mount_path, create=True)
+    if os.geteuid() == 0:
+        uid, gid = _user_ids()
+        try:
+            os.chown(mount, uid, gid)
+        except OSError:
+            pass
+    _assert_user_path(mount)
+    return cipher, mount, os.path.isfile(os.path.join(cipher, "gocryptfs.conf"))
+
+
+def vault_init(cipher, mount):
+    cipher_path = os.path.abspath(os.path.expanduser(str(cipher or "")))
+    mount_path = os.path.abspath(os.path.expanduser(str(mount or "")))
+    try:
+        _assert_user_path(cipher_path)
+        _assert_user_path(mount_path)
+    except ValueError as exc:
+        return problem(str(exc))
+    try:
+        os.makedirs(cipher_path, exist_ok=True)
+        os.makedirs(mount_path, exist_ok=True)
+        if os.geteuid() == 0:
+            uid, gid = _user_ids()
+            os.chown(cipher_path, uid, gid)
+            os.chown(mount_path, uid, gid)
+    except OSError as exc:
+        return problem("не удалось создать папки: %s" % exc)
+    cipher, mount, exists = _vault_state(cipher_path, mount_path)
+    if exists:
+        return problem("в папке уже есть gocryptfs.conf")
+    if os.listdir(cipher):
+        return problem("папка для шифрования должна быть пустой")
+    password = read_line("Пароль не передан")
+    if len(password) < 6:
+        return problem("пароль должен быть не короче 6 символов")
+    uid, gid = _user_ids()
+    if os.geteuid() == 0:
+        try:
+            os.chown(cipher, uid, gid)
+            os.chown(mount, uid, gid)
+        except OSError:
+            pass
+    result = run(_user_prefix() + ["gocryptfs", "-init", "-q", cipher],
+                 input_text=password + "\n", timeout=120)
+    if not result.get("ok"):
+        return problem(result.get("error") or "gocryptfs не смог создать хранилище",
+                       output=(result.get("output") or "")[-1000:])
+    log("vault init %s" % cipher)
+    return {"ok": True, "cipher": cipher, "mount": mount}
+
+
+def vault_mount(cipher, mount):
+    cipher, mount, exists = _vault_state(cipher, mount)
+    if not exists:
+        return problem("gocryptfs.conf не найден")
+    if os.path.ismount(mount):
+        return {"ok": True, "cipher": cipher, "mount": mount,
+                "mounted": True, "already": True}
+    password = read_line("Пароль не передан")
+    result = run(_user_prefix() + ["gocryptfs", "-q", cipher, mount],
+                 input_text=password + "\n", timeout=120)
+    if not result.get("ok"):
+        return problem(result.get("error") or "gocryptfs не смог смонтировать папку",
+                       output=(result.get("output") or "")[-1000:])
+    log("vault mount %s -> %s" % (cipher, mount))
+    return {"ok": True, "cipher": cipher, "mount": mount, "mounted": True}
+
+
+def vault_unmount(mount):
+    mount = _validate_dir(mount)
+    prefix = _user_prefix()
+    result = run(prefix + ["fusermount3", "-u", mount], timeout=30)
+    if not result.get("ok"):
+        result = run(prefix + ["fusermount", "-u", mount], timeout=30)
+    if not result.get("ok"):
+        return problem(result.get("error") or "не удалось размонтировать папку")
+    log("vault unmount %s" % mount)
+    return {"ok": True, "mount": mount, "mounted": False}
+
+
+def vault_passwd(cipher):
+    cipher = _validate_dir(cipher)
+    if not os.path.isfile(os.path.join(cipher, "gocryptfs.conf")):
+        return problem("gocryptfs.conf не найден")
+    old = read_line("Старый пароль не передан")
+    new = read_line("Новый пароль не передан")
+    confirm = read_line("Подтверждение пароля не передано")
+    if new != confirm:
+        return problem("новый пароль и подтверждение не совпадают")
+    if len(new) < 6:
+        return problem("пароль должен быть не короче 6 символов")
+    result = run(_user_prefix() + ["gocryptfs", "-passwd", "-q", cipher],
+                 input_text="%s\n%s\n%s\n" % (old, new, confirm), timeout=120)
+    if not result.get("ok"):
+        return problem(result.get("error") or "не удалось сменить пароль",
+                       output=(result.get("output") or "")[-800:])
+    log("vault passwd %s" % cipher)
+    return {"ok": True, "cipher": cipher}
+
+
+def main(argv):
+    if len(argv) < 2:
+        return fail("Не указано действие", 2)
+    action = argv[1]
+    mutating = {"compress-enable", "compress-existing", "vault-init",
+                "vault-mount", "vault-unmount", "vault-passwd",
+                "btrfs-scrub-start", "btrfs-scrub-cancel",
+                "btrfs-balance-start", "btrfs-balance-cancel"}
+    if action in mutating and os.geteuid() != 0:
+        return fail("Для этой операции нужны права root", 77)
+    if action in mutating:
+        try:
+            os.makedirs("/run/lock", exist_ok=True)
+            lock = open("/run/lock/infinityos-storage.lock", "w")
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return fail("Другая операция хранения уже выполняется", 75)
+    try:
+        if action == "compress-info":
+            if len(argv) < 3:
+                return fail("Не указан путь", 2)
+            return emit(compress_info(argv[2]))
+        if action == "compress-enable":
+            if len(argv) < 3:
+                return fail("Не указан путь", 2)
+            return emit(compress_enable(argv[2], argv[3] if len(argv) > 3 else "zstd"))
+        if action == "compress-existing":
+            if len(argv) < 3:
+                return fail("Не указан путь", 2)
+            return emit(compress_existing(argv[2], argv[3] if len(argv) > 3 else "zstd"))
+        if action == "compress-stats":
+            if len(argv) < 3:
+                return fail("Не указан путь", 2)
+            return emit({"ok": True, "stats": _compsize(_validate_dir(argv[2]))})
+        if action == "btrfs-scrub-status":
+            return emit(btrfs_scrub_status(argv[2] if len(argv) > 2 else "/"))
+        if action == "btrfs-scrub-start":
+            return emit(btrfs_scrub_start(argv[2] if len(argv) > 2 else "/"))
+        if action == "btrfs-scrub-cancel":
+            return emit(btrfs_scrub_cancel(argv[2] if len(argv) > 2 else "/"))
+        if action == "btrfs-balance-start":
+            return emit(btrfs_balance_start(argv[2] if len(argv) > 2 else "/",
+                                            argv[3] if len(argv) > 3 else "5"))
+        if action == "btrfs-balance-cancel":
+            return emit(btrfs_balance_cancel(argv[2] if len(argv) > 2 else "/"))
+        if action == "vault-init":
+            if len(argv) < 4:
+                return fail("Не указаны папки", 2)
+            return emit(vault_init(argv[2], argv[3]))
+        if action == "vault-mount":
+            if len(argv) < 4:
+                return fail("Не указаны папки", 2)
+            return emit(vault_mount(argv[2], argv[3]))
+        if action == "vault-unmount":
+            if len(argv) < 3:
+                return fail("Не указана точка монтирования", 2)
+            return emit(vault_unmount(argv[2]))
+        if action == "vault-passwd":
+            if len(argv) < 3:
+                return fail("Не указана папка", 2)
+            return emit(vault_passwd(argv[2]))
+    except ValueError as exc:
+        return fail(str(exc), 2)
+    return fail("Неизвестное действие: %s" % action, 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

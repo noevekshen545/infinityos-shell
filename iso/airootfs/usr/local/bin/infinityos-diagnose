@@ -1,0 +1,83 @@
+#!/bin/sh
+# Compact InfinityOS boot diagnostics.
+# The full report is written to /tmp/infinityos-diagnose.txt; the screen shows
+# only the lines needed to diagnose a graphical session that does not start.
+set -u
+
+REPORT=/tmp/infinityos-diagnose.txt
+: > "$REPORT"
+say() { printf '%s\n' "$*" | tee -a "$REPORT"; }
+run() { "$@" 2>&1 | sed 's/^/  /' | tee -a "$REPORT"; }
+
+say "InfinityOS diagnostics  $(date '+%Y-%m-%d %H:%M:%S')"
+say "kernel:   $(uname -r)"
+say "cmdline:  $(tr '\n' ' ' < /proc/cmdline 2>/dev/null | cut -c1-220)"
+say "tty:      $(tty 2>/dev/null || echo '?')"
+say "user:     $(id -un 2>/dev/null || echo '?')  groups: $(id -Gn 2>/dev/null | cut -c1-120)"
+say "package:  $(pacman -Q domicile 2>/dev/null || echo 'domicile not found')"
+
+SESSION=/usr/local/bin/infinity-domicile-session
+if [ -f "$SESSION" ]; then
+    say "session:  $(head -c 40 "$SESSION" | tr '\n' ' ')"
+    if head -1 "$SESSION" | grep -q "$(printf '\r')"; then
+        say "session:  WARNING: CRLF in shebang — old/corrupt image"
+    else
+        say "session:  shebang looks clean"
+    fi
+else
+    say "session:  missing"
+fi
+say "session env: VTNR=${XDG_VTNR:-?} ID=${XDG_SESSION_ID:-?} TYPE=${XDG_SESSION_TYPE:-?}"
+say "groups:   $(id -Gn 2>/dev/null | tr ' ' ',')"
+say "logind:   $(loginctl show-session "${XDG_SESSION_ID:-}" -p Active -p Type -p Seat -p Remote 2>/dev/null | tr '\n' ' ')"
+
+say "processes:"
+run sh -c "pgrep -a -f '/usr/bin/domicile|infinity-domicile-session' || echo '  none'"
+
+say "GPU:"
+run sh -c "lspci -nnk 2>/dev/null | grep -A3 -E 'VGA|3D|Display' | head -10 || echo '  lspci unavailable'"
+say "GPU modules:"
+run sh -c "lsmod 2>/dev/null | grep -Ei 'i915|amdgpu|radeon|nouveau|gma500|drm|hyperv' | head -20 || echo '  none'"
+say "GPU kernel log:"
+run sh -c "dmesg 2>/dev/null | grep -Ei 'i915|amdgpu|radeon|nouveau|gma500|drm|simpledrm|efifb|hyperv' | tail -30 || echo '  dmesg unavailable'"
+
+say "DRM:"
+run sh -c "ls -l /dev/dri 2>/dev/null || echo '  /dev/dri missing'; ls -l /dev/dri/renderD* 2>/dev/null || true"
+say "TPM:      $(ls /dev/tpm* 2>/dev/null | tr '\n' ' ' || echo 'none')"
+if command -v sbctl >/dev/null 2>&1; then
+    say "SecureBoot: $(sbctl status 2>/dev/null | tr '\n' ' ' | cut -c1-180)"
+else
+    say "SecureBoot: sbctl not installed"
+fi
+say "memory:   $(awk '/MemTotal|MemAvailable/ {printf "%s %sMB ", $1, int($2/1024)}' /proc/meminfo 2>/dev/null)"
+say "disk:     $(df -h / 2>/dev/null | awk 'NR==2 {print $2" total, "$4" free"}')"
+
+say "Domicile/user log:"
+if [ "$(id -u)" -eq 0 ]; then
+    journalctl --user -b --no-pager -n 300 2>/dev/null |
+        grep -Ei 'domicile|drm|i915|amdgpu|nvidia|gpu|segfault|fatal|error' |
+        tail -18 | sed 's/^/  /' | tee -a "$REPORT"
+else
+    journalctl --user -b --no-pager -n 300 2>/dev/null |
+        grep -Ei 'domicile|drm|i915|amdgpu|nvidia|gpu|segfault|fatal|error' |
+        tail -18 | sed 's/^/  /' | tee -a "$REPORT"
+fi
+
+say "Failed units:"
+run sh -c "systemctl --failed --no-pager 2>/dev/null | head -8 || echo '  unavailable'"
+
+say "Domicile output (last lines):"
+if [ -f /tmp/domicile-session.log ]; then
+    tail -n 24 /tmp/domicile-session.log | sed 's/^/  /' | tee -a "$REPORT"
+else
+    say "  no /tmp/domicile-session.log"
+fi
+
+if [ -f /tmp/infinityos-gpu-load.log ]; then
+    say "Early GPU probe (last lines):"
+    tail -n 40 /tmp/infinityos-gpu-load.log | sed 's/^/  /' | tee -a "$REPORT"
+fi
+
+say ""
+say "Full report: $REPORT"
+say "Send this screen (or the file) together with the laptop model."

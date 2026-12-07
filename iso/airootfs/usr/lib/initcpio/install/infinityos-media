@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Infinity OS: аварийный поиск live-носителя (см. hooks/infinityos-media).
+# Поиск опирается на lsblk и mtab-free чтение через busybox mount, поэтому
+# тянет модули файловых систем, встречающихся на флешках/Ventoy: iso9660,
+# exFAT и ntfs3. loop/dm уже добавляет install/archiso.
+
+build() {
+    add_binary lsblk
+    add_binary losetup
+    add_binary realpath
+    add_module "isofs"
+    add_module "exfat"
+    add_module "ntfs3"
+
+    add_runscript
+}

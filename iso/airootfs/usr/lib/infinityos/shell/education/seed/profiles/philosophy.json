@@ -1,0 +1,39 @@
+{
+  "id": "philosophy",
+  "name": "Философия",
+  "description": "Философия: онтология, эпистемология, этика, логика, история мысли, аргументация.",
+  "icon": "graduation-cap",
+  "quiz_types": [
+    "choice",
+    "multiple",
+    "fill_in",
+    "true_false",
+    "matching",
+    "ordering",
+    "ai_open"
+  ],
+  "quiz_distribution": {
+    "choice": 5,
+    "multiple": 3,
+    "fill_in": 2,
+    "true_false": 2,
+    "matching": 2,
+    "ordering": 1
+  },
+  "section_types": [
+    "concept",
+    "example",
+    "practice",
+    "summary",
+    "mistakes"
+  ],
+  "phase_prompts": {
+    "syllabus": "Профиль «Философия». Философия: онтология, эпистемология, этика, логика, история мысли, аргументация. Программа должна идти от простого к сложному, каждый модуль — с конкретными практическими заданиями и критериями освоения."
+  },
+  "template_ids": [
+    "multiple_choice",
+    "fill_in_blank",
+    "ai_open"
+  ],
+  "builtin": true
+}

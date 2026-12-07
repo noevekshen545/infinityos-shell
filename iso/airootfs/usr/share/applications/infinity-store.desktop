@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Магазин приложений
+Comment=Каталог приложений Infinity OS и локальные обновления
+Exec=infinity-open --app store
+Icon=infinity-store
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=infinity-store
+Keywords=store;apps;магазин;приложения;обновления;

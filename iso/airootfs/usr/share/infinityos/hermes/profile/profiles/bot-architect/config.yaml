@@ -1,0 +1,7 @@
+model:
+  default: gpt-6.1-sol
+  provider: custom
+  base_url: http://127.0.0.1:8281/openai/v1
+  api_mode: chat_completions
+  context_length: 65536
+_config_version: 50

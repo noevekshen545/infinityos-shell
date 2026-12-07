@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Файлы
+Name[ru]=Файлы
+Comment=Файловый менеджер Infinity OS с корзиной-карантином
+Exec=infinity-open --app files
+Icon=infinity-files
+Terminal=false
+Categories=System;FileManager;Utility;
+StartupWMClass=infinity-files
+Keywords=files;folder;проводник;файлы;папки;

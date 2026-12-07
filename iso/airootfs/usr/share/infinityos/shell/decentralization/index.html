@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>Infinity Social — децентрализация</title>
+  <link rel="stylesheet" href="css/font-awesome.min.css" />
+  <link rel="stylesheet" href="css/social-theme.css" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div class="dc-app" id="dc-app">
+    <header class="dc-toolbar" id="dc-toolbar">
+      <button class="dc-brand" id="brand-home" type="button" title="На главную">
+        <span class="dc-brand-mark"><i class="fas fa-circle-nodes"></i></span>
+        <span class="dc-brand-copy">
+          <b>Infinity Social</b>
+          <small>децентрализованная сеть</small>
+        </span>
+      </button>
+
+      <nav class="dc-nav" id="dc-nav" aria-label="Разделы">
+        <button type="button" class="dc-nav-button active" data-page="feed">
+          <i class="fas fa-newspaper"></i><span>Лента</span>
+        </button>
+        <button type="button" class="dc-nav-button" data-page="friends">
+          <i class="fas fa-user-friends"></i><span>Друзья</span><b class="dc-nav-badge" id="nav-friends-badge" hidden>0</b>
+        </button>
+        <button type="button" class="dc-nav-button" data-page="messages">
+          <i class="fas fa-comments"></i><span>Мессенджер</span><b class="dc-nav-badge" id="nav-messages-badge" hidden>0</b>
+        </button>
+        <button type="button" class="dc-nav-button" data-page="groups">
+          <i class="fas fa-users"></i><span>Сообщества</span><b class="dc-nav-badge" id="nav-groups-badge" hidden>0</b>
+        </button>
+        <button type="button" class="dc-nav-button" data-page="games">
+          <i class="fas fa-gamepad"></i><span>Игры</span>
+        </button>
+        <button type="button" class="dc-nav-button" data-page="lan">
+          <i class="fas fa-network-wired"></i><span>LAN</span>
+        </button>
+        <button type="button" class="dc-nav-button" data-page="settings">
+          <i class="fas fa-sliders-h"></i><span>Настройки</span>
+        </button>
+      </nav>
+
+      <div class="dc-toolbar-right">
+        <span class="dc-status" id="net-status" title="Активные P2P-соединения">
+          <span class="dc-status-dot" id="net-status-dot"></span>
+          <span id="net-status-text">P2P: 0</span>
+        </span>
+        <button type="button" class="dc-toolbar-action" id="invite-quick" title="Создать файл приглашения">
+          <i class="fas fa-user-plus"></i><span>Пригласить</span>
+        </button>
+        <button type="button" class="dc-profile-chip" id="profile-quick" title="Профиль и настройки">
+          <span class="dc-avatar dc-avatar-sm" id="profile-chip-avatar">?</span>
+          <span class="dc-profile-chip-copy">
+            <b id="profile-chip-name">Профиль</b>
+            <small id="profile-chip-status">настройки</small>
+          </span>
+        </button>
+      </div>
+    </header>
+
+    <main class="dc-main" id="dc-main">
+      <!-- ==================== FEED ==================== -->
+      <section class="dc-page active" data-page="feed" id="page-feed">
+        <div class="dc-feed-layout">
+          <div class="dc-feed-main">
+            <div class="dc-page-head">
+              <div>
+                <span class="dc-eyebrow"><i class="fas fa-satellite-dish"></i> сеть без сервера</span>
+                <h1>Лента</h1>
+                <p>Посты расходятся по вашей P2P-сети. Через цепочку — только к тем, кто открыл видимость.</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="feed-refresh"><i class="fas fa-rotate"></i> Обновить</button>
+            </div>
+
+            <div class="glass-card dc-composer">
+              <div class="dc-composer-avatar">
+                <span class="dc-avatar" id="composer-avatar">?</span>
+              </div>
+              <div class="dc-composer-body">
+                <textarea id="feed-input" rows="3" maxlength="4000" placeholder="Что нового в вашей сети?"></textarea>
+                <div class="dc-feed-preview" id="feed-preview" hidden></div>
+                <input type="file" id="feed-file" multiple hidden />
+                <div class="dc-composer-footer">
+                  <span class="dc-composer-hint"><i class="fas fa-lock"></i> Пост уходит напрямую друзьям и дальше по цепочке</span>
+                  <button type="button" class="btn btn-secondary dc-feed-tool" id="feed-attach"><i class="fas fa-image"></i> Медиа</button>
+                  <button type="button" class="btn btn-secondary dc-feed-tool" id="feed-emoji"><i class="fas fa-face-smile"></i></button>
+                  <button type="button" class="btn btn-secondary dc-feed-tool" id="feed-sticker"><i class="fas fa-note-sticky"></i></button>
+                  <span class="dc-compose-count" id="feed-count">0 / 4000</span>
+                  <button type="button" class="btn btn-primary" id="feed-send"><i class="fas fa-paper-plane"></i> Опубликовать</button>
+                </div>
+                <div class="dc-emoji-panel dc-feed-emoji-panel" id="feed-emoji-panel" hidden></div>
+                <div class="dc-sticker-panel dc-feed-sticker-panel" id="feed-sticker-panel" hidden></div>
+              </div>
+            </div>
+
+            <div class="dc-feed-list" id="feed-list">
+              <div class="dc-empty">
+                <i class="fas fa-newspaper"></i>
+                <h3>Пока тихо</h3>
+                <p>Опубликуйте первый пост или пригласите друга — и лента начнёт наполняться.</p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="dc-feed-side">
+            <div class="glass-card dc-side-profile">
+              <div class="dc-side-profile-top">
+                <span class="dc-avatar dc-avatar-xl" id="side-avatar">?</span>
+                <div>
+                  <b id="side-name">Профиль</b>
+                  <small id="side-status">настройки</small>
+                </div>
+              </div>
+              <p id="side-bio">Расскажите о себе в настройках профиля.</p>
+              <div class="dc-side-meta" id="side-meta"></div>
+              <div class="dc-side-stats">
+                <div><b id="side-friends">0</b><span>друзей</span></div>
+                <div><b id="side-chain">0</b><span>по цепочке</span></div>
+                <div><b id="side-online">0</b><span>онлайн</span></div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-block" id="side-open-settings"><i class="fas fa-pen"></i> Редактировать профиль</button>
+            </div>
+
+            <div class="glass-card dc-side-card">
+              <div class="dc-card-title"><i class="fas fa-link"></i> Ваша сеть</div>
+              <p class="dc-muted" id="side-network-state">Пока ни одного соединения.</p>
+              <div class="dc-side-actions">
+                <button type="button" class="btn btn-primary btn-block" id="side-invite"><i class="fas fa-user-plus"></i> Создать приглашение</button>
+                <button type="button" class="btn btn-secondary btn-block" id="side-import"><i class="fas fa-file-import"></i> Импортировать файл</button>
+              </div>
+            </div>
+
+            <div class="glass-card dc-side-card dc-privacy-note">
+              <div class="dc-card-title"><i class="fas fa-shield-halved"></i> Приватность</div>
+              <p id="side-privacy-summary">Видимость по цепочке включена.</p>
+              <button type="button" class="btn btn-ghost btn-block" id="side-privacy-settings">Настроить видимость</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== FRIENDS ==================== -->
+      <section class="dc-page" data-page="friends" id="page-friends">
+        <div class="dc-page-head">
+          <div>
+            <span class="dc-eyebrow"><i class="fas fa-user-group"></i> контакты</span>
+            <h1>Друзья</h1>
+            <p>Прямые приглашения — ваши друзья. Их друзья появляются здесь, если оба открыли цепочку.</p>
+          </div>
+          <div class="dc-head-actions">
+            <button type="button" class="btn btn-primary" id="friends-invite"><i class="fas fa-user-plus"></i> Пригласить</button>
+            <button type="button" class="btn btn-secondary" id="friends-import"><i class="fas fa-file-import"></i> Импорт</button>
+          </div>
+        </div>
+
+        <div class="dc-pending" id="friends-pending" hidden></div>
+
+        <div class="dc-dropzone" id="friends-dropzone">
+          <i class="fas fa-file-arrow-down"></i>
+          <div>
+            <b>Перетащите файл приглашения или ответа</b>
+            <span>Файл <code>.infinity-invite.json</code> или <code>.infinity-answer.json</code></span>
+          </div>
+        </div>
+
+        <div class="dc-section-head">
+          <div>
+            <h2>Мои друзья <span class="dc-count" id="friends-direct-count">0</span></h2>
+            <p>Те, кого вы пригласили, и кто пригласил вас.</p>
+          </div>
+          <div class="search-bar dc-search">
+            <i class="fas fa-search"></i>
+            <input type="search" id="friends-search" placeholder="Найти друга..." autocomplete="off" />
+          </div>
+        </div>
+        <div class="dc-friends-grid" id="friends-direct-list"></div>
+
+        <div class="dc-section-head" id="friends-chain-section">
+          <div>
+            <h2><i class="fas fa-link"></i> По цепочке <span class="dc-count" id="friends-chain-count">0</span></h2>
+            <p>Друзья друзей. Чат и игры доступны, если они разрешили сообщения по цепочке.</p>
+          </div>
+        </div>
+        <div class="dc-friends-grid dc-chain-grid" id="friends-chain-list"></div>
+
+        <div class="dc-empty dc-friends-empty" id="friends-empty" hidden>
+          <i class="fas fa-user-friends"></i>
+          <h3>Пока нет друзей</h3>
+          <p>Создайте файл приглашения и передайте его другу любым способом. Второй файл — ответ — вернёт соединение.</p>
+          <button type="button" class="btn btn-primary" id="friends-empty-invite"><i class="fas fa-user-plus"></i> Создать приглашение</button>
+        </div>
+      </section>
+
+      <!-- ==================== MESSENGER ==================== -->
+      <section class="dc-page dc-page-messages" data-page="messages" id="page-messages">
+        <div class="dc-messenger" id="dc-messenger">
+          <aside class="dc-conv-list">
+            <div class="dc-conv-head">
+              <div>
+                <h2>Мессенджер</h2>
+                <span class="dc-muted"><i class="fas fa-lock"></i> сквозной P2P-канал</span>
+              </div>
+              <div class="dc-conv-head-actions">
+                <button type="button" class="dc-icon-button" id="messages-bots" title="Боты"><i class="fas fa-robot"></i></button>
+                <button type="button" class="dc-icon-button" id="conv-new-room" title="Новая комната"><i class="fas fa-door-open"></i></button>
+                <button type="button" class="dc-icon-button" id="conv-new-folder" title="Новая папка"><i class="fas fa-folder-plus"></i></button>
+                <button type="button" class="dc-icon-button" id="messages-new" title="Пригласить друга"><i class="fas fa-plus"></i></button>
+              </div>
+            </div>
+            <div class="dc-conv-filters" id="conv-filters">
+              <button type="button" class="active" data-conv-filter="all">Все</button>
+              <button type="button" data-conv-filter="rooms"><i class="fas fa-users"></i> Комнаты</button>
+              <button type="button" data-conv-filter="pinned">Закреплённые</button>
+              <button type="button" data-conv-filter="archive">Архив</button>
+            </div>
+            <div class="dc-conv-folders" id="conv-folders"></div>
+            <div class="search-bar dc-search">
+              <i class="fas fa-search"></i>
+              <input type="search" id="conv-search" placeholder="Поиск по диалогам..." autocomplete="off" />
+            </div>
+            <div class="dc-conv-items" id="conv-list"></div>
+          </aside>
+
+          <section class="dc-chat-area" id="chat-area">
+            <div class="dc-chat-empty" id="chat-empty">
+              <span class="dc-chat-empty-icon"><i class="fas fa-comments"></i></span>
+              <h3>Выберите диалог</h3>
+              <p>Сообщения передаются напрямую или через цепочку друзей. Сервера нет.</p>
+              <button type="button" class="btn btn-secondary" id="chat-empty-friends"><i class="fas fa-user-friends"></i> Открыть друзей</button>
+            </div>
+
+            <div class="dc-chat-active" id="chat-active" hidden>
+              <header class="dc-chat-header">
+                <button type="button" class="dc-icon-button dc-back" id="chat-back" title="К списку"><i class="fas fa-arrow-left"></i></button>
+                <span class="dc-avatar" id="chat-avatar">?</span>
+                <div class="dc-chat-title">
+                  <b id="chat-name">Друг</b>
+                  <span id="chat-status">офлайн</span>
+                </div>
+                <div class="dc-chat-actions">
+                  <button type="button" class="dc-icon-button" id="chat-call-audio" title="Аудиозвонок"><i class="fas fa-phone"></i></button>
+                  <button type="button" class="dc-icon-button" id="chat-call-video" title="Видеозвонок"><i class="fas fa-video"></i></button>
+                  <button type="button" class="dc-icon-button" id="chat-call-screen" title="Показать экран"><i class="fas fa-display"></i></button>
+                  <button type="button" class="dc-icon-button" id="chat-search" title="Поиск по сообщениям"><i class="fas fa-magnifying-glass"></i></button>
+                  <button type="button" class="dc-icon-button" id="chat-auto-bot" title="Автоответчик"><i class="fas fa-robot"></i></button>
+                  <button type="button" class="dc-icon-button" id="chat-game" title="Играть"><i class="fas fa-gamepad"></i></button>
+                  <button type="button" class="dc-icon-button" id="chat-friend-info" title="Информация"><i class="fas fa-circle-info"></i></button>
+                </div>
+              </header>
+
+              <div class="dc-chat-reply-bar" id="chat-reply-bar" hidden>
+                <div class="dc-chat-reply-copy">
+                  <b id="chat-reply-author">Ответ</b>
+                  <span id="chat-reply-text">Текст сообщения</span>
+                </div>
+                <button type="button" class="dc-icon-button" id="chat-reply-close" title="Отменить"><i class="fas fa-xmark"></i></button>
+              </div>
+              <div class="dc-chat-messages" id="chat-messages"></div>
+              <div class="dc-typing" id="chat-typing" hidden><i class="fas fa-ellipsis"></i> печатает...</div>
+
+              <div class="dc-chat-composer">
+                <button type="button" class="dc-icon-button" id="chat-attach" title="Прикрепить файл"><i class="fas fa-paperclip"></i></button>
+                <button type="button" class="dc-icon-button" id="chat-voice" title="Голосовое сообщение"><i class="fas fa-microphone"></i></button>
+                <button type="button" class="dc-ttl-button" id="chat-ttl" title="Время жизни новых сообщений"><i class="fas fa-hourglass-half"></i><span id="chat-ttl-label">выкл</span></button>
+                <button type="button" class="dc-icon-button" id="chat-emoji" title="Эмодзи"><i class="fas fa-face-smile"></i></button>
+                <button type="button" class="dc-icon-button" id="chat-sticker" title="Стикеры"><i class="fas fa-note-sticky"></i></button>
+                <input type="file" id="chat-file" multiple hidden />
+                <textarea id="chat-input" rows="1" maxlength="4000" placeholder="Написать сообщение..."></textarea>
+                <div class="dc-emoji-panel" id="chat-emoji-panel" hidden></div>
+                <div class="dc-sticker-panel" id="chat-sticker-panel" hidden></div>
+                <button type="button" class="btn btn-primary dc-send" id="chat-send" title="Отправить (Enter)">
+                  <i class="fas fa-paper-plane"></i>
+                </button>
+              </div>
+              <div class="dc-chat-hint">Enter — отправить · Shift+Enter — новая строка · правый клик по сообщению — действия · <span id="chat-route">прямое соединение</span></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="dc-room-view" id="room-view" hidden>
+          <aside class="dc-room-side">
+            <div class="dc-room-side-head">
+              <button type="button" class="dc-icon-button" id="room-back" title="В мессенджер"><i class="fas fa-arrow-left"></i></button>
+              <span class="dc-avatar dc-avatar-sm" id="room-avatar">K</span>
+              <div class="dc-room-side-copy"><b id="room-name">Комната</b><small id="room-subtitle">текст и голос</small></div>
+            </div>
+            <div class="dc-room-channels" id="room-channel-list"></div>
+            <div class="dc-room-userbar">
+              <span class="dc-avatar dc-avatar-sm" id="room-user-avatar">?</span>
+              <div class="dc-room-user-copy"><b id="room-user-name">Вы</b><small>в сети</small></div>
+              <button type="button" class="dc-icon-button" id="room-settings" title="Настройки комнаты"><i class="fas fa-gear"></i></button>
+            </div>
+          </aside>
+
+          <section class="dc-room-main">
+            <header class="dc-room-main-head">
+              <div class="dc-room-channel-heading">
+                <span class="dc-room-channel-symbol" id="room-channel-symbol">#</span>
+                <div><h2 id="room-channel-title">general</h2><p id="room-channel-topic"></p></div>
+              </div>
+              <div class="dc-room-main-actions">
+                <button type="button" class="dc-icon-button" id="room-add-text" title="Новый текстовый канал"><i class="fas fa-hashtag"></i><span class="dc-room-add-mark">+</span></button>
+                <button type="button" class="dc-icon-button" id="room-add-voice" title="Новый голосовой канал"><i class="fas fa-volume-high"></i><span class="dc-room-add-mark">+</span></button>
+                <button type="button" class="dc-icon-button" id="room-bots" title="Боты комнаты"><i class="fas fa-robot"></i></button>
+                <button type="button" class="dc-icon-button" id="room-invite" title="Пригласить"><i class="fas fa-user-plus"></i></button>
+                <button type="button" class="dc-icon-button" id="room-members-toggle" title="Участники"><i class="fas fa-users"></i></button>
+              </div>
+            </header>
+
+            <div class="dc-room-text-panel" id="room-text-panel">
+              <div class="dc-room-messages" id="room-messages"></div>
+              <div class="dc-room-composer">
+                <button type="button" class="dc-icon-button" id="room-attach" title="Прикрепить файл"><i class="fas fa-paperclip"></i></button>
+                <button type="button" class="dc-icon-button" id="room-emoji" title="Эмодзи"><i class="fas fa-face-smile"></i></button>
+                <button type="button" class="dc-icon-button" id="room-sticker" title="Стикеры"><i class="fas fa-note-sticky"></i></button>
+                <input type="file" id="room-file" multiple hidden />
+                <textarea id="room-input" rows="1" maxlength="4000" placeholder="Написать в канал..."></textarea>
+                <button type="button" class="btn btn-primary dc-room-send" id="room-send" title="Отправить"><i class="fas fa-paper-plane"></i></button>
+                <div class="dc-emoji-panel dc-room-emoji-panel" id="room-emoji-panel" hidden></div>
+                <div class="dc-sticker-panel dc-room-sticker-panel" id="room-sticker-panel" hidden></div>
+              </div>
+            </div>
+
+            <div class="dc-room-voice-panel" id="room-voice-panel" hidden></div>
+          </section>
+
+          <aside class="dc-room-members" id="room-member-panel">
+            <div class="dc-card-title"><i class="fas fa-users"></i> Участники <span id="room-member-count">0</span></div>
+            <div id="room-member-list"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== GROUPS / CHANNELS ==================== -->
+      <section class="dc-page" data-page="groups" id="page-groups">
+        <div id="groups-list-view">
+          <div class="dc-page-head">
+            <div>
+              <span class="dc-eyebrow"><i class="fas fa-users"></i> сообщества</span>
+              <h1>Группы и каналы</h1>
+              <p>Группы — посты и общий чат. Каналы — публикации для подписчиков. Комнаты с текстовыми и голосовыми каналами живут в мессенджере.</p>
+            </div>
+            <div class="dc-head-actions">
+              <button type="button" class="btn btn-secondary" id="group-join-code-btn"><i class="fas fa-right-to-bracket"></i> Войти по коду</button>
+              <button type="button" class="btn btn-primary" id="group-create-btn"><i class="fas fa-plus"></i> Создать</button>
+            </div>
+          </div>
+          <div class="dc-public-section" id="group-public-section" hidden>
+            <div class="dc-public-head">
+              <div>
+                <span class="dc-eyebrow"><i class="fas fa-earth-europe"></i> каталог друзей</span>
+                <h2>Публичные сообщества</h2>
+                <p>Сообщества, которые ваши друзья открыли для вступления.</p>
+              </div>
+            </div>
+            <div class="dc-group-grid" id="group-public-list"></div>
+          </div>
+          <div class="dc-group-grid" id="group-list"></div>
+        </div>
+
+        <div id="group-detail-view" hidden>
+          <button type="button" class="btn btn-ghost dc-group-back" id="group-back"><i class="fas fa-arrow-left"></i> Все сообщества</button>
+
+          <div class="dc-group-cover" id="group-cover" hidden></div>
+
+          <div class="dc-group-head glass-card">
+            <div class="dc-group-head-main">
+              <span class="dc-avatar dc-avatar-xl" id="group-avatar" style="--avatar-color:#7aa2ff">G</span>
+              <div class="dc-group-head-copy">
+                <div class="dc-group-badges">
+                  <span class="dc-group-type" id="group-type-badge">группа</span>
+                  <span class="dc-group-role" id="group-role-badge">участник</span>
+                </div>
+                <h2 id="group-name">Сообщество</h2>
+                <p id="group-description">Описание</p>
+                <div class="dc-group-meta">
+                  <span><i class="fas fa-user"></i> <b id="group-owner-name">—</b></span>
+                  <span><i class="fas fa-users"></i> <b id="group-member-count">1</b> участников</span>
+                </div>
+              </div>
+            </div>
+            <div class="dc-group-head-actions">
+              <button type="button" class="btn btn-secondary" id="group-invite-btn" hidden><i class="fas fa-user-plus"></i> Пригласить</button>
+              <button type="button" class="btn btn-secondary" id="group-call-btn" hidden><i class="fas fa-phone"></i> Аудиозвонок</button>
+              <button type="button" class="btn btn-secondary" id="group-video-call-btn" hidden><i class="fas fa-video"></i> Видеозвонок</button>
+              <button type="button" class="btn btn-danger" id="group-leave-btn"><i class="fas fa-right-from-bracket"></i> Выйти</button>
+            </div>
+          </div>
+
+          <div class="glass-card dc-group-pending" id="group-pending" hidden>
+            <div class="dc-card-title"><i class="fas fa-envelope-open-text"></i> Приглашение</div>
+            <p id="group-pending-text">Вас пригласили в сообщество.</p>
+            <div class="dc-card-actions">
+              <button type="button" class="btn btn-primary" id="group-pending-accept"><i class="fas fa-check"></i> Присоединиться</button>
+              <button type="button" class="btn btn-ghost" id="group-pending-decline">Отклонить</button>
+            </div>
+          </div>
+
+          <div id="group-normal" hidden>
+            <div class="dc-group-tabs" id="group-tabs">
+              <button type="button" class="active" data-group-tab="posts"><i class="fas fa-newspaper"></i> Посты</button>
+              <button type="button" data-group-tab="chat"><i class="fas fa-comments"></i> Чат</button>
+              <button type="button" data-group-tab="requests" id="group-requests-tab"><i class="fas fa-user-clock"></i> Заявки</button>
+              <button type="button" data-group-tab="members"><i class="fas fa-users"></i> Участники</button>
+              <button type="button" data-group-tab="activity"><i class="fas fa-chart-line"></i> Активность</button>
+              <button type="button" data-group-tab="albums"><i class="fas fa-images"></i> Альбомы</button>
+              <button type="button" data-group-tab="articles"><i class="fas fa-book-open"></i> Статьи</button>
+              <button type="button" data-group-tab="forum"><i class="fas fa-comments"></i> Форум</button>
+              <button type="button" data-group-tab="settings"><i class="fas fa-sliders-h"></i> Настройки</button>
+            </div>
+
+            <div class="dc-group-panel active" data-group-panel="posts">
+              <div class="glass-card dc-group-composer" id="group-post-composer">
+                <textarea id="group-post-input" rows="3" maxlength="4000" placeholder="Написать в сообщество..."></textarea>
+                <div class="dc-group-post-preview" id="group-post-preview" hidden></div>
+                <input type="file" id="group-post-attach" accept="image/*,video/*" multiple hidden />
+                <div class="dc-group-composer-bar">
+                  <span class="dc-muted" id="group-post-hint">Ctrl+Enter — отправить · Shift+Enter — новая строка</span>
+                  <button type="button" class="btn btn-secondary" id="group-post-attach-btn"><i class="fas fa-image"></i> Фото</button>
+                  <button type="button" class="btn btn-secondary" id="group-post-emoji"><i class="fas fa-face-smile"></i></button>
+                  <button type="button" class="btn btn-secondary" id="group-post-sticker"><i class="fas fa-note-sticky"></i></button>
+                  <button type="button" class="btn btn-secondary" id="group-poll-btn"><i class="fas fa-poll"></i> Опрос</button>
+                  <button type="button" class="btn btn-primary" id="group-post-send"><i class="fas fa-paper-plane"></i> Опубликовать</button>
+                </div>
+                <div class="dc-emoji-panel dc-group-emoji-panel" id="group-post-emoji-panel" hidden></div>
+                <div class="dc-sticker-panel dc-group-sticker-panel" id="group-post-sticker-panel" hidden></div>
+              </div>
+              <div class="dc-group-posts" id="group-posts-list"></div>
+            </div>
+
+            <div class="dc-group-panel" data-group-panel="chat">
+              <div class="glass-card dc-group-chat-card">
+                <div class="dc-group-chat-list" id="group-chat-messages"></div>
+                <div class="dc-group-chat-bar">
+                  <button type="button" class="dc-icon-button" id="group-chat-attach" title="Прикрепить файл"><i class="fas fa-paperclip"></i></button>
+                  <button type="button" class="dc-icon-button" id="group-chat-emoji" title="Эмодзи"><i class="fas fa-face-smile"></i></button>
+                  <button type="button" class="dc-icon-button" id="group-chat-sticker" title="Стикеры"><i class="fas fa-note-sticky"></i></button>
+                  <input type="file" id="group-chat-file" multiple hidden />
+                  <textarea id="group-chat-input" rows="1" maxlength="4000" placeholder="Сообщение в чат группы..."></textarea>
+                  <button type="button" class="btn btn-primary" id="group-chat-send"><i class="fas fa-paper-plane"></i></button>
+                  <div class="dc-emoji-panel dc-group-emoji-panel" id="group-chat-emoji-panel" hidden></div>
+                  <div class="dc-sticker-panel dc-group-sticker-panel" id="group-chat-sticker-panel" hidden></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="dc-group-panel" data-group-panel="requests">
+              <div class="glass-card dc-group-members-card" id="group-requests-list"></div>
+            </div>
+
+            <div class="dc-group-panel" data-group-panel="members">
+              <div class="glass-card dc-group-members-card" id="group-members-list"></div>
+            </div>
+
+            <div class="dc-group-panel" data-group-panel="activity">
+              <div class="glass-card dc-group-activity-card" id="group-activity-list"></div>
+            </div>
+
+            <div class="dc-group-panel" data-group-panel="albums">
+              <div class="glass-card dc-group-album-toolbar">
+                <div class="dc-card-title"><i class="fas fa-images"></i> Альбомы</div>
+                <div class="dc-group-album-create">
+                  <input id="group-album-name" type="text" maxlength="80" placeholder="Название альбома" />
+                  <button type="button" class="btn btn-primary" id="group-album-create"><i class="fas fa-plus"></i> Создать</button>
+                </div>
+              </div>
+              <div class="dc-group-albums" id="group-albums-list"></div>
+              <div class="dc-group-album-view" id="group-album-view" hidden>
+                <button type="button" class="btn btn-ghost" id="group-album-back"><i class="fas fa-arrow-left"></i> Все альбомы</button>
+                <div class="dc-group-album-head">
+                  <h3 id="group-album-title">Альбом</h3>
+                  <button type="button" class="btn btn-secondary" id="group-album-upload"><i class="fas fa-upload"></i> Добавить фото</button>
+                  <input type="file" id="group-album-file" accept="image/*,video/*" multiple hidden />
+                </div>
+                <div class="dc-group-album-photos" id="group-album-photos"></div>
+              </div>
+            </div>
+
+            <div class="dc-group-panel" data-group-panel="articles">
+              <div class="glass-card dc-group-article-composer">
+                <div class="dc-card-title"><i class="fas fa-book-open"></i> Новая статья</div>
+                <input id="group-article-title" type="text" maxlength="160" placeholder="Заголовок статьи" />
+                <textarea id="group-article-text" rows="5" maxlength="12000" placeholder="Текст статьи..."></textarea>
+                <div class="dc-card-actions"><button type="button" class="btn btn-primary" id="group-article-send"><i class="fas fa-paper-plane"></i> Опубликовать</button></div>
+              </div>
+              <div class="dc-group-articles" id="group-articles-list"></div>
+            </div>
+
+            <div class="dc-group-panel" data-group-panel="forum">
+              <div class="glass-card dc-group-article-composer" id="group-forum-new">
+                <div class="dc-card-title"><i class="fas fa-comments"></i> Новая тема</div>
+                <input id="group-thread-title" type="text" maxlength="160" placeholder="Название темы" />
+                <textarea id="group-thread-text" rows="3" maxlength="4000" placeholder="Первое сообщение темы..."></textarea>
+                <div class="dc-card-actions"><button type="button" class="btn btn-primary" id="group-thread-create"><i class="fas fa-plus"></i> Создать тему</button></div>
+              </div>
+              <div class="dc-group-forum-list" id="group-forum-list"></div>
+              <div class="glass-card dc-group-forum-thread" id="group-forum-thread" hidden>
+                <button type="button" class="btn btn-ghost" id="group-forum-back"><i class="fas fa-arrow-left"></i> Все темы</button>
+                <h3 id="group-forum-title">Тема</h3>
+                <div id="group-forum-replies"></div>
+                <div class="dc-group-comment-bar">
+                  <input id="group-forum-reply-input" type="text" maxlength="2000" placeholder="Ответить в теме..." />
+                  <button type="button" id="group-forum-reply-send"><i class="fas fa-paper-plane"></i></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="dc-group-panel" data-group-panel="settings">
+              <div class="glass-card dc-group-settings" id="group-settings-owner">
+                <div class="dc-card-title"><i class="fas fa-pen"></i> Настройки сообщества</div>
+                <label>Название<input id="group-settings-name" type="text" maxlength="64" /></label>
+                <label>Описание<textarea id="group-settings-description" rows="3" maxlength="400"></textarea></label>
+                <label>Цвет<input id="group-settings-color" type="color" value="#7aa2ff" /></label>
+                <label class="dc-toggle-row"><input id="group-settings-public" type="checkbox" /><span>Публичное сообщество — видно в каталоге друзей</span></label>
+                <div class="dc-card-actions">
+                  <button type="button" class="btn btn-primary" id="group-settings-save"><i class="fas fa-check"></i> Сохранить</button>
+                </div>
+              </div>
+              <div class="glass-card dc-group-media-settings" id="group-media-settings" hidden>
+                <div class="dc-card-title"><i class="fas fa-image"></i> Оформление</div>
+                <div class="dc-group-media-row">
+                  <div class="dc-group-media-preview dc-group-avatar-preview" id="group-avatar-preview">G</div>
+                  <div class="dc-group-media-copy">
+                    <b>Аватар сообщества</b>
+                    <small>Квадратное изображение до 8 МБ.</small>
+                    <button type="button" class="btn btn-secondary" id="group-avatar-upload"><i class="fas fa-upload"></i> Загрузить</button>
+                    <input type="file" id="group-avatar-file" accept="image/*" hidden />
+                  </div>
+                </div>
+                <div class="dc-group-media-row">
+                  <div class="dc-group-media-preview dc-group-cover-preview" id="group-cover-preview"></div>
+                  <div class="dc-group-media-copy">
+                    <b>Обложка</b>
+                    <small>Широкое изображение до 16 МБ.</small>
+                    <button type="button" class="btn btn-secondary" id="group-cover-upload"><i class="fas fa-upload"></i> Загрузить</button>
+                    <input type="file" id="group-cover-file" accept="image/*" hidden />
+                  </div>
+                </div>
+              </div>
+              <div class="glass-card dc-group-ban-card" id="group-ban-card" hidden>
+                <div class="dc-card-title"><i class="fas fa-ban"></i> Заблокированные</div>
+                <p class="dc-muted">Эти пользователи не могут отправлять заявки и сообщения.</p>
+                <div id="group-ban-list"></div>
+              </div>
+              <div class="glass-card dc-group-invite-card">
+                <div class="dc-card-title"><i class="fas fa-user-plus"></i> Пригласить друзей</div>
+                <p class="dc-muted">Приглашения уходят только прямым друзьям. Друг получит запрос на вступление.</p>
+                <div id="group-invite-list"></div>
+              </div>
+              <div class="glass-card dc-group-invite-card">
+                <div class="dc-card-title"><i class="fas fa-key"></i> Код приглашения</div>
+                <p class="dc-muted">Передайте код тому, кто уже подключён к вам по P2P. Он сможет отправить заявку.</p>
+                <textarea id="group-invite-code" class="dc-group-code" rows="4" readonly></textarea>
+                <div class="dc-card-actions"><button type="button" class="btn btn-secondary" id="group-copy-code"><i class="fas fa-copy"></i> Скопировать код</button></div>
+              </div>
+              <div class="glass-card dc-group-danger">
+                <div class="dc-card-title"><i class="fas fa-triangle-exclamation"></i> Опасная зона</div>
+                <p class="dc-muted" id="group-danger-text">Выйти из сообщества можно в любой момент.</p>
+                <div class="dc-card-actions">
+                  <button type="button" class="btn btn-danger" id="group-danger-btn"><i class="fas fa-right-from-bracket"></i> Выйти</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== GAMES ==================== -->
+      <section class="dc-page" data-page="games" id="page-games">
+        <div class="dc-page-head">
+          <div>
+            <span class="dc-eyebrow"><i class="fas fa-dice"></i> локальные игры по P2P</span>
+            <h1>Игры</h1>
+            <p>17 игр для двоих без игрового сервера: настольные, слова, викторины и быстрые дуэли. Ходы идут по тем же P2P-каналам, что и чат.</p>
+          </div>
+        </div>
+
+        <div class="dc-games-layout">
+          <aside class="glass-card dc-game-lobby">
+            <div class="dc-card-title"><i class="fas fa-user-friends"></i> С кем играем</div>
+            <div class="search-bar dc-search">
+              <i class="fas fa-search"></i>
+              <input type="search" id="game-friend-search" placeholder="Найти друга..." autocomplete="off" />
+            </div>
+            <div class="dc-game-friends" id="game-friend-list"></div>
+            <div class="dc-game-picker">
+              <label>Игра</label>
+              <div class="dc-game-tabs" id="game-type-list"></div>
+            </div>
+            <p class="dc-muted dc-game-hint">Выберите друга и игру, затем нажмите «Пригласить». Можно играть и с другом по цепочке.</p>
+          </aside>
+
+          <section class="glass-card dc-game-arena">
+            <div class="dc-game-arena-head">
+              <div>
+                <span class="dc-eyebrow" id="game-type-label">P2P-игра</span>
+                <h2 id="game-title">Крестики-нолики</h2>
+                <p id="game-status">Выберите друга и отправьте приглашение.</p>
+              </div>
+              <div class="dc-game-opponent">
+                <span class="dc-avatar" id="game-opponent-avatar">?</span>
+                <div><b id="game-opponent-name">Соперник</b><small id="game-opponent-route">—</small></div>
+              </div>
+            </div>
+
+            <div class="dc-tic-wrap" id="tic-wrap">
+              <div class="dc-tic-board" id="tic-board" aria-label="Игровое поле"></div>
+            </div>
+
+            <div class="dc-rps-wrap" id="rps-wrap" hidden>
+              <div class="dc-rps-choices">
+                <button type="button" data-rps="rock"><i class="fas fa-hand-back-fist"></i><span>Камень</span></button>
+                <button type="button" data-rps="scissors"><i class="fas fa-hand-scissors"></i><span>Ножницы</span></button>
+                <button type="button" data-rps="paper"><i class="fas fa-hand-paper"></i><span>Бумага</span></button>
+              </div>
+              <div class="dc-rps-result" id="rps-result">Выберите ход.</div>
+            </div>
+
+            <div class="dc-game-stage" id="game-stage" hidden></div>
+
+            <div class="dc-game-footer">
+              <div class="dc-game-scores" id="game-scores">
+                <span><b>0</b> вы</span>
+                <span><b>0</b> соперник</span>
+                <span><b>0</b> ничьи</span>
+              </div>
+              <div class="dc-game-actions">
+                <button type="button" class="btn btn-secondary" id="game-reset"><i class="fas fa-rotate"></i> Новая партия</button>
+                <button type="button" class="btn btn-danger" id="game-leave" hidden><i class="fas fa-xmark"></i> Выйти</button>
+              </div>
+            </div>
+          </section>
+
+          <aside class="glass-card dc-game-history">
+            <div class="dc-card-title"><i class="fas fa-clock-rotate-left"></i> Активные игры</div>
+            <div id="game-history-list"></div>
+            <div class="dc-card-title dc-mt"><i class="fas fa-circle-info"></i> Как это работает</div>
+            <p class="dc-muted">Приглашение, ходы и результат передаются как обычные P2P-сообщения. Никакой сервер не хранит партию.</p>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== VIRTUAL LAN ==================== -->
+      <section class="dc-page" data-page="lan" id="page-lan">
+        <div class="dc-page-head">
+          <div>
+            <span class="dc-eyebrow"><i class="fas fa-network-wired"></i> Hamachi-режим для игр</span>
+            <h1>Виртуальная LAN</h1>
+            <p>Создайте защищённую локальную сеть поверх интернета. Игры увидят её как обычный Ethernet-интерфейс.</p>
+          </div>
+          <div class="dc-head-actions">
+            <button type="button" class="btn btn-secondary" id="lan-refresh"><i class="fas fa-rotate"></i> Обновить</button>
+          </div>
+        </div>
+
+        <div class="dc-lan-layout">
+          <div class="dc-lan-main">
+            <div class="glass-card dc-lan-warning" id="lan-unavailable" hidden>
+              <div class="dc-card-title"><i class="fas fa-triangle-exclamation"></i> LAN недоступна</div>
+              <p id="lan-unavailable-text">Модуль n2n или помощник TAP не установлены.</p>
+              <p class="dc-muted">Виртуальная LAN работает внутри InfinityOS. В обычном браузере и в preview-режиме этот раздел только показывает интерфейс.</p>
+            </div>
+
+            <div class="glass-card dc-lan-create" id="lan-create" hidden>
+              <div class="dc-card-title"><i class="fas fa-plus"></i> Создать сеть</div>
+              <p class="dc-muted">Хост создаёт зашифрованную сеть n2n и приглашает прямых друзей. Игровой трафик пойдёт напрямую между узлами или через supernode.</p>
+              <div class="dc-lan-form">
+                <label>Название сети<input id="lan-create-name" type="text" maxlength="48" value="Infinity LAN" /></label>
+                <label>Supernode<input id="lan-create-supernode" type="text" maxlength="120" value="supernode.ntop.org:7777" spellcheck="false" /></label>
+                <label>MTU<input id="lan-create-mtu" type="number" min="1150" max="1500" step="10" value="1400" /></label>
+              </div>
+              <div class="dc-card-actions">
+                <button type="button" class="btn btn-primary" id="lan-create-btn"><i class="fas fa-network-wired"></i> Создать LAN</button>
+                <button type="button" class="btn btn-danger" id="lan-force-stop" hidden><i class="fas fa-stop"></i> Остановить найденный интерфейс</button>
+              </div>
+              <p class="dc-note"><i class="fas fa-lock"></i> n2n шифрует трафик ключом сети. Supernode видит только узлы и объём трафика, но не содержимое пакетов. Ключ передаётся друзьям через P2P-чат.</p>
+            </div>
+
+            <div class="glass-card dc-lan-active" id="lan-active" hidden>
+              <div class="dc-lan-hero">
+                <div>
+                  <span class="dc-eyebrow" id="lan-role-label">ХОСТ</span>
+                  <h2 id="lan-network-name">Infinity LAN</h2>
+                  <p id="lan-status-text">Интерфейс запущен.</p>
+                </div>
+                <div class="dc-lan-ip-block">
+                  <small>Ваш IP в LAN</small>
+                  <code id="lan-ip">10.77.0.1</code>
+                  <button type="button" class="dc-icon-button" id="lan-copy-ip" title="Скопировать IP"><i class="fas fa-copy"></i></button>
+                </div>
+              </div>
+
+              <div class="dc-lan-meta">
+                <div><span>Интерфейс</span><code id="lan-interface">infinitylan0</code></div>
+                <div><span>Supernode</span><code id="lan-supernode">supernode.ntop.org:7777</code></div>
+                <div><span>Хост</span><b id="lan-host">—</b></div>
+                <div><span>Участников</span><b id="lan-member-count">1</b></div>
+              </div>
+
+              <div class="dc-card-actions">
+                <button type="button" class="btn btn-danger" id="lan-stop"><i class="fas fa-stop"></i> Остановить LAN</button>
+                <button type="button" class="btn btn-primary" id="lan-restart" hidden><i class="fas fa-play"></i> Запустить снова</button>
+              </div>
+
+              <div id="lan-host-area" hidden>
+                <div class="dc-lan-section-head">
+                  <div>
+                    <b><i class="fas fa-user-plus"></i> Пригласить друзей</b>
+                    <small>Только прямые друзья. Приглашённый должен принять LAN-запрос.</small>
+                  </div>
+                </div>
+                <div class="dc-lan-friends" id="lan-friends"></div>
+
+                <div class="dc-lan-section-head">
+                  <div>
+                    <b><i class="fas fa-users"></i> Участники сети</b>
+                    <small>IP-адреса можно использовать для прямого подключения в игре.</small>
+                  </div>
+                </div>
+                <div class="dc-lan-members" id="lan-members"></div>
+              </div>
+
+              <div id="lan-guest-area" hidden>
+                <div class="dc-note"><i class="fas fa-circle-info"></i> Хост создал сеть. Запустите игру и выберите локальную сеть/LAN. Если игра просит IP — используйте адрес хоста из карточки выше.</div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="dc-lan-side">
+            <div class="glass-card" id="lan-pending" hidden>
+              <div class="dc-card-title"><i class="fas fa-envelope-open-text"></i> LAN-приглашения</div>
+              <div id="lan-pending-invites"></div>
+            </div>
+
+            <div class="glass-card dc-lan-help">
+              <div class="dc-card-title"><i class="fas fa-gamepad"></i> Как играть</div>
+              <ol class="dc-lan-steps">
+                <li>Создайте LAN и пригласите друзей.</li>
+                <li>Друзья принимают приглашение и запускают n2n-интерфейс.</li>
+                <li>Запустите игру, выберите «Локальная сеть»/LAN.</li>
+                <li>Если LAN-обнаружение не работает, подключитесь по IP хоста.</li>
+              </ol>
+              <p class="dc-muted">n2n работает как виртуальный Ethernet: broadcast/multicast для поиска игр включён, трафик шифруется ключом сети.</p>
+              <p class="dc-muted">Публичный supernode по умолчанию — <code>supernode.ntop.org:7777</code>. Для приватной сети укажите свой supernode.</p>
+            </div>
+
+            <div class="glass-card dc-lan-help">
+              <div class="dc-card-title"><i class="fas fa-shield-halved"></i> Что нужно</div>
+              <p class="dc-muted">Пакет <code>n2n</code>, TAP-интерфейс и разрешение polkit. В ISO всё включено; в preview это раздел недоступен.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== SETTINGS ==================== -->
+      <section class="dc-page" data-page="settings" id="page-settings">
+        <div class="dc-page-head">
+          <div>
+            <span class="dc-eyebrow"><i class="fas fa-sliders-h"></i> узел и приватность</span>
+            <h1>Настройки</h1>
+            <p>Ваш узел, видимость по цепочке, сетевые параметры и резервная копия.</p>
+          </div>
+        </div>
+
+        <div class="dc-settings-grid">
+          <div class="glass-card dc-settings-card dc-profile-card">
+            <div class="dc-card-title"><i class="fas fa-user"></i> Профиль и анкета</div>
+            <div class="dc-profile-editor">
+              <div class="dc-avatar-editor">
+                <span class="dc-avatar dc-avatar-xl" id="settings-avatar">?</span>
+                <div class="dc-avatar-controls">
+                  <button type="button" class="btn btn-secondary" id="settings-avatar-upload"><i class="fas fa-image"></i> Аватар</button>
+                  <button type="button" class="btn btn-ghost" id="settings-avatar-remove"><i class="fas fa-xmark"></i> Убрать</button>
+                  <input type="file" id="set-avatar-file" accept="image/*" hidden />
+                  <small>JPG, PNG или WebP</small>
+                </div>
+              </div>
+              <div class="dc-profile-fields">
+                <label>Имя в профиле<input id="set-name" type="text" maxlength="48" placeholder="Как вас видят друзья" /></label>
+                <label>Статус<input id="set-status" type="text" maxlength="80" placeholder="Например: на связи" /></label>
+                <div class="dc-inline-fields">
+                  <label>Цвет<input id="set-color" type="color" value="#6366f1" /></label>
+                  <label>Эмодзи<input id="set-emoji" type="text" maxlength="4" placeholder="🙂" /></label>
+                </div>
+
+                <div class="dc-profile-section-title">Личные данные</div>
+                <div class="dc-inline-fields">
+                  <label>Имя<input id="set-first-name" type="text" maxlength="48" placeholder="Имя" /></label>
+                  <label>Фамилия<input id="set-last-name" type="text" maxlength="48" placeholder="Фамилия" /></label>
+                </div>
+                <div class="dc-inline-fields">
+                  <label>Никнейм<input id="set-nickname" type="text" maxlength="48" placeholder="@nickname" /></label>
+                  <label>Пол
+                    <select id="set-gender">
+                      <option value="">Не указан</option>
+                      <option value="male">Мужской</option>
+                      <option value="female">Женский</option>
+                      <option value="other">Другой</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="dc-inline-fields">
+                  <label>Страна<input id="set-country" type="text" maxlength="60" placeholder="Страна" /></label>
+                  <label>Город<input id="set-city" type="text" maxlength="60" placeholder="Город" /></label>
+                </div>
+                <div class="dc-inline-fields">
+                  <label>День рождения<input id="set-birthday" type="date" /></label>
+                  <label>Языки<input id="set-languages" type="text" maxlength="120" placeholder="Русский, английский" /></label>
+                </div>
+
+                <div class="dc-profile-section-title">Работа и учёба</div>
+                <div class="dc-inline-fields">
+                  <label>Образование<input id="set-education" type="text" maxlength="160" placeholder="Вуз, школа, курсы" /></label>
+                  <label>Семейное положение
+                    <select id="set-relationship">
+                      <option value="">Не указано</option>
+                      <option value="single">Не в отношениях</option>
+                      <option value="dating">В отношениях</option>
+                      <option value="married">В браке</option>
+                      <option value="complicated">Всё сложно</option>
+                      <option value="friendship">Ищу друзей</option>
+                    </select>
+                  </label>
+                </div>
+                <label>Профессия / учёба<input id="set-occupation" type="text" maxlength="80" placeholder="Чем занимаетесь" /></label>
+                <label>Компания / место работы<input id="set-company" type="text" maxlength="120" placeholder="Где работаете или учитесь" /></label>
+
+                <div class="dc-profile-section-title">О себе и увлечения</div>
+                <label>О себе<textarea id="set-bio" rows="3" maxlength="600" placeholder="Расскажите о себе"></textarea></label>
+                <label>Интересы<input id="set-interests" type="text" maxlength="200" placeholder="Игры, музыка, код..." /></label>
+                <div class="dc-inline-fields">
+                  <label>Музыка<input id="set-music" type="text" maxlength="200" placeholder="Жанры, исполнители" /></label>
+                  <label>Фильмы<input id="set-movies" type="text" maxlength="200" placeholder="Любимые фильмы" /></label>
+                </div>
+                <div class="dc-inline-fields">
+                  <label>Книги<input id="set-books" type="text" maxlength="200" placeholder="Любимые книги" /></label>
+                  <label>Игры<input id="set-games" type="text" maxlength="200" placeholder="Любимые игры" /></label>
+                </div>
+                <label>Навыки<input id="set-skills" type="text" maxlength="240" placeholder="UI/UX, TypeScript, Python" /></label>
+
+                <div class="dc-profile-section-title">Ссылки</div>
+                <label>Сайт / ссылка<input id="set-website" type="url" maxlength="160" placeholder="https://" /></label>
+                <div class="dc-inline-fields">
+                  <label>Telegram<input id="set-telegram" type="text" maxlength="100" placeholder="@username" /></label>
+                  <label>GitHub<input id="set-github" type="text" maxlength="120" placeholder="username" /></label>
+                </div>
+                <label>Matrix<input id="set-matrix" type="text" maxlength="120" placeholder="@user:matrix.org" /></label>
+              </div>
+            </div>
+            <div class="dc-card-actions">
+              <span class="dc-profile-completeness" id="profile-completeness"></span>
+              <button type="button" class="btn btn-secondary" id="profile-preview"><i class="fas fa-id-card"></i> Как видят друзья</button>
+              <button type="button" class="btn btn-primary" id="profile-save"><i class="fas fa-check"></i> Сохранить профиль</button>
+            </div>
+            <div class="dc-profile-agent-row">
+              <span class="dc-profile-agent-status" id="profile-agent-status"><i class="fas fa-robot"></i> Проверка связи с агентом…</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="profile-agent-sync"><i class="fas fa-rotate"></i> Передать агенту</button>
+            </div>
+            <p class="dc-profile-agent-hint">Анкета дублируется в <code>USER.md</code> и <code>profile.md</code>, чтобы основной агент знал пользователя в новых сессиях.</p>
+          </div>
+
+          <div class="glass-card dc-settings-card">
+            <div class="dc-card-title"><i class="fas fa-shield-halved"></i> Видимость по цепочке</div>
+            <label class="dc-switch-row">
+              <span><b>Показывать меня друзьям моих друзей</b><small>Мой профиль можно увидеть не только прямым друзьям.</small></span>
+              <input type="checkbox" id="set-chain-visible" />
+            </label>
+            <label class="dc-switch-row">
+              <span><b>Показывать мне друзей друзей</b><small>Я вижу участников цепочки, которых не добавлял напрямую.</small></span>
+              <input type="checkbox" id="set-chain-discovery" />
+            </label>
+            <label class="dc-switch-row">
+              <span><b>Разрешить сообщения и игры по цепочке</b><small>Незнакомые участники цепочки смогут написать мне и позвать в игру.</small></span>
+              <input type="checkbox" id="set-chain-chat" />
+            </label>
+            <label class="dc-switch-row">
+              <span><b>Передавать присутствие и сообщения дальше</b><small>Мой узел работает как мост для цепочки. Выключите, чтобы стать границей сети.</small></span>
+              <input type="checkbox" id="set-relay-chain" />
+            </label>
+            <label class="dc-field-row">
+              <span><b>Глубина цепочки</b><small>Сколько рукопожатий показывать и передавать.</small></span>
+              <input id="set-chain-depth" type="number" min="1" max="32" step="1" value="12" />
+            </label>
+            <p class="dc-note"><i class="fas fa-circle-info"></i> Чтобы вас увидели по цепочке, у вас должна быть включена видимость, а у другого — показ друзей друзей.</p>
+          </div>
+
+          <div class="glass-card dc-settings-card">
+            <div class="dc-card-title"><i class="fas fa-network-wired"></i> Сеть и ICE</div>
+            <p class="dc-muted">Для соединения через интернет обычно нужен STUN. Если провайдер блокирует P2P, добавьте TURN-сервер.</p>
+            <label class="dc-field-block">
+              <span>ICE-серверы (по одному в строке)</span>
+              <textarea id="set-ice" rows="5" spellcheck="false" placeholder="stun:stun.l.google.com:19302"></textarea>
+              <small>TURN: <code>turn:host:port|логин|пароль</code> · STUN: <code>stun:host:port</code></small>
+            </label>
+            <div class="dc-card-actions">
+              <button type="button" class="btn btn-secondary" id="ice-reset"><i class="fas fa-rotate-left"></i> По умолчанию</button>
+              <button type="button" class="btn btn-primary" id="ice-save"><i class="fas fa-check"></i> Сохранить</button>
+            </div>
+          </div>
+
+          <div class="glass-card dc-settings-card">
+            <div class="dc-card-title"><i class="fas fa-fingerprint"></i> Ваш узел</div>
+            <div class="dc-node-info">
+              <div><span>ID</span><code id="node-id">—</code></div>
+              <div><span>Отпечаток</span><code id="node-fingerprint">—</code></div>
+              <div><span>Друзей</span><b id="node-friends">0</b></div>
+              <div><span>По цепочке</span><b id="node-chain">0</b></div>
+              <div><span>Соединений</span><b id="node-links">0</b></div>
+            </div>
+            <div class="dc-card-actions">
+              <button type="button" class="btn btn-secondary" id="node-copy"><i class="fas fa-copy"></i> Скопировать ID</button>
+              <button type="button" class="btn btn-secondary" id="node-copy-fingerprint"><i class="fas fa-copy"></i> Отпечаток</button>
+            </div>
+          </div>
+
+          <div class="glass-card dc-settings-card dc-data-card">
+            <div class="dc-card-title"><i class="fas fa-database"></i> Данные</div>
+            <p class="dc-muted">История, контакты и настройки хранятся только на этом устройстве. Регулярно делайте резервную копию.</p>
+            <div class="dc-card-actions">
+              <button type="button" class="btn btn-secondary" id="backup-export"><i class="fas fa-download"></i> Скачать резервную копию</button>
+              <button type="button" class="btn btn-secondary" id="backup-import"><i class="fas fa-upload"></i> Импортировать копию</button>
+              <button type="button" class="btn btn-secondary" id="clear-history"><i class="fas fa-broom"></i> Очистить историю</button>
+              <button type="button" class="btn btn-danger" id="reset-identity"><i class="fas fa-triangle-exclamation"></i> Сбросить узел</button>
+            </div>
+            <input type="file" id="backup-file" accept=".json,application/json" hidden />
+          </div>
+
+          <div class="glass-card dc-settings-card dc-about-card">
+            <div class="dc-card-title"><i class="fas fa-circle-nodes"></i> О модуле</div>
+            <p>Версия <b id="app-version">1.0</b>. Прямые соединения — WebRTC DataChannel, приглашения — файлы, цепочка — пересылка сообщений между узлами.</p>
+            <p class="dc-muted">Сервер не хранит переписку. Если страница закрыта, прямые соединения завершаются; после повторного приглашения история останется.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="dc-gcall-overlay" id="gcall-overlay" hidden>
+      <div class="dc-gcall-panel">
+        <div class="dc-gcall-head">
+          <div>
+            <span class="dc-eyebrow"><i class="fas fa-phone"></i> групповой звонок</span>
+            <h2 id="gcall-title">Голосовая комната</h2>
+            <p id="gcall-status">Подключение...</p>
+          </div>
+          <button type="button" class="btn btn-danger" id="gcall-end"><i class="fas fa-phone-slash"></i> Завершить</button>
+        </div>
+        <div class="dc-gcall-grid" id="gcall-participants"></div>
+        <div class="dc-gcall-controls">
+          <button type="button" class="dc-call-control" id="gcall-mic" title="Микрофон"><i class="fas fa-microphone"></i></button>
+          <button type="button" class="dc-call-control" id="gcall-cam" title="Камера" hidden><i class="fas fa-video"></i></button>
+          <span class="dc-muted" id="gcall-hint">Звук и видео передаются напрямую между участниками (mesh).</span>
+        </div>
+        <div id="gcall-audio" hidden></div>
+      </div>
+    </div>
+    <div class="dc-call-overlay" id="call-overlay" hidden>
+      <div class="dc-call-stage">
+        <video id="call-remote-video" class="dc-call-remote-video" autoplay playsinline></video>
+        <audio id="call-remote-audio" autoplay></audio>
+        <div class="dc-call-placeholder" id="call-placeholder">
+          <span class="dc-avatar dc-avatar-xl" id="call-peer-avatar">?</span>
+          <b id="call-peer-name">Собеседник</b>
+          <span id="call-media-label">звонок</span>
+        </div>
+        <video id="call-local-video" class="dc-call-local-video" autoplay playsinline muted></video>
+        <div class="dc-call-header">
+          <span id="call-status">Вызов...</span>
+          <time id="call-duration">00:00</time>
+        </div>
+      </div>
+      <div class="dc-call-controls">
+        <button type="button" class="dc-call-control" id="call-mic" title="Микрофон"><i class="fas fa-microphone"></i></button>
+        <button type="button" class="dc-call-control" id="call-cam" title="Камера"><i class="fas fa-video"></i></button>
+        <button type="button" class="dc-call-control danger" id="call-end" title="Завершить"><i class="fas fa-phone-slash"></i></button>
+      </div>
+    </div>
+    <div class="dc-toast-container" id="toast-root" aria-live="polite"></div>
+    <div class="dc-modal-root" id="modal-root" hidden></div>
+    <input type="file" id="signal-file" accept=".json,application/json" hidden />
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

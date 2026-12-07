@@ -1,0 +1,13 @@
+[Unit]
+Description=InfinityOS theme sync (GTK/Qt/XSETTINGS/portal)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/infinityos-theme-sync
+TimeoutStartSec=30
+
+[Install]
+WantedBy=graphical-session.target

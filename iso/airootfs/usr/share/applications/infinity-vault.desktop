@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Пароли
+Comment=Локальное зашифрованное хранилище паролей InfinityOS
+Exec=infinity-open --app vault
+Icon=infinity-vault
+Terminal=false
+Categories=Utility;Security;
+StartupWMClass=infinity-vault
+Keywords=passwords;vault;пароли;хранилище;секреты;

@@ -1,0 +1,16 @@
+[Unit]
+Description=InfinityOS firewall policy
+Documentation=file:///etc/infinityos/firewall.nft
+ConditionPathExists=/etc/infinityos/firewall.nft
+After=network-pre.target
+Before=network.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nft -f /etc/infinityos/firewall.nft
+ExecStartPost=/usr/bin/touch /run/infinityos-firewall.active
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

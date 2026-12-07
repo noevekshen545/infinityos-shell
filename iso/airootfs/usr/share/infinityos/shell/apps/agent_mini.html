@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Агент — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; padding: 10px; background: transparent; color: var(--text);
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; overflow: hidden;
+  }
+  .am {
+    height: 100%; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--glass, rgba(18,18,30,.9));
+    border: 1px solid var(--glass-border, var(--border));
+    border-radius: 20px;
+    box-shadow: 0 24px 70px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.03) inset;
+    backdrop-filter: blur(30px) saturate(180%);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+  }
+  .am-head {
+    display: flex; align-items: center; gap: 9px; padding: 11px 12px;
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .orb {
+    width: 30px; height: 30px; border-radius: 10px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    box-shadow: 0 4px 14px var(--accent-glow, rgba(138,122,224,.35));
+  }
+  .orb .i { width: 17px; height: 17px; }
+  .am-head .who { min-width: 0; flex: 1; }
+  .am-head .name { font-size: 12.5px; font-weight: 700; letter-spacing: -.1px; }
+  .am-head .state { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--text3); margin-top: 2px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); }
+  .dot.on { background: var(--green, #22c55e); box-shadow: 0 0 0 3px rgba(34,197,94,.16); }
+  .dot.rec { background: var(--red, #ef4444); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .am-head .spacer { flex: 1; }
+  .hbtn {
+    width: 28px; height: 28px; border-radius: 8px; border: none; background: transparent;
+    color: var(--text3); display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: .15s;
+  }
+  .hbtn:hover { background: var(--hover, rgba(255,255,255,.08)); color: var(--text); }
+  .hbtn.active { background: var(--accent-light); color: var(--accent); }
+  .hbtn .i { width: 14px; height: 14px; }
+
+  .thread { flex: 1; overflow-y: auto; padding: 12px 14px 6px; display: flex; flex-direction: column; gap: 9px; scrollbar-width: thin; }
+  .msg { max-width: 88%; font-size: 12px; line-height: 1.5; padding: 8px 11px; border-radius: 12px; white-space: pre-wrap; word-break: break-word; }
+  .msg.agent { align-self: flex-start; background: var(--hover, rgba(255,255,255,.07)); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .msg.user { align-self: flex-end; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.error { border-color: rgba(239,68,68,.3); color: #fca5a5; }
+  .msg .shot { display: block; margin-top: 7px; max-width: 180px; border-radius: 8px; border: 1px solid var(--border); }
+.msg .srcs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; white-space: normal; }
+.msg .srcs .srcs-label { font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3, #888); align-self: center; }
+.msg .src { display: inline-flex; align-items: baseline; gap: 3px; max-width: 200px; padding: 2px 7px; border-radius: 6px; background: rgba(127,127,127,.14); border: 1px solid var(--border); font-size: 10px; color: var(--text-2, #bbb); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg .src b { color: var(--accent); font-weight: 700; }
+  .typing { display: inline-flex; gap: 3px; align-items: center; height: 12px; }
+  .typing i { width: 4px; height: 4px; border-radius: 50%; background: var(--text3); animation: bounce 1s infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 50% { transform: translateY(-3px); opacity: .5; } }
+
+  .hint-line { padding: 0 14px 6px; font-size: 9.5px; color: var(--text3); }
+  .composer { display: flex; align-items: flex-end; gap: 7px; padding: 0 12px 12px; flex-shrink: 0; }
+  .composer textarea {
+    flex: 1; min-height: 38px; max-height: 110px; resize: none; padding: 10px 12px;
+    border-radius: 12px; border: 1px solid var(--border); background: var(--bg2, rgba(0,0,0,.18));
+    color: var(--text); font-size: 12px; font-family: inherit; line-height: 1.45; outline: none;
+  }
+  .composer textarea:focus { border-color: var(--accent); }
+  .send {
+    width: 38px; height: 38px; border-radius: 11px; border: none; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .send:hover { filter: brightness(1.1); }
+  .send:disabled { opacity: .45; cursor: default; }
+  .send .i { width: 16px; height: 16px; }
+  .shot-pill { display: none; align-items: center; gap: 6px; margin: 0 14px 8px; padding: 5px 8px; border-radius: 9px; background: var(--accent-light); color: var(--accent); font-size: 10px; }
+  .shot-pill img { width: 26px; height: 26px; border-radius: 5px; object-fit: cover; }
+  .shot-pill.show { display: flex; }
+  .shot-pill button { margin-left: auto; border: none; background: transparent; color: var(--accent); cursor: pointer; font-size: 14px; }
+  body.light .am, body.sepia .am, body.paper .am, body.rose .am { background: rgba(255,255,255,.9); }
+</style>
+<script src="/static/js/i18n.js"></script>
+<link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div class="am">
+  <div class="am-head">
+    <div class="orb" id="orbIco"></div>
+    <div class="who">
+      <div class="name">Агент Infinity</div>
+      <div class="state"><span class="dot" id="stateDot"></span><span id="stateText">Готов помочь</span></div>
+    </div>
+    <span class="spacer"></span>
+    <button class="hbtn" id="shotBtn" title="Отправить снимок экрана"></button>
+    <button class="hbtn" id="voiceBtn" title="Режим разговора"></button>
+    <button class="hbtn" id="expandBtn" title="Развернуть полное приложение агента"></button>
+    <button class="hbtn" id="closeBtn" title="Закрыть"></button>
+  </div>
+
+  <div class="thread" id="thread">
+    <div class="msg agent">Привет! Я агент Infinity OS. Спросите о системе, файлах или работе — или включите режим разговора.</div>
+  </div>
+
+  <div class="shot-pill" id="shotPill">
+    <img id="shotThumb" alt=""><span>Снимок прикреплён к сообщению</span>
+    <button id="shotClear" title="Убрать">×</button>
+  </div>
+
+  <div class="hint-line" id="hintLine">Enter — отправить · Shift+Enter — новая строка</div>
+
+  <div class="composer">
+    <textarea id="input" rows="1" placeholder="Спросите агента…"></textarea>
+    <button class="send" id="sendBtn" title="Отправить"></button>
+  </div>
+</div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+(function () {
+  let history = [];
+  let busy = false;
+  let shot = null;
+  let mediaRecorder = null;
+  let chunks = [];
+  let conversation = false;
+  let speaking = false;
+
+  $('#orbIco').innerHTML = ico('robot');
+  $('#shotBtn').innerHTML = ico('camera');
+  $('#voiceBtn').innerHTML = ico('mic');
+  $('#expandBtn').innerHTML = ico('expand');
+  $('#closeBtn').innerHTML = ico('x');
+  $('#sendBtn').innerHTML = ico('send');
+
+  function setStatus(text, mode) {
+    $('#stateText').textContent = text;
+    const dot = $('#stateDot');
+    dot.classList.toggle('on', mode === 'on');
+    dot.classList.toggle('rec', mode === 'rec');
+  }
+
+  function addMessage(role, text, error, sources) {
+    const el = document.createElement('div');
+    el.className = 'msg ' + role + (error ? ' error' : '');
+    el.textContent = text;
+    if (Array.isArray(sources) && sources.length) {
+      const box = document.createElement('div');
+      box.className = 'srcs';
+      const cap = document.createElement('span');
+      cap.className = 'srcs-label';
+      cap.textContent = 'Источники';
+      box.appendChild(cap);
+      sources.forEach((s, i) => {
+        const chip = document.createElement('span');
+        chip.className = 'src';
+        const n = s.n || (i + 1);
+        const label = s.label || s.source || 'материал';
+        const title = s.title || s.doc || '';
+        chip.textContent = '[' + n + '] ' + label + (title ? ' · ' + title : '');
+        chip.title = (s.snippet || title || '') +
+          (s.score != null ? ' · релевантность ' + Number(s.score).toFixed(2) : '');
+        box.appendChild(chip);
+      });
+      el.appendChild(box);
+    }
+    $('#thread').appendChild(el);
+    $('#thread').scrollTop = $('#thread').scrollHeight;
+    return el;
+  }
+
+  function addTyping() {
+    const el = document.createElement('div');
+    el.className = 'msg agent';
+    el.id = 'typingMsg';
+    el.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+    $('#thread').appendChild(el);
+    $('#thread').scrollTop = $('#thread').scrollHeight;
+  }
+
+  function removeTyping() {
+    const el = $('#typingMsg');
+    if (el) el.remove();
+  }
+
+  function autoGrow() {
+    const el = $('#input');
+    el.style.height = 'auto';
+    el.style.height = Math.min(110, el.scrollHeight) + 'px';
+  }
+
+  async function speak(text) {
+    if (!text) return;
+    speaking = true;
+    try {
+      const cfg = CONFIG || await loadConfig();
+      const speech = cfg.tts || {};
+      if (speech.enabled !== false) {
+        const url = '/api/tts?text=' + encodeURIComponent(text.slice(0, 1200)) +
+          '&voice=' + encodeURIComponent(speech.voice || speech.speaker || '');
+        const audio = new Audio(url);
+        await new Promise((resolve, reject) => {
+          audio.onended = resolve;
+          audio.onerror = reject;
+          audio.play().catch(reject);
+        });
+        speaking = false;
+        return;
+      }
+    } catch (e) { /* fallback */ }
+    try {
+      if ('speechSynthesis' in window) {
+        const u = new SpeechSynthesisUtterance(text.slice(0, 1200));
+        u.lang = 'ru-RU';
+        await new Promise(resolve => { u.onend = resolve; speechSynthesis.speak(u); });
+      }
+    } catch (e) { /* ignore */ }
+    speaking = false;
+  }
+
+  async function ask(question) {
+    if (busy || !question.trim()) return;
+    busy = true;
+    $('#sendBtn').disabled = true;
+    let full = question.trim();
+    if (shot) full += '\n\n[Снимок экрана: ' + shot.name + ']';
+    addMessage('user', question.trim() + (shot ? '\n📷 Снимок прикреплён' : ''));
+    history.push({ role: 'user', content: full });
+    if (shot) {
+      const img = document.createElement('img');
+      img.className = 'shot';
+      img.src = '/api/screenshots/file/' + encodeURIComponent(shot.name);
+      $('#thread').lastElementChild.appendChild(img);
+    }
+    clearShot();
+    $('#input').value = '';
+    autoGrow();
+    addTyping();
+    setStatus('Думаю…', 'on');
+    try {
+      const res = await postJson('/api/ask', { question: full, history: history.slice(-8), knowledge: true });
+      removeTyping();
+      if (res && res.ok && res.answer) {
+        addMessage('agent', res.answer, false, res.sources);
+        history.push({ role: 'assistant', content: res.answer });
+        setStatus('Готов помочь', 'on');
+        if (conversation) await speak(res.answer);
+        else if (res.speak) speak(res.answer);
+      } else {
+        addMessage('agent', (res && res.error) || 'Не удалось получить ответ', true);
+        setStatus('Ошибка', '');
+      }
+    } catch (e) {
+      removeTyping();
+      addMessage('agent', 'Ошибка: ' + e.message, true);
+      setStatus('Нет связи', '');
+    }
+    busy = false;
+    $('#sendBtn').disabled = false;
+    if (conversation) startRecording();
+  }
+
+  function clearShot() {
+    shot = null;
+    $('#shotPill').classList.remove('show');
+    $('#shotThumb').removeAttribute('src');
+  }
+
+  $('#shotBtn').addEventListener('click', async () => {
+    if (shot) { clearShot(); return; }
+    setStatus('Снимаю экран…', 'on');
+    try {
+      const res = await postJson('/api/screenshots/capture', { kind: 'full' });
+      if (res && res.ok && res.shot) {
+        shot = res.shot;
+        $('#shotThumb').src = '/api/screenshots/file/' + encodeURIComponent(shot.name);
+        $('#shotPill').classList.add('show');
+        setStatus('Снимок прикреплён', 'on');
+      } else {
+        setStatus((res && res.error) || 'Снимок не удался', '');
+        addMessage('agent', (res && res.error) || 'Не удалось снять экран', true);
+      }
+    } catch (e) { setStatus('Снимок не удался', ''); }
+  });
+  $('#shotClear').addEventListener('click', clearShot);
+
+  $('#voiceBtn').addEventListener('click', () => {
+    conversation = !conversation;
+    $('#voiceBtn').classList.toggle('active', conversation);
+    if (conversation) startRecording();
+    else stopRecording();
+  });
+
+  async function startRecording() {
+    if (conversation) setStatus('Слушаю…', 'rec');
+    if (busy || speaking) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+        await transcribe(blob);
+      };
+      mediaRecorder.start();
+      $('#voiceBtn').classList.add('active');
+      setStatus('Слушаю… нажмите ещё раз', 'rec');
+    } catch (e) {
+      setStatus('Микрофон недоступен', '');
+      conversation = false;
+      $('#voiceBtn').classList.remove('active');
+    }
+  }
+
+  function stopRecording() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+      setStatus('Распознаю…', 'on');
+    } else {
+      setStatus('Готов помочь', conversation ? 'on' : '');
+    }
+  }
+
+  async function transcribe(blob) {
+    try {
+      const fd = new FormData();
+      fd.append('file', blob, 'voice.webm');
+      fd.append('language', 'ru');
+      const resp = await fetch('/api/stt/transcribe', { method: 'POST', body: fd });
+      const data = await resp.json();
+      if (data && data.ok && data.text) {
+        addMessage('user', '🎙 ' + data.text);
+        await ask(data.text);
+      } else {
+        setStatus((data && data.error) || 'Не удалось распознать', '');
+      }
+    } catch (e) {
+      setStatus('Ошибка распознавания', '');
+    }
+  }
+
+  $('#sendBtn').addEventListener('click', () => {
+    if (conversation) { stopRecording(); return; }
+    ask($('#input').value);
+  });
+  $('#input').addEventListener('input', autoGrow);
+  $('#input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (conversation) stopRecording();
+      else ask($('#input').value);
+    }
+  });
+  $('#expandBtn').addEventListener('click', () => {
+    bridge({ t: 'open', app: 'agent' });
+    bridge({ t: 'mini-close' });
+  });
+  $('#closeBtn').addEventListener('click', () => bridge({ t: 'mini-close' }));
+
+  // Перетаскивание окна за шапку.
+  document.querySelector('.am-head').addEventListener('mousedown', e => {
+    if (e.target.closest('button')) return;
+    bridge({ t: 'mini-drag' });
+  });
+
+  (async function init() {
+    await initTheme();
+    try {
+      const st = await api('/api/ai/status');
+      const bridgeState = st.bridge || {};
+      setStatus(bridgeState.running ? 'AI готов' : 'AI выключен — ответы недоступны',
+        bridgeState.running ? 'on' : '');
+    } catch (e) { /* ignore */ }
+    $('#input').focus();
+  })().catch(() => {});
+})();
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

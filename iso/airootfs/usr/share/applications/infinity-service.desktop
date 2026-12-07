@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Сервисный центр
+Comment=Запись загрузочных флешек, восстановление файлов и диагностика дисков
+Exec=infinity-open --app service
+Icon=infinity-service
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=infinity-service
+Keywords=usb;writer;etcher;iso;image;recovery;foremost;smart;disk;service;

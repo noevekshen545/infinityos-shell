@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# ============================================================
+#  InfinityOS live persistence helper
+#
+#  The ISO boots read-only.  Archiso can put the writable overlay on a
+#  real partition instead of tmpfs, which keeps settings, files and
+#  installed packages across reboots.  This helper prepares that
+#  partition and explains how to use it.
+#
+#  Boot entry "Запустить Infinity OS" automatically adds
+#  cow_label=INFINITYOS-PERSIST when such a partition exists.
+# ============================================================
+set -u
+
+LABEL="INFINITYOS-PERSIST"
+COW_DIR="infinityos-live"
+MIN_BYTES=$((2 * 1024 * 1024 * 1024))
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
+
+need_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        if command -v sudo >/dev/null 2>&1; then
+            exec sudo -- "$0" "$@"
+        fi
+        die "нужны права root (sudo не найден)"
+    fi
+}
+
+usage() {
+    cat <<EOF
+InfinityOS — сохранение live-системы
+
+  $0 status              показать, включено ли сохранение сейчас
+  $0 list                список разделов и меток
+  $0 prepare [/dev/sdXN] подготовить раздел (метка $LABEL)
+  $0 help                эта справка
+
+Как это работает:
+  • создайте на флешке/диске отдельный раздел не меньше 2 ГиБ;
+  • выполните: sudo $0 prepare /dev/sdXN
+  • перезагрузитесь. Обычный пункт «Запустить Infinity OS» сам
+    подключит раздел, если на нём есть метка $LABEL.
+
+Важно:
+  • раздел с ISO трогать нельзя — нужен отдельный раздел;
+  • форматирование стирает данные, скрипт спросит подтверждение;
+  • без раздела система работает как раньше, в tmpfs (4 ГиБ).
+EOF
+}
+
+status() {
+    say "=== InfinityOS: сохранение live-системы ==="
+    local cmdline
+    cmdline="$(cat /proc/cmdline 2>/dev/null || true)"
+    case " $cmdline " in
+        *" cow_label=$LABEL "*|*" cow_device="*)
+            say "Режим:       с сохранением (overlay на разделе)"
+            ;;
+        *)
+            say "Режим:       без сохранения (tmpfs, настройки исчезнут после reboot)"
+            ;;
+    esac
+
+    if mountpoint -q /run/archiso/cowspace 2>/dev/null; then
+        local src fstype
+        src="$(findmnt -n -o SOURCE /run/archiso/cowspace 2>/dev/null || echo '?')"
+        fstype="$(findmnt -n -o FSTYPE /run/archiso/cowspace 2>/dev/null || echo '?')"
+        say "cowspace:    $src ($fstype)"
+        df -h /run/archiso/cowspace 2>/dev/null | sed -n '1,2p'
+    fi
+    say "cow_directory: /run/archiso/cowspace/$COW_DIR"
+    if [ -d "/run/archiso/cowspace/$COW_DIR" ]; then
+        du -sh "/run/archiso/cowspace/$COW_DIR" 2>/dev/null || true
+    fi
+
+    if command -v blkid >/dev/null 2>&1; then
+        local part
+        part="$(blkid -L "$LABEL" 2>/dev/null || true)"
+        if [ -n "$part" ]; then
+            say "Раздел $LABEL: $part (готов к использованию)"
+        else
+            say "Раздел $LABEL: не найден"
+        fi
+    fi
+}
+
+list_disks() {
+    say "=== Разделы ==="
+    if command -v lsblk >/dev/null 2>&1; then
+        lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT
+    else
+        blkid || true
+    fi
+    say ""
+    say "Подготовить можно только раздел (TYPE=part), не весь диск."
+    say "Раздел с ISO (iso9660) и смонтированные разделы не подходят."
+}
+
+set_label() {
+    local dev="$1" fstype="$2"
+    case "$fstype" in
+        ext2|ext3|ext4)
+            command -v e2label >/dev/null 2>&1 || return 1
+            e2label "$dev" "$LABEL"
+            ;;
+        btrfs)
+            command -v btrfs >/dev/null 2>&1 || return 1
+            btrfs filesystem label "$dev" "$LABEL"
+            ;;
+        xfs)
+            command -v xfs_admin >/dev/null 2>&1 || return 1
+            xfs_admin -L "$LABEL" "$dev"
+            ;;
+        f2fs)
+            command -v f2fslabel >/dev/null 2>&1 || return 1
+            f2fslabel "$dev" "$LABEL"
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+prepare() {
+    local dev="${1:-}"
+    if [ -z "$dev" ]; then
+        list_disks
+        printf 'Раздел для сохранения (например /dev/sdb2): '
+        read -r dev
+    fi
+    [ -n "$dev" ] || die "раздел не указан"
+    [ -b "$dev" ] || die "$dev не является блочным устройством"
+
+    local kind
+    kind="$(lsblk -ndo TYPE "$dev" 2>/dev/null || true)"
+    [ "$kind" = "part" ] || die "$dev: нужен раздел (TYPE=part), а не весь диск"
+
+    if findmnt -rn -S "$dev" >/dev/null 2>&1; then
+        die "$dev уже смонтирован; отмонтируйте его и повторите"
+    fi
+    local live_src
+    live_src="$(findmnt -n -o SOURCE /run/archiso/bootmnt 2>/dev/null || true)"
+    if [ -n "$live_src" ] && [ "$(readlink -f "$live_src")" = "$(readlink -f "$dev")" ]; then
+        die "$dev — раздел с загруженным ISO; нужен отдельный раздел"
+    fi
+
+    local bytes size_gib
+    bytes="$(blockdev --getsize64 "$dev" 2>/dev/null || echo 0)"
+    size_gib=$((bytes / 1024 / 1024 / 1024))
+    [ "$bytes" -ge "$MIN_BYTES" ] || die "раздел меньше 2 ГиБ (${size_gib} ГиБ)"
+
+    local fstype label
+    fstype="$(blkid -s TYPE -o value "$dev" 2>/dev/null || true)"
+    label="$(blkid -s LABEL -o value "$dev" 2>/dev/null || true)"
+
+    say "Раздел:  $dev"
+    say "Размер:  ${size_gib} ГиБ"
+    say "ФС:      ${fstype:-нет}"
+    say "Метка:   ${label:-нет}"
+    say ""
+
+    if [ -n "$fstype" ]; then
+        case "$fstype" in
+            ext2|ext3|ext4|btrfs|xfs|f2fs) ;;
+            *)
+                die "неподдерживаемая ФС $fstype; нужен ext4, btrfs, xfs или f2fs"
+                ;;
+        esac
+        say "На разделе уже есть файловая система."
+        say "  1) использовать как есть (сменить только метку, данные сохранятся)"
+        say "  2) отформатировать в ext4 (ВСЕ ДАННЫЕ БУДУТ СТЁРТЫ)"
+        say "  3) отмена"
+        printf 'Выбор [1/2/3]: '
+        read -r choice
+        case "$choice" in
+            1)
+                set_label "$dev" "$fstype" || die "не удалось сменить метку"
+                ;;
+            2)
+                printf 'Введите YES, чтобы стереть %s: ' "$dev"
+                read -r confirm
+                [ "$confirm" = "YES" ] || die "отменено"
+                command -v mkfs.ext4 >/dev/null 2>&1 || die "mkfs.ext4 не найден"
+                mkfs.ext4 -F -L "$LABEL" -m 0 "$dev"
+                ;;
+            *)
+                die "отменено"
+                ;;
+        esac
+    else
+        say "Файловой системы нет. Раздел будет отформатирован в ext4."
+        printf 'Введите YES, чтобы продолжить: '
+        read -r confirm
+        [ "$confirm" = "YES" ] || die "отменено"
+        command -v mkfs.ext4 >/dev/null 2>&1 || die "mkfs.ext4 не найден"
+        mkfs.ext4 -F -L "$LABEL" -m 0 "$dev"
+    fi
+
+    say ""
+    say "Готово: $dev с меткой $LABEL"
+    say "Перезагрузитесь и выберите «Запустить Infinity OS» —"
+    say "раздел подключится автоматически. Каталог: /$COW_DIR"
+}
+
+case "${1:-}" in
+    status) need_root "$@"; status ;;
+    list) list_disks ;;
+    prepare) need_root "$@"; prepare "${2:-}" ;;
+    help|-h|--help) usage ;;
+    "")
+        if [ -t 0 ]; then
+            say "InfinityOS — сохранение live-системы"
+            say "  1) статус"
+            say "  2) список разделов"
+            say "  3) подготовить раздел"
+            say "  4) справка"
+            printf 'Выбор [1]: '
+            read -r choice
+            case "${choice:-1}" in
+                1) need_root "$@"; status ;;
+                2) list_disks ;;
+                3) need_root "$@"; prepare ;;
+                4) usage ;;
+                *) usage ;;
+            esac
+        else
+            status
+        fi
+        ;;
+    *) usage; exit 2 ;;
+esac

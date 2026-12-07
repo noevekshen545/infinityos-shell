@@ -1,0 +1,3 @@
+# InfinityOS boot splash helper. The helper validates every theme id and
+# action; it never accepts a path or a shell command from the UI.
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/infinityos-splash *

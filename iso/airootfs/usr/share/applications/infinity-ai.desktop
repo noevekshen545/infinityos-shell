@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Infinity AI
+Comment=Hermes-powered assistant with shared sessions
+Exec=infinity-open --app ai
+Icon=infinity-ai
+Terminal=false
+Categories=Utility;
+StartupWMClass=infinity-ai
+Keywords=ai;assistant;agent;hermes;chat;ИИ;ассистент;агент;

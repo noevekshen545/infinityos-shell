@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Открыть в IPlay
+Comment=Запустить Windows-приложение через IPlay (Proton/Wine)
+Exec=infinityos-open-windows %f
+Icon=infinity-iplay
+Terminal=false
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/x-ms-shortcut;text/win-bat;
+StartupWMClass=infinity-iplay

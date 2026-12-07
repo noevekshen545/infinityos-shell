@@ -1,0 +1,20 @@
+#!/bin/sh
+# DKMS wrapper: Clang ThinLTO kernels need LLVM=1 (clang + ld.lld) for
+# external modules, because their objects are LLVM bitcode.  NVIDIA's Kbuild
+# also passes CC=cc explicitly, so put a clang shim first in PATH.  GCC-built
+# kernels keep the normal GNU toolchain.
+kv=""
+for arg in "$@"; do
+    case "$arg" in
+        KERNEL_UNAME=*) kv="${arg#KERNEL_UNAME=}" ;;
+    esac
+done
+if [ -n "$kv" ] && grep -q '^CONFIG_LTO_CLANG=y' "/usr/lib/modules/$kv/build/.config" 2>/dev/null; then
+    shim="/tmp/dkms-llvm-$$"
+    mkdir -p "$shim"
+    ln -sf /usr/bin/clang "$shim/cc"
+    PATH="$shim:$PATH"
+    export PATH
+    exec make LLVM=1 CC=clang LD=ld.lld "$@"
+fi
+exec make "$@"

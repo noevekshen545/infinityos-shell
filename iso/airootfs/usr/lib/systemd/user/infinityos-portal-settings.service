@@ -1,0 +1,16 @@
+[Unit]
+Description=InfinityOS portal Settings backend (color-scheme/accent)
+PartOf=infinityos-session.target
+After=infinityos-session.target graphical-session.target
+Before=xdg-desktop-portal.service
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/usr/lib
+ExecStart=/usr/local/bin/infinityos-portal-settings
+Restart=on-failure
+RestartSec=2
+SyslogIdentifier=infinity-portal-settings
+
+[Install]
+WantedBy=infinityos-session.target

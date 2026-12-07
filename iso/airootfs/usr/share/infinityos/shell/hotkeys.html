@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Горячие клавиши — Infinity OS</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/static/css/a11y.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 22px; background: var(--bg); color: var(--text);
+    font: 13px/1.5 Inter, system-ui, sans-serif; }
+  h1 { font-size: 19px; margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--border); }
+  td:first-child { width: 38%; }
+  kbd { background: var(--bg3); border: 1px solid var(--border2);
+    border-radius: 6px; padding: 2px 7px; font: 11px ui-monospace, monospace; }
+  .close { float: right; border: 1px solid var(--border2); background: var(--bg2);
+    color: var(--text); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<button class="close" id="close">Закрыть</button>
+<h1>Горячие клавиши</h1>
+<table>
+  <tr><td><kbd>Super+D</kbd> / <kbd>Super+Space</kbd></td><td>Меню приложений</td></tr>
+  <tr><td><kbd>Super+K</kbd></td><td>Палитра команд</td></tr>
+  <tr><td><kbd>Super+Return</kbd></td><td>Терминал</td></tr>
+  <tr><td><kbd>Super+Q</kbd></td><td>Закрыть окно</td></tr>
+  <tr><td><kbd>Super+F</kbd></td><td>Fullscreen</td></tr>
+  <tr><td><kbd>Super+V</kbd></td><td>Плавающий режим</td></tr>
+  <tr><td><kbd>Super+L</kbd></td><td>Блокировка</td></tr>
+  <tr><td><kbd>Print</kbd></td><td>Скриншот области</td></tr>
+  <tr><td><kbd>Ctrl+Alt+S</kbd></td><td>Скриншот экрана</td></tr>
+  <tr><td><kbd>Ctrl+Alt+W</kbd></td><td>Скриншот окна</td></tr>
+  <tr><td><kbd>Super+Shift+B</kbd></td><td>Скрыть/показать панель</td></tr>
+  <tr><td><kbd>Super+?</kbd></td><td>Эта шпаргалка</td></tr>
+</table>
+<script>
+  function close() { if (window.bridge) bridge({ t: 'window-close' }); }
+  document.getElementById('close').addEventListener('click', close);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+</script>
+<script src="/static/js/a11y.js"></script>
+</body>
+</html>

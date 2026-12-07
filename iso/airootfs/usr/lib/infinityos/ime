@@ -1,0 +1,17 @@
+#!/bin/sh
+# IME: fcitx5 приоритетнее ibus; env нужен GTK/Qt/X11/Wayland (J7).
+set -u
+export GTK_IM_MODULE=fcitx
+export QT_IM_MODULE=fcitx
+export XMODIFIERS=@im=fcitx
+export SDL_IM_MODULE=fcitx
+export GLFW_IM_MODULE=ibus
+if command -v fcitx5 >/dev/null 2>&1; then
+    exec fcitx5 -d
+fi
+if command -v ibus-daemon >/dev/null 2>&1; then
+    export GTK_IM_MODULE=ibus QT_IM_MODULE=ibus XMODIFIERS=@im=ibus
+    exec ibus-daemon --xim --panel disable
+fi
+echo "infinityos: no IME (fcitx5/ibus) installed" >&2
+exit 0

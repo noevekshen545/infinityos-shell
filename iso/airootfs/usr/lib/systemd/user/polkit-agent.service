@@ -1,0 +1,14 @@
+[Unit]
+Description=InfinityOS polkit authentication agent
+PartOf=infinityos-session.target
+After=infinityos-session.target graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/infinityos/polkit-agent
+Restart=on-failure
+RestartSec=2
+SyslogIdentifier=infinity-polkit
+
+[Install]
+WantedBy=infinityos-session.target

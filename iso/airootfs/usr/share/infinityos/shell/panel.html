@@ -1,0 +1,1953 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Infinity Dock</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+  html, body { background: transparent !important; overflow: hidden; }
+  body { height: 100vh; display: flex; align-items: flex-end; justify-content: center; }
+  /* На программном рендере (VM/llvmpipe) любые CSS-анимации и переходы
+     заставляют WebKit перерисовывать всю прозрачную поверхность дока.
+     Отключаем их — визуально док остаётся тем же, но не мигает. */
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .dock {
+    position: relative; height: 100%; width: 100%;
+    display: flex; align-items: center; gap: 6px; padding: 0 10px;
+    box-sizing: border-box;
+    /* Рамку рисует сам HTML-док, а не GTK-поверхность: иначе в режиме
+       «Острова» вокруг прозрачных промежутков оставалась широкая рамка. */
+    border: 1px solid var(--border);
+    /* Фон, рамку и настоящее скругление рисует GTK (ui.py, .infinity-surface):
+       непрозрачный WebView (единственный рабочий режим, см. bugs.md п. 2.1)
+       умеет рисовать только прямоугольник. Здесь остаётся одна раскладка.
+       Дополнительно заливаем центр var(--bg2): если GTK-поверхность ещё не
+       успела перекраситься, страница не показывает белый/чёрный прямоугольник
+       под тёмной темой. Цвет совпадает с фоном поверхности.
+       --dock-bg и --dock-radius может переопределить расширение (UI-1). */
+    background: var(--dock-bg, var(--bg2));
+    border-radius: var(--dock-radius, 22px);
+  }
+  .dock::before {
+    content: ''; position: absolute; inset: 0 0 auto; height: 1px;
+    border-radius: var(--dock-radius, 22px) var(--dock-radius, 22px) 0 0;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: .4;
+  }
+  /* Отдельные цвета текста и служебных иконок. Нужны, когда фон дока
+     прозрачный и цвета темы сливаются с обоями. */
+  #dock .clock .time { color: var(--dock-text-color, var(--text)); }
+  #dock .clock .date { color: var(--dock-text-color, var(--text3)); }
+  #dock .app-label { color: var(--dock-text-color, var(--text3)); }
+  #dock .rbtn,
+  #dock .ws button,
+  #dock .cc-btn,
+  #dock .player-btn { color: var(--dock-icon-color, var(--text2)); }
+  #dock .app .i { color: var(--dock-icon-color, var(--text2)); }
+  #dock .rbtn.active { color: var(--accent); }
+  #dock .ws button.active { color: #fff; }
+  body.dock-clear #dock .app,
+  body.dock-clear #dock .rbtn,
+  body.dock-clear #dock .clock,
+  body.dock-clear #dock .ws button {
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.62));
+  }
+
+  /* Полностью прозрачный док: остаются только значки. Класс включает
+     applyDockLook при dock_opacity = 0; рамка и тень GTK скрываются
+     отдельно в ui.py. */
+  body.dock-clear .dock { background: transparent !important; border-color: transparent !important; }
+  body.dock-clear .dock::before { display: none; }
+  body.dock-clear .dock-now,
+  body.dock-clear.dock-layout-islands .dock-island {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  /* Виды дока. Обёртки в классическом режиме «растворяются» (display:
+     contents), поэтому старый flex-порядок не меняется. В islands они
+     становятся отдельными стеклянными островами. */
+  .dock-island { display: contents; }
+  .dock-island[hidden] { display: none !important; }
+  .cc-btn {
+    display: none; width: auto; min-width: 40px; padding: 0 9px;
+    background: linear-gradient(135deg, rgba(109,92,231,.16), rgba(236,72,153,.12));
+    color: var(--accent); border: 1px solid rgba(109,92,231,.22);
+  }
+  .cc-btn:hover { background: linear-gradient(135deg, rgba(109,92,231,.24), rgba(236,72,153,.16)); color: var(--accent); }
+  .cc-btn svg { width: 17px; height: 17px; }
+  body.dock-grouped .cc-btn { display: inline-flex; }
+  .cc-hidden { display: none !important; }
+  /* Переключатель языка живёт только в центре настроек, не в доке. */
+  #kbBtn { display: none !important; }
+
+  .dock-now {
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px;
+    border-radius: var(--dock-radius, 22px); border: 1px solid var(--border);
+    background: var(--dock-bg, var(--bg2)); color: var(--text);
+    box-shadow: 0 10px 24px rgba(0,0,0,.12); cursor: pointer;
+    max-width: 250px; transition: var(--tr);
+  }
+  .dock-now:hover { border-color: var(--accent); }
+  .dock-now-cover {
+    width: 32px; height: 32px; border-radius: 9px; flex: 0 0 auto;
+    background: linear-gradient(135deg, #f472b6, #8b5cf6 55%, #38bdf8);
+    position: relative;
+  }
+  .dock-now-cover::after {
+    content: ''; position: absolute; inset: 10px; border-radius: 50%;
+    background: rgba(255,255,255,.8); box-shadow: inset 0 0 0 3px rgba(20,20,40,.18);
+  }
+  .dock-now-txt { min-width: 0; line-height: 1.2; text-align: left; }
+  .dock-now-txt b { display: block; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+  .dock-now-txt span { display: block; font-size: 9px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+
+  /* Пустой classic-док сохраняет ту же ширину, что и с приложениями:
+     окно панели фиксировано (dock_width), а max-content заставлял
+     капсулу «прыгать» при запуске первого приложения. */
+  body.dock-layout-classic.dock-no-apps #dock {
+    width: 100%; max-width: 100%;
+    padding: 0 12px;
+  }
+  body.dock-layout-classic.dock-no-apps .apps { display: none; }
+  body.dock-layout-classic.dock-no-apps .ws {
+    border-right: 0; margin-right: 0; padding-right: 3px;
+  }
+
+  body.dock-layout-islands #dock {
+    background: transparent; border: 0; box-shadow: none;
+    padding: 0 4px; gap: var(--island-gap, 14px);
+    justify-content: center; align-items: stretch;
+    width: max-content; max-width: calc(100% - 8px); margin: 0 auto;
+  }
+  body.dock-layout-islands .dock-island {
+    display: flex; align-items: center; gap: var(--dock-gap, 6px);
+    padding: 6px 9px; background: var(--dock-bg, var(--bg2));
+    border: 1px solid var(--border); border-radius: var(--dock-radius, 22px);
+    box-shadow: 0 10px 24px rgba(0,0,0,.12);
+    height: 100%; min-height: 0; box-sizing: border-box;
+  }
+  body.dock-layout-islands .dock-island-left,
+  body.dock-layout-islands .dock-island-right { min-width: 0; }
+  body.dock-layout-islands .dock-island-center {
+    padding: 0; background: transparent; border: 0; box-shadow: none;
+    height: auto; align-self: center;
+  }
+  body.dock-layout-islands .dock-island-center[hidden] { display: none !important; }
+  body.dock-layout-islands .dock-player-hidden { display: none !important; }
+  body.dock-layout-islands .dock-island .right { display: flex; align-items: center; gap: 0; }
+  body.dock-layout-islands .dock-island .ws:empty,
+  body.dock-layout-islands .dock-island .apps:empty { display: none; }
+  body.dock-layout-islands #dock::before { display: none; }
+
+  body.dock-layout-dynamic #dock {
+    width: max-content; max-width: calc(100% - 16px); margin: 0 auto;
+    padding: 6px 14px; border-radius: 999px; gap: 10px;
+    justify-content: center; box-shadow: 0 14px 34px rgba(0,0,0,.20);
+  }
+  body.dock-layout-dynamic #dock::before { opacity: .7; }
+  body.dock-layout-dynamic .dock-sep,
+  body.dock-layout-dynamic .ws { display: none; }
+  body.dock-layout-dynamic .clock .date { display: none; }
+  body.dock-layout-dynamic .apps { padding: 0 4px; }
+  body.dock-layout-dynamic .app { border-radius: 50%; }
+  body.dock-layout-dynamic .app.active { background: var(--accent-light); }
+  body.dock-layout-dynamic .rbtn { border-radius: 50%; }
+
+  body.dock-layout-minimal #dock {
+    width: max-content; max-width: calc(100% - 16px); margin: 0 auto;
+    padding: 3px 7px; border-radius: 16px; gap: 4px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.14);
+  }
+  body.dock-layout-minimal .dock-sep,
+  body.dock-layout-minimal .ws,
+  body.dock-layout-minimal .clock { display: none; }
+  body.dock-layout-minimal .rbtn { width: 32px; height: 32px; min-width: 32px; border-radius: 10px; }
+  body.dock-layout-minimal .app {
+    width: calc(var(--app-size, 48px) * .82);
+    height: calc(var(--app-size, 48px) * .82);
+    border-radius: 12px;
+  }
+
+  @media (max-width: 900px) {
+    body.dock-layout-islands .dock-island-center { display: none !important; }
+  }
+
+  /* Опция «эквалайзер по верхней границе дока»: полоски видны только при
+     включённой настройке и активном воспроизведении. Анимация разрешена
+     точечно — общий запрет выше нужен ради llvmpipe. */
+  .dock-eq {
+    position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+    width: 220px; height: 8px; display: none; align-items: flex-end;
+    justify-content: center; gap: 3px; pointer-events: none; opacity: .9;
+  }
+  body.eq-on .dock-eq { display: flex; }
+  body.eq-on.playing .dock-eq { display: flex; }
+  body.eq-on:not(.playing) .dock-eq { display: none; }
+  .dock-eq i {
+    width: 3px; height: 2px; border-radius: 2px;
+    background: linear-gradient(180deg, var(--accent), var(--accent2));
+    animation: eqBar 0.9s ease-in-out infinite !important;
+  }
+  .dock-eq i:nth-child(2n) { animation-duration: 0.7s; animation-delay: .1s; }
+  .dock-eq i:nth-child(3n) { animation-duration: 1.1s; animation-delay: .2s; }
+  .dock-eq i:nth-child(4n) { animation-duration: 0.8s; animation-delay: .05s; }
+  .dock-eq i:nth-child(5n) { animation-duration: 1.0s; animation-delay: .15s; }
+  @keyframes eqBar {
+    0%, 100% { height: 2px; }
+    50% { height: 8px; }
+  }
+
+  /* ── Рабочие столы ─────────────────────────────────────────────────── */
+  .ws {
+    display: flex; align-items: center; gap: 3px; flex-shrink: 0;
+    padding: 0 6px 0 2px; margin-right: 2px;
+    border-right: 1px solid var(--border);
+  }
+  .ws button {
+    width: 23px; height: 23px; border-radius: 7px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10.5px; font-weight: 700; color: var(--text3);
+    font-variant-numeric: tabular-nums; position: relative;
+    transition: var(--tr);
+  }
+  .ws button:hover { background: var(--hover); color: var(--text); }
+  .ws button svg { width: 13px; height: 13px; }
+  .ws .ws-overview { color: var(--text3); }
+  .ws .ws-overview:hover { color: var(--accent); }
+  .ws button.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff; box-shadow: 0 3px 10px var(--accent-glow);
+  }
+  .ws button.has-win::after {
+    content: ''; position: absolute; bottom: 1px; width: 10px; height: 2px;
+    border-radius: 1px; background: currentColor; opacity: .7;
+  }
+  .ws button.active.has-win::after { background: #fff; }
+  .ws .ws-add { color: var(--text3); opacity: .7; }
+  .ws .ws-add:hover { color: var(--accent); opacity: 1; }
+
+  .apps {
+    display: flex; align-items: center; gap: var(--dock-gap, 6px); flex: 1; min-width: 0;
+    padding: 0 6px; overflow: hidden;
+  }
+  .app {
+    position: relative; width: var(--app-size, 48px); height: var(--app-size, 48px);
+    border-radius: calc(var(--app-size, 48px) * .31);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: transform .16s ease, background .16s ease;
+  }
+  .app:hover { background: rgba(255,255,255,.10); transform: translateY(-2px); }
+  body.light .app:hover, body.sepia .app:hover, body.paper .app:hover, body.rose .app:hover { background: rgba(0,0,0,.06); }
+  .app:active { transform: translateY(0); }
+  .app img { width: calc(var(--app-size, 48px) * .58); height: calc(var(--app-size, 48px) * .58); object-fit: contain; border-radius: 8px; pointer-events: none; }
+  .app .i { font-size: calc(var(--app-size, 48px) * .5); color: var(--text2); pointer-events: none; }
+  .app .app-label {
+    display: none; font-size: 9px; line-height: 1.1; color: var(--text3);
+    max-width: calc(var(--app-size, 48px) + 12px); overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  }
+  body.dock-labels .app {
+    flex-direction: column; gap: 1px;
+    height: calc(var(--app-size, 48px) + 12px);
+  }
+  body.dock-labels .app .app-label { display: block; }
+  body.dock-labels .app img { width: calc(var(--app-size, 48px) * .5); height: calc(var(--app-size, 48px) * .5); }
+  body.dock-labels .app .i { font-size: calc(var(--app-size, 48px) * .42); }
+  body.dock-no-indicator .app::after { display: none; }
+  .app::after {
+    content: ''; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 2.5px; border-radius: 2px; background: var(--accent);
+    opacity: 0; transition: var(--tr);
+  }
+  .app.running::after { width: 12px; opacity: 1; }
+  .app.active::after { width: 18px; }
+  .app .win-count {
+    position: absolute; right: 1px; top: 1px; min-width: 13px; height: 13px;
+    border-radius: 7px; background: var(--accent); color: #fff;
+    font-size: 8px; font-weight: 700; display: flex; align-items: center;
+    justify-content: center; padding: 0 3px;
+  }
+  .apps-sep { width: 1px; height: 26px; background: var(--border2); margin: 0 5px; flex-shrink: 0; }
+
+  .right { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .rbtn {
+    width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 13px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    color: var(--text2); transition: var(--tr); font-size: 16px;
+  }
+  .rbtn:hover { background: rgba(255,255,255,.10); color: var(--text); }  body.light .rbtn:hover, body.sepia .rbtn:hover, body.paper .rbtn:hover, body.rose .rbtn:hover { background: rgba(0,0,0,.06); }
+  .rbtn.active { color: var(--accent); background: var(--accent-light); }
+  /* Пользовательский тёмный/градиентный фон: активные кнопки не должны
+     сливаться с ним, как это было со светлой accent-light из темы. */
+  body.dock-dark .rbtn.active { color: #fff; background: rgba(255,255,255,.20); }
+  body.dock-dark .rbtn:hover { color: #fff; background: rgba(255,255,255,.13); }
+  .rbtn.ai-on { color: var(--green); }
+  /* 4.3: батарея (только при наличии аккумулятора). */
+  .bat-btn { width: auto; min-width: 0; gap: 4px; padding: 0 7px; }
+  .bat-btn .bat-pct {
+    font-size: 10.5px; font-weight: 700; color: var(--text2);
+    font-variant-numeric: tabular-nums;
+  }
+  .bat-btn.bat-low, .bat-btn.bat-low .bat-pct { color: var(--red); }
+  .bat-btn.hidden { display: none; }
+  /* 4.6: запись экрана — красная точка и таймер, пока идёт захват. */
+  .rec-btn.hidden { display: none; }
+  .rec-btn.recording { width: auto; min-width: 0; gap: 5px; padding: 0 9px;
+    color: var(--red); background: var(--red-light); }
+  .rec-btn .rec-time { font-size: 10.5px; font-weight: 700;
+    font-variant-numeric: tabular-nums; }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red);
+    animation: rec-pulse 1.2s ease-in-out infinite; }
+  .rec-btn.paused .rec-dot { animation: none; opacity: .45; }
+  .rec-btn.paused .rec-time { color: var(--text3); }
+  .privacy-btn { color: var(--orange); }
+  .privacy-dot { width: 9px; height: 9px; border-radius: 50%;
+    background: var(--orange); box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 22%, transparent); }
+  @keyframes rec-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  /* Кнопка мини-плеера в доке есть всегда: значок ноты виден и без трека,
+     а во время воспроизведения поверх него красиво пульсирует эквалайзер.
+     Раньше значок был почти неразличим (opacity .55 и только полоски). */
+  .player-btn {
+    display: inline-flex; position: relative; overflow: hidden;
+    opacity: .82; color: var(--text2);
+  }
+  .player-btn.has-track { opacity: 1; color: var(--text); }
+  .player-btn.open { color: var(--accent); background: var(--accent-light); opacity: 1; }
+  .player-btn .player-ico {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px; position: relative; z-index: 1;
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .player-btn .player-ico svg { width: 19px; height: 19px; }
+  .player-btn .player-eq {
+    position: absolute; inset: 5px 6px 5px; z-index: 2;
+    display: flex; align-items: flex-end; justify-content: center; gap: 2px;
+    opacity: 0; transform: scaleY(.5); transition: opacity .2s, transform .2s;
+    pointer-events: none;
+  }
+  .player-btn.playing .player-eq { opacity: 1; transform: none; }
+  .player-btn.playing .player-ico { opacity: .18; transform: scale(.86); }
+  .player-btn .player-eq i {
+    width: 3px; height: 3px; border-radius: 3px;
+    background: linear-gradient(180deg, var(--accent2), var(--accent));
+    box-shadow: 0 0 6px var(--accent-glow);
+  }
+  .player-btn.playing .player-eq i {
+    animation: playerEq .78s ease-in-out infinite;
+  }
+  .player-btn.playing .player-eq i:nth-child(1) { animation-delay: -.42s; animation-duration: .72s; }
+  .player-btn.playing .player-eq i:nth-child(2) { animation-delay: -.18s; animation-duration: .94s; }
+  .player-btn.playing .player-eq i:nth-child(3) { animation-delay: -.66s; animation-duration: .68s; }
+  .player-btn.playing .player-eq i:nth-child(4) { animation-delay: -.31s; animation-duration: 1.02s; }
+  .player-btn.playing .player-eq i:nth-child(5) { animation-delay: -.55s; animation-duration: .8s; }
+  @keyframes playerEq {
+    0%, 100% { height: 3px; opacity: .7; }
+    50% { height: 13px; opacity: 1; }
+  }
+  .kb-btn {
+    width: auto; min-width: 38px; padding: 0 7px;
+    font-size: 10.5px; font-weight: 750; letter-spacing: .4px;
+    color: var(--text2); font-variant-numeric: tabular-nums;
+    border: 1px solid transparent;
+  }
+  .kb-btn:hover { border-color: var(--border2); color: var(--text); }
+  .kb-btn:active { transform: scale(.96); }
+  body.dock-layout-minimal .kb-btn { min-width: 34px; padding: 0 5px; }
+  .bell-btn { position: relative; }
+  .bell-badge {
+    position: absolute; top: 1px; right: 1px; min-width: 15px; height: 15px;
+    padding: 0 3px; border-radius: 8px; background: var(--red); color: #fff;
+    font-size: 9px; font-weight: 700; display: none; align-items: center;
+    justify-content: center; line-height: 1;
+  }
+  .bell-badge.show { display: inline-flex; }
+  .tray-btn { position: relative; }
+  .tray-btn.hidden { display: none; }
+  .tray-badge {
+    position: absolute; top: 1px; right: 1px; min-width: 15px; height: 15px;
+    padding: 0 3px; border-radius: 8px; background: var(--accent); color: #fff;
+    font-size: 9px; font-weight: 700; display: inline-flex; align-items: center;
+    justify-content: center; line-height: 1; pointer-events: none;
+  }
+
+  .eq { display: flex; align-items: flex-end; justify-content: center; gap: 2px;
+    width: 22px; height: 16px; }
+  .eq i { width: 2.5px; height: 30%; border-radius: 2px;
+    background: linear-gradient(180deg, var(--accent2), var(--accent));
+    opacity: .45; transition: height .25s; }
+  .eq.playing i { opacity: 1; animation: eqBar .9s ease-in-out infinite; }
+  .eq.playing i:nth-child(1) { animation-duration: .82s; animation-delay: -.35s; }
+  .eq.playing i:nth-child(2) { animation-duration: 1.06s; animation-delay: -.7s; }
+  .eq.playing i:nth-child(3) { animation-duration: .74s; animation-delay: -.15s; }
+  .eq.playing i:nth-child(4) { animation-duration: 1.14s; animation-delay: -.55s; }
+  .eq.playing i:nth-child(5) { animation-duration: .9s; animation-delay: -.85s; }
+  @keyframes eqBar { 0%,100% { height: 25%; } 50% { height: 100%; } }
+
+  .clock {
+    display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+    padding: 0 12px; height: 40px; border-radius: 13px; line-height: 1.15;
+    margin-left: -1px; transition: var(--tr);
+  }
+  .clock:hover { background: rgba(255,255,255,.10); }
+  body.light .clock:hover, body.sepia .clock:hover, body.paper .clock:hover, body.rose .clock:hover { background: rgba(0,0,0,.06); }
+  .clock .time { font-size: 12.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+  .clock .date { font-size: 9.5px; color: var(--text3); text-transform: capitalize; }
+
+  .vol { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+  .vol input[type=range] { width: 92px; accent-color: var(--accent); height: 3px; }
+  .vol .pct { font-size: 10.5px; color: var(--text3); font-variant-numeric: tabular-nums; width: 30px; text-align: right; }
+  .power-row { display: flex; align-items: center; gap: 2px; }
+  .power-row .rbtn.danger:hover { background: var(--red-light); color: var(--red); }
+  .restore-btn.hidden { display: none; }
+  /* UI-1: элемент дока скрыт вкладом расширения. !important нужен, чтобы
+     перебить инлайновый display из настроек («кнопка виджетов»). */
+  .ext-hidden { display: none !important; }
+  /* Кнопка скрыта пользователем в настройках («Кнопки справа в доке»).
+     Отдельный класс, чтобы не путать с динамическим .hidden (батарея,
+     трей, запись), который означает «устройства/режима сейчас нет». */
+  .cfg-hidden { display: none !important; }
+  /* Пользовательский HTML из ~/.config/infinityos/custom/dock.html:
+     контейнер не должен ломать раскладку, пока файл пуст. */
+  #infinityCustomDock { display: contents; }
+  #infinityCustomDock:empty { display: none; }
+  .ext-dock-item { position: relative; }
+  .restore-btn .badge {
+    min-width: 15px; height: 15px; border-radius: 8px; background: var(--yellow);
+    color: #1b1300; font-size: 9px; font-weight: 700; display: inline-flex;
+    align-items: center; justify-content: center; padding: 0 3px;
+  }
+</style>
+<script src="/static/js/i18n.js"></script>
+  <link rel="stylesheet" href="/static/css/a11y.css">
+</head>
+<body>
+<div class="dock" id="dock">
+  <div class="dock-eq" id="dockEq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="dock-island dock-island-left" id="dockLeft">
+    <span id="extStart" style="display:contents"></span>
+    <div class="ws" id="ws"></div>
+    <div class="apps" id="apps"></div>
+  </div>
+  <div class="dock-island dock-island-center" id="dockCenter" hidden>
+    <button class="dock-now" id="dockNow" title="Открыть мини-плеер">
+      <span class="dock-now-cover" id="dockNowCover"></span>
+      <span class="dock-now-txt"><b id="dockNowTitle"></b><span id="dockNowArtist"></span></span>
+    </button>
+  </div>
+  <div class="dock-island dock-island-right" id="dockRightIsland">
+    <span id="extCenter" style="display:contents"></span>
+    <button class="rbtn cc-btn cfg-hidden" id="ccBtn" title="Центр управления"></button>
+    <div class="right" id="right">
+      <span id="extRight" style="display:contents"></span>
+      <button class="rbtn player-btn" id="playerBtn" title="Мини-плеер">
+        <span class="player-ico" id="playerIco"></span>
+        <span class="player-eq" id="playerEq"><i></i><i></i><i></i><i></i><i></i></span>
+      </button>
+      <button class="rbtn restore-btn hidden" id="restoreBtn" title="Вернуть свёрнутые окна"></button>
+      <button class="rbtn" id="widgetsBtn" title="Показать/скрыть виджеты"></button>
+      <button class="rbtn ai-btn" id="aiBtn" title="Локальный AI (llama.cpp)"></button>
+      <button class="rbtn tray-btn hidden" id="trayBtn" title="Системный трей"><span class="tray-badge" id="trayBadge">0</span></button>
+      <button class="rbtn hidden" id="clipBtn" title="История буфера обмена"></button>
+      <button class="rbtn bat-btn hidden" id="batBtn" title="Батарея"></button>
+      <button class="rbtn rec-btn hidden" id="recBtn" title="Запись экрана"></button>
+      <button class="rbtn privacy-btn hidden" id="privacyBtn" title="Приватность">
+        <span class="privacy-dot"></span>
+      </button>
+      <button class="rbtn" id="wifiBtn" title="Сеть и Wi-Fi"></button>
+      <button class="rbtn bt-btn hidden" id="btBtn" title="Bluetooth"></button>
+      <button class="rbtn bell-btn" id="bellBtn" title="Уведомления"><span class="bell-badge" id="bellBadge">0</span></button>
+      <button class="rbtn" id="volBtn" title="Громкость"></button>
+      <button class="rbtn kb-btn" id="kbBtn" title="Раскладка клавиатуры — нажмите, чтобы переключить"><span id="kbLabel">EN</span></button>
+      <div class="clock" id="clock" title="Открыть меню приложений">
+        <span class="time" id="clockTime">--:--</span>
+        <span class="date" id="clockDate"></span>
+      </div>
+      <button class="rbtn" id="powerBtn" title="Питание"></button>
+    </div>
+  </div>
+  <!-- Свой HTML в доке: ~/.config/infinityos/custom/dock.html -->
+  <div id="infinityCustomDock" data-infinity-custom="dock.html"></div>
+</div>
+
+<script src="/assets/icons.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+(function () {
+  const appsEl = $('#apps');
+  const dockEl = $('#dock');
+  let cfg = null;
+  let appsCache = [];
+  let pinned = [];
+  let dockPopOpen = false;
+  let wsSwitcher = false;
+  let volTimer = 0;
+  let volDragging = false;
+  let mediaState = null;
+  let lastClients = [];
+  let activeAddress = '';
+  let activeWorkspace = 1;
+
+  // ── UI-1: дизайн-вклад расширений ───────────────────────────────────
+  // Расширение может скрыть встроенные элементы дока и добавить свои
+  // кнопки (слоты start/apps/right). Действия ограничены: запуск,
+  // открытие приложения и нативный мост.
+  let design = null;
+  const DOCK_HIDE_TARGETS = {
+    apps: '#apps', workspaces: '#ws', player: '#playerBtn',
+    restore: '#restoreBtn', widgets: '#widgetsBtn', ai: '#aiBtn',
+    tray: '#trayBtn', wifi: '#wifiBtn', bell: '#bellBtn', vol: '#volBtn',
+    battery: '#batBtn',
+    power: '#powerBtn', clock: '#clock'
+  };
+  // Правые кнопки дока: id для panel.right_order/right_hidden и селекторы.
+  // Порядок здесь — стандартный; пользователь меняет его в настройках.
+  const DOCK_RIGHT_BUTTONS = [
+    ['player', '#playerBtn', 'Мини-плеер'],
+    ['restore', '#restoreBtn', 'Вернуть свёрнутые'],
+    ['widgets', '#widgetsBtn', 'Виджеты'],
+    ['ai', '#aiBtn', 'AI'],
+    ['tray', '#trayBtn', 'Системный трей'],
+    ['clip', '#clipBtn', 'Буфер обмена'],
+    ['battery', '#batBtn', 'Батарея'],
+    ['rec', '#recBtn', 'Запись экрана'],
+    ['wifi', '#wifiBtn', 'Wi-Fi'],
+    ['bluetooth', '#btBtn', 'Bluetooth'],
+    ['bell', '#bellBtn', 'Уведомления'],
+    ['volume', '#volBtn', 'Громкость'],
+    ['clock', '#clock', 'Часы'],
+    ['power', '#powerBtn', 'Питание']
+  ];
+  const DOCK_RIGHT_SELECTORS = {};
+  DOCK_RIGHT_BUTTONS.forEach(item => { DOCK_RIGHT_SELECTORS[item[0]] = item[1]; });
+  // В «Центр управления» не дублируем часы и мини-плеер: они остаются
+  // самостоятельными элементами дока.
+  const DOCK_GROUP_EXCLUDE = { player: true, clock: true };
+
+  function dockIcon(name) {
+    const icon = String(name || '');
+    if (icon.indexOf('fa-') === 0) {
+      const style = icon.indexOf('fa-brands') === 0 ? 'fa-brands'
+        : icon.indexOf('fa-regular') === 0 ? 'fa-regular' : 'fa-solid';
+      // Класс приходит из манифеста расширения: оставляем только безопасные
+      // символы, иначе кавычка в icon ломает атрибут и вставляет разметку.
+      const cls = icon.split(/\s+/).pop().replace(/[^A-Za-z0-9_-]/g, '');
+      return '<i class="' + style + ' ' + cls + '"></i>';
+    }
+    try { return ico(icon || 'grid'); } catch (e) { return ''; }
+  }
+
+  function runDockAction(action) {
+    if (!action) return;
+    if (action.type === 'launch' && action.app) {
+      postJson('/api/launch', { id: action.app }).catch(() => {});
+    } else if (action.type === 'open' && action.app) {
+      bridge({ t: 'open', app: action.app });
+    } else if (action.type === 'bridge') {
+      bridge(action.payload || {});
+    }
+  }
+
+  function extDockButton(item) {
+    const el = document.createElement('button');
+    el.className = 'app ext-dock-item ext-' + item.id;
+    el.title = item.label || item.id;
+    el.innerHTML = dockIcon(item.icon);
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      bridge({ t: 'dock-pop-close' });
+      runDockAction(item.action);
+    });
+    return el;
+  }
+
+  function applyDockDesign(next) {
+    design = next && typeof next === 'object' ? next : {};
+    const hide = (design.dock && design.dock.hide) || [];
+    Object.keys(DOCK_HIDE_TARGETS).forEach(key => {
+      const node = $(DOCK_HIDE_TARGETS[key]);
+      if (node) node.classList.toggle('ext-hidden', hide.indexOf(key) !== -1);
+    });
+    const right = $('#extRight');
+    if (right) {
+      right.replaceChildren();
+      ((design.dock && design.dock.items) || [])
+        .filter(item => item.slot === 'right')
+        .forEach(item => {
+          const btn = extDockButton(item);
+          btn.className = 'rbtn ext-dock-item ext-' + item.id;
+          right.appendChild(btn);
+        });
+    }
+    // UI-3: кнопки верхней панели (ui.panel). left/center/right — отдельные
+    // контейнеры, чтобы расширение могло добавлять элементы в любое место.
+    const start = $('#extStart');
+    const center = $('#extCenter');
+    if (start) start.replaceChildren();
+    if (center) center.replaceChildren();
+    ((design.panel) || []).forEach(item => {
+      const btn = extDockButton(item);
+      btn.className = 'rbtn ext-dock-item ext-' + item.id;
+      const target = item.slot === 'left' ? start
+        : item.slot === 'center' ? center : right;
+      if (target) target.appendChild(btn);
+    });
+    appsSig = null;
+    render(lastClients);
+  }
+  document.addEventListener('infinity-design', ev => applyDockDesign(ev.detail));
+
+  // ── Кнопки правой группы: AI, Wi-Fi, уведомления ────────────────────
+  // D1: кнопка меню из дока убрана — меню открывается кнопкой в шапке
+  // главной (`#menuBtn`), кликом по часам и SUPER+Space.
+  $('#widgetsBtn').innerHTML = ico('grid');
+  $('#aiBtn').innerHTML = ico('robot');
+  $('#wifiBtn').innerHTML = ico('wifi');
+  $('#btBtn').innerHTML = ico('bluetooth');
+  $('#recBtn').innerHTML = ico('record');
+  $('#clipBtn').innerHTML = ico('clipboard');
+  $('#bellBtn').insertAdjacentHTML('afterbegin', ico('bell'));
+  $('#widgetsBtn').addEventListener('click', async e => {
+    e.stopPropagation();
+    try {
+      const res = await postJson('/api/widgets/toggle', {});
+      const on = !!(res && res.state && res.state.enabled !== false);
+      $('#widgetsBtn').classList.toggle('active', on);
+      $('#widgetsBtn').title = on ? 'Скрыть виджеты' : 'Показать виджеты';
+    } catch (err) { /* ignore */ }
+  });
+  function openPopover(kind, el) {
+    const rect = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    const anchor = rect ? { x: rect.left, y: rect.top, w: rect.width, h: rect.height } : null;
+    bridge({ t: 'popover', kind, open: true, anchor });
+  }
+
+  $('#aiBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('ai', e.currentTarget);
+  });
+  $('#wifiBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('wifi', e.currentTarget);
+  });
+  $('#btBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('bluetooth', e.currentTarget);
+  });
+  $('#clipBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('clipboard', e.currentTarget);
+  });
+  $('#bellBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('notifications', e.currentTarget);
+  });
+
+  async function pollAi() {
+    try {
+      const st = await api('/api/ai/status');
+      const running = !!(st && st.running);
+      const btn = $('#aiBtn');
+      btn.classList.toggle('ai-on', running);
+      const title = running
+        ? 'AI работает · порт ' + (st.port || '')
+        : 'Локальный AI (llama.cpp) — выключен';
+      if (btn.title !== title) btn.title = title;
+    } catch (e) { /* ignore */ }
+  }
+
+  async function pollWifi() {
+    try {
+      const st = await api('/api/system/network');
+      const active = (st.devices || []).some(d => d.type !== 'wifi' && d.state === 'connected');
+      const wifiOn = !!(st.wifi_enabled && (st.wifi || []).some(w => w.active));
+      const btn = $('#wifiBtn');
+      btn.classList.toggle('active', !!(active || wifiOn));
+      const title = wifiOn ? 'Подключено к Wi-Fi'
+        : active ? 'Проводное подключение' : 'Сеть и Wi-Fi';
+      if (btn.title !== title) btn.title = title;
+    } catch (e) { /* ignore */ }
+  }
+
+  // 4.3: батарея. На десктопе /api/system/battery отвечает present:false —
+  // кнопка не появляется вовсе. sysfs читается без подпроцессов, поэтому
+  // опрос раз в 30 с ничего не стоит.
+  async function pollBattery() {
+    try {
+      const st = await api('/api/system/battery');
+      const btn = $('#batBtn');
+      if (!btn) return;
+      if (!st || !st.present) {
+        if (!btn.classList.contains('hidden')) btn.classList.add('hidden');
+        return;
+      }
+      if (btn.classList.contains('hidden')) btn.classList.remove('hidden');
+      const pct = (st.percent === null || st.percent === undefined)
+        ? null : Math.max(0, Math.min(100, st.percent));
+      const low = pct !== null && pct <= 15 && !st.charging;
+      const sig = [pct, !!st.charging, !!st.full, low].join('|');
+      if (btn.dataset.sig !== sig) {
+        btn.dataset.sig = sig;
+        btn.innerHTML = ico('battery') +
+          '<span class="bat-pct">' + (pct === null ? '' : pct + '%') + '</span>';
+        let title = 'Батарея';
+        if (pct !== null) title += ' — ' + pct + '%';
+        if (st.charging) title += ' (заряжается)';
+        else if (st.full) title += ' (заряжена)';
+        else if (st.state) title += ' (' + String(st.state).toLowerCase() + ')';
+        btn.title = title;
+        btn.classList.toggle('active', !!st.charging);
+        btn.classList.toggle('bat-low', low);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  // 4.7: кнопка Bluetooth появляется только при наличии адаптера BlueZ.
+  // Подключённое устройство подсвечивает её как активную.
+  async function pollBluetooth() {
+    try {
+      const st = await api('/api/system/bluetooth');
+      const btn = $('#btBtn');
+      if (!btn) return;
+      if (!st || !st.available) {
+        if (!btn.classList.contains('hidden')) btn.classList.add('hidden');
+        return;
+      }
+      if (btn.classList.contains('hidden')) btn.classList.remove('hidden');
+      const devices = st.devices || [];
+      const connected = devices.filter(d => d.connected);
+      const sig = [!!st.enabled, !!st.scanning,
+        connected.map(d => d.mac).join(',')].join('|');
+      if (btn.dataset.sig !== sig) {
+        btn.dataset.sig = sig;
+        let title = 'Bluetooth';
+        if (!st.enabled) title += ' — выключен';
+        else if (connected.length) title += ' — ' + connected.map(d => d.name).join(', ');
+        else title += ' — нет подключённых устройств';
+        if (st.scanning) title += ' · поиск…';
+        btn.title = title;
+        btn.classList.toggle('active', !!(st.enabled && connected.length));
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  // 4.6: запись экрана. Клик стартует запись выделенной области (slurp),
+  // повторный — останавливает. Пока идёт захват, кнопка показывает таймер.
+  let recActive = false;
+  function recDuration(sec) {
+    const total = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  async function pollRecording() {
+    try {
+      const st = await api('/api/record/status');
+      const btn = $('#recBtn');
+      if (!btn) return;
+      if (!st || !st.available) {
+        if (!btn.classList.contains('hidden')) btn.classList.add('hidden');
+        return;
+      }
+      if (btn.classList.contains('hidden')) btn.classList.remove('hidden');
+      recActive = !!st.active;
+      const elapsed = Math.floor(st.elapsed || 0);
+      const paused = !!st.paused;
+      const sig = [recActive, elapsed, paused].join('|');
+      if (btn.dataset.sig !== sig) {
+        btn.dataset.sig = sig;
+        btn.classList.toggle('recording', recActive);
+        btn.classList.toggle('paused', paused);
+        btn.innerHTML = recActive
+          ? '<span class="rec-dot"></span><span class="rec-time">' +
+            recDuration(elapsed) + (paused ? ' ⏸' : '') + '</span>'
+          : ico('record');
+        btn.title = recActive
+          ? (paused ? 'Пауза — ' : 'Остановить запись — ') + recDuration(elapsed) +
+            ' (ПКМ — пауза/продолжить)'
+          : 'Запись экрана (выделенная область)';
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  // I6: индикатор mic/cam/screen-share. Опрос только когда панель видима
+  // (every() входит в startPollers/stopPollers), данных не пишет.
+  async function pollPrivacy() {
+    try {
+      const st = await api('/api/system/privacy');
+      const btn = $('#privacyBtn');
+      if (!btn) return;
+      const active = !!(st && st.active);
+      btn.classList.toggle('hidden', !active);
+      if (active) {
+        const parts = [];
+        if ((st.mic || []).length) parts.push('микрофон: ' + st.mic.join(', '));
+        if ((st.camera || []).length) parts.push('камера: ' + st.camera.join(', '));
+        if ((st.screen || []).length) parts.push('экран: ' + st.screen.join(', '));
+        btn.title = parts.join(' · ');
+      }
+    } catch (e) { /* ignore */ }
+  }
+  $('#privacyBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    bridge({ t: 'open', app: 'settings', params: '?view=a11y' });
+  });
+
+  async function toggleRecording() {
+    const btn = $('#recBtn');
+    if (!btn || btn.dataset.busy === '1') return;
+    btn.dataset.busy = '1';
+    try {
+      if (recActive) {
+        await postJson('/api/record/stop', {});
+      } else {
+        const res = await postJson('/api/record/start', { kind: 'region' });
+        if (res && res.ok === false) btn.title = res.error || 'Запись недоступна';
+      }
+    } catch (e) { /* ignore */ }
+    delete btn.dataset.busy;
+    // Статус обновляем сразу: при старте важен красный индикатор, при
+    // остановке — возврат иконки, не дожидаясь следующего опроса.
+    pollRecording();
+  }
+
+  $('#recBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    toggleRecording();
+  });
+  // C10: правый клик — пауза/продолжение без остановки файла.
+  $('#recBtn').addEventListener('contextmenu', async e => {
+    e.preventDefault();
+    e.stopPropagation();
+    try { await postJson('/api/record/toggle-pause', {}); }
+    catch (err) { /* ignore */ }
+    pollRecording();
+  });
+
+  // 4.4: кнопка истории буфера видна только при включённом флаге.
+  async function pollClipboard() {
+    try {
+      const st = await api('/api/clipboard/status');
+      const btn = $('#clipBtn');
+      if (!btn) return;
+      const show = !!(st && st.enabled && st.available);
+      btn.classList.toggle('hidden', !show);
+      if (!show) return;
+      const title = 'История буфера обмена — записей: ' + (st.count || 0);
+      if (btn.title !== title) btn.title = title;
+    } catch (e) { /* ignore */ }
+  }
+
+  let notificationsTimer = 0;
+  function scheduleNotifications(ms) {
+    if (notificationsTimer) {
+      clearTimeout(notificationsTimer);
+      notificationsTimer = 0;
+    }
+    if (document.hidden) return;
+    notificationsTimer = setTimeout(pollNotifications, ms);
+  }
+
+  async function pollNotifications() {
+    try {
+      const st = await api('/api/notifications');
+      const unread = st.unread || 0;
+      const badge = $('#bellBadge');
+      const text = unread > 99 ? '99+' : String(unread);
+      // Не переписываем текстовый узел тем же значением: это вызывает
+      // перерисовку прозрачной панели каждые 10 секунд.
+      if (badge.textContent !== text) badge.textContent = text;
+      badge.classList.toggle('show', unread > 0);
+      $('#bellBtn').classList.toggle('active', unread > 0);
+      // ON_PUSH обновляет сразу; 60 с — страховка при живом D-Bus,
+      // 15 с — только если D-Bus-сервис уведомлений потерян.
+      scheduleNotifications(st.push ? 60000 : 15000);
+    } catch (e) {
+      scheduleNotifications(60000);
+    }
+  }
+  // Оболочка вызывает это сразу после системного уведомления (хук ON_PUSH),
+  // чтобы значок не ждал следующего опроса.
+  window.infinityRefreshNotifications = pollNotifications;
+
+  async function pollWidgets() {
+    try {
+      const st = await api('/api/widgets/state');
+      const on = !!(st && st.enabled !== false);
+      $('#widgetsBtn').classList.toggle('active', on);
+      $('#widgetsBtn').title = on ? 'Скрыть виджеты' : 'Показать виджеты';
+    } catch (e) { /* ignore */ }
+  }
+
+  // ── кнопка мини-плеера (эквалайзер) ─────────────────────────────────
+  const playerBtn = $('#playerBtn');
+  const playerEq = $('#playerEq');
+  let miniOpen = false;
+
+  playerBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    // Плеер открывается внутри единого центра, а не отдельным окном.
+    openPopover('player', e.currentTarget);
+  });
+
+  function updateMini() {
+    const playing = !!(mediaState && mediaState.playing);
+    const paused = !!(mediaState && mediaState.paused);
+    const hasTrack = playing || paused || !!(mediaState && mediaState.title);
+    // Значок виден всегда; ярче — когда есть трек. Эквалайзер внутри кнопки
+    // анимируется только при реальном воспроизведении.
+    playerBtn.classList.toggle('has-track', hasTrack);
+    playerBtn.classList.toggle('active', playing && !paused);
+    playerBtn.classList.toggle('playing', playing && !paused);
+    // Эквалайзер по верхней границе дока включается настройкой
+    // appearance.dock_equalizer и живёт только во время воспроизведения.
+    document.body.classList.toggle('playing', playing && !paused);
+    const title = playing
+      ? (paused ? 'Пауза — открыть мини-плеер' : 'Сейчас играет — мини-плеер')
+      : 'Мини-плеер';
+    if (playerBtn.title !== title) playerBtn.title = title;
+    try { applyDockLayout(); } catch (e) { /* ignore */ }
+  }
+
+  async function pollMiniState() {
+    try {
+      const st = await api('/api/miniplayer/state');
+      const open = !!(st && st.open);
+      if (open !== miniOpen) {
+        miniOpen = open;
+        playerBtn.classList.toggle('open', open);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  $('#playerIco').innerHTML = ico('music');
+  $('#ccBtn').innerHTML = ico('sliders');
+  $('#ccBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('control', e.currentTarget);
+  });
+  $('#dockNow').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('player', e.currentTarget);
+  });
+  $('#volBtn').innerHTML = ico('volume');
+  $('#powerBtn').innerHTML = ico('power');
+  $('#trayBtn').insertAdjacentHTML('afterbegin', ico('tray'));
+  $('#restoreBtn').insertAdjacentHTML('afterbegin', ico('layers'));
+  $('#restoreBtn').insertAdjacentHTML('beforeend', '<span class="badge" id="restoreCount">0</span>');
+  // Часы открывают календарь, как в эталоне: полноценное приложение,
+  // а не всплывающая карточка.
+  $('#clock').addEventListener('click', e => {
+    e.stopPropagation();
+    bridge({ t: 'open', app: 'calendar' });
+  });
+
+  // Динамик открывает отдельную панель громкости, которая выезжает вверх
+  // над доком (как в Windows). Сама панель — отдельное layer-shell окно.
+  $('#volBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('volume', e.currentTarget);
+  });
+  $('#trayBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    openPopover('tray', e.currentTarget);
+  });
+  async function pollTray() {
+    try {
+      const st = await api('/api/tray');
+      const count = (st && st.count) || 0;
+      const btn = $('#trayBtn');
+      btn.classList.toggle('hidden', count === 0);
+      const badge = $('#trayBadge');
+      if (badge && badge.textContent !== String(count)) badge.textContent = String(count);
+      btn.classList.toggle('active', count > 0);
+    } catch (e) { /* ignore */ }
+  }
+
+  // Индикатор раскладки. Hyprland отдаёт active_keymap строкой вроде
+  // «English (US)» или «Russian»; для дока нужен короткий код EN/RU.
+  const KB_CODES = {
+    english: 'EN', us: 'EN', russian: 'RU', ru: 'RU', ukrainian: 'UA', ua: 'UA',
+    german: 'DE', de: 'DE', french: 'FR', fr: 'FR', spanish: 'ES', es: 'ES',
+    polish: 'PL', pl: 'PL', czech: 'CZ', cz: 'CZ', turkish: 'TR', tr: 'TR',
+    chinese: 'CN', cn: 'CN', portuguese: 'PT', pt: 'PT', italian: 'IT', it: 'IT'
+  };
+  function kbCode(active, layouts) {
+    const raw = String(active || '').trim().toLowerCase();
+    if (!raw) {
+      const first = String(layouts || 'us').split(',')[0].trim().toLowerCase();
+      return (KB_CODES[first] || first.slice(0, 2) || 'EN').toUpperCase();
+    }
+    const direct = KB_CODES[raw];
+    if (direct) return direct;
+    const word = raw.split(/[\s(_-]+/).find(part => KB_CODES[part]);
+    if (word) return KB_CODES[word];
+    const short = raw.slice(0, 2).replace(/[^a-z]/g, '');
+    return (short || 'EN').toUpperCase();
+  }
+  async function pollKeyboard() {
+    try {
+      const st = await api('/api/system/keyboard');
+      const kbs = (st && st.keyboards) || [];
+      const main = kbs.find(kb => kb.main) || kbs[0] || {};
+      const label = kbCode(main.active, st && st.layouts);
+      const el = $('#kbLabel');
+      if (el && el.textContent !== label) el.textContent = label;
+      const count = String((st && st.layouts) || 'us').split(',').filter(Boolean).length;
+      const btn = $('#kbBtn');
+      if (btn) {
+        btn.title = count > 1
+          ? 'Раскладка: ' + (main.active || label) + ' — нажмите, чтобы переключить'
+          : 'Раскладка: ' + (main.active || label);
+      }
+    } catch (e) { /* ignore */ }
+  }
+  $('#kbBtn').addEventListener('click', async e => {
+    e.stopPropagation();
+    try {
+      await postJson('/api/system/keyboard', { action: 'next' });
+      // Небольшая задержка: Hyprland применяет переключение асинхронно.
+      setTimeout(pollKeyboard, 220);
+    } catch (err) { /* ignore */ }
+  });
+  $('#powerBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    bridge({ t: 'power-modal', open: true });
+  });
+  document.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  // Меню приложений — отдельная layer-shell поверхность. Клик по доку тоже
+  // должен его закрывать: в Wayland клик по чужой layer-поверхности не
+  // меняет фокус, поэтому focus-out молчит. Подложка меню обычно ловит клик
+  // сама, это страховка на случай, если композитор не отдал ей ввод.
+  document.addEventListener('pointerdown', () => {
+    try { bridge({ t: 'menu-close' }); } catch (e) { /* ignore */ }
+  }, true);
+
+  async function refreshVolumeIcon() {
+    try {
+      const st = await api('/api/system/audio/light');
+      const next = ico(st.muted ? 'mute' : 'volume');
+      // Переписывание innerHTML тем же значением заставляет WebKit заново
+      // отрисовывать прозрачную поверхность дока — обновляем только по факту.
+      if ($('#volBtn').dataset.icon !== String(!!st.muted)) {
+        $('#volBtn').dataset.icon = String(!!st.muted);
+        $('#volBtn').innerHTML = next;
+        $('#volBtn').classList.toggle('active', !!st.muted);
+      }
+    } catch (err) { /* ignore */ }
+  }
+
+  $('#restoreBtn').addEventListener('click', () => {
+    postJson('/api/window/restore', {}).catch(() => {});
+  });
+
+  function appButton(app, client, isActive) {
+    const el = document.createElement('button');
+    // .running — приложение запущено, .active — окно этого приложения
+    // сейчас в фокусе. Раньше active ставился всем запущенным, поэтому на
+    // другом рабочем столе иконка выглядела активной.
+    el.className = 'app' + (client ? ' running' : '') + (client && isActive ? ' active' : '');
+    el.dataset.app = app.id || '';
+    el.title = client ? (client.title || app.name) : app.name;
+    el.innerHTML = appIcon(app);
+    const label = document.createElement('span');
+    label.className = 'app-label';
+    label.textContent = app.name || '';
+    el.appendChild(label);
+    el.addEventListener('click', () => {
+      bridge({ t: 'dock-pop-close' });
+      if (client) {
+        postJson('/api/activate', { address: client.address }).catch(() => {});
+      } else launchApp(app);
+    });
+    el.addEventListener('mouseenter', () => {
+      if (client) scheduleDockPreview(app, client, el);
+    });
+    el.addEventListener('mouseleave', scheduleDockHide);
+    el.addEventListener('contextmenu', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!client) return;
+      openDockPop('menu', app, client, el);
+    });
+    if (client && client.count > 1) {
+      const badge = document.createElement('span');
+      badge.className = 'win-count';
+      badge.textContent = client.count;
+      el.appendChild(badge);
+    }
+    return el;
+  }
+
+  // ── Превью и контекстное меню дока (отдельное layer-shell окно) ──────
+  let dockPreviewTimer = 0;
+  let dockHideTimer = 0;
+  function dockCenter(el) {
+    try {
+      const r = el.getBoundingClientRect();
+      return r.left + r.width / 2;
+    } catch (e) { return 0; }
+  }
+  function openDockPop(kind, app, client, el) {
+    clearTimeout(dockPreviewTimer);
+    clearTimeout(dockHideTimer);
+    dockPreviewTimer = 0;
+    const appId = (app && app.id) || (client && client.app_id) || '';
+    bridge({
+      t: 'dock-pop', open: true, kind,
+      left: dockCenter(el),
+      app: app || {}, client: client || {},
+      // Пункт «Закрепить в доке» доступен из контекстного меню иконки.
+      pinned: kind === 'menu' ? pinned.indexOf(appId) !== -1 : false,
+      pinnedIds: kind === 'menu' ? pinned.slice() : [],
+      // Переключатель полосы рабочих столов (правый клик по обзору).
+      switcher: kind === 'wsmenu' ? wsSwitcher : false
+    });
+  }
+  function scheduleDockPreview(app, client, el) {
+    clearTimeout(dockPreviewTimer);
+    clearTimeout(dockHideTimer);
+    dockPreviewTimer = setTimeout(() => openDockPop('preview', app, client, el), 450);
+  }
+  function scheduleDockHide() {
+    clearTimeout(dockPreviewTimer);
+    clearTimeout(dockHideTimer);
+    dockPreviewTimer = 0;
+    // Пока открыто контекстное меню/превью, панель не закрывает его своим
+    // таймером — решение принимает само всплывающее окно (mouseleave).
+    if (dockPopOpen) return;
+    // Запас времени нужен, чтобы успеть перевести курсор с иконки в само
+    // всплывающее окно (между ними 4 px). Если курсор попал в popup, он
+    // присылает dock-pop-hover, и таймер отменяется.
+    dockHideTimer = setTimeout(() => bridge({ t: 'dock-pop-close' }), 1800);
+  }
+  // Вызывается из UI по сообщению dock-pop-hover.
+  window.infinityDockCancelHide = function () {
+    clearTimeout(dockHideTimer);
+    clearTimeout(dockPreviewTimer);
+    dockHideTimer = 0;
+    dockPreviewTimer = 0;
+  };
+  // Вызывается из UI, когда открывается/закрывается меню или превью дока.
+  window.infinityDockPopOpen = function (open) {
+    dockPopOpen = !!open;
+    if (dockPopOpen) {
+      clearTimeout(dockHideTimer);
+      clearTimeout(dockPreviewTimer);
+      dockHideTimer = 0;
+      dockPreviewTimer = 0;
+    } else {
+      scheduleDockHide();
+    }
+  };
+  // Вызывается после закрепления/открепления в контекстном меню.
+  // Дедупликация: dockpop шлёт bridge-событие, а shell — пуш после
+  // /api/config/pin; без подписи док пересобирался бы дважды и моргал.
+  window.infinityDockPinned = function (ids) {
+    if (Array.isArray(ids)) {
+      const sig = JSON.stringify(ids);
+      // Док и оболочка присылают одно и то же событие (bridge + пуш после
+      // /api/config/pin). Второй вызов не должен заново собирать док.
+      if (sig === dockPinnedSig) return;
+      dockPinnedSig = sig;
+      pinned = ids.slice();
+    }
+    appsSig = null;
+    pinnedStamp = '';
+    render(lastClients);
+  };
+  // Переключатель полосы рабочих столов из меню обзора.
+  window.infinityWorkspaceSwitcher = function (value) {
+    wsSwitcher = !!value;
+    wsSig = '';
+    renderWs();
+  };
+
+  let appsSig = null;
+  let appsActive = '';
+  // Рабочий стол окна: API отдаёт его объектом { id, name }, но старые
+  // сборки могли присылать просто число.
+  function workspaceOf(client) {
+    const ws = client && client.workspace;
+    if (ws && typeof ws === 'object') return Number(ws.id) || 0;
+    return Number(ws) || 0;
+  }
+  // В доке — приложения активного рабочего стола. Свёрнутые окна живут на
+  // special:min (id < 0) и остаются видимыми, иначе их нельзя было бы
+  // вернуть кликом по иконке. Пока открыт special-стол, activeWorkspace
+  // хранит последний обычный стол, поэтому док не пустеет.
+  function visibleClients(clients) {
+    if (!(activeWorkspace > 0)) return clients || [];
+    return (clients || []).filter(c => {
+      const id = workspaceOf(c);
+      return id <= 0 || id === activeWorkspace;
+    });
+  }
+  // Индикатор фокуса меняется гораздо чаще списка окон (клик по окну, смена
+  // рабочего стола). Переставляем только классы, а не пересобираем весь док:
+  // replaceChildren заставляет WebKit заново грузить значки и мигает.
+  function syncDockActive(clients) {
+    const activeClient = (clients || []).find(c => c.address === activeAddress) || null;
+    const activeAppId = activeClient ? activeClient.app_id : '';
+    appsEl.querySelectorAll('.app').forEach(el => {
+      el.classList.toggle('active', !!activeAppId && el.dataset.app === activeAppId);
+    });
+  }
+  // Подсказки/подписи меняются гораздо чаще списка окон: трек в плеере,
+  // заголовок вкладки браузера. Раньше title входил в подпись дока, поэтому
+  // каждое его изменение пересобирало весь док (replaceChildren) и давало
+  // заметное мигание. Обновляем только атрибуты существующих кнопок.
+  function syncDockMeta(clients) {
+    const byApp = new Map();
+    (clients || []).forEach(c => {
+      if (!c.app_id) return;
+      const cur = byApp.get(c.app_id);
+      if (!cur || (workspaceOf(cur) !== activeWorkspace &&
+                   workspaceOf(c) === activeWorkspace)) {
+        byApp.set(c.app_id, c);
+      }
+    });
+    appsEl.querySelectorAll('.app').forEach(el => {
+      const client = byApp.get(el.dataset.app);
+      if (!client) return;
+      const next = client.title || '';
+      if (next && el.title !== next) el.title = next;
+    });
+  }
+  function render(clients) {
+    // Оставляем только окна текущего стола. Подпись считается уже по
+    // видимому списку, поэтому переключение на пустой стол не пересобирает
+    // док без нужды, а появление окна на нём — пересобирает.
+    clients = visibleClients(clients);
+    // Не пересобираем DOM на каждом опросе: replaceChildren каждые 1.5 c
+    // заставляет WebKit заново грузить значки и мигать прозрачный док.
+    // Заголовок окна сюда намеренно не входит: он часто меняется (трек,
+    // вкладка) и пересобирал бы весь док. Подсказки обновляются отдельно.
+    const sig = (clients || []).map(c => [c.app_id, c.address,
+      workspaceOf(c)].join('|')).join(';');
+    if (sig === appsSig) {
+      syncDockMeta(clients);
+      if (activeAddress !== appsActive) {
+        appsActive = activeAddress;
+        syncDockActive(clients);
+      }
+      return;
+    }
+    appsSig = sig;
+    appsActive = activeAddress;
+    const activeClient = (clients || []).find(c => c.address === activeAddress) || null;
+    const activeAppId = activeClient ? activeClient.app_id : '';
+    const byApp = new Map();
+    (clients || []).forEach(c => {
+      if (!c.app_id) return;
+      const cur = byApp.get(c.app_id) || { client: c, count: 0 };
+      cur.count += 1;
+      // Представитель приложения: окно текущего стола важнее свёрнутого,
+      // иначе клик по значку восстанавливал бы special:min вместо фокуса.
+      if (workspaceOf(cur.client) !== activeWorkspace && workspaceOf(c) === activeWorkspace) {
+        cur.client = c;
+      }
+      byApp.set(c.app_id, cur);
+    });
+
+    // В доке только запущенные приложения: закреплённых значков нет.
+    const ids = pinned.slice();
+    const nodes = [];
+    const used = new Set();
+    ids.forEach(id => {
+      const app = appsCache.find(a => a.id === id);
+      if (!app) return;
+      used.add(id);
+      const entry = byApp.get(id);
+      const client = entry ? Object.assign({}, entry.client, { count: entry.count }) : null;
+      nodes.push(appButton(app, client, !!client && app.id === activeAppId));
+    });
+
+    const running = (clients || []).filter(c => c.app_id && !used.has(c.app_id))
+      .sort((a, b) => (workspaceOf(b) === activeWorkspace) -
+        (workspaceOf(a) === activeWorkspace));
+    if (running.length && nodes.length) {
+      const sep = document.createElement('span');
+      sep.className = 'apps-sep';
+      nodes.push(sep);
+    }
+    const seen = new Set();
+    running.forEach(c => {
+      if (seen.has(c.app_id)) return;
+      seen.add(c.app_id);
+      const app = appsCache.find(a => a.id === c.app_id) || {
+        id: c.app_id, name: c.title || c.class, icon: c.icon,
+        icon_url: c.icon_url || '/api/icon?name=' + encodeURIComponent(c.icon || c.class || '?')
+      };
+      const count = (clients || []).filter(x => x.app_id === c.app_id).length;
+      nodes.push(appButton(app, Object.assign({}, c, { count }), c.app_id === activeAppId));
+    });
+    // UI-1: кнопки расширений. start — в начало дока, apps — после
+    // запущенных приложений. Пересобираются вместе с остальным доком,
+    // поэтому переживают обновление списка окон.
+    const extItems = ((design && design.dock && design.dock.items) || [])
+      .filter(item => item.slot === 'apps' || item.slot === 'start');
+    const startItems = extItems.filter(item => item.slot === 'start')
+      .map(extDockButton);
+    const appItems = extItems.filter(item => item.slot !== 'start')
+      .map(extDockButton);
+    if (startItems.length) nodes.unshift(...startItems);
+    if (appItems.length) nodes.push(...appItems);
+    appsEl.replaceChildren(...nodes);
+    // Пустой док: classic сжимается в капсулу, а не висит пустой полосой.
+    document.body.classList.toggle('dock-no-apps', nodes.length === 0);
+  }
+
+  // ── Рабочие столы ───────────────────────────────────────────────────
+  let wsState = { active: 1, workspaces: [] };
+  let wsSig = '';
+  let wsOptimisticId = 0;
+  let wsOptimisticUntil = 0;
+  function renderWs() {
+    const box = $('#ws');
+    if (!box) return;
+    const sig = String(wsState.active) + ':' +
+      (wsState.workspaces || []).map(w => (w.id || 0) + '=' + (w.windows || 0)).join(',');
+    if (sig === wsSig) return;
+    wsSig = sig;
+    const occupied = new Map((wsState.workspaces || []).map(w => [w.id, w.windows || 0]));
+    const maxId = Math.max(5, wsState.active || 1, ...(wsState.workspaces || []).map(w => w.id || 0));
+    const nodes = [];
+    const ov = document.createElement('button');
+    ov.className = 'ws-overview';
+    ov.innerHTML = ico('grid');
+    ov.title = 'Обзор рабочих столов';
+    ov.addEventListener('click', e => {
+      e.stopPropagation();
+      bridge({ t: 'workspaces-open', open: true });
+    });
+    // Правый клик по обзору — меню с переключателем полосы рабочих столов.
+    ov.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      openDockPop('wsmenu', null, null, ov);
+    });
+    nodes.push(ov);
+    // По умолчанию в доке только кнопка обзора: цифры рабочих столов
+    // включаются переключателем (panel.workspace_switcher).
+    if (!wsSwitcher) {
+      wsSig = sig;
+      box.replaceChildren(...nodes);
+      return;
+    }
+    for (let n = 1; n <= maxId; n++) {
+      const b = document.createElement('button');
+      b.textContent = n;
+      b.title = 'Рабочий стол ' + n + (occupied.get(n) ? ' — окон: ' + occupied.get(n) : '');
+      b.className = (n === wsState.active ? 'active' : '') +
+        (occupied.get(n) ? ' has-win' : '');
+      const go = e => {
+        if (e && e.button !== undefined && e.button !== 0) return;
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        wsOptimisticId = n;
+        wsOptimisticUntil = Date.now() + 4000;
+        wsState.active = n;
+        activeWorkspace = n;
+        render(lastClients);
+        // BUG-35: переключение уходит нативным мостом в GTK, а не HTTP.
+        // POST /api/workspace мог не дойти (cookie/Origin/таймаут), поэтому
+        // сочетания клавиш работали, а кнопки — нет. В браузерном
+        // предпросмотре моста нет, там остаётся HTTP-запасной путь.
+        if (!bridge({ t: 'workspace-focus', id: n })) {
+          postJson('/api/workspace', { id: n }).catch(() => {});
+        }
+        markWsActive(n);
+        bridge({ t: 'dock-pop-close' });
+      };
+      b.addEventListener('pointerdown', go);
+      b.addEventListener('click', e => e.stopPropagation());
+      nodes.push(b);
+    }
+    const add = document.createElement('button');
+    add.className = 'ws-add';
+    add.textContent = '+';
+    add.title = 'Новый рабочий стол';
+    add.addEventListener('click', () => {
+      const next = maxId + 1;
+      wsOptimisticId = next;
+      wsOptimisticUntil = Date.now() + 4000;
+      if (!bridge({ t: 'workspace-focus', id: next })) {
+        postJson('/api/workspace', { id: next }).catch(() => {});
+      }
+      wsState.active = next;
+      activeWorkspace = next;
+      if (!wsState.workspaces.some(w => w.id === next)) {
+        wsState.workspaces.push({ id: next, windows: 0 });
+      }
+      wsSig = '';
+      renderWs();
+      render(lastClients);
+    });
+    nodes.push(add);
+    box.replaceChildren(...nodes);
+  }
+
+  // Подсветка активного стола без пересоздания кнопок: пересборка DOM в
+  // обработчике pointerdown удаляла нажатую кнопку до отправки запроса.
+  function markWsActive(n) {
+    const box = $('#ws');
+    if (!box) return;
+    $$('button', box).forEach(b => {
+      if (b.classList.contains('ws-overview') || b.classList.contains('ws-add')) return;
+      b.classList.toggle('active', Number(b.textContent) === n);
+    });
+  }
+
+  async function pollWorkspaces() {
+    try {
+      applyWorkspaces(await api('/api/workspaces'));
+    } catch (e) { /* ignore */ }
+  }
+
+  // 3.2: общий обработчик снимка столов — его используют и HTTP-опрос,
+  // и SSE-событие workspaces.
+  function applyWorkspaces(next) {
+    if (!next) return;
+    if (Date.now() < wsOptimisticUntil) {
+      next.active = wsOptimisticId || next.active;
+    }
+    wsState = next;
+    renderWs();
+    // Состав дока зависит от активного стола. pollClients обновляет его
+    // тоже, но это событие может прийти раньше — реагируем сразу.
+    const ws = Number(next.active) || 0;
+    if (ws > 0 && ws !== activeWorkspace) {
+      activeWorkspace = ws;
+      render(lastClients);
+    }
+  }
+
+  function syncTheme() {
+    // Источник истины — конфиг; localStorage обновляет сам applyTheme.
+    if (cfg && cfg.theme) applyTheme(cfg.theme);
+    else {
+      let saved = null;
+      try { saved = localStorage.getItem('infinity_theme'); } catch (e) { /* ignore */ }
+      if (saved) applyTheme(saved);
+    }
+  }
+
+  function updateClock() {
+    if (!cfg) return;
+    const p = clockParts(cfg);
+    const tEl = $('#clockTime');
+    const dEl = $('#clockDate');
+    // Пишем текст только при реальном изменении: лишняя перерисовка
+    // прозрачной поверхности дока раз в секунду даёт заметное мерцание.
+    if (tEl.textContent !== p.time) tEl.textContent = p.time;
+    if (dEl.textContent !== p.date) dEl.textContent = p.date;
+  }
+
+  // Часы: раз в секунду нужны только если включены секунды. Иначе
+  // просыпаемся ровно к смене минуты — раньше таймер будил панель 86400
+  // раз в сутки без пользы.
+  let clockTimer = 0;
+  function scheduleClock() {
+    if (clockTimer) { clearTimeout(clockTimer); clockTimer = 0; }
+    updateClock();
+    if (document.hidden) return;  // возобновим на visibilitychange
+    const showSeconds = !!(cfg && cfg.panel && cfg.panel.show_seconds);
+    const delay = showSeconds ? 1000
+      : Math.max(1000, 60000 - (Date.now() % 60000) + 50);
+    clockTimer = setTimeout(scheduleClock, delay);
+  }
+
+  async function pollMedia() {
+    try {
+      const st = await api('/api/media/status');
+      mediaState = st;
+      updateMini();
+    } catch (e) { /* ignore */ }
+  }
+
+  let polling = false;
+  async function pollClients() {
+    if (polling) return;
+    polling = true;
+    try {
+      applyClients(await api('/api/clients'));
+    } catch (e) { /* ignore */ }
+    polling = false;
+  }
+
+  // 3.2: общий обработчик снимка окон — его используют и HTTP-опрос,
+  // и SSE-событие clients.
+  function applyClients(data) {
+    if (!data) return;
+    lastClients = data.clients || [];
+    activeAddress = data.active || '';
+    // Отрицательный id — открыт special-стол (просмотр свёрнутых). В этом
+    // случае оставляем контекст последнего обычного стола.
+    const ws = Number(data.workspace) || 0;
+    if (ws > 0) activeWorkspace = ws;
+    render(lastClients);
+    updateMini();
+    const count = data.minimized || 0;
+    $('#restoreBtn').classList.toggle('hidden', count === 0);
+    if (count) {
+      const el = $('#restoreCount');
+      if (el.textContent !== String(count)) el.textContent = count;
+    }
+  }
+
+  // 3.2: единый SSE-канал оболочки. Пока он открыт, окна и столы приходят
+  // пушем; HTTP-опрос остаётся редким fallback на случай потери соединения
+  // (EventSource сам переподключается и снова присылает hello).
+  let eventsSource = null;
+  function connectEvents() {
+    if (eventsSource || !window.EventSource) return eventsSource;
+    try {
+      eventsSource = new EventSource('/api/events');
+    } catch (e) {
+      eventsSource = null;
+      return null;
+    }
+    eventsSource.addEventListener('hello', () => {
+      // Первичный снимок после (пере)подключения.
+      pollClients();
+      pollWorkspaces();
+    });
+    eventsSource.addEventListener('clients', ev => {
+      try { applyClients(JSON.parse(ev.data)); } catch (e) { /* ignore */ }
+    });
+    eventsSource.addEventListener('workspaces', ev => {
+      try { applyWorkspaces(JSON.parse(ev.data)); } catch (e) { /* ignore */ }
+    });
+    eventsSource.addEventListener('tray', () => {
+      // StatusNotifierItem PropertiesChanged → обновить счётчик без опроса.
+      pollTray();
+    });
+    const systemPending = new Set();
+    let systemTimer = 0;
+    eventsSource.addEventListener('system', ev => {
+      try {
+        const data = JSON.parse(ev.data);
+        if (data && data.source) systemPending.add(data.source);
+      } catch (e) { /* ignore */ }
+      if (systemTimer) return;
+      systemTimer = setTimeout(() => {
+        systemTimer = 0;
+        if (systemPending.has('network')) pollWifi();
+        if (systemPending.has('battery')) pollBattery();
+        if (systemPending.has('bluetooth')) pollBluetooth();
+        systemPending.clear();
+      }, 250);
+    });
+    return eventsSource;
+  }
+
+  // B12: push по флагу performance.push_via_bridge (SSE остаётся fallback).
+  window.infinityPushClients = applyClients;
+  window.infinityPushWorkspaces = applyWorkspaces;
+
+  function disconnectEvents() {
+    if (!eventsSource) return;
+    try { eventsSource.close(); } catch (e) { /* ignore */ }
+    eventsSource = null;
+  }
+
+  let pinnedStamp = '';
+  // Подпись последнего применённого списка закреплённых (для дедупликации
+  // пуша из bridge и из /api/config/pin).
+  let dockPinnedSig = null;
+  // Кастомизация дока/панели: значения из panel применяются как CSS-переменные
+  // самого дока, поэтому не конфликтуют с токенами расширений на body.
+  function colorWithAlpha(color, alpha) {
+    const text = String(color || '').trim();
+    if (!text) return '';
+    if (text.charAt(0) === '#') {
+      let hex = text.slice(1);
+      if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+      if (hex.length !== 6) return text;
+      const num = parseInt(hex, 16);
+      return 'rgba(' + ((num >> 16) & 255) + ',' + ((num >> 8) & 255) + ',' +
+        (num & 255) + ',' + alpha + ')';
+    }
+    const match = text.match(/rgba?\(([^)]+)\)/);
+    if (match) {
+      const parts = match[1].split(',').map(Number);
+      if (parts.length >= 3) {
+        return 'rgba(' + parts[0] + ',' + parts[1] + ',' + parts[2] + ',' + alpha + ')';
+      }
+    }
+    return text;
+  }
+
+  function colorLuminance(color) {
+    const text = String(color || '').trim();
+    let rgb = null;
+    if (text.charAt(0) === '#') {
+      let hex = text.slice(1);
+      if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+      if (hex.length === 6) {
+        const num = parseInt(hex, 16);
+        rgb = [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+      }
+    } else {
+      const match = text.match(/rgba?\(([^)]+)\)/);
+      if (match) rgb = match[1].split(',').slice(0, 3).map(Number);
+    }
+    if (!rgb || rgb.some(v => !Number.isFinite(v))) return null;
+    const linear = v => {
+      v = Math.max(0, Math.min(255, v)) / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) +
+      0.0722 * linear(rgb[2]);
+  }
+
+  function applyDockLook(p) {
+    const dock = $('#dock');
+    if (!dock) return;
+    p = p || {};
+    const clamp = (v, lo, hi, dflt) => {
+      const n = Number(v);
+      return Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : dflt));
+    };
+    const radius = clamp(p.dock_radius != null ? p.dock_radius : 22, 0, 40, 22);
+    const size = clamp(p.icon_size != null ? p.icon_size : 48, 30, 72, 48);
+    const gap = clamp(p.dock_gap != null ? p.dock_gap : 6, 0, 20, 6);
+    const opacity = clamp(p.dock_opacity != null ? p.dock_opacity : 100, 0, 100, 100) / 100;
+    // Значения по умолчанию не пишем inline: иначе они перекрыли бы
+    // CSS-переменные расширений (UI-1), которые тоже задают вид дока.
+    if (radius !== 22) dock.style.setProperty('--dock-radius', radius + 'px');
+    else dock.style.removeProperty('--dock-radius');
+    if (size !== 48) dock.style.setProperty('--app-size', size + 'px');
+    else dock.style.removeProperty('--app-size');
+    if (gap !== 6) dock.style.setProperty('--dock-gap', gap + 'px');
+    else dock.style.removeProperty('--dock-gap');
+    const islandGap = clamp(p.island_gap != null ? p.island_gap : 14, 0, 48, 14);
+    if (islandGap !== 14) dock.style.setProperty('--island-gap', islandGap + 'px');
+    else dock.style.removeProperty('--island-gap');
+    const validColor = value => /^#[0-9a-f]{6}$/i.test(String(value || '').trim());
+    const textColor = String(p.dock_text_color || '').trim();
+    const iconColor = String(p.dock_icon_color || '').trim();
+    if (validColor(textColor)) dock.style.setProperty('--dock-text-color', textColor);
+    else dock.style.removeProperty('--dock-text-color');
+    if (validColor(iconColor)) dock.style.setProperty('--dock-icon-color', iconColor);
+    else dock.style.removeProperty('--dock-icon-color');
+    let bg = p.dock_bg || '';
+    if (!bg && opacity < 1) {
+      try {
+        // Палитра темы объявлена на body.<theme>, поэтому читаем computed
+        // style у body, а не у html (иначе переменная пустая).
+        bg = getComputedStyle(document.body)
+          .getPropertyValue('--bg2').trim();
+      } catch (e) { bg = ''; }
+    }
+    const bg2 = String(p.dock_bg2 || '').trim();
+    const gradient = p.dock_grad === true && bg && bg2;
+    if (opacity <= 0.001) {
+      // 0% — не «очень прозрачно», а именно прозрачно: ни фона, ни рамки.
+      dock.style.setProperty('--dock-bg', 'transparent');
+    } else if (gradient) {
+      const angle = clamp(p.dock_grad_angle != null ? p.dock_grad_angle : 135,
+        0, 360, 135);
+      dock.style.setProperty('--dock-bg',
+        'linear-gradient(' + angle + 'deg, ' + colorWithAlpha(bg, opacity) +
+        ', ' + colorWithAlpha(bg2, opacity) + ')');
+    } else if (bg) {
+      dock.style.setProperty('--dock-bg', colorWithAlpha(bg, opacity));
+    } else {
+      dock.style.removeProperty('--dock-bg');
+    }
+    // Свой тёмный/светлый фон не должен делать подписи и служебные кнопки
+    // нечитаемыми. Для пользовательского фона подбираем контрастные
+    // переменные; при 0% и без своего фона оставляем палитру темы.
+    const customBg = !!p.dock_bg;
+    const lumA = customBg ? colorLuminance(bg) : null;
+    const lumB = customBg && gradient ? colorLuminance(bg2) : lumA;
+    const useContrast = customBg && opacity > 0.001 &&
+      lumA !== null && lumB !== null;
+    const darkBg = useContrast && (lumA + lumB) / 2 < 0.52;
+    const textVars = darkBg ? {
+      '--text': '#f7f8ff',
+      '--text2': 'rgba(247,248,255,.80)',
+      '--text3': 'rgba(247,248,255,.56)',
+      '--border': 'rgba(255,255,255,.16)',
+      '--hover': 'rgba(255,255,255,.13)'
+    } : {
+      '--text': '#1b1b2a',
+      '--text2': 'rgba(27,27,42,.78)',
+      '--text3': 'rgba(27,27,42,.54)',
+      '--border': 'rgba(20,20,40,.13)',
+      '--hover': 'rgba(20,20,40,.08)'
+    };
+    Object.keys(textVars).forEach(name => {
+      if (useContrast) dock.style.setProperty(name, textVars[name]);
+      else dock.style.removeProperty(name);
+    });
+    document.body.classList.toggle('dock-dark', !!(useContrast && darkBg));
+    document.body.classList.toggle('dock-clear', opacity <= 0.001);
+    document.body.classList.toggle('dock-labels', p.show_labels === true);
+    document.body.classList.toggle('dock-no-indicator', p.indicator === false);
+  }
+
+  function dockRightState() {
+    const p = (cfg && cfg.panel) || {};
+    const hidden = new Set(Array.isArray(p.right_hidden) ? p.right_hidden : []);
+    if (p.widgets_button === false) hidden.add('widgets');
+    const wanted = Array.isArray(p.right_order) ? p.right_order : [];
+    const order = [];
+    wanted.forEach(id => {
+      if (DOCK_RIGHT_SELECTORS[id] && order.indexOf(id) === -1) order.push(id);
+    });
+    // Новые кнопки (например, раскладка) вставляем в их стандартную
+    // позицию, а не в самый конец: старый right_order не должен отправлять
+    // индикатор раскладки за кнопку питания.
+    DOCK_RIGHT_BUTTONS.forEach(([id], index) => {
+      if (order.indexOf(id) !== -1) return;
+      const nextKnown = DOCK_RIGHT_BUTTONS.slice(index + 1)
+        .map(item => item[0]).find(item => order.indexOf(item) !== -1);
+      if (nextKnown) order.splice(order.indexOf(nextKnown), 0, id);
+      else order.push(id);
+    });
+    return { hidden, order };
+  }
+
+  function applyDockLayout() {
+    const p = (cfg && cfg.panel) || {};
+    const layouts = ['classic', 'islands', 'dynamic', 'minimal'];
+    const layout = layouts.indexOf(p.dock_layout) !== -1 ? p.dock_layout : 'classic';
+    layouts.forEach(name => document.body.classList.toggle('dock-layout-' + name, name === layout));
+    const grouped = p.dock_group === true;
+    document.body.classList.toggle('dock-grouped', grouped);
+    const { hidden, order } = dockRightState();
+    DOCK_RIGHT_BUTTONS.forEach(([id, sel]) => {
+      const el = $(sel);
+      if (el) el.classList.remove('cc-hidden');
+    });
+    if (grouped) {
+      order.forEach(id => {
+        if (DOCK_GROUP_EXCLUDE[id] || hidden.has(id)) return;
+        const el = $(DOCK_RIGHT_SELECTORS[id]);
+        if (el) el.classList.add('cc-hidden');
+      });
+    }
+    const cc = $('#ccBtn');
+    if (cc) cc.classList.toggle('cfg-hidden', !grouped);
+    const center = $('#dockCenter');
+    const title = (mediaState && (mediaState.title || mediaState.name)) || '';
+    const artist = (mediaState && (mediaState.artist || mediaState.album)) || '';
+    const playing = !!(mediaState && mediaState.playing);
+    const paused = !!(mediaState && mediaState.paused);
+    const hasTrack = !!(title || playing || paused);
+    if ($('#dockNowTitle')) $('#dockNowTitle').textContent = title || 'Сейчас играет';
+    if ($('#dockNowArtist')) $('#dockNowArtist').textContent = artist || (paused ? 'Пауза' : 'Infinity OS');
+    if (center) center.hidden = layout !== 'islands' || !hasTrack || p.show_now_playing !== true;
+    if (playerBtn) playerBtn.classList.toggle('dock-player-hidden', layout === 'islands' && hasTrack);
+    const now = $('#dockNow');
+    if (now) now.classList.toggle('playing', playing && !paused);
+  }
+
+  function applyPanelButtons() {
+    const { hidden, order } = dockRightState();
+    DOCK_RIGHT_BUTTONS.forEach(([id, sel]) => {
+      const el = $(sel);
+      if (!el) return;
+      el.classList.toggle('cfg-hidden', hidden.has(id));
+    });
+    // Порядок. Пустой right_order — стандартный; неизвестные id игнорируем,
+    // пропущенные кнопки добавляем в конец, чтобы новые элементы не терялись.
+    const right = $('#right');
+    const ext = $('#extRight');
+    if (right) {
+      if (ext && right.firstChild !== ext) right.insertBefore(ext, right.firstChild);
+      order.forEach(id => {
+        const el = $(DOCK_RIGHT_SELECTORS[id]);
+        if (el) right.appendChild(el);
+      });
+    }
+    applyDockLook((cfg && cfg.panel) || {});
+    applyDockLayout();
+  }
+  // Публичный хук: настройки/расширения могут применить вид дока без
+  // перезагрузки страницы (используется и для отладки).
+  window.infinityApplyDock = applyPanelButtons;
+
+  // Смена темы: при dock_opacity < 100 applyDockLook() запоминает в
+  // --dock-bg абсолютный rgba прошлой темы (getComputedStyle --bg2).
+  // Страница перекрашивается мгновенно, а полосы по краям дока оставались
+  // старого (в «Полночи» — светлого) цвета до опроса /api/config раз в 30 с.
+  // Пересчитываем вид дока сразу после применения темы.
+  const _themePush = window.infinityApplyTheme;
+  window.infinityApplyTheme = function (theme, nextCfg) {
+    const result = _themePush ? _themePush.call(this, theme, nextCfg) : undefined;
+    try {
+      if (nextCfg && typeof nextCfg === 'object') cfg = nextCfg;
+      applyPanelButtons();
+    } catch (e) { /* ignore */ }
+    return result;
+  };
+  async function refreshConfig() {
+    try {
+      const next = await api('/api/config');
+      // panel входит в подпись целиком: закрепление, порядок и видимость
+      // правых кнопок меняются через настройки и /api/config/pin.
+      const stamp = JSON.stringify(next.panel || {}) + '|' + (next.theme || '') +
+        '|' + JSON.stringify(next.appearance || {});
+      if (stamp !== pinnedStamp) {
+        pinnedStamp = stamp;
+        cfg = next;
+        // Источник истины для дока — только panel.pinned. home.pinned и
+        // menu.pinned независимы: открепление значка в доке больше не
+        // убирает его с главной, а закрепление в меню не добавляет в док.
+        pinned = (cfg.panel && cfg.panel.pinned) || [];
+        dockPinnedSig = JSON.stringify(pinned);
+        // Набор закреплённых мог измениться без смены списка окон: без сброса
+        // подписи render() решил бы, что док не изменился, и новый значок не
+        // появился бы до следующего открытия/закрытия окна.
+        appsSig = null;
+        wsSwitcher = !!(cfg.panel && cfg.panel.workspace_switcher);
+        applyThemeAndLook(cfg, cfg.theme || 'light');
+        applyPanelButtons();
+        wsSig = '';
+        renderWs();
+        // show_seconds мог включиться/выключиться — перепланируем часы.
+        scheduleClock();
+        await pollClients();
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  // P0: опрос только пока панель видима. Скрытое окно (меню/поповер
+  // закрыты, WebView не отрисован) не должно будить CPU таймерами.
+  const pollers = [];
+  let pollersRunning = false;
+
+  function every(ms, fn) {
+    const item = { ms, fn, id: 0 };
+    pollers.push(item);
+    if (pollersRunning) item.id = setInterval(fn, ms);
+  }
+
+  function startPollers() {
+    if (pollersRunning) return;
+    pollersRunning = true;
+    pollers.forEach(p => { if (!p.id) p.id = setInterval(p.fn, p.ms); });
+    if (!notificationsTimer) scheduleNotifications(200);
+  }
+
+  function stopPollers() {
+    if (!pollersRunning) return;
+    pollersRunning = false;
+    pollers.forEach(p => { if (p.id) { clearInterval(p.id); p.id = 0; } });
+    if (notificationsTimer) {
+      clearTimeout(notificationsTimer);
+      notificationsTimer = 0;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { stopPollers(); disconnectEvents(); }
+    else { scheduleClock(); startPollers(); connectEvents(); }
+  });
+
+  (async function main() {
+    cfg = await initTheme();
+    // Кастомизация дока (радиус, значки, фон, подписи) должна применяться
+    // сразу после сохранения в настройках, а не ждать двухминутного опроса
+    // /api/config. Оболочка присылает пуш window.infinityApplyTheme с новым
+    // конфигом; расширяем обработчик common.js локальным состоянием дока.
+    const shellApplyTheme = window.infinityApplyTheme;
+    window.infinityApplyTheme = function (theme, next) {
+      if (next && typeof next === 'object') {
+        cfg = next;
+        // Источник истины — panel.pinned: док независим от главной и меню.
+        // Если читать home.pinned, то сохранение настроек снова возвращало
+        // в док восемь стандартных значков вместо чистого дока.
+        const prevPinned = dockPinnedSig;
+        pinned = (cfg.panel && cfg.panel.pinned) || [];
+        dockPinnedSig = JSON.stringify(pinned);
+        // Пересобираем док только при реальном изменении набора закреплённых.
+        // Пуш темы/оформления не должен дёргать DOM дока и вызывать моргание.
+        if (dockPinnedSig !== prevPinned) appsSig = null;
+        wsSwitcher = !!(cfg.panel && cfg.panel.workspace_switcher);
+        pinnedStamp = JSON.stringify(cfg.panel || {}) + '|' + (cfg.theme || '') +
+          '|' + JSON.stringify(cfg.appearance || {});
+      }
+      if (typeof shellApplyTheme === 'function') shellApplyTheme(theme, next);
+      try {
+        applyPanelButtons();
+        wsSig = '';
+        renderWs();
+        render(lastClients);
+        scheduleClock();
+      } catch (e) { /* ignore */ }
+    };
+    applyDockDesign(window.InfinityShell ? window.InfinityShell.design() : null);
+    appsCache = await loadApps();
+    // Источник истины — panel.pinned (док независим от главной и меню).
+    pinned = (cfg.panel && cfg.panel.pinned) || [];
+    dockPinnedSig = JSON.stringify(pinned);
+    wsSwitcher = !!(cfg.panel && cfg.panel.workspace_switcher);
+    pinnedStamp = JSON.stringify(cfg.panel || {}) + '|' + (cfg.theme || '') +
+      '|' + JSON.stringify(cfg.appearance || {});
+    // appsCache и panel.pinned пришли уже после первого render() из
+    // applyDockDesign(): пересобираем док, иначе закреплённые значки
+    // не появятся до первого изменения списка окон.
+    appsSig = null;
+    render(lastClients);
+    applyPanelButtons();
+    scheduleClock();
+    // A8: первые опросы hyprctl не блокируют остальной старт панели.
+    // На медленном госте они могли задерживать меню/уведомления на секунды.
+    // 3.2: при открытом SSE окна/столы приходят пушем, а опрос — страховка
+    // раз в 30 с. Если EventSource недоступен, остаются прежние интервалы.
+    const sse = connectEvents();
+    const clientsFallbackMs = sse ? 30000 : 2000;
+    const wsFallbackMs = sse ? 30000 : 2500;
+    pollClients();
+    every(clientsFallbackMs, pollClients);
+    pollWorkspaces();
+    every(wsFallbackMs, pollWorkspaces);
+    pollMedia();
+    every(5000, pollMedia);
+    pollMiniState();
+    every(6000, pollMiniState);
+    pollAi();
+    every(10000, pollAi);
+    pollWifi();
+    every(60000, pollWifi);
+    pollBattery();
+    every(60000, pollBattery);
+    pollBluetooth();
+    every(60000, pollBluetooth);
+    pollRecording();
+    every(6000, pollRecording);
+    pollPrivacy();
+    every(15000, pollPrivacy);
+    pollClipboard();
+    every(30000, pollClipboard);
+    pollNotifications();
+    pollWidgets();
+    every(30000, pollWidgets);
+    pollTray();
+    every(60000, pollTray);
+    pollKeyboard();
+    every(10000, pollKeyboard);
+    // T1: тема приходит пушем (window.infinityApplyTheme). Опрос остаётся
+    // редким fallback для смены размера/положения дока и прочих настроек.
+    every(120000, refreshConfig);
+    refreshVolumeIcon();
+    every(15000, refreshVolumeIcon);
+    if (!document.hidden) startPollers();
+  })().catch(() => {});
+})();
+</script>
+  <script src="/static/js/a11y.js"></script>
+</body>
+</html>
