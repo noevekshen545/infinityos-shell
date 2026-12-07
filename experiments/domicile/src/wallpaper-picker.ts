@@ -17,6 +17,8 @@ const TEXT = {
     title: "Обои",
     chooseImage: "Изображение",
     chooseFolder: "Папка",
+    chooseHtml: "HTML-файл",
+    chooseWebsite: "Сайт",
     random: "Случайно",
     close: "Закрыть",
     builtin: "Встроенные",
@@ -37,6 +39,8 @@ const TEXT = {
     title: "Wallpaper",
     chooseImage: "Image",
     chooseFolder: "Folder",
+    chooseHtml: "HTML file",
+    chooseWebsite: "Website",
     random: "Random",
     close: "Close",
     builtin: "Built-in",
@@ -465,6 +469,8 @@ export class WallpaperQuickPicker {
   private readonly run: (argv: string[]) => Promise<string>;
   private readonly onBrowseImage: () => void;
   private readonly onBrowseFolder: () => void;
+  private readonly onBrowseHtml: () => void;
+  private readonly onBrowseWebsite: () => void;
   private readonly onRandom: () => void;
   private root: HTMLElement | null = null;
   private bodyEl: HTMLElement | null = null;
@@ -482,6 +488,8 @@ export class WallpaperQuickPicker {
     run: (argv: string[]) => Promise<string>;
     onBrowseImage: () => void;
     onBrowseFolder: () => void;
+    onBrowseHtml: () => void;
+    onBrowseWebsite: () => void;
     onRandom: () => void;
   }) {
     this.host = options.host;
@@ -490,6 +498,8 @@ export class WallpaperQuickPicker {
     this.run = options.run;
     this.onBrowseImage = options.onBrowseImage;
     this.onBrowseFolder = options.onBrowseFolder;
+    this.onBrowseHtml = options.onBrowseHtml;
+    this.onBrowseWebsite = options.onBrowseWebsite;
     this.onRandom = options.onRandom;
   }
 
@@ -572,6 +582,18 @@ export class WallpaperQuickPicker {
             preview.style.backgroundImage = "";
             preview.style.background = builtin?.css ?? "";
           }
+        }
+      } else if (settings.wallpaperMode === "html") {
+        label.textContent = "HTML";
+        if (preview !== null) {
+          preview.style.backgroundImage = "";
+          preview.style.background = "linear-gradient(135deg, #1b2430, #0b1118)";
+        }
+      } else if (settings.wallpaperMode === "url") {
+        label.textContent = settings.wallpaperUrl;
+        if (preview !== null) {
+          preview.style.backgroundImage = "";
+          preview.style.background = "linear-gradient(135deg, #14222e, #081018)";
         }
       } else {
         const path = settings.wallpaperImage;
@@ -753,6 +775,28 @@ export class WallpaperQuickPicker {
           click: () => {
             this.close();
             this.onBrowseFolder();
+          },
+        },
+      }),
+      h("button", {
+        class: "wide-button",
+        text: this.text.chooseHtml,
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            this.close();
+            this.onBrowseHtml();
+          },
+        },
+      }),
+      h("button", {
+        class: "wide-button",
+        text: this.text.chooseWebsite,
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            this.close();
+            this.onBrowseWebsite();
           },
         },
       }),

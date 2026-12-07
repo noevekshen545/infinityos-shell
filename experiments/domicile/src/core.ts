@@ -8,7 +8,7 @@ export type Lang = "ru" | "en";
 export type ThemeName = "light" | "dark";
 export type ThemeMode = "auto" | "light" | "dark" | "custom";
 export type WallpaperName = "start" | "aurora" | "midnight" | "graphite" | "ocean";
-export type WallpaperMode = "builtin" | "image" | "folder";
+export type WallpaperMode = "builtin" | "image" | "folder" | "html" | "url";
 export type WallpaperFit = "cover" | "contain" | "stretch" | "center" | "tile";
 export type IconPack =
   | "domicile"
@@ -513,6 +513,14 @@ export type Settings = {
   wallpaperMode: WallpaperMode;
   wallpaperImage: string;
   wallpaperFolder: string;
+  /** Absolute or ~ path to a local .html/.htm wallpaper document. */
+  wallpaperHtml: string;
+  /** HTTPS page shown in a sandboxed iframe; many sites refuse framing. */
+  wallpaperUrl: string;
+  /** Allow scripts in a local HTML wallpaper (developer mode only). */
+  wallpaperHtmlScripts: boolean;
+  /** Pause an HTML/website wallpaper while on battery. */
+  wallpaperPauseOnBattery: boolean;
   wallpaperRecent: string[];
   wallpaperFit: WallpaperFit;
   /** The user picked their own wallpaper instead of the design backdrop. */
@@ -875,6 +883,10 @@ export const DEFAULT_SETTINGS: Settings = {
   wallpaperMode: "builtin",
   wallpaperImage: "",
   wallpaperFolder: "~/Pictures",
+  wallpaperHtml: "",
+  wallpaperUrl: "",
+  wallpaperHtmlScripts: false,
+  wallpaperPauseOnBattery: true,
   wallpaperRecent: [],
   wallpaperFit: "cover",
   wallpaperCustom: false,
@@ -1615,6 +1627,8 @@ export const normaliseSettings = (raw: unknown): Settings => {
       "builtin",
       "image",
       "folder",
+      "html",
+      "url",
     ] as const),
     wallpaperImage:
       typeof source.wallpaperImage === "string"
@@ -1624,6 +1638,21 @@ export const normaliseSettings = (raw: unknown): Settings => {
       typeof source.wallpaperFolder === "string" && source.wallpaperFolder.trim() !== ""
         ? source.wallpaperFolder.slice(0, 4096)
         : DEFAULT_SETTINGS.wallpaperFolder,
+    wallpaperHtml:
+      typeof source.wallpaperHtml === "string"
+        ? source.wallpaperHtml.trim().slice(0, 4096)
+        : "",
+    wallpaperUrl: (() => {
+      const value =
+        typeof source.wallpaperUrl === "string" ? source.wallpaperUrl.trim().slice(0, 4096) : "";
+      return /^https:\/\/[^\s]+$/i.test(value) ? value : "";
+    })(),
+    wallpaperHtmlScripts:
+      bool(source, "wallpaperHtmlScripts") && bool(source, "developerMode"),
+    wallpaperPauseOnBattery:
+      typeof source.wallpaperPauseOnBattery === "boolean"
+        ? source.wallpaperPauseOnBattery
+        : true,
     wallpaperRecent: Array.isArray(source.wallpaperRecent)
       ? source.wallpaperRecent
           .filter((value): value is string => typeof value === "string")
@@ -1639,7 +1668,10 @@ export const normaliseSettings = (raw: unknown): Settings => {
     wallpaperCustom:
       typeof source.wallpaperCustom === "boolean"
         ? source.wallpaperCustom
-        : source.wallpaperMode === "image" || source.wallpaperMode === "folder",
+        : source.wallpaperMode === "image" ||
+          source.wallpaperMode === "folder" ||
+          source.wallpaperMode === "html" ||
+          source.wallpaperMode === "url",
     fontFamily:
       typeof source.fontFamily === "string" && source.fontFamily.trim() !== ""
         ? source.fontFamily.slice(0, 200)

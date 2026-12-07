@@ -366,6 +366,10 @@ export class InfinityShell {
 
   private readonly desktop: HTMLElement;
   private readonly wallpaperEl: HTMLElement;
+  private readonly wallpaperHtmlEl: HTMLElement;
+  private readonly wallpaperFrame: HTMLIFrameElement;
+  private wallpaperHtmlKey = "";
+  private wallpaperPausedFor = "";
   private readonly wallpaperQuick: WallpaperQuickPicker;
   private readonly backups: ShellBackups;
   private wallpaperFilePicker: WallpaperFilePicker | null = null;
@@ -610,6 +614,23 @@ export class InfinityShell {
     this.overviewWallpaperEl = this.wallpaperEl.cloneNode(true) as HTMLElement;
     this.overviewWallpaperEl.classList.add("overview-wallpaper");
     this.overviewWallpaperEl.setAttribute("aria-hidden", "true");
+    this.wallpaperHtmlEl = h("div", {
+      class: "wallpaper-html",
+      attrs: { "aria-hidden": "true" },
+    });
+    this.wallpaperFrame = document.createElement("iframe");
+    this.wallpaperFrame.className = "wallpaper-frame";
+    this.wallpaperFrame.setAttribute("sandbox", "");
+    this.wallpaperFrame.setAttribute("referrerpolicy", "no-referrer");
+    this.wallpaperFrame.setAttribute("loading", "eager");
+    this.wallpaperFrame.setAttribute("tabindex", "-1");
+    this.wallpaperFrame.setAttribute("aria-hidden", "true");
+    this.wallpaperFrame.setAttribute(
+      "allow",
+      "camera 'none'; microphone 'none'; geolocation 'none'; autoplay 'none'",
+    );
+    this.wallpaperHtmlEl.append(this.wallpaperFrame);
+    this.wallpaperHtmlEl.hidden = true;
     const wmHost = h("div", { class: "wm-host" });
     this.wmLayer = wmHost;
     this.desktopIconsLayer = h("div", { class: "desktop-icons-layer" });
@@ -698,6 +719,8 @@ export class InfinityShell {
       run: (argv) => this.runText(argv),
       onBrowseImage: () => this.chooseWallpaper("image"),
       onBrowseFolder: () => this.chooseWallpaper("folder"),
+      onBrowseHtml: () => void this.chooseHtmlWallpaper(),
+      onBrowseWebsite: () => void this.chooseWebsiteWallpaper(),
       onRandom: () => void this.randomizeWallpaper(),
     });
     this.backups = new ShellBackups({
@@ -772,6 +795,7 @@ export class InfinityShell {
     this.desktop.append(
       this.wallpaperEl,
       this.overviewWallpaperEl,
+      this.wallpaperHtmlEl,
       this.desktopIconsLayer,
       this.userHtmlLayer,
       this.extensionHtmlLayer,
@@ -781,6 +805,11 @@ export class InfinityShell {
       chrome,
     );
     root.append(this.desktop);
+    const onWallpaperVisibility = (): void => this.updateWallpaperPause();
+    document.addEventListener("visibilitychange", onWallpaperVisibility);
+    this.cleanups.push(() =>
+      document.removeEventListener("visibilitychange", onWallpaperVisibility),
+    );
 
     // Modals are created by ModalHost inside the overlay layer. Re-paint the
     // frost scrim when one opens or closes without polling the DOM.
@@ -920,6 +949,7 @@ export class InfinityShell {
         this.renderPopoverIfOpen();
         this.minimalRing?.refresh();
         this.browserApp?.hostChanged();
+        this.updateWallpaperPause();
       },
       onWindowMenu: (window, event) => this.openWindowMenu(window, event),
       onTitlebarScript: (button, window) => this.runTitlebarScript(button, window),
@@ -1613,6 +1643,12 @@ export class InfinityShell {
     request = true,
   ): WallpaperPalette | undefined {
     if (!settings.autoThemeFromWallpaper) return undefined;
+    // HTML and website wallpapers are live documents, not still images.  Keep
+    // the theme accent authoritative instead of sampling a page that may
+    // change or refuse to render.
+    if (settings.wallpaperMode === "html" || settings.wallpaperMode === "url") {
+      return undefined;
+    }
     const fallback = wallpaperPalette(
       settings.wallpaper,
       settings.customTheme.accent,
@@ -2949,7 +2985,7 @@ html.theme-wipe-running::view-transition-new(root) {
   }
 
   private applyWallpaper(settings: Settings): void {
-    const wallpaperKey = `${settings.wallpaperMode}|${settings.wallpaper}|${settings.wallpaperImage}|${settings.wallpaperFolder}|${settings.wallpaperDim}|${settings.wallpaperFit}|${settings.wallpaperCustom}`;
+    const wallpaperKey = `${settings.wallpaperMode}|${settings.wallpaper}|${settings.wallpaperImage}|${settings.wallpaperFolder}|${settings.wallpaperHtml}|${settings.wallpaperUrl}|${settings.wallpaperHtmlScripts}|${settings.wallpaperPauseOnBattery}|${settings.wallpaperDim}|${settings.wallpaperFit}|${settings.wallpaperCustom}`;
     if (wallpaperKey !== this.companionWallpaperKey) {
       this.companionWallpaperKey = wallpaperKey;
       this.companionDesktop.emit("wallpaper", {
@@ -2958,6 +2994,25 @@ html.theme-wipe-running::view-transition-new(root) {
       });
     }
     this.desktop.dataset.wallpaperMode = settings.wallpaperMode;
+    if (settings.wallpaperMode === "html" || settings.wallpaperMode === "url") {
+      this.setWallpaperBackground("");
+      if (this.wallpaperPauseReason(settings) !== "") {
+        this.suspendHtmlWallpaper();
+        return;
+      }
+      this.wallpaperHtmlEl.hidden = false;
+      if (settings.wallpaperMode === "html") {
+        this.applyHtmlWallpaper(
+          settings.wallpaperHtml,
+          settings.wallpaperHtmlScripts && settings.developerMode,
+          false,
+        );
+      } else {
+        this.applyHtmlWallpaper(settings.wallpaperUrl, true, true);
+      }
+      return;
+    }
+    this.clearHtmlWallpaper();
     if (settings.wallpaperMode === "builtin") {
       this.setWallpaperBackground("");
       return;
@@ -2971,6 +3026,99 @@ html.theme-wipe-running::view-transition-new(root) {
       this.wallpaperFolderKey = settings.wallpaperFolder;
       void this.refreshFolderWallpaper(settings.wallpaperFolder, true);
     }
+  }
+
+  private wallpaperPauseReason(settings: Settings): string {
+    if (settings.wallpaperMode !== "html" && settings.wallpaperMode !== "url") return "";
+    const reasons: string[] = [];
+    if (this.domicile.session.locked === true) reasons.push("locked");
+    if (document.hidden) reasons.push("hidden");
+    if (
+      settings.wallpaperPauseOnBattery &&
+      this.status.battery !== undefined &&
+      !this.status.charging
+    ) {
+      reasons.push("battery");
+    }
+    for (const window of this.wm.windows.values()) {
+      if (window.fullscreen === true) {
+        reasons.push("fullscreen");
+        break;
+      }
+    }
+    return reasons.join(",");
+  }
+
+  private updateWallpaperPause(): void {
+    const settings = this.settings.get();
+    if (settings.wallpaperMode !== "html" && settings.wallpaperMode !== "url") return;
+    const reason = this.wallpaperPauseReason(settings);
+    if (reason === this.wallpaperPausedFor) return;
+    this.wallpaperPausedFor = reason;
+    if (reason === "") {
+      this.applyWallpaper(settings);
+    } else {
+      this.suspendHtmlWallpaper();
+    }
+  }
+
+  private suspendHtmlWallpaper(): void {
+    this.wallpaperHtmlKey = "";
+    this.wallpaperFrame.removeAttribute("src");
+    this.wallpaperFrame.removeAttribute("srcdoc");
+    this.wallpaperHtmlEl.hidden = true;
+    const mode = this.desktop.dataset.wallpaperMode;
+    this.desktop.classList.toggle(
+      "wallpaper-paused",
+      mode === "html" || mode === "url",
+    );
+  }
+
+  private clearHtmlWallpaper(): void {
+    this.suspendHtmlWallpaper();
+  }
+
+  private applyHtmlWallpaper(source: string, scripts: boolean, remote: boolean): void {
+    const value = source.trim();
+    if (value === "") {
+      this.suspendHtmlWallpaper();
+      return;
+    }
+    if (!remote && !/\.(html?|xhtml)$/i.test(value)) {
+      this.showNotice("HTML wallpaper must be a .html or .htm file");
+      this.suspendHtmlWallpaper();
+      return;
+    }
+    const key = `${remote ? "url" : "html"}|${value}|${scripts ? "scripts" : "static"}`;
+    if (key === this.wallpaperHtmlKey && !this.wallpaperHtmlEl.hidden) return;
+    this.wallpaperHtmlKey = key;
+    this.wallpaperHtmlEl.hidden = false;
+    this.desktop.classList.remove("wallpaper-paused");
+    this.wallpaperFrame.setAttribute("sandbox", scripts ? "allow-scripts" : "");
+    if (remote) {
+      this.wallpaperFrame.removeAttribute("srcdoc");
+      this.wallpaperFrame.src = value;
+      return;
+    }
+    void this.readText(value)
+      .then((html) => {
+        if (this.wallpaperHtmlKey !== key) return;
+        if (html.trim() === "") {
+          this.showNotice("The HTML wallpaper file is empty");
+          this.suspendHtmlWallpaper();
+          return;
+        }
+        this.wallpaperFrame.removeAttribute("src");
+        // A sandboxed srcdoc document has an opaque origin and cannot reach
+        // shell storage, cookies or the API.  Scripts stay off unless the
+        // developer explicitly enabled them.
+        this.wallpaperFrame.srcdoc = html;
+      })
+      .catch(() => {
+        if (this.wallpaperHtmlKey !== key) return;
+        this.showNotice("Could not read the HTML wallpaper");
+        this.suspendHtmlWallpaper();
+      });
   }
 
   private setWallpaperBackground(path: string): void {
@@ -3149,6 +3297,69 @@ html.theme-wipe-running::view-transition-new(root) {
       },
       mode === "image" ? settings.wallpaperFolder : settings.wallpaperFolder,
     );
+  }
+
+  private async chooseHtmlWallpaper(): Promise<void> {
+    const settings = this.settings.get();
+    const ru = settings.language === "ru";
+    let path = await this.modal.prompt({
+      title: ru ? "HTML-обои" : "HTML wallpaper",
+      message: ru
+        ? "Путь к локальному HTML-файлу. Скрипты выключены, если не включён режим разработчика."
+        : "Path to a local HTML file. Scripts are off unless developer mode is enabled.",
+      placeholder: "~/Pictures/wallpaper.html",
+      confirmText: ru ? "Применить" : "Apply",
+      cancelText: ru ? "Отмена" : "Cancel",
+    });
+    if (path === null) return;
+    if (!/\.(html?|xhtml)$/i.test(path)) {
+      this.showNotice(
+        ru ? "Нужен файл .html или .htm" : "Choose a .html or .htm file",
+      );
+      return;
+    }
+    if (path.startsWith("~/")) {
+      const home = (await this.runText(["sh", "-c", 'printf %s "$HOME"'])).trim();
+      if (home !== "") path = `${home}${path.slice(1)}`;
+    }
+    this.settings.set({
+      wallpaperMode: "html",
+      wallpaperHtml: path,
+      wallpaperCustom: true,
+    });
+  }
+
+  private async chooseWebsiteWallpaper(): Promise<void> {
+    const settings = this.settings.get();
+    const ru = settings.language === "ru";
+    const url = await this.modal.prompt({
+      title: ru ? "Сайт как обои" : "Website wallpaper",
+      message: ru
+        ? "Адрес HTTPS. Многие сайты запрещают встраивание и останутся пустыми."
+        : "An HTTPS address. Many sites refuse to be embedded and will stay blank.",
+      placeholder: "https://example.com",
+      confirmText: ru ? "Далее" : "Continue",
+      cancelText: ru ? "Отмена" : "Cancel",
+    });
+    if (url === null) return;
+    if (!/^https:\/\/[^\s]+$/i.test(url)) {
+      this.showNotice(ru ? "Нужен адрес https://" : "Enter an https:// address");
+      return;
+    }
+    const accepted = await this.modal.confirm({
+      title: ru ? "Сайт как обои" : "Website wallpaper",
+      message: ru
+        ? "Сайт откроется в песочнице без доступа к оболочке. Используйте только доверенные страницы. Многие сайты не разрешают встраивание."
+        : "The site opens in a sandbox with no access to the shell. Use only pages you trust. Many sites block embedding.",
+      confirmText: ru ? "Использовать сайт" : "Use website",
+      cancelText: ru ? "Отмена" : "Cancel",
+    });
+    if (!accepted) return;
+    this.settings.set({
+      wallpaperMode: "url",
+      wallpaperUrl: url,
+      wallpaperCustom: true,
+    });
   }
 
   private async randomizeWallpaper(): Promise<void> {
@@ -4004,6 +4215,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       } else {
         this.status.battery = undefined;
       }
+      this.updateWallpaperPause();
       if (panel.brightness?.present === true) {
         this.status.brightness = clamp(Math.round(panel.brightness.percent ?? 0), 0, 100);
       }
@@ -4031,6 +4243,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.status.battery = battery.percent;
       this.status.charging = battery.charging;
     }
+    this.updateWallpaperPause();
     if (bluetooth !== "") this.status.bluetooth = /Powered:\s*yes/i.test(bluetooth);
     const brightnessMatch = /(\d+)%/.exec(brightness);
     if (brightnessMatch !== null) this.status.brightness = clamp(Number(brightnessMatch[1]), 0, 100);
@@ -4044,6 +4257,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.batteryDetails = details;
     this.status.battery = details.percent;
     this.status.charging = details.charging;
+    this.updateWallpaperPause();
     if (details.charging) {
       this.batterySessionStart = undefined;
     } else if (this.batterySessionStart === undefined) {
@@ -12858,6 +13072,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         this.lockTimer = undefined;
       }
       this.lockTicks = 0;
+      this.wallpaperPausedFor = "";
+      this.updateWallpaperPause();
       return;
     }
     if (this.lockEl !== null) return;
@@ -12921,6 +13137,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     });
     this.lockEl = this.lockScreen.element();
     this.desktop.dataset.locked = "true";
+    this.updateWallpaperPause();
     this.wallpaperQuick.close();
     this.animations.setLocked(true);
     this.overlayLayer.append(this.lockEl);

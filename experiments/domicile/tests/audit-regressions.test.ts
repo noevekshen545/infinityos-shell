@@ -90,6 +90,35 @@ test("lazy backend start requires the explicit autostart marker", () => {
   assert.match(src("notes-client.ts"), /server\.autostart/);
 });
 
+test("HTML and website wallpapers stay sandboxed and opt-in", () => {
+  const core = src("core.ts");
+  assert.match(core, /"html",\s*"url"/);
+  assert.match(core, /wallpaperHtmlScripts/);
+  assert.match(core, /wallpaperPauseOnBattery/);
+  const settings = normaliseSettings({
+    wallpaperMode: "url",
+    wallpaperUrl: "javascript:alert(1)",
+  });
+  assert.equal(settings.wallpaperUrl, "");
+  assert.equal(
+    normaliseSettings({
+      wallpaperMode: "url",
+      wallpaperUrl: "https://example.com/wallpaper",
+    }).wallpaperUrl,
+    "https://example.com/wallpaper",
+  );
+  assert.equal(
+    normaliseSettings({ wallpaperHtmlScripts: true, developerMode: false })
+      .wallpaperHtmlScripts,
+    false,
+  );
+  const shell = src("shell.ts");
+  assert.match(shell, /sandbox", scripts \? "allow-scripts" : ""/);
+  assert.doesNotMatch(shell, /allow-same-origin/);
+  assert.match(shell, /private suspendHtmlWallpaper/);
+  assert.match(shell, /wallpaperPauseReason/);
+});
+
 test("portal answers match SDK 3.0", () => {
   const portal = src("portal-dialog.ts");
   assert.match(portal, /Agent: 18/);
