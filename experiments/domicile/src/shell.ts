@@ -8525,6 +8525,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       "Meta+Shift+Right",
       "Meta+PageUp",
       "Meta+PageDown",
+      "Meta+Ctrl+Left",
+      "Meta+Ctrl+Right",
       ...Array.from({ length: 9 }, (_, index) => `Meta+${index + 1}`),
       ...Array.from({ length: 9 }, (_, index) => `Meta+Shift+${index + 1}`),
     ]) {
