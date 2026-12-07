@@ -62,6 +62,9 @@ def load_config() -> dict[str, Any]:
 
 
 def request_bytes(url: str, limit: int) -> bytes:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("https", "http"):
+        raise UpdateError(f"refusing non-HTTP(S) URL: {url}")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
@@ -71,6 +74,33 @@ def request_bytes(url: str, limit: int) -> bytes:
     if len(data) > limit:
         raise UpdateError(f"{url} is larger than {limit} bytes")
     return data
+
+
+def write_atomic(path: Path, data: bytes, mode: int = 0o644) -> None:
+    """Write a file atomically and durably.  Never leaves a partial file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle_fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with os.fdopen(handle_fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+        try:
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except OSError:
+            pass
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 def absolute_url(base: str, value: str) -> str:
@@ -120,11 +150,10 @@ def fetch_manifest(config: dict[str, Any], override_url: str | None) -> tuple[di
             if not isinstance(manifest, dict):
                 raise UpdateError("manifest is not a JSON object")
             signature_url = manifest.get("signature_url")
-            if config.get("require_signature", True):
-                if not isinstance(signature_url, str) or signature_url == "":
-                    raise UpdateError("manifest has no signature_url")
-                signature = request_bytes(absolute_url(str(url), signature_url), MAX_MANIFEST_BYTES)
-                verify_signature(manifest_bytes, signature, Path(str(config["public_key"])))
+            if not isinstance(signature_url, str) or signature_url == "":
+                raise UpdateError("manifest has no signature_url")
+            signature = request_bytes(absolute_url(str(url), signature_url), MAX_MANIFEST_BYTES)
+            verify_signature(manifest_bytes, signature, Path(str(config["public_key"])))
             return manifest, str(url), manifest_bytes
         except (UpdateError, ValueError, UnicodeDecodeError) as error:
             errors.append(f"{url}: {error}")
@@ -139,6 +168,25 @@ def version_key(value: str) -> tuple[int, ...]:
             break
         parts.append(int(digits))
     return tuple(parts) or (0,)
+
+
+def version_cmp(first: str, second: str) -> int:
+    """Compare two versions, preferring pacman's vercmp when available."""
+    vercmp = shutil.which("vercmp")
+    if vercmp is not None:
+        try:
+            output = subprocess.run(
+                [vercmp, first, second],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            ).stdout.strip()
+            return int(output)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+    left = version_key(first)
+    right = version_key(second)
+    return (left > right) - (left < right)
 
 
 def current_version(config: dict[str, Any]) -> str:
@@ -186,8 +234,13 @@ def check_manifest(manifest: dict[str, Any], config: dict[str, Any]) -> dict[str
             raise UpdateError(f"manifest shell.{field} is missing")
     minimum_engine = manifest.get("min_engine")
     engine = installed_engine()
-    if isinstance(minimum_engine, str) and minimum_engine and engine:
-        if version_key(engine) < version_key(minimum_engine):
+    if isinstance(minimum_engine, str) and minimum_engine:
+        if not engine:
+            raise UpdateError(
+                "cannot determine installed Domicile; refusing to install a shell "
+                f"that requires {minimum_engine}"
+            )
+        if version_cmp(engine, minimum_engine) < 0:
             raise UpdateError(
                 f"shell {version} requires Domicile {minimum_engine}, installed {engine}"
             )
@@ -195,7 +248,7 @@ def check_manifest(manifest: dict[str, Any], config: dict[str, Any]) -> dict[str
     return {
         "current": current,
         "latest": version,
-        "available": version_key(version) > version_key(current),
+        "available": version_cmp(version, current) > 0,
         "channel": channel,
         "notes_url": manifest.get("notes_url", ""),
         "size": shell.get("size"),
@@ -208,10 +261,9 @@ def check_manifest(manifest: dict[str, Any], config: dict[str, Any]) -> dict[str
 def write_status(config: dict[str, Any], status: dict[str, Any]) -> None:
     state = Path(str(config["state_dir"]))
     try:
-        state.mkdir(parents=True, exist_ok=True)
-        (state / "status.json").write_text(
-            json.dumps(status, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
+        write_atomic(
+            state / "status.json",
+            (json.dumps(status, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
         )
     except OSError:
         pass
@@ -220,12 +272,30 @@ def write_status(config: dict[str, Any], status: dict[str, Any]) -> None:
 def require_root(argv: list[str]) -> None:
     if os.geteuid() == 0:
         return
-    for command in (["sudo", "-n"], ["pkexec"]):
-        if shutil.which(command[0]) is not None:
-            try:
-                os.execvp(command[0], [*command, sys.executable, str(Path(__file__).resolve()), *argv])
-            except OSError:
-                continue
+    sudo = shutil.which("sudo")
+    if sudo is not None:
+        try:
+            probe = subprocess.run(
+                [sudo, "-n", "true"],
+                capture_output=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            probe = None
+        if probe is not None and probe.returncode == 0:
+            os.execvp(
+                sudo,
+                [sudo, "-n", sys.executable, str(Path(__file__).resolve()), *argv],
+            )
+    pkexec = shutil.which("pkexec")
+    if pkexec is not None:
+        try:
+            os.execvp(
+                pkexec,
+                [pkexec, sys.executable, str(Path(__file__).resolve()), *argv],
+            )
+        except OSError:
+            pass
     raise UpdateError("root privileges are required; run with sudo")
 
 
@@ -248,18 +318,23 @@ def apply_update(manifest: dict[str, Any], manifest_url: str, config: dict[str, 
     version_path = Path(str(config["version_path"]))
     state = Path(str(config["state_dir"]))
     previous = state / "previous"
+    previous2 = state / "previous2"
     previous.mkdir(parents=True, exist_ok=True)
+    if previous.exists():
+        shutil.rmtree(previous2, ignore_errors=True)
+        shutil.move(str(previous), str(previous2))
+        previous.mkdir(parents=True, exist_ok=True)
     if shell_path.exists():
         shutil.copy2(shell_path, previous / "shell.js")
+        write_atomic(
+            previous / "shell.sha256",
+            (hashlib.sha256(shell_path.read_bytes()).hexdigest() + "\n").encode("utf-8"),
+        )
     if version_path.exists():
         shutil.copy2(version_path, previous / "shell.version")
 
-    shell_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = shell_path.with_name(f".{shell_path.name}.new")
-    temporary.write_bytes(data)
-    os.chmod(temporary, 0o644)
-    os.replace(temporary, shell_path)
-    version_path.write_text(status["latest"] + "\n", encoding="utf-8")
+    write_atomic(shell_path, data)
+    write_atomic(version_path, (status["latest"] + "\n").encode("utf-8"))
     status["applied"] = status["latest"]
     status["applied_at"] = int(__import__("time").time())
     write_status(config, status)
@@ -270,16 +345,36 @@ def apply_update(manifest: dict[str, Any], manifest_url: str, config: dict[str, 
 def rollback(config: dict[str, Any]) -> None:
     shell_path = Path(str(config["shell_path"]))
     version_path = Path(str(config["version_path"]))
-    previous = Path(str(config["state_dir"])) / "previous"
+    state = Path(str(config["state_dir"]))
+    previous = state / "previous"
     old_shell = previous / "shell.js"
     old_version = previous / "shell.version"
+    old_hash = previous / "shell.sha256"
     if not old_shell.exists():
         raise UpdateError("no previous shell to roll back to")
-    temporary = shell_path.with_name(f".{shell_path.name}.rollback")
-    shutil.copy2(old_shell, temporary)
-    os.replace(temporary, shell_path)
+    if old_hash.exists():
+        expected = old_hash.read_text(encoding="utf-8").strip()
+        actual = hashlib.sha256(old_shell.read_bytes()).hexdigest()
+        if expected != "" and expected != actual:
+            raise UpdateError("previous shell is corrupt; refusing rollback")
+    if shell_path.exists():
+        failed = state / "failed"
+        failed.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(shell_path, failed / "shell.js")
+        write_atomic(
+            failed / "shell.sha256",
+            (hashlib.sha256(shell_path.read_bytes()).hexdigest() + "\n").encode("utf-8"),
+        )
+        if version_path.exists():
+            shutil.copy2(version_path, failed / "shell.version")
+    write_atomic(shell_path, old_shell.read_bytes())
     if old_version.exists():
-        shutil.copy2(old_version, version_path)
+        write_atomic(version_path, old_version.read_bytes())
+    else:
+        try:
+            version_path.unlink()
+        except FileNotFoundError:
+            pass
     print("previous shell restored; restart the Domicile session")
 
 

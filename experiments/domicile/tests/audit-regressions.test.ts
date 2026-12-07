@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { effectivePanelPosition } from "../src/core";
+import { effectivePanelPosition, normaliseSettings } from "../src/core";
 import { designThemeMode } from "../src/design-packs";
 import { renderMarkdown } from "../src/notepad-markdown";
 
@@ -49,6 +49,45 @@ test("global shortcuts require a modifier", () => {
   assert.match(core, /export const isSafeShortcut/);
   assert.match(core, /SAFE_SHORTCUT_ALONE/);
   assert.match(src("customization.ts"), /isSafeShortcut\(chord\)/);
+});
+
+test("cursor and icon theme names cannot inject shell code", () => {
+  const injected = normaliseSettings({
+    cursorTheme: "x\n$(touch /tmp/pwn)",
+    iconTheme: "evil;rm -rf /",
+  });
+  assert.equal(injected.cursorTheme, "InfinityOS");
+  assert.equal(injected.iconTheme, "Adwaita");
+  const valid = normaliseSettings({
+    cursorTheme: "Mine-Cursor_2",
+    iconTheme: "Papirus-Dark",
+  });
+  assert.equal(valid.cursorTheme, "Mine-Cursor_2");
+  assert.equal(valid.iconTheme, "Papirus-Dark");
+  assert.match(src("shell.ts"), /XCURSOR_THEME=\$\{shellQuote\(settings\.cursorTheme\)\}/);
+});
+
+test("user and extension HTML is sanitized before entering the shell document", () => {
+  const shell = src("shell.ts");
+  assert.match(shell, /const DANGEROUS_HTML_TAGS = new Set\(/);
+  assert.match(shell, /const sanitizeUserHtml = /);
+  assert.match(shell, /const safeCustomHtml = sanitizeUserHtml\(settings\.customHtml\)/);
+  assert.match(shell, /sanitizeUserHtml\(extension\.html\)/);
+  assert.doesNotMatch(shell, /this\.userHtmlLayer\.innerHTML = settings\.customHtml/);
+});
+
+test("the lock screen is topmost and hides every competing overlay", () => {
+  const lock = readFileSync(path.join(process.cwd(), "src", "lock-screen.css"), "utf8");
+  assert.match(lock, /z-index: 2147483000/);
+  const style = src("style.css");
+  assert.match(style, /\.desktop\[data-locked="true"\] \.modal-backdrop/);
+  assert.match(style, /\.desktop\[data-locked="true"\] \.wallpaper-picker-overlay/);
+  assert.match(style, /\.desktop\[data-locked="true"\] \.code-help-backdrop/);
+});
+
+test("lazy backend start requires the explicit autostart marker", () => {
+  assert.match(src("shell-api.ts"), /server\.autostart/);
+  assert.match(src("notes-client.ts"), /server\.autostart/);
 });
 
 test("portal answers match SDK 3.0", () => {

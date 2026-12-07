@@ -1645,13 +1645,15 @@ export const normaliseSettings = (raw: unknown): Settings => {
         ? source.fontFamily.slice(0, 200)
         : DEFAULT_SETTINGS.fontFamily,
     iconTheme:
-      typeof source.iconTheme === "string" && source.iconTheme.trim() !== ""
-        ? source.iconTheme.slice(0, 100)
+      typeof source.iconTheme === "string" &&
+      /^[A-Za-z0-9._-]{1,100}$/.test(source.iconTheme.trim())
+        ? source.iconTheme.trim()
         : DEFAULT_SETTINGS.iconTheme,
     iconPack: choice(source, "iconPack", ICON_PACKS),
     cursorTheme:
-      typeof source.cursorTheme === "string" && source.cursorTheme.trim() !== ""
-        ? source.cursorTheme.slice(0, 100)
+      typeof source.cursorTheme === "string" &&
+      /^[A-Za-z0-9._-]{1,100}$/.test(source.cursorTheme.trim())
+        ? source.cursorTheme.trim()
         : DEFAULT_SETTINGS.cursorTheme,
     cursorSize: num(source, "cursorSize", 16, 64),
     widgets: normaliseWidgets(source.widgets),

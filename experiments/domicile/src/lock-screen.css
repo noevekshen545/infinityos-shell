@@ -18,7 +18,7 @@
   --lock-v2-danger: #ff7b86;
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 2147483000;
   display: flex;
   align-items: stretch;
   justify-content: flex-start;

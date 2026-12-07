@@ -96,6 +96,54 @@ import {
   type BatteryRange,
 } from "./battery-panel";
 
+const DANGEROUS_HTML_TAGS = new Set([
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "form",
+  "meta",
+  "base",
+  "link",
+  "style",
+  "svg",
+  "math",
+  "template",
+]);
+
+const sanitizeUserHtml = (value: string): string => {
+  if (value.trim() === "") return "";
+  const template = document.createElement("template");
+  template.innerHTML = value;
+  for (const element of [...template.content.querySelectorAll("*")]) {
+    const tag = element.tagName.toLowerCase();
+    if (DANGEROUS_HTML_TAGS.has(tag)) {
+      element.remove();
+      continue;
+    }
+    for (const attribute of [...element.attributes]) {
+      const name = attribute.name.toLowerCase();
+      const raw = attribute.value.trim();
+      if (name.startsWith("on") || name === "srcdoc" || name === "formaction") {
+        element.removeAttribute(attribute.name);
+        continue;
+      }
+      if (name === "href" || name === "src" || name === "xlink:href") {
+        const compact = raw.replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+        if (
+          compact.startsWith("javascript:") ||
+          compact.startsWith("vbscript:") ||
+          compact.startsWith("data:text/html") ||
+          compact.startsWith("data:image/svg")
+        ) {
+          element.removeAttribute(attribute.name);
+        }
+      }
+    }
+  }
+  return template.innerHTML;
+};
+
 type ViewTransitionLike = {
   readonly finished: Promise<void>;
   readonly ready: Promise<void>;
@@ -2689,8 +2737,9 @@ html.theme-wipe-running::view-transition-new(root) {
       document.head.append(custom);
     }
     custom.textContent = settings.customCss;
-    if (this.userHtmlLayer.innerHTML !== settings.customHtml) {
-      this.userHtmlLayer.innerHTML = settings.customHtml;
+    const safeCustomHtml = sanitizeUserHtml(settings.customHtml);
+    if (this.userHtmlLayer.innerHTML !== safeCustomHtml) {
+      this.userHtmlLayer.innerHTML = safeCustomHtml;
     }
     const enabled = settings.extensions.filter((extension) => extension.enabled);
     let extensionCss = document.getElementById("infinity-extension-css");
@@ -2705,7 +2754,7 @@ html.theme-wipe-running::view-transition-new(root) {
     const extensionHtml = enabled
       .map(
         (extension) =>
-          `<div class="extension-html-block" data-ext="${extension.id.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`)}">${extension.html}</div>`,
+          `<div class="extension-html-block" data-ext="${extension.id.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`)}">${sanitizeUserHtml(extension.html)}</div>`,
       )
       .join("\n");
     if (this.extensionHtmlLayer.innerHTML !== extensionHtml) {
@@ -2748,7 +2797,7 @@ html.theme-wipe-running::view-transition-new(root) {
       void this.domicile.files
         .write(
           ".config/infinityos/domicile/session.env",
-          `XCURSOR_THEME=${settings.cursorTheme}\nXCURSOR_SIZE=${settings.cursorSize}\n`,
+          `XCURSOR_THEME=${shellQuote(settings.cursorTheme)}\nXCURSOR_SIZE=${settings.cursorSize}\n`,
         )
         .catch(() => {
           // The session still runs with the defaults from the wrapper.

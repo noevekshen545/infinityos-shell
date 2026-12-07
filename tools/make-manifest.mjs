@@ -30,9 +30,9 @@ const manifest = {
   published_at: new Date().toISOString(),
   min_engine: versionInfo.min_engine ?? "",
   notes_url: notes,
-  signature_url: `${release}/manifest.json.sig`,
+  signature_url: "manifest.json.sig",
   shell: {
-    url: `${release}/shell.js`,
+    url: "shell.js",
     sha256,
     size: info.size,
   },

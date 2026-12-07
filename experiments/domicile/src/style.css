@@ -10912,6 +10912,17 @@ body.inspector-active .modal-backdrop * {
   display: none !important;
 }
 
+.desktop[data-locked="true"] .wallpaper-picker-overlay,
+.desktop[data-locked="true"] .wallpaper-quick-overlay,
+.desktop[data-locked="true"] .modal-backdrop,
+.desktop[data-locked="true"] .code-help-backdrop,
+.desktop[data-locked="true"] .desktop-props-backdrop,
+.desktop[data-locked="true"] .osk,
+.desktop[data-locked="true"] .popover-layer,
+.desktop[data-locked="true"] .launcher-layer {
+  display: none !important;
+}
+
 .desktop[data-locked="true"] .constructor-layout-layer,
 .desktop[data-locked="true"] .constructor-popover-layer,
 .desktop[data-locked="true"] .constructor-launcher-layer {

@@ -98,12 +98,13 @@ printf '%s' "\$token"
  * user input.
  */
 const BACKEND_START_COMMAND =
+  "if [ -f \"$HOME/.config/infinityos/server.autostart\" ]; then " +
   "if [ -r /usr/local/bin/infinityos-shell-server-supervisor ]; then " +
   "nohup sh /usr/local/bin/infinityos-shell-server-supervisor >/tmp/infinityos-shell-server.log 2>&1 & " +
   "elif [ -x /usr/local/bin/infinityos-shell-server ]; then " +
   "nohup /usr/local/bin/infinityos-shell-server >/tmp/infinityos-shell-server.log 2>&1 & " +
   "else cd /usr/lib/infinityos 2>/dev/null && " +
-  "nohup /usr/bin/python3 -m shell.server >/tmp/infinityos-shell-server.log 2>&1 & fi";
+  "nohup /usr/bin/python3 -m shell.server >/tmp/infinityos-shell-server.log 2>&1 & fi; fi";
 
 const BACKEND_START_WAIT_MS = 900;
 
