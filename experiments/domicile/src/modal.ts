@@ -178,6 +178,33 @@ export class ModalHost {
         },
       }) as HTMLInputElement;
       input.value = options.value ?? "";
+      let reveal: HTMLButtonElement | null = null;
+      if (options.password === true) {
+        reveal = h(
+          "button",
+          {
+            class: "modal-reveal",
+            attrs: {
+              type: "button",
+              "aria-label": "Show password",
+              "aria-pressed": "false",
+              title: "Show password",
+            },
+            on: {
+              click: () => {
+                const showing = input.type === "password";
+                input.type = showing ? "text" : "password";
+                reveal?.replaceChildren(icon(showing ? "eyeOff" : "eye", 18));
+                reveal?.setAttribute("aria-label", showing ? "Hide password" : "Show password");
+                reveal?.setAttribute("title", showing ? "Hide password" : "Show password");
+                reveal?.setAttribute("aria-pressed", showing ? "true" : "false");
+                input.focus();
+              },
+            },
+          },
+          icon("eye", 18),
+        ) as HTMLButtonElement;
+      }
       const cancel = h("button", {
         class: "secondary-button modal-button modal-cancel",
         text: options.cancelText ?? "Cancel",
@@ -215,7 +242,12 @@ export class ModalHost {
             h("p", { attrs: { id: messageId }, text: options.message }),
           ),
         ),
-        h("div", { class: "modal-field" }, input),
+        h(
+          "div",
+          { class: `modal-field${options.password === true ? " modal-password-field" : ""}` },
+          input,
+          reveal,
+        ),
         h("div", { class: "modal-actions" }, cancel, accept),
       );
       const backdrop = h("div", { class: "modal-backdrop" }, card);

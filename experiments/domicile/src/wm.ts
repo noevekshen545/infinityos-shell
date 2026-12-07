@@ -1805,7 +1805,7 @@ export class WindowManager {
     else {
       for (const window of this.windows.values()) {
         window.el.style.transform = "";
-        window.el.classList.remove("overviewed", "overview-selected");
+        window.el.classList.remove("overviewed", "overview-selected", "overview-minimized");
         window.hit?.classList.remove("visible");
       }
       this.layer.classList.remove("overview");
@@ -2183,8 +2183,11 @@ export class WindowManager {
       // element centers is enough; the scale factor cancels out.
       const translateX = cardLeft + (cellWidth - window.width) / 2 - window.x;
       const translateY = cardTop + (cellHeight - window.height) / 2 - window.y;
+      window.el.style.display = "flex";
+      window.el.classList.remove("is-hidden");
       window.el.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
       window.el.classList.add("overviewed");
+      window.el.classList.toggle("overview-minimized", window.minimized);
       window.el.classList.toggle("overview-selected", window.key === selected?.key);
       window.hit?.classList.add("visible");
     });
@@ -3023,7 +3026,6 @@ export class WindowManager {
       .filter(
         (window) =>
           window.kind !== "popup" &&
-          !window.minimized &&
           (window.pinned || window.workspace === this.activeWorkspace),
       )
       .sort((first, second) => first.z - second.z);

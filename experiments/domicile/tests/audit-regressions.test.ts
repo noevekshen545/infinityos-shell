@@ -90,6 +90,30 @@ test("lazy backend start requires the explicit autostart marker", () => {
   assert.match(src("notes-client.ts"), /server\.autostart/);
 });
 
+test("password prompts and Wi-Fi fields have a reveal control", () => {
+  assert.match(src("modal.ts"), /modal-password-field/);
+  assert.match(src("modal.ts"), /modal-reveal/);
+  assert.match(src("system-settings.ts"), /private passwordField/);
+  assert.match(src("system-settings.ts"), /password-reveal/);
+  assert.match(src("style.css"), /\.modal-reveal/);
+  assert.match(src("style.css"), /\.password-reveal/);
+});
+
+test("overview keeps minimized windows and restores them on focus", () => {
+  const wm = src("wm.ts");
+  assert.match(wm, /private overviewWindows\(\): ManagedWindow\[\]/);
+  assert.match(wm, /overview-minimized/);
+  assert.match(wm, /const wasMinimized = window\.minimized/);
+  assert.match(wm, /if \(wasMinimized\) window\.minimized = false/);
+});
+
+test("layout switching is serialized and reverts on failure", () => {
+  const shell = src("shell.ts");
+  assert.match(shell, /private layoutPending = false/);
+  assert.match(shell, /this\.layoutPending = true/);
+  assert.match(shell, /this\.keymaps = previous/);
+});
+
 test("HTML and website wallpapers stay sandboxed and opt-in", () => {
   const core = src("core.ts");
   assert.match(core, /"html",\s*"url"/);

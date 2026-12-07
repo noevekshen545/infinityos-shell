@@ -5,6 +5,12 @@ import type { PromptOptions } from "./modal";
 import { ShellApi } from "./shell-api";
 import type { ShellApiResult } from "./shell-api";
 import {
+  nmcliFields,
+  parseWifiList,
+  wifiIsConnected,
+  wifiNeedsPassword,
+} from "./network";
+import {
   displayCapability,
   displayVideoConfig,
   keyRepeatConfig,
@@ -70,6 +76,7 @@ type Options = {
   getLayoutIndicator?: () => boolean;
   setLayoutIndicator?: (value: boolean) => void;
   prompt?: (options: PromptOptions) => Promise<string | null>;
+  notify?: (message: string) => void;
   confirm?: (options: {
     title: string;
     message: string;
@@ -319,6 +326,7 @@ export class SystemSettings {
   private readonly setLayoutIndicator: ((value: boolean) => void) | undefined;
   private readonly prompt: Options["prompt"];
   private readonly confirm: Options["confirm"];
+  private readonly notify: ((message: string) => void) | undefined;
   private updateResult = "";
   private programItems: Record<string, unknown>[] = [];
   private programGroups: Record<string, unknown>[] = [];
@@ -350,6 +358,7 @@ export class SystemSettings {
     this.setLayoutIndicator = options.setLayoutIndicator;
     this.prompt = options.prompt;
     this.confirm = options.confirm;
+    this.notify = options.notify;
     this.onClose = options.onClose;
   }
 
@@ -2086,28 +2095,25 @@ export class SystemSettings {
           ]);
     const ipv4Values = new Map<string, string>();
     for (const line of ipv4Text.split("\n")) {
-      const index = line.indexOf(":");
-      if (index > 0) ipv4Values.set(line.slice(0, index), line.slice(index + 1));
+      const fields = nmcliFields(line);
+      const key = fields[0] ?? "";
+      if (key !== "") ipv4Values.set(key, fields.slice(1).join(":"));
     }
-    const networks = new Map<string, { signal: number; security: string }>();
-    for (const line of wifi.split("\n")) {
-      const [ssid = "", signal = "", security = ""] = line.split(":");
-      if (ssid.trim() === "" || networks.has(ssid)) continue;
-      networks.set(ssid, { signal: Number(signal) || 0, security });
-    }
-    const networkRows = [...networks.entries()]
-      .sort((first, second) => second[1].signal - first[1].signal)
+    const networks = parseWifiList(wifi);
+    const networkRows = networks
       .slice(0, 24)
-      .map(([ssid, { signal, security }]) =>
+      .map((network) =>
         h(
           "button",
           {
             class: "system-row clickable",
-            on: { click: () => void this.connectWifiPrompt(ssid, security) },
+            on: { click: () => void this.connectWifiPrompt(network.ssid, network.security) },
           },
           icon("wifi", 18),
-          h("b", { text: ssid }),
-          h("span", { text: `${signal}% ${security}` }),
+          h("b", { text: network.ssid }),
+          h("span", {
+            text: `${network.signal}% ${wifiNeedsPassword(network.security) ? network.security : this.t("network.open")}`,
+          }),
         ),
       );
     const connectionRows = connections
@@ -2115,7 +2121,7 @@ export class SystemSettings {
       .map((line) => line.trim())
       .filter((line) => line !== "")
       .map((line) => {
-        const [name = "", type = "", device = "", autoconnect = "yes"] = line.split(":");
+        const [name = "", type = "", device = "", autoconnect = "yes"] = nmcliFields(line);
         if (name === "") return null;
         const isActive = activeNames.has(name);
         const autoConnect = this.toggleInput(
@@ -2455,7 +2461,7 @@ export class SystemSettings {
         h(
           "div",
           { class: "system-actions" },
-          this.action(this.t("wifiOn"), ["nmcli", "radio", "wifi", "on"], () => void this.loadNetwork(body)),
+          this.action(this.t("wifiOn"), ["sh", "-c", "rfkill unblock wifi 2>/dev/null; nmcli radio wifi on"], () => void this.loadNetwork(body)),
           this.action(this.t("wifiOff"), ["nmcli", "radio", "wifi", "off"], () => void this.loadNetwork(body)),
         ),
         ...(networkRows.length === 0 ? [h("p", { class: "empty", text: this.t("noNetworks") })] : networkRows),
@@ -2463,7 +2469,7 @@ export class SystemSettings {
           "div",
           { class: "rule-add" },
           ssid,
-          password,
+          this.passwordField(password),
           h("button", {
             class: "secondary-button",
             text: this.t("connect"),
@@ -2480,7 +2486,7 @@ export class SystemSettings {
         this.t("wifiEnterprise"),
         this.row(this.t("enterpriseSsid"), entSsid),
         this.row(this.t("enterpriseUser"), entUser),
-        this.row(this.t("enterprisePassword"), entPassword),
+        this.row(this.t("enterprisePassword"), this.passwordField(entPassword)),
         this.row(this.t("enterpriseDomain"), entDomain),
         h(
           "div",
@@ -2573,18 +2579,18 @@ export class SystemSettings {
   }
 
   private async connectWifiPrompt(ssid: string, security: string): Promise<void> {
-    const secured = security.trim() !== "" && security.trim() !== "--";
+    const secured = wifiNeedsPassword(security);
     if (!secured) {
       await this.connectWifi(ssid, "");
       return;
     }
     if (this.prompt !== undefined) {
       const answer = await this.prompt({
-        title: this.t("wifi"),
-        message: `${this.t("networkName")}: ${ssid}`,
-        placeholder: this.t("password"),
+        title: this.t("network.passwordTitle"),
+        message: this.t("network.passwordMessage").replace("{name}", ssid),
+        placeholder: this.t("network.password"),
         password: true,
-        confirmText: this.t("connect"),
+        confirmText: this.t("network.connect"),
         cancelText: this.getLanguage?.() === "ru" ? "Отмена" : "Cancel",
       });
       if (answer === null || answer === "") return;
@@ -2596,12 +2602,40 @@ export class SystemSettings {
     await this.connectWifi(ssid, fallback);
   }
 
+  private async waitForWifi(ssid: string): Promise<boolean> {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const raw = await this.run([
+        "nmcli",
+        "-t",
+        "-f",
+        "ACTIVE,SSID",
+        "device",
+        "wifi",
+      ]);
+      if (wifiIsConnected(raw, ssid)) return true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return false;
+  }
+
   private async connectHiddenWifi(ssid: string, password: string): Promise<void> {
     if (ssid.trim() === "") return;
     const argv = ["nmcli", "device", "wifi", "connect", ssid];
     if (password !== "") argv.push("password", password);
     argv.push("hidden", "yes");
-    const result = await this.run(argv);
+    const result = await this.run([
+      "sh",
+      "-c",
+      `${argv.map(shellQuote).join(" ")} 2>&1`,
+    ]);
+    const connected = await this.waitForWifi(ssid);
+    if (connected) {
+      this.report(this.bi(`Подключено: ${ssid}`, `Connected: ${ssid}`));
+    } else if (/secrets|password|802-11-wireless-security|psk|неверн/i.test(result)) {
+      this.report(this.bi("Неверный пароль Wi-Fi", "Wrong Wi-Fi password"));
+    } else {
+      this.report(this.bi(`Не удалось подключиться: ${ssid}`, `Could not connect: ${ssid}`));
+    }
     if (this.body !== null) {
       this.body.prepend(this.card(this.t("result"), this.output(result)));
       void this.refreshCurrent();
@@ -2612,7 +2646,19 @@ export class SystemSettings {
     if (ssid.trim() === "") return;
     const argv = ["nmcli", "device", "wifi", "connect", ssid];
     if (password !== "") argv.push("password", password);
-    const result = await this.run(argv);
+    const result = await this.run([
+      "sh",
+      "-c",
+      `${argv.map(shellQuote).join(" ")} 2>&1`,
+    ]);
+    const connected = await this.waitForWifi(ssid);
+    if (connected) {
+      this.report(this.bi(`Подключено: ${ssid}`, `Connected: ${ssid}`));
+    } else if (/secrets|password|802-11-wireless-security|psk|неверн/i.test(result)) {
+      this.report(this.bi("Неверный пароль Wi-Fi", "Wrong Wi-Fi password"));
+    } else {
+      this.report(this.bi(`Не удалось подключиться: ${ssid}`, `Could not connect: ${ssid}`));
+    }
     if (this.body !== null) {
       this.body.prepend(this.card(this.t("result"), this.output(result)));
       void this.refreshCurrent();
@@ -3678,6 +3724,38 @@ export class SystemSettings {
     return input;
   }
 
+  private passwordField(input: HTMLInputElement): HTMLElement {
+    const reveal = h(
+      "button",
+      {
+        class: "password-reveal",
+        attrs: {
+          type: "button",
+          "aria-label": "Show password",
+          "aria-pressed": "false",
+          title: "Show password",
+        },
+        on: {
+          click: () => {
+            const showing = input.type === "password";
+            input.type = showing ? "text" : "password";
+            reveal.replaceChildren(icon(showing ? "eyeOff" : "eye", 17));
+            reveal.setAttribute("aria-label", showing ? "Hide password" : "Show password");
+            reveal.setAttribute("title", showing ? "Hide password" : "Show password");
+            reveal.setAttribute("aria-pressed", showing ? "true" : "false");
+            input.focus();
+          },
+        },
+      },
+      icon("eye", 17),
+    );
+    return h("div", { class: "password-field" }, input, reveal);
+  }
+
+  private report(message: string): void {
+    this.notify?.(message);
+  }
+
   private selectInput(
     options: readonly [string, string][],
     value: string,
@@ -4513,6 +4591,7 @@ export class SystemSettings {
       ],
       this.getLanguage?.() ?? "ru",
       (value) => {
+        this.i18n.setLanguage(value === "en" ? "en" : "ru");
         this.setLanguage?.(value === "en" ? "en" : "ru");
         this.open("language");
       },

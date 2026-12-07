@@ -82,6 +82,7 @@ import { SystemSettings } from "./system-settings";
 import { MinimalRing } from "./minimal-ring";
 import { ShortcutSheet } from "./shortcut-sheet";
 import { ShellApi, SHELL_API_BASE_URL } from "./shell-api";
+import { nmcliFields, parseWifiList, wifiIsConnected, wifiNeedsPassword } from "./network";
 import { releaseFor } from "./listener-registry";
 import { TaskManagerApp } from "./tasks-app";
 import { WidgetManager } from "./widgets";
@@ -214,6 +215,7 @@ type Status = {
   muted: boolean;
   brightness: number;
   wifi: boolean;
+  wifiRadio: boolean;
   network: string;
   battery?: number;
   charging: boolean;
@@ -462,11 +464,13 @@ export class InfinityShell {
   private oskTargetKey: string | undefined;
   private keymaps: KeymapsValue | undefined;
   private layoutCycleAt = 0;
+  private layoutPending = false;
   private status: Status = {
     volume: 50,
     muted: false,
     brightness: 60,
     wifi: false,
+    wifiRadio: false,
     network: "",
     battery: undefined,
     charging: false,
@@ -911,6 +915,7 @@ export class InfinityShell {
       },
       confirm: (options) => this.modal.confirm(options),
       prompt: (options) => this.modal.prompt(options),
+      notify: (message) => this.showNotice(message),
     });
 
     this.widgets = new WidgetManager({
@@ -1479,6 +1484,7 @@ export class InfinityShell {
     this.startClocks();
     this.startBackgroundWatch();
     this.startStatusPolling();
+    void this.refreshWifiRadio();
     this.startMediaPolling();
     this.startIdleWatch();
     void this.startKeymapWatch();
@@ -3848,7 +3854,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   private async cycleLayout(): Promise<void> {
     // The engine shortcut and the DOM fallback can both see Alt+Shift.
     const now = Date.now();
-    if (now - this.layoutCycleAt < 250) return;
+    if (this.layoutPending || now - this.layoutCycleAt < 250) return;
     this.layoutCycleAt = now;
     const keyboard = this.domicile.keyboard as unknown as {
       selectKeymap?: (choice: unknown) => Promise<unknown>;
@@ -3860,22 +3866,35 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     // Move the indicator at once.  Some engine builds switch the keyboard but
     // do not send another `keymaps` listing, which left the panel showing the
     // old language after a successful switch.
-    const current = this.keymaps;
-    if (current !== undefined && current.keymaps.length > 0) {
-      const index = current.keymaps.findIndex((item) => item.name === current.active);
-      const next = current.keymaps[(index + 1 + current.keymaps.length) % current.keymaps.length];
+    const previous = this.keymaps;
+    if (previous !== undefined && previous.keymaps.length > 0) {
+      const index = previous.keymaps.findIndex((item) => item.name === previous.active);
+      const next = previous.keymaps[(index + 1 + previous.keymaps.length) % previous.keymaps.length];
       if (next !== undefined) {
-        this.keymaps = { ...current, active: next.name };
+        this.keymaps = { ...previous, active: next.name };
         this.renderPanels();
       }
     }
+    this.layoutPending = true;
     try {
       const result = (await keyboard.selectKeymap(KeymapChoice.Next())) as {
         isOk?: () => boolean;
       };
-      if (result?.isOk?.() === false) this.showNotice(this.i18n.t("panel.layoutUnavailable"));
+      if (result?.isOk?.() === false) {
+        if (previous !== undefined) {
+          this.keymaps = previous;
+          this.renderPanels();
+        }
+        this.showNotice(this.i18n.t("panel.layoutUnavailable"));
+      }
     } catch {
+      if (previous !== undefined) {
+        this.keymaps = previous;
+        this.renderPanels();
+      }
       this.showNotice(this.i18n.t("panel.layoutUnavailable"));
+    } finally {
+      this.layoutPending = false;
     }
   }
 
@@ -4367,8 +4386,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return { wifi: false, name: "" };
     }
     const wifi = await this.runText(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
-    const active = wifi.split("\n").find((line) => line.startsWith("yes:"));
-    if (active !== undefined) return { wifi: true, name: active.slice(4) };
+    const active = wifi.split("\n").find((line) => line.startsWith("yes:") || line.startsWith("*:"));
+    if (active !== undefined) {
+      const fields = nmcliFields(active);
+      return { wifi: true, name: fields[1] ?? "" };
+    }
     return { wifi: false, name: "" };
   }
 
@@ -4910,10 +4932,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     const toggles: HTMLElement[] = [];
     if (this.controlVisible("wifi")) {
       toggles.push(
-        this.quickToggle("wifi", this.i18n.t("control.wifi"), this.status.wifi, () => {
-          void this.runText(["nmcli", "radio", "wifi", this.status.wifi ? "off" : "on"]).then(() =>
-            this.refreshStatus(),
-          );
+        this.quickToggle("wifi", this.i18n.t("control.wifi"), this.status.wifiRadio, () => {
+          void this.toggleWifiRadio();
         }),
       );
     }
@@ -10652,10 +10672,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     const quickButtons: HTMLElement[] = [];
     if (this.controlVisible("wifi")) {
       quickButtons.push(
-        this.quickToggle("wifi", this.i18n.t("control.wifi"), this.status.wifi, () => {
-          void this.runText(["nmcli", "radio", "wifi", this.status.wifi ? "off" : "on"]).then(() =>
-            this.refreshStatus(),
-          );
+        this.quickToggle("wifi", this.i18n.t("control.wifi"), this.status.wifiRadio, () => {
+          void this.toggleWifiRadio();
         }),
       );
     }
@@ -11665,6 +11683,28 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         ? this.i18n.t("status.wifi", { name: this.status.network })
         : `${this.i18n.t("status.ethernet")}: ${this.status.network}`;
     const root = h("div", { class: "network-content" });
+    const wifiList = h("div", { class: "network-wifi-list" });
+    const scan = h("button", {
+      class: "secondary-button network-scan",
+      text: this.i18n.t("network.scan"),
+      attrs: { type: "button" },
+      on: { click: () => void this.fillWifiNetworks(wifiList, true) },
+    });
+    const radioLabel = h("span", { text: this.i18n.t("control.wifi") });
+    const radioButton = h(
+      "button",
+      {
+        class: "wide-button",
+        on: { click: () => void this.toggleWifiRadio() },
+      },
+      icon("wifi", 17),
+      radioLabel,
+    );
+    void this.runText(["nmcli", "radio", "wifi"]).then((raw) => {
+      if (!radioButton.isConnected) return;
+      const on = raw.trim() === "enabled";
+      radioLabel.textContent = `${this.i18n.t("control.wifi")}: ${on ? this.i18n.t("control.on") : this.i18n.t("control.off")}`;
+    });
     root.append(
       h(
         "div",
@@ -11677,25 +11717,14 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           h("small", { text: wifi ? this.i18n.t("control.wifi") : this.i18n.t("status.ethernet") }),
         ),
       ),
-    );
-    root.append(
       h(
-        "button",
-        {
-          class: "wide-button",
-          on: {
-            click: () => {
-              void this.runText(["nmcli", "radio", "wifi", wifi ? "off" : "on"]).then(() =>
-                this.refreshStatus(),
-              );
-            },
-          },
-        },
-        icon("wifi", 17),
-        h("span", {
-          text: `${this.i18n.t("control.wifi")}: ${wifi ? this.i18n.t("control.on") : this.i18n.t("control.off")}`,
-        }),
+        "div",
+        { class: "network-wifi-head" },
+        h("b", { text: this.i18n.t("network.available") }),
+        scan,
       ),
+      wifiList,
+      radioButton,
       h(
         "button",
         {
@@ -11711,7 +11740,149 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         h("span", { text: this.i18n.t("panel.network") }),
       ),
     );
+    void this.fillWifiNetworks(wifiList, true);
     return root;
+  }
+
+  private async toggleWifiRadio(): Promise<void> {
+    const raw = (await this.runText(["nmcli", "radio", "wifi"])).trim();
+    const on = raw === "enabled";
+    if (!on) await this.runText(["rfkill", "unblock", "wifi"]);
+    await this.runText(["nmcli", "radio", "wifi", on ? "off" : "on"]);
+    this.status.wifiRadio = !on;
+    await this.refreshStatus();
+    this.renderPopoverIfOpen();
+  }
+
+  private async refreshWifiRadio(): Promise<void> {
+    const raw = (await this.runText(["nmcli", "radio", "wifi"])).trim();
+    if (raw === "enabled" || raw === "disabled") {
+      this.status.wifiRadio = raw === "enabled";
+    }
+  }
+
+  private async fillWifiNetworks(list: HTMLElement, rescan = false): Promise<void> {
+    const radio = (await this.runText(["nmcli", "radio", "wifi"])).trim();
+    if (radio !== "enabled") {
+      if (list.isConnected) {
+        list.replaceChildren(h("p", { class: "empty", text: this.i18n.t("network.wifiOff") }));
+      }
+      return;
+    }
+    if (list.isConnected) {
+      list.replaceChildren(h("p", { class: "empty", text: this.i18n.t("network.scanning") }));
+    }
+    const devices = await this.runText([
+      "nmcli",
+      "-t",
+      "-f",
+      "DEVICE,TYPE",
+      "device",
+      "status",
+    ]);
+    if (!/(^|\n)[^:\n]*:wifi(\n|$)/.test(devices)) {
+      if (list.isConnected) {
+        list.replaceChildren(h("p", { class: "empty", text: this.i18n.t("network.noAdapter") }));
+      }
+      return;
+    }
+    const argv = [
+      "nmcli",
+      "-t",
+      "-f",
+      "IN-USE,SSID,SIGNAL,SECURITY",
+      "device",
+      "wifi",
+      "list",
+    ];
+    if (rescan) argv.push("--rescan", "yes");
+    let raw = await this.runText(argv);
+    if (raw.trim() === "") {
+      raw = await this.runText([
+        "nmcli",
+        "-t",
+        "-f",
+        "IN-USE,SSID,SIGNAL,SECURITY",
+        "device",
+        "wifi",
+        "list",
+      ]);
+    }
+    if (!list.isConnected) return;
+    const networks = parseWifiList(raw, true);
+    if (networks.length === 0) {
+      list.replaceChildren(
+        h("p", { class: "empty", text: this.i18n.t("network.noNetworks") }),
+        h(
+          "button",
+          {
+            class: "secondary-button",
+            text: this.i18n.t("network.scan"),
+            attrs: { type: "button" },
+            on: { click: () => void this.fillWifiNetworks(list, true) },
+          },
+        ),
+      );
+      return;
+    }
+    list.replaceChildren(
+      ...networks.slice(0, 16).map((network) =>
+        h(
+          "button",
+          {
+            class: `network-wifi-row${network.active ? " active" : ""}`,
+            attrs: { type: "button" },
+            on: {
+              click: () => void this.connectWifiFromPanel(network.ssid, network.security),
+            },
+          },
+          icon(network.active ? "check" : wifiNeedsPassword(network.security) ? "lock" : "wifi", 16),
+          h("span", { class: "network-wifi-name", text: network.ssid }),
+          h("small", { text: `${network.signal}%` }),
+        ),
+      ),
+    );
+  }
+
+  private async connectWifiFromPanel(ssid: string, security: string): Promise<void> {
+    let password = "";
+    if (wifiNeedsPassword(security)) {
+      const answer = await this.modal.prompt({
+        title: this.i18n.t("network.passwordTitle"),
+        message: this.i18n.t("network.passwordMessage", { name: ssid }),
+        placeholder: this.i18n.t("network.password"),
+        password: true,
+        confirmText: this.i18n.t("network.connect"),
+        cancelText: this.i18n.t("common.cancel"),
+      });
+      if (answer === null) return;
+      password = answer;
+    }
+    const argv = ["nmcli", "device", "wifi", "connect", ssid];
+    if (password !== "") argv.push("password", password);
+    const result = await this.runText([
+      "sh",
+      "-c",
+      `${argv.map((part) => shellQuote(part)).join(" ")} 2>&1`,
+    ]);
+    let connected = false;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const raw = await this.runText(["nmcli", "-t", "-f", "ACTIVE,SSID", "device", "wifi"]);
+      if (wifiIsConnected(raw, ssid)) {
+        connected = true;
+        break;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+    }
+    if (connected) {
+      this.showNotice(this.i18n.t("network.connected", { name: ssid }));
+    } else if (/secrets|password|psk|802-11-wireless-security/i.test(result)) {
+      this.showNotice(this.i18n.t("network.wrongPassword"));
+    } else {
+      this.showNotice(this.i18n.t("network.connectFailed", { name: ssid }));
+    }
+    await this.refreshStatus();
+    this.renderPopoverIfOpen();
   }
 
   private clipboardContent(): HTMLElement {
