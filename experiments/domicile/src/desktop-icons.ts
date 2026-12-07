@@ -1,7 +1,14 @@
 import type { Settings } from "./core";
 import { h, icon, replace } from "./dom";
 import type { ModalOptions, PromptOptions } from "./modal";
+import { WallpaperFilePicker, urlForPath } from "./wallpaper-picker";
 import "./desktop-icons.css";
+
+type CustomIcon =
+  | { kind: "builtin"; icon: string }
+  | { kind: "image"; path: string };
+
+const CUSTOM_ICONS_KEY = "infinityos.domicile.desktop.icons.v1";
 
 /**
  * Windows-class desktop icon layer.
@@ -89,6 +96,32 @@ const SORT_VALUES = ["name", "size", "type", "date", "none"] as const;
 const ICON_SIZES = [40, 56, 72, 96] as const;
 
 const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".avif", ".ico"]);
+const BUILTIN_ICONS = new Set([
+  "folder",
+  "file",
+  "doc",
+  "star",
+  "spark",
+  "code",
+  "cloud",
+  "download",
+  "home",
+  "terminal",
+  "settings",
+  "grid",
+  "layers",
+  "monitor",
+  "globe",
+  "database",
+  "shield",
+  "lock",
+  "camera",
+  "play",
+  "clock",
+  "calendar",
+  "calculator",
+  "user",
+]);
 const AUDIO_VIDEO_EXT = new Set([
   ".mp3", ".ogg", ".flac", ".wav", ".m4a", ".opus", ".mp4", ".mkv", ".webm", ".mov", ".avi", ".ts",
 ]);
@@ -176,6 +209,8 @@ export class DesktopIcons {
   private desktopActive = false;
   private destroyed = false;
   private propertiesClose: (() => void) | null = null;
+  private readonly customIcons = new Map<string, CustomIcon>();
+  private iconFilePicker: WallpaperFilePicker | null = null;
 
   constructor(options: DesktopIconsOptions) {
     this.options = options;
@@ -189,6 +224,7 @@ export class DesktopIcons {
     this.dropHighlight = h("div", { class: "desktop-drop-highlight", attrs: { "aria-hidden": "true" } });
     this.layer.append(this.grid, this.dropHighlight);
     this.loadPositions();
+    this.loadCustomIcons();
     this.settingsSignature = this.signature();
 
     this.listen(this.surface, "pointerdown", (event) =>
@@ -596,7 +632,7 @@ export class DesktopIcons {
     const visual = h(
       "div",
       { class: "desktop-icon-visual" },
-      icon(entry.directory ? "folder" : "file", Math.round(tile.icon * 0.9)),
+      this.iconElement(entry, Math.round(tile.icon * 0.9)),
     );
     const label = h("span", { class: "desktop-icon-label", text: entry.name });
     element.append(visual, label);
@@ -1682,6 +1718,91 @@ export class DesktopIcons {
     await this.refresh();
   }
 
+  private loadCustomIcons(): void {
+    try {
+      const raw = window.localStorage.getItem(CUSTOM_ICONS_KEY);
+      if (raw === null) return;
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return;
+      for (const [path, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (path === "" || value === null || typeof value !== "object") continue;
+        const record = value as Record<string, unknown>;
+        if (record.kind === "builtin" && typeof record.icon === "string" && record.icon !== "") {
+          this.customIcons.set(path, { kind: "builtin", icon: record.icon });
+        } else if (record.kind === "image" && typeof record.path === "string" && record.path !== "") {
+          this.customIcons.set(path, { kind: "image", path: record.path });
+        }
+      }
+    } catch {
+      this.customIcons.clear();
+    }
+  }
+
+  private saveCustomIcons(): void {
+    try {
+      window.localStorage.setItem(
+        CUSTOM_ICONS_KEY,
+        JSON.stringify(Object.fromEntries(this.customIcons)),
+      );
+    } catch {
+      // A full/blocked storage only loses the custom icon on the next boot.
+    }
+  }
+
+  private iconElement(
+    entry: Pick<DesktopEntry, "path" | "directory">,
+    size: number,
+  ): HTMLElement {
+    const custom = this.customIcons.get(entry.path);
+    if (custom?.kind === "image") {
+      const image = h("img", {
+        class: "desktop-icon-image",
+        attrs: {
+          src: urlForPath(custom.path),
+          alt: "",
+          draggable: "false",
+        },
+      });
+      image.addEventListener(
+        "error",
+        () => image.replaceWith(icon(entry.directory ? "folder" : "file", size)),
+        { once: true },
+      );
+      return image;
+    }
+    if (custom?.kind === "builtin" && BUILTIN_ICONS.has(custom.icon)) {
+      return icon(custom.icon, size);
+    }
+    return icon(entry.directory ? "folder" : "file", size);
+  }
+
+  private setCustomIcon(
+    path: string,
+    iconValue: CustomIcon | undefined,
+  ): void {
+    if (iconValue === undefined) this.customIcons.delete(path);
+    else this.customIcons.set(path, iconValue);
+    this.saveCustomIcons();
+    const entry = this.entries.find((item) => item.path === path);
+    if (entry === undefined) return;
+    const element = this.iconElements.get(path);
+    const visual = element?.querySelector<HTMLElement>(".desktop-icon-visual");
+    if (visual !== null && visual !== undefined) {
+      replace(visual, this.iconElement(entry, Math.round(this.tileSize().icon * 0.9)));
+    }
+  }
+
+  private chooseIconImage(onPick: (path: string) => void): void {
+    if (this.iconFilePicker === null) {
+      this.iconFilePicker = new WallpaperFilePicker({
+        host: document.querySelector<HTMLElement>(".overlay-layer") ?? document.body,
+        lang: this.settings().language,
+        run: (argv) => this.options.run(argv),
+      });
+    }
+    this.iconFilePicker.open("image", onPick, "~/Pictures");
+  }
+
   /* ---------------------------------------------------------------- */
   /* Properties                                                       */
   /* ---------------------------------------------------------------- */
@@ -1749,11 +1870,114 @@ export class DesktopIcons {
         rows.push({ label, value: valueEl });
         return valueEl;
       };
+      const iconEntry = { path, directory };
+      const iconHost = h(
+        "button",
+        {
+          class: "desktop-props-icon",
+          attrs: {
+            type: "button",
+            title: this.text("Сменить значок", "Change icon"),
+          },
+        },
+        this.iconElement(iconEntry, 38),
+      );
+      const iconPicker = h("div", {
+        class: "desktop-icon-picker",
+        attrs: { hidden: "true" },
+      });
+      const refreshHero = (): void => {
+        replace(iconHost, this.iconElement(iconEntry, 38));
+      };
+      const fillIconPicker = (): void => {
+        iconPicker.replaceChildren();
+        iconPicker.append(
+          h(
+            "div",
+            { class: "desktop-icon-picker-head" },
+            h("strong", { text: this.text("Значок", "Icon") }),
+            h("span", {
+              text: this.text(
+                "Встроенный значок или изображение",
+                "Built-in icon or image",
+              ),
+            }),
+          ),
+        );
+        const choices = h("div", { class: "desktop-icon-picker-grid" });
+        const selected = this.customIcons.get(path);
+        for (const name of BUILTIN_ICONS) {
+          const active =
+            selected?.kind === "builtin" && selected.icon === name ? " active" : "";
+          choices.append(
+            h(
+              "button",
+              {
+                class: `desktop-icon-choice${active}`,
+                attrs: { type: "button", title: name },
+              },
+              icon(name, 24),
+            ),
+          );
+        }
+        choices.addEventListener("click", (event) => {
+          const button = (event.target as Element | null)?.closest<HTMLElement>(
+            ".desktop-icon-choice",
+          );
+          const name = button?.title;
+          if (name === undefined || name === "") return;
+          this.setCustomIcon(path, { kind: "builtin", icon: name });
+          refreshHero();
+          iconPicker.hidden = true;
+        });
+        iconPicker.append(choices);
+        iconPicker.append(
+          h(
+            "div",
+            { class: "desktop-icon-picker-actions" },
+            h(
+              "button",
+              {
+                class: "secondary-button",
+                attrs: { type: "button" },
+                on: {
+                  click: () =>
+                    this.chooseIconImage((picked) => {
+                      this.setCustomIcon(path, { kind: "image", path: picked });
+                      refreshHero();
+                      iconPicker.hidden = true;
+                    }),
+                },
+              },
+              h("span", { text: this.text("Выбрать изображение…", "Choose image…") }),
+            ),
+            h(
+              "button",
+              {
+                class: "secondary-button",
+                attrs: { type: "button" },
+                on: {
+                  click: () => {
+                    this.setCustomIcon(path, undefined);
+                    refreshHero();
+                    iconPicker.hidden = true;
+                  },
+                },
+              },
+              h("span", { text: this.text("Сбросить значок", "Reset icon") }),
+            ),
+          ),
+        );
+      };
+      iconHost.addEventListener("click", () => {
+        iconPicker.hidden = !iconPicker.hidden;
+        if (!iconPicker.hidden) fillIconPicker();
+      });
       body.append(
         h(
           "div",
           { class: "desktop-props-hero" },
-          h("span", { class: "desktop-props-icon" }, icon(directory ? "folder" : "file", 38)),
+          iconHost,
           h(
             "div",
             { class: "desktop-props-name" },
@@ -1761,6 +1985,7 @@ export class DesktopIcons {
             h("span", { text: directory ? this.text("Папка", "Folder") : this.text("Файл", "File") }),
           ),
         ),
+        iconPicker,
       );
       const grid = h("div", { class: "desktop-props-grid" });
       const add = (label: string, value: string): HTMLElement => {

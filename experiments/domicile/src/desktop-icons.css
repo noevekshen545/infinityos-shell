@@ -435,6 +435,116 @@
   height: 34px;
 }
 
+.desktop-props-icon {
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  position: relative;
+}
+
+.desktop-props-icon:hover {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.desktop-props-icon::after {
+  content: "✎";
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.desktop-props-icon .desktop-icon-image {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.desktop-icon-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.desktop-icon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+
+.desktop-icon-picker-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desktop-icon-picker-head strong {
+  font-size: 12px;
+}
+
+.desktop-icon-picker-head span {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.desktop-icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.desktop-icon-choice {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.desktop-icon-choice:hover {
+  border-color: var(--border);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.desktop-icon-choice.active {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: var(--accent-softer);
+  color: var(--accent);
+}
+
+.desktop-icon-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.desktop-icon-picker-actions .secondary-button {
+  min-height: 26px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+}
+
 .desktop-props-name {
   display: flex;
   flex-direction: column;
