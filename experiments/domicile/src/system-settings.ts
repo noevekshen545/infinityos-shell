@@ -39,6 +39,7 @@ type Tab =
   | "input"
   | "language"
   | "ai"
+  | "backends"
   | "updates"
   | "models"
   | "peripherals"
@@ -104,6 +105,7 @@ const TABS: readonly { id: Tab; icon: string }[] = [
   { id: "input", icon: "keyboard" },
   { id: "language", icon: "globe" },
   { id: "ai", icon: "info" },
+  { id: "backends", icon: "spark" },
   { id: "updates", icon: "download" },
   { id: "models", icon: "layers" },
   { id: "users", icon: "user" },
@@ -125,6 +127,26 @@ const SHARING_MODULES: readonly { id: string; ru: string; en: string }[] = [
 ];
 
 const shellQuote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
+
+// Optional backend payloads shipped on the ISO.  The one-click installer uses
+// them before falling back to the package manager, so Qdrant/Whisper work on
+// a live ISO too (the live root is a writable overlay).
+const BACKEND_DIR = "/usr/share/infinityos/backends";
+const QDRANT_PACKAGE = `${BACKEND_DIR}/qdrant-bin-1.20.0-1-x86_64.pkg.tar.zst`;
+const QDRANT_SHA = "37b09d4760f0d9e7f65d40ecc2b65767ca8728106032d620d03b3635ca5ba153";
+const WHISPER_PACKAGES = [
+  {
+    path: `${BACKEND_DIR}/ggml-0.29.0-2-x86_64.pkg.tar.zst`,
+    sha: "8ea6fc110848d65ebff7934a2b8a1f80a150cbee435367f55e04f2ef523d9318",
+  },
+  {
+    path: `${BACKEND_DIR}/whisper-cpp-1.9.5-2-x86_64.pkg.tar.zst`,
+    sha: "52f0fc761a913d89418eebee0784eaac73569207f31597ae910cab2489b069af",
+  },
+] as const;
+const PIPER_VOICE = "ru_RU-ruslan-medium";
+const PIPER_VOICE_ID = "piper-ru-ruslan-medium";
+const WHISPER_MODEL = "whisper-base";
 
 const formatBytes = (value: number): string => {
   const ru =
@@ -328,6 +350,7 @@ export class SystemSettings {
   private readonly confirm: Options["confirm"];
   private readonly notify: ((message: string) => void) | undefined;
   private updateResult = "";
+  private wifiScanAt = 0;
   private programItems: Record<string, unknown>[] = [];
   private programGroups: Record<string, unknown>[] = [];
   private programSelected = new Set<string>();
@@ -647,6 +670,9 @@ export class SystemSettings {
       case "ai":
         await this.loadAi(body);
         break;
+      case "backends":
+        await this.loadBackends(body);
+        break;
       case "updates":
         await this.loadUpdates(body);
         break;
@@ -684,9 +710,20 @@ export class SystemSettings {
     return h("pre", { class: "system-output", text: text.trim() === "" ? "—" : text.trim() });
   }
 
-  private async command(argv: string[]): Promise<string> {
+  private async command(argv: string[], seconds = 25): Promise<string> {
     // Empty stdout means no data, not a fake row named after the command.
-    return this.run(argv);
+    // NetworkManager/BlueZ reads get a real, killable `timeout`: a wedged
+    // daemon must not freeze the settings window.  Other commands (pkexec
+    // installs, GUI helpers) keep their normal lifetime.
+    const script =
+      argv[0] === "sh" && (argv[1] === "-c" || argv[1] === "-lc")
+        ? argv.slice(2).join(" ")
+        : argv.join(" ");
+    const timed =
+      ["nmcli", "bluetoothctl", "rfkill", "mmcli"].includes(argv[0] ?? "") ||
+      /(^|\s)(nmcli|bluetoothctl|rfkill|mmcli)(\s|$)/.test(script);
+    if (!timed) return this.run(argv);
+    return this.run(["timeout", String(seconds), ...argv]);
   }
 
   /** A missing adapter or a failed command must not break a settings tab. */
@@ -2057,34 +2094,45 @@ export class SystemSettings {
     );
   }
 
+  /**
+   * Read the Wi-Fi cache without forcing a scan on every open.  Repeated
+   * `--rescan yes` calls interrupt some adapters and drop the active link.
+   * The first open after 30 s, or an explicit Scan button, refreshes it.
+   */
+  private async readWifiList(force = false): Promise<string> {
+    const scan = force || Date.now() - this.wifiScanAt > 30_000;
+    if (scan) this.wifiScanAt = Date.now();
+    const raw = await this.command([
+      "nmcli",
+      "-t",
+      "-f",
+      "IN-USE,SSID,SIGNAL,SECURITY",
+      "dev",
+      "wifi",
+      "list",
+      "--rescan",
+      scan ? "yes" : "no",
+    ]);
+    if (raw.trim() === "" && !scan) return this.readWifiList(true);
+    return raw;
+  }
+
   private async loadNetwork(body: HTMLElement): Promise<void> {
     const [status, wifi, connections, active, firewall, connectivity, modems] = await Promise.all([
       this.command(["nmcli", "device", "status"]),
-      // --rescan yes: NetworkManager otherwise returns only its last cached
-      // scan, which is empty on a fresh live boot and looks like "no Wi-Fi".
-      this.command([
-        "nmcli",
-        "-t",
-        "-f",
-        "SSID,SIGNAL,SECURITY",
-        "dev",
-        "wifi",
-        "list",
-        "--rescan",
-        "yes",
-      ]),
-      this.run(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE,AUTOCONNECT", "connection", "show"]),
-      this.run(["nmcli", "-t", "-f", "NAME", "connection", "show", "--active"]),
-      this.run(["systemctl", "is-active", "nftables"]),
-      this.run(["nmcli", "networking", "connectivity", "check"]),
-      this.run(["mmcli", "-L"]),
+      this.readWifiList(),
+      this.command(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE,AUTOCONNECT", "connection", "show"]),
+      this.command(["nmcli", "-t", "-f", "NAME", "connection", "show", "--active"]),
+      this.command(["systemctl", "is-active", "nftables"]),
+      this.command(["nmcli", "networking", "connectivity", "check"]),
+      this.command(["mmcli", "-L"]),
     ]);
     const activeNames = new Set(active.split("\n").map((line) => line.trim()).filter((line) => line !== ""));
     const activeName = [...activeNames][0] ?? "";
     const ipv4Text =
       activeName === ""
         ? ""
-        : await this.run([
+        : await this.command([
             "nmcli",
             "-t",
             "-f",
@@ -2099,7 +2147,7 @@ export class SystemSettings {
       const key = fields[0] ?? "";
       if (key !== "") ipv4Values.set(key, fields.slice(1).join(":"));
     }
-    const networks = parseWifiList(wifi);
+    const networks = parseWifiList(wifi, true);
     const networkRows = networks
       .slice(0, 24)
       .map((network) =>
@@ -2107,9 +2155,14 @@ export class SystemSettings {
           "button",
           {
             class: "system-row clickable",
-            on: { click: () => void this.connectWifiPrompt(network.ssid, network.security) },
+            on: {
+              click: () => {
+                if (network.active) return;
+                void this.connectWifiPrompt(network.ssid, network.security);
+              },
+            },
           },
-          icon("wifi", 18),
+          icon(network.active ? "check" : "wifi", 18),
           h("b", { text: network.ssid }),
           h("span", {
             text: `${network.signal}% ${wifiNeedsPassword(network.security) ? network.security : this.t("network.open")}`,
@@ -2128,7 +2181,7 @@ export class SystemSettings {
           this.bi("Автоподключение", "Auto-connect"),
           autoconnect === "yes",
           (checked) => {
-            void this.run([
+            void this.command([
               "nmcli",
               "connection",
               "modify",
@@ -2160,7 +2213,7 @@ export class SystemSettings {
                     danger: true,
                   });
               if (!confirmed) return;
-              await this.run(["nmcli", "connection", "delete", name]);
+              await this.command(["nmcli", "connection", "delete", name]);
               await this.refreshCurrent();
             },
           },
@@ -2185,7 +2238,7 @@ export class SystemSettings {
             text: isActive ? this.t("disconnect") : this.t("connect"),
             on: {
               click: async () => {
-                await this.run(["nmcli", "connection", isActive ? "down" : "up", name]);
+                await this.command(["nmcli", "connection", isActive ? "down" : "up", name]);
                 await this.refreshCurrent();
               },
             },
@@ -2219,7 +2272,7 @@ export class SystemSettings {
           }
           if (dns.value.trim() !== "") argv.push("ipv4.dns", dns.value.trim());
           await this.run(argv);
-          await this.run(["nmcli", "connection", "up", activeName]);
+          await this.command(["nmcli", "connection", "up", activeName]);
           await this.refreshCurrent();
         },
       },
@@ -2280,7 +2333,7 @@ export class SystemSettings {
         click: async () => {
           const target = entSsid.value.trim();
           if (target === "") return;
-          await this.run(["nmcli", "connection", "delete", target]);
+          await this.command(["nmcli", "connection", "delete", target]);
           const argv = [
             "nmcli",
             "connection",
@@ -2308,7 +2361,7 @@ export class SystemSettings {
             argv.push("802-1x.domain-suffix-match", entDomain.value.trim());
           }
           let output = await this.run(argv);
-          output += await this.run(["nmcli", "connection", "up", target]);
+          output += await this.command(["nmcli", "connection", "up", target]);
           entResult.textContent = output.trim();
         },
       },
@@ -2421,13 +2474,14 @@ export class SystemSettings {
             text: isActive ? this.t("disconnect") : this.t("connect"),
             on: {
               click: async () => {
-                await this.run(["nmcli", "connection", isActive ? "down" : "up", row.name]);
+                await this.command(["nmcli", "connection", isActive ? "down" : "up", row.name]);
                 await this.refreshCurrent();
               },
             },
           }),
         );
       });
+    if (this.body !== body) return;
     replace(
       body,
       this.card(this.t("interfaces"), this.output(status)),
@@ -2463,6 +2517,17 @@ export class SystemSettings {
           { class: "system-actions" },
           this.action(this.t("wifiOn"), ["sh", "-c", "rfkill unblock wifi 2>/dev/null; nmcli radio wifi on"], () => void this.loadNetwork(body)),
           this.action(this.t("wifiOff"), ["nmcli", "radio", "wifi", "off"], () => void this.loadNetwork(body)),
+          h("button", {
+            class: "secondary-button",
+            attrs: { type: "button" },
+            text: this.bi("Сканировать", "Scan"),
+            on: {
+              click: () => {
+                this.wifiScanAt = 0;
+                void this.loadNetwork(body);
+              },
+            },
+          }),
         ),
         ...(networkRows.length === 0 ? [h("p", { class: "empty", text: this.t("noNetworks") })] : networkRows),
         h(
@@ -2604,13 +2669,15 @@ export class SystemSettings {
 
   private async waitForWifi(ssid: string): Promise<boolean> {
     for (let attempt = 0; attempt < 8; attempt += 1) {
-      const raw = await this.run([
+      const raw = await this.command([
         "nmcli",
         "-t",
         "-f",
         "ACTIVE,SSID",
         "device",
         "wifi",
+        "--rescan",
+        "no",
       ]);
       if (wifiIsConnected(raw, ssid)) return true;
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -2623,7 +2690,7 @@ export class SystemSettings {
     const argv = ["nmcli", "device", "wifi", "connect", ssid];
     if (password !== "") argv.push("password", password);
     argv.push("hidden", "yes");
-    const result = await this.run([
+    const result = await this.command([
       "sh",
       "-c",
       `${argv.map(shellQuote).join(" ")} 2>&1`,
@@ -2646,7 +2713,7 @@ export class SystemSettings {
     if (ssid.trim() === "") return;
     const argv = ["nmcli", "device", "wifi", "connect", ssid];
     if (password !== "") argv.push("password", password);
-    const result = await this.run([
+    const result = await this.command([
       "sh",
       "-c",
       `${argv.map(shellQuote).join(" ")} 2>&1`,
@@ -2674,6 +2741,8 @@ export class SystemSettings {
     ]);
     const powered = /Powered:\s+yes/i.test(show);
     const discovering = /Discovering:\s+yes/i.test(show);
+    const unavailable =
+      show.trim() === "" || /no default controller|no adapter|not available/i.test(show);
     const macs = (text: string): Set<string> =>
       new Set(
         text
@@ -2692,7 +2761,8 @@ export class SystemSettings {
       .map((line) => {
         const [mac = "", ...name] = line.replace(/^Device\s+/, "").split(" ");
         return { mac, name: name.join(" ") || mac };
-      });
+      })
+      .slice(0, 16);
     const infos = await Promise.all(
       devices.map((device) => this.safeCommand(["bluetoothctl", "info", device.mac])),
     );
@@ -2814,6 +2884,7 @@ export class SystemSettings {
         h("div", { class: "system-device-actions" }, ...actions),
       );
     });
+    if (this.body !== body) return;
     replace(
       body,
       this.card(
@@ -2848,11 +2919,22 @@ export class SystemSettings {
             ]
           : [
               h("p", { class: "empty", text: this.t("bluetoothOffDetail") }),
+              unavailable
+                ? h("p", {
+                    class: "settings-note",
+                    text: this.bi(
+                      "Адаптер Bluetooth не найден или заблокирован. Проверьте rfkill и подключение модуля.",
+                      "No Bluetooth adapter was found, or it is blocked. Check rfkill and the adapter.",
+                    ),
+                  })
+                : null,
               h(
                 "div",
                 { class: "system-actions" },
-                this.action(this.t("powerOn"), ["bluetoothctl", "power", "on"], () =>
-                  void this.loadBluetooth(body),
+                this.action(
+                  this.t("powerOn"),
+                  ["sh", "-c", "rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on"],
+                  () => void this.loadBluetooth(body),
                 ),
               ),
             ]),
@@ -7217,6 +7299,424 @@ export class SystemSettings {
     );
   }
 
+  /**
+   * One-click installers for the optional heavy backends.  Every download is
+   * verified (SHA256 for bundled packages, the backend's own checks for
+   * upstream releases), and every step is idempotent: pressing the button on
+   * an already configured system only refreshes the missing pieces.
+   */
+  private async loadBackends(body: HTMLElement): Promise<void> {
+    const api = this.shellApi();
+    const rowsOf = (value: unknown): Record<string, unknown>[] =>
+      Array.isArray(value) ? (value as unknown[]).map(asRecord) : [];
+    const delay = (ms: number): Promise<void> =>
+      new Promise((resolve) => window.setTimeout(resolve, ms));
+    // Backend installs legitimately take minutes; do not apply the 25 s status
+    // timeout from command() to them.
+    const runShell = (script: string): Promise<string> => this.run(["sh", "-c", script]);
+    const fileExists = async (path: string): Promise<boolean> =>
+      (await runShell(`test -f ${shellQuote(path)} && echo yes || echo no`)).trim() === "yes";
+    const binaryExists = async (name: string): Promise<boolean> =>
+      (await runShell(`command -v ${shellQuote(name)} >/dev/null 2>&1 && echo yes || echo no`)).trim() === "yes";
+    const verifyFile = async (path: string, sha: string): Promise<void> => {
+      const output = await runShell(`sha256sum ${shellQuote(path)} 2>/dev/null || true`);
+      const actual = (output.trim().split(/\s+/)[0] ?? "").toLowerCase();
+      if (actual !== sha.toLowerCase()) {
+        throw new Error(
+          this.bi(
+            `Контрольная сумма не совпала: ${path}`,
+            `Checksum mismatch: ${path}`,
+          ),
+        );
+      }
+    };
+    const runChecked = async (script: string, label: string): Promise<string> => {
+      const output = await runShell(`${script} 2>&1; rc=$?; printf '\\n__INFINITY_EXIT:%s' "$rc"`);
+      const match = /__INFINITY_EXIT:(\d+)/.exec(output);
+      if (match === null || match[1] !== "0") {
+        const detail = output.replace(/__INFINITY_EXIT:\d+\s*$/s, "").trim();
+        throw new Error(`${label}: ${detail || this.bi("команда завершилась с ошибкой", "command failed")}`);
+      }
+      return output.replace(/__INFINITY_EXIT:\d+\s*$/s, "").trim();
+    };
+    const installPackages = async (
+      files: readonly { path: string; sha: string }[],
+      log: (line: string) => void,
+    ): Promise<void> => {
+      for (const file of files) {
+        if (!(await fileExists(file.path))) {
+          throw new Error(
+            this.bi(
+              `В образе нет пакета ${file.path}. Пересоберите ISO или установите пакет вручную.`,
+              `The image does not contain ${file.path}. Rebuild the ISO or install the package manually.`,
+            ),
+          );
+        }
+        await verifyFile(file.path, file.sha);
+        log(this.bi(`SHA256 проверен: ${file.path.split("/").pop()}`, `SHA256 verified: ${file.path.split("/").pop()}`));
+      }
+      const paths = files.map((file) => shellQuote(file.path)).join(" ");
+      // Bundled packages are verified above.  Use a temporary pacman config
+      // with SigLevel=Never because they are local files, not a signed repo.
+      const script =
+        'tmp=$(mktemp /tmp/infinityos-pacman.XXXXXX.conf); ' +
+        'sed "s/^SigLevel.*/SigLevel = Never/" /etc/pacman.conf > "$tmp"; ' +
+        `pkexec pacman --config "$tmp" -U --noconfirm --needed ${paths}; ` +
+        'rc=$?; rm -f "$tmp"; exit $rc';
+      log(this.bi("Устанавливаю пакеты…", "Installing packages…"));
+      await runChecked(script, "pacman");
+    };
+
+    const [updatesResult, qdrantResult, modelsResult, speechResult] = await Promise.all([
+      api.get<Record<string, unknown>>("/api/updates/status"),
+      api.get<Record<string, unknown>>("/api/qdrant/status"),
+      api.get<Record<string, unknown>>("/api/models/status"),
+      api.get<Record<string, unknown>>("/api/speech/models"),
+    ]);
+    const updates = asRecord(updatesResult.value);
+    const components = asRecord(updates.components);
+    const hermes = asRecord(components.hermes);
+    const llama = asRecord(components.llama);
+    const qdrant = asRecord(qdrantResult.value);
+    const models = asRecord(modelsResult.value);
+    const speech = asRecord(speechResult.value);
+    const recommendations = rowsOf(models.recommendations);
+    const speechModels = rowsOf(speech.models);
+    const piperVoice = speechModels.find((entry) => asText(entry.voice_id) === PIPER_VOICE);
+    const whisperModel = speechModels.find((entry) => asText(entry.id) === WHISPER_MODEL);
+    const [qdrantPkg, hadQdrant, hadWhisper] = await Promise.all([
+      fileExists(QDRANT_PACKAGE),
+      binaryExists("qdrant"),
+      binaryExists("whisper-cli"),
+    ]);
+    const piperReady = asText(speech.piper_bin) !== "" && piperVoice?.installed === true;
+
+    const output = this.output("");
+    const buttons: HTMLButtonElement[] = [];
+    let busy = false;
+    const setBusy = (value: boolean): void => {
+      busy = value;
+      for (const button of buttons) button.disabled = value;
+    };
+    const logLine = (line: string): void => {
+      output.textContent = `${output.textContent ?? ""}${line}\n`;
+      output.scrollTop = output.scrollHeight;
+    };
+    const run = async (label: string, action: (log: (line: string) => void) => Promise<void>): Promise<void> => {
+      if (busy) return;
+      output.textContent = "";
+      setBusy(true);
+      logLine(`${label}…`);
+      try {
+        await action(logLine);
+        logLine(this.bi("Готово.", "Done."));
+      } catch (error) {
+        logLine(`${this.bi("Ошибка", "Error")}: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        setBusy(false);
+      }
+    };
+    const button = (label: string, primary: boolean, action: (log: (line: string) => void) => Promise<void>): HTMLElement => {
+      const node = h("button", {
+        class: primary ? "primary-button" : "secondary-button",
+        attrs: { type: "button" },
+        text: label,
+        on: { click: () => void run(label, action) },
+      }) as HTMLButtonElement;
+      buttons.push(node);
+      return node;
+    };
+
+    const waitSpeechModel = async (
+      id: string,
+      log: (line: string) => void,
+    ): Promise<void> => {
+      let sawProgress = false;
+      for (let attempt = 0; attempt < 900; attempt += 1) {
+        const response = await api.get<Record<string, unknown>>(
+          `/api/speech/models/progress?id=${encodeURIComponent(id)}`,
+        );
+        if (!response.ok) throw new Error(response.error);
+        const job = asRecord(asRecord(response.value).progress);
+        const state = asText(job.state);
+        if (state !== "") sawProgress = true;
+        if (state === "done") return;
+        if (state === "error") throw new Error(asText(job.error) || id);
+        if (state === "" && !sawProgress) return;
+        if (attempt % 15 === 0) {
+          const percent = asNumber(job.percent, 0);
+          log(`${id}: ${state || this.bi("загрузка", "downloading")}${percent > 0 ? ` ${Math.round(percent)}%` : ""}`);
+        }
+        await delay(1000);
+      }
+      throw new Error(this.bi(`Таймаут загрузки ${id}`, `Timed out downloading ${id}`));
+    };
+
+    const installHermes = async (log: (line: string) => void): Promise<void> => {
+      log(this.bi("Hermes: проверяю обновления (только backend, без GUI)…", "Hermes: checking updates (backend only, no GUI)…"));
+      const check = await api.post<Record<string, unknown>>(
+        "/api/updates/check",
+        { component: "hermes" },
+        { timeoutSeconds: 180 },
+      );
+      if (!check.ok) throw new Error(check.error);
+      const apply = await api.post<Record<string, unknown>>(
+        "/api/updates/apply",
+        { component: "hermes" },
+        { timeoutSeconds: 1900 },
+      );
+      if (!apply.ok) throw new Error(apply.error);
+      log(prettyValue(apply.value));
+      log(this.bi("Hermes backend готов; GUI не устанавливается.", "Hermes backend is ready; no GUI is installed."));
+    };
+
+    const installLlama = async (log: (line: string) => void): Promise<void> => {
+      log(this.bi("llama.cpp: проверяю upstream Vulkan-сборку…", "llama.cpp: checking the upstream Vulkan build…"));
+      const check = await api.post<Record<string, unknown>>(
+        "/api/updates/check",
+        { component: "llama" },
+        { timeoutSeconds: 180 },
+      );
+      if (!check.ok) throw new Error(check.error);
+      const apply = await api.post<Record<string, unknown>>(
+        "/api/updates/apply",
+        { component: "llama" },
+        { timeoutSeconds: 1900 },
+      );
+      if (!apply.ok) throw new Error(apply.error);
+      log(this.bi("Движок llama.cpp установлен.", "The llama.cpp engine is installed."));
+      const status = await api.get<Record<string, unknown>>("/api/models/status");
+      if (!status.ok) throw new Error(status.error);
+      const catalogue = rowsOf(asRecord(status.value).recommendations);
+      const entry =
+        catalogue.find((item) => asText(item.fit) === "fits" && item.installed !== true) ??
+        catalogue.find((item) => item.installed === true) ??
+        catalogue[0];
+      if (entry === undefined) throw new Error(this.bi("Каталог моделей пуст", "The model catalogue is empty"));
+      const id = asText(entry.id);
+      const title = asText(entry.title) || id;
+      log(this.bi(`Модель: ${title}`, `Model: ${title}`));
+      if (entry.installed !== true) {
+        const download = await api.post<Record<string, unknown>>("/api/models/download", { id });
+        if (!download.ok) throw new Error(download.error);
+        for (let attempt = 0; attempt < 2400; attempt += 1) {
+          const progress = await api.get<Record<string, unknown>>(
+            `/api/models/progress?id=${encodeURIComponent(id)}`,
+          );
+          if (!progress.ok) throw new Error(progress.error);
+          const job = asRecord(asRecord(progress.value).job);
+          const state = asText(job.state);
+          if (state === "done") break;
+          if (state === "error") throw new Error(asText(job.error) || id);
+          if (attempt % 30 === 0) {
+            log(`${title}: ${Math.round(asNumber(job.percent, 0))}%`);
+          }
+          await delay(1000);
+        }
+      }
+      const applied = await api.post<Record<string, unknown>>("/api/models/apply", { id });
+      if (!applied.ok) throw new Error(applied.error);
+      const path = asText(asRecord(applied.value).path) || asText(entry.target);
+      const started = await api.post<Record<string, unknown>>("/api/ai/start", { model: path });
+      if (!started.ok) {
+        log(`${this.bi("Модель выбрана, но llama-server не запустился", "Model selected, but llama-server did not start")}: ${started.error}`);
+      } else {
+        log(this.bi("llama-server запущен.", "llama-server is running."));
+      }
+    };
+
+    const installQdrant = async (log: (line: string) => void): Promise<void> => {
+      log(this.bi("Qdrant: устанавливаю пакет из образа…", "Qdrant: installing the bundled package…"));
+      await installPackages([{ path: QDRANT_PACKAGE, sha: QDRANT_SHA }], log);
+      await runShell("pkexec systemd-sysusers /usr/lib/sysusers.d/qdrant.conf 2>&1 || true");
+      await runChecked("pkexec systemctl enable --now qdrant.service", "Qdrant service");
+      let available = false;
+      for (let attempt = 0; attempt < 90; attempt += 1) {
+        const status = await api.get<Record<string, unknown>>("/api/qdrant/status");
+        if (status.ok && asRecord(status.value).available === true) {
+          available = true;
+          break;
+        }
+        await delay(1000);
+      }
+      if (!available) throw new Error(this.bi("Qdrant не поднялся за 90 секунд", "Qdrant did not start within 90 seconds"));
+      log(this.bi("Qdrant запущен. Скачиваю модель эмбеддингов…", "Qdrant is running. Downloading the embedding model…"));
+      const download = await api.post<Record<string, unknown>>("/api/qdrant/download-model", {});
+      if (!download.ok) throw new Error(download.error);
+      if (asRecord(download.value).already !== true) {
+        for (let attempt = 0; attempt < 1800; attempt += 1) {
+          const status = await api.get<Record<string, unknown>>("/api/qdrant/download-model/status");
+          if (!status.ok) throw new Error(status.error);
+          const job = asRecord(status.value);
+          if (job.running !== true) {
+            if (asText(job.error) !== "") throw new Error(asText(job.error));
+            break;
+          }
+          if (attempt % 20 === 0) {
+            log(`${this.bi("Эмбеддинги", "Embeddings")}: ${asText(job.stage) || "…"} ${Math.round(asNumber(job.progress, 0))}%`);
+          }
+          await delay(1000);
+        }
+      }
+      const config = await api.post<Record<string, unknown>>("/api/qdrant/config", {
+        url: "http://127.0.0.1:6333",
+        collection: "infinityos",
+        auto_index: true,
+        index_notes: true,
+        index_books: true,
+        index_zim: true,
+        index_settings: true,
+      });
+      if (!config.ok) throw new Error(config.error);
+      const refresh = await api.post<Record<string, unknown>>("/api/qdrant/refresh", {});
+      if (!refresh.ok) throw new Error(refresh.error);
+      log(this.bi("База знаний настроена; индексация запущена.", "Knowledge base configured; indexing started."));
+    };
+
+    const installPiper = async (log: (line: string) => void): Promise<void> => {
+      log(this.bi("Piper: скачиваю движок и русский голос…", "Piper: downloading the engine and Russian voice…"));
+      const result = await api.post<Record<string, unknown>>(
+        `/api/tts/install-piper?voice=${encodeURIComponent(PIPER_VOICE)}`,
+        {},
+      );
+      if (!result.ok) throw new Error(result.error);
+      const value = asRecord(result.value);
+      if (value.ok === false) throw new Error(asText(value.error) || "Piper");
+      await waitSpeechModel("piper-core", log);
+      await waitSpeechModel(PIPER_VOICE_ID, log);
+      const apply = await api.post<Record<string, unknown>>("/api/speech/models/apply", { id: PIPER_VOICE_ID });
+      if (!apply.ok) throw new Error(apply.error);
+      log(this.bi("Piper готов.", "Piper is ready."));
+    };
+
+    const installWhisper = async (log: (line: string) => void): Promise<void> => {
+      log(this.bi("Whisper: устанавливаю движок и модель…", "Whisper: installing the engine and model…"));
+      await installPackages(WHISPER_PACKAGES, log);
+      const download = await api.post<Record<string, unknown>>("/api/speech/models/download", { id: WHISPER_MODEL });
+      if (!download.ok) throw new Error(download.error);
+      await waitSpeechModel(WHISPER_MODEL, log);
+      const apply = await api.post<Record<string, unknown>>("/api/speech/models/apply", { id: WHISPER_MODEL });
+      if (!apply.ok) throw new Error(apply.error);
+      log(this.bi("Whisper готов.", "Whisper is ready."));
+    };
+
+    const installAll = async (log: (line: string) => void): Promise<void> => {
+      const confirmed = this.confirm === undefined
+        ? window.confirm(this.bi(
+            "Скачать Hermes, llama.cpp, Qdrant, Piper и Whisper? Это несколько гигабайт и может занять время.",
+            "Download Hermes, llama.cpp, Qdrant, Piper and Whisper? This is several gigabytes and can take a while.",
+          ))
+        : await this.confirm({
+            title: this.bi("Установить все бекенды", "Install all backends"),
+            message: this.bi(
+              "Будут установлены только backend-компоненты, без десктопных приложений. После установки база знаний будет проиндексирована.",
+              "Only backend components will be installed, without desktop apps. The knowledge base will be indexed afterwards.",
+            ),
+            confirmText: this.bi("Установить", "Install"),
+            cancelText: this.i18n.t("common.cancel"),
+          });
+      if (!confirmed) return;
+      const steps: [string, (log: (line: string) => void) => Promise<void>][] = [
+        ["Hermes", installHermes],
+        ["llama.cpp", installLlama],
+        ["Qdrant", installQdrant],
+        ["Piper", installPiper],
+        ["Whisper", installWhisper],
+      ];
+      let failed = 0;
+      for (const [name, step] of steps) {
+        try {
+          await step(log);
+        } catch (error) {
+          failed += 1;
+          log(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      log(this.bi(
+        failed === 0 ? "Все бекенды установлены." : `Завершено; ошибок: ${failed}.`,
+        failed === 0 ? "All backends installed." : `Finished with ${failed} error(s).`,
+      ));
+    };
+
+    const statusRow = (label: string, value: string, good = false): HTMLElement =>
+      this.row(
+        label,
+        h("b", { text: value, style: good ? { color: "var(--accent)" } : undefined }),
+      );
+    const card = (title: string, note: string, ...children: (Node | string | null)[]): HTMLElement =>
+      this.card(
+        title,
+        h("p", { class: "settings-note", text: note }),
+        h("div", { class: "system-rows" }, ...children),
+      );
+
+    replace(
+      body,
+      this.card(
+        this.bi("AI-бекенды в один клик", "One-click AI backends"),
+        h("p", {
+          class: "settings-note",
+          text: this.bi(
+            "Устанавливаются только backend-компоненты: Hermes без GUI, llama.cpp, Qdrant, Piper и Whisper. После установки база знаний индексирует заметки, книги, ZIM и настройки.",
+            "Only backend components are installed: Hermes without GUI, llama.cpp, Qdrant, Piper and Whisper. Afterwards the knowledge base indexes notes, books, ZIM and settings.",
+          ),
+        }),
+      ),
+      card(
+        "Hermes Agent (backend)",
+        this.bi("Только серверная часть Hermes, десктопное приложение не устанавливается.", "Hermes server side only; the desktop app is not installed."),
+        statusRow(this.bi("Версия", "Version"), asText(hermes.current) || this.bi("не установлен", "not installed"), asText(hermes.current) !== ""),
+        statusRow(this.bi("Состояние", "State"), hermes.running === true ? this.bi("запущен", "running") : this.bi("остановлен", "stopped"), hermes.running === true),
+        h("div", { class: "custom-inline-actions" }, button(this.bi("Установить / обновить Hermes", "Install / update Hermes"), true, installHermes)),
+      ),
+      card(
+        "llama.cpp + модель",
+        this.bi("Vulkan-сборка upstream, выбранная модель и запуск llama-server. Модель скачивается с SHA256.", "Upstream Vulkan build, a selected model and llama-server startup. The model is downloaded with SHA256 verification."),
+        statusRow(this.bi("Движок", "Engine"), asText(llama.current) || this.bi("не установлен", "not installed"), asText(llama.current) !== ""),
+        statusRow(this.bi("Сервер", "Server"), llama.running === true ? this.bi("запущен", "running") : this.bi("остановлен", "stopped"), llama.running === true),
+        statusRow(this.bi("Модель", "Model"), asText(models.selected) || this.bi("не выбрана", "not selected"), asText(models.selected) !== ""),
+        h("div", { class: "custom-inline-actions" }, button(this.bi("Установить llama.cpp + модель", "Install llama.cpp + model"), true, installLlama)),
+      ),
+      card(
+        "Qdrant + модель эмбеддингов",
+        this.bi("Пакет Qdrant уже в образе; установщик проверяет SHA256, поднимает qdrant.service, скачивает модель и индексирует знания.", "The Qdrant package is in the image; the installer verifies SHA256, starts qdrant.service, downloads the model and indexes knowledge."),
+        statusRow(this.bi("Пакет в образе", "Package in image"), qdrantPkg ? this.bi("есть", "present") : this.bi("нет", "missing"), qdrantPkg),
+        statusRow(this.bi("Qdrant", "Qdrant"), qdrant.available === true ? this.bi("доступен", "available") : hadQdrant ? this.bi("установлен, не запущен", "installed, not running") : this.bi("не установлен", "not installed"), qdrant.available === true),
+        h("div", { class: "custom-inline-actions" }, button(this.bi("Установить Qdrant + модель", "Install Qdrant + model"), true, installQdrant)),
+      ),
+      card(
+        "Piper + Whisper",
+        this.bi("Piper — нейронный TTS с русским голосом; Whisper — локальное распознавание речи. Оба работают без облака.", "Piper is neural TTS with a Russian voice; Whisper is local speech recognition. Both work without the cloud."),
+        statusRow("Piper", piperReady ? this.bi("готов", "ready") : this.bi("не установлен", "not installed"), piperReady),
+        statusRow("Whisper", hadWhisper || whisperModel?.installed === true ? this.bi("готов", "ready") : this.bi("не установлен", "not installed"), hadWhisper || whisperModel?.installed === true),
+        h("div", { class: "custom-inline-actions" },
+          button(this.bi("Установить Piper + русский голос", "Install Piper + Russian voice"), false, installPiper),
+          button(this.bi("Установить Whisper + модель", "Install Whisper + model"), false, installWhisper),
+        ),
+      ),
+      this.card(
+        this.bi("Всё сразу", "Install everything"),
+        h("p", {
+          class: "settings-note",
+          text: this.bi(
+            "Последовательно установит Hermes, llama.cpp, Qdrant, Piper и Whisper. Если один компонент не установится, остальные продолжат работу, а ошибка останется в журнале.",
+            "Installs Hermes, llama.cpp, Qdrant, Piper and Whisper sequentially. If one component fails, the rest continue and the error stays in the log.",
+          ),
+        }),
+        h("div", { class: "custom-inline-actions" },
+          button(this.bi("Установить все бекенды", "Install all backends"), true, installAll),
+          h("button", {
+            class: "secondary-button",
+            attrs: { type: "button" },
+            text: this.bi("Обновить статус", "Refresh status"),
+            on: { click: () => void this.refreshCurrent() },
+          }),
+        ),
+        output,
+      ),
+    );
+  }
+
   private async loadPeripherals(body: HTMLElement): Promise<void> {
     const [usb, pci, cameras, scanners, gamepads, ups] = await Promise.all([
       this.command(["lsusb"]),
@@ -7269,7 +7769,7 @@ export class SystemSettings {
       text: label,
       on: {
         click: () => {
-          void this.run(argv)
+          void this.command(argv)
             .then((text) => {
               if (this.body !== null && text.trim() !== "") {
                 this.body.prepend(this.card(this.t("result"), this.output(text)));

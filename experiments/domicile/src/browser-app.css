@@ -164,8 +164,13 @@
 
 .browser-sidebar-content {
   flex: 1;
-  min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  min-height: 140px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* A native vertical grip lets the user make the tab block taller without a
+     separate settings page. */
+  resize: vertical;
   padding: 10px 8px;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--text, #e9edf8) 14%, transparent) transparent;
@@ -196,16 +201,20 @@
 
 .browser-tab-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
+  min-width: 0;
 }
 
 .browser-tab {
   position: relative;
-  min-height: 40px;
+  min-width: 0;
+  width: 100%;
+  min-height: 46px;
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 6px 7px;
+  padding: 7px 8px;
   border-radius: 10px;
   border: 1px solid transparent;
   color: var(--text-dim, #aab4c8);
@@ -253,12 +262,14 @@
 .browser-tab-copy {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 
 .browser-tab-copy b {
+  max-width: 100%;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -267,6 +278,7 @@
 }
 
 .browser-tab-copy small {
+  max-width: 100%;
   font-size: 9px;
   color: var(--text-faint, #7b879e);
   white-space: nowrap;

@@ -527,6 +527,7 @@ export class InfinityShell {
   private osdEl: HTMLElement | null = null;
   private osdTimer: number | undefined;
   private refreshTimer: number | undefined;
+  private wifiFillToken = 0;
   private clockTimer: number | undefined;
   /** Wake callbacks for polling loops; each checks whether the shell is active. */
   private readonly pollingResumers: (() => void)[] = [];
@@ -896,11 +897,10 @@ export class InfinityShell {
       // Settings changes the connection outside the shell's own Wi-Fi panel.
       // Wake the status poller immediately instead of waiting for the 15 s
       // tick, so the panel never shows "offline" after a successful connect.
+      const joined = argv.join(" ");
       if (
-        argv[0] === "nmcli" &&
-        argv.some((part) =>
-          ["connect", "disconnect", "down", "up", "on", "off", "delete", "modify"].includes(part),
-        )
+        /(^|\s)nmcli(\s|$)/.test(joined) &&
+        /(^|\s)(connect|disconnect|down|up|on|off|delete|modify|reload)(\s|$)/.test(joined)
       ) {
         window.dispatchEvent(new Event("infinityos-network-changed"));
       }
@@ -2311,13 +2311,20 @@ html.theme-wipe-running::view-transition-new(root) {
         return true;
       }
       case "toggleWifi":
-        void this.runText(["nmcli", "radio", "wifi", this.status.wifi ? "off" : "on"])
-          .then(() => this.refreshStatus())
+        void this.runText(["nmcli", "radio", "wifi", this.status.wifi ? "off" : "on"], 8)
+          .then(() => this.refreshStatus(true))
           .catch(() => this.showNotice("Wi-Fi"));
         return true;
       case "toggleBluetooth":
-        void this.runText(["bluetoothctl", "power", this.status.bluetooth ? "off" : "on"])
-          .then(() => this.refreshStatus())
+        void this.runText(
+          [
+            "sh",
+            "-c",
+            `rfkill unblock bluetooth 2>/dev/null; bluetoothctl power ${this.status.bluetooth ? "off" : "on"}`,
+          ],
+          10,
+        )
+          .then(() => this.refreshStatus(true))
           .catch(() => this.showNotice("Bluetooth"));
         return true;
       case "toggleDnd": {
@@ -3658,7 +3665,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       if (!document.hidden) this.handleNotifications();
     };
     const networkChanged = (): void => {
-      void this.refreshStatus();
+      void this.refreshStatus(true);
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", wake);
@@ -4199,8 +4206,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         await this.refreshStatus();
       } finally {
         inFlight = false;
+        schedule();
       }
-      schedule();
     };
     const resume = (): void => {
       if (this.shellInactive()) {
@@ -4220,7 +4227,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     resume();
   }
 
-  private async refreshStatus(): Promise<void> {
+  private async refreshStatus(forceNetwork = false): Promise<void> {
     const panel = await this.readMonitorPanel();
     if (
       panel !== undefined &&
@@ -4234,26 +4241,34 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         this.status.volume = clamp(Math.round(panel.audio.volume ?? 0), 0, 100);
         this.status.muted = panel.audio.muted === true;
       }
-      let ssid = (panel.network_ssid ?? "").trim();
-      const connection = (panel.network_name ?? "").trim();
-      if (ssid === "" && connection !== "") {
-        // The monitor can report a connection profile while its SSID probe
-        // fails (nmcli marks the active row as "yes" or "*" depending on the
-        // version).  Ask NetworkManager directly so Wi-Fi shows the network
-        // name instead of the profile or "offline".
+      let ssid = forceNetwork ? "" : (panel.network_ssid ?? "").trim();
+      const connection = forceNetwork ? "" : (panel.network_name ?? "").trim();
+      if (forceNetwork) {
+        // Opening the Wi-Fi panel or receiving a NetworkManager event must not
+        // trust the daemon's cached SSID; ask NetworkManager once directly.
         const direct = await this.readNetwork();
-        if (direct.wifi && direct.name !== "") ssid = direct.name;
-      }
-      this.status.wifi = ssid !== "";
-      this.status.network = ssid !== "" ? ssid : connection;
-      if (this.status.network === "") {
-        // An older monitor, or nmcli failing in its environment, leaves both
-        // fields empty.  Ask NetworkManager directly before showing offline:
-        // a Hyper-V VM has a wired connection with no SSID.
-        const fallback = await this.readNetwork();
-        if (fallback.name !== "") {
-          this.status.wifi = fallback.wifi;
-          this.status.network = fallback.name;
+        this.status.wifi = direct.wifi;
+        this.status.network = direct.name;
+      } else {
+        if (ssid === "" && connection !== "") {
+          // The monitor can report a connection profile while its SSID probe
+          // fails (nmcli marks the active row as "yes" or "*" depending on the
+          // version).  Ask NetworkManager directly so Wi-Fi shows the network
+          // name instead of the profile or "offline".
+          const direct = await this.readNetwork();
+          if (direct.wifi && direct.name !== "") ssid = direct.name;
+        }
+        this.status.wifi = ssid !== "";
+        this.status.network = ssid !== "" ? ssid : connection;
+        if (this.status.network === "") {
+          // An older monitor, or nmcli failing in its environment, leaves both
+          // fields empty.  Ask NetworkManager directly before showing offline:
+          // a Hyper-V VM has a wired connection with no SSID.
+          const fallback = await this.readNetwork();
+          if (fallback.name !== "") {
+            this.status.wifi = fallback.wifi;
+            this.status.network = fallback.name;
+          }
         }
       }
       if (panel.battery?.present === true) {
@@ -4273,12 +4288,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
 
     const [volume, mute, wifi, battery, bluetooth, brightness] = await Promise.all([
-      this.runText(["pactl", "get-sink-volume", "@DEFAULT_SINK@"]),
-      this.runText(["pactl", "get-sink-mute", "@DEFAULT_SINK@"]),
+      this.runText(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], 5),
+      this.runText(["pactl", "get-sink-mute", "@DEFAULT_SINK@"], 5),
       this.readNetwork(),
       this.readBattery(),
-      this.runText(["bluetoothctl", "show"]),
-      this.runText(["brightnessctl", "-m"]),
+      this.runText(["bluetoothctl", "show"], 6),
+      this.runText(["brightnessctl", "-m"], 5),
     ]);
 
     const volumeMatch = /(\d+)%/.exec(volume);
@@ -4330,16 +4345,20 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.updateStatusUi();
     }
     if (
-      (this.popover === "control" || this.popover === "volume" || this.popover === "network") &&
+      (this.popover === "control" || this.popover === "volume") &&
       !this.popoverHasFocus()
     ) {
       this.renderPopover();
     }
   }
 
-  private async runText(argv: string[]): Promise<string> {
+  private async runText(argv: string[], timeoutSeconds?: number): Promise<string> {
     try {
-      const result = await this.domicile.processes.run(argv);
+      const command =
+        timeoutSeconds === undefined
+          ? argv
+          : ["timeout", String(Math.max(1, Math.round(timeoutSeconds))), ...argv];
+      const result = await this.domicile.processes.run(command);
       const ran = resultOr<{ stdout?: string }>(result, {});
       return typeof ran.stdout === "string" ? ran.stdout : "";
     } catch {
@@ -4399,7 +4418,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     // Wi-Fi first: the panel must show the SSID the user picked, not the
     // NetworkManager profile name (they differ when a profile was renamed).
     // nmcli versions mark the active row with either "yes" or "*".
-    const wifi = await this.runText(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
+    const wifi = await this.runText(
+      ["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi", "--rescan", "no"],
+      6,
+    );
     for (const line of wifi.split("\n")) {
       const fields = nmcliFields(line);
       const active = (fields[0] ?? "").trim();
@@ -4408,19 +4430,18 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         return { wifi: true, name: ssid };
       }
     }
-    const output = await this.runText([
-      "nmcli",
-      "-t",
-      "-f",
-      "DEVICE,TYPE,STATE,CONNECTION",
-      "device",
-      "status",
-    ]);
+    const output = await this.runText(
+      ["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"],
+      6,
+    );
     if (output !== "") {
       for (const line of output.split("\n")) {
-        const [device = "", type = "", state = "", ...nameParts] = line.split(":");
+        const fields = nmcliFields(line);
+        const device = fields[0] ?? "";
+        const type = fields[1] ?? "";
+        const state = fields[2] ?? "";
         if (!state.startsWith("connected")) continue;
-        const name = (nameParts.join(":") || device).replace(/\\:/g, ":");
+        const name = fields.slice(3).join(":") || device;
         return { wifi: type === "wifi", name };
       }
       return { wifi: false, name: "" };
@@ -8481,6 +8502,27 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         battery.dataset.kind = this.status.charging ? "charging" : "battery";
       }
     }
+    // Keep the open network popover header live without rebuilding its list
+    // (a rebuild used to trigger another Wi-Fi scan).
+    const networkState =
+      (this.popover === "network"
+        ? this.popoverLayer.querySelector<HTMLElement>(".network-state")
+        : null) ?? this.panelLayer.querySelector<HTMLElement>(".network-state");
+    if (networkState !== null) {
+      const online = this.status.network !== "";
+      const titleNode = networkState.querySelector<HTMLElement>("b");
+      if (titleNode !== null) {
+        titleNode.textContent = !online
+          ? this.i18n.t("status.offline")
+          : this.status.wifi
+            ? this.i18n.t("status.wifi", { name: this.status.network })
+            : `${this.i18n.t("status.ethernet")}: ${this.status.network}`;
+      }
+      const iconSlot = networkState.querySelector<HTMLElement>(".network-icon");
+      if (iconSlot !== null) {
+        iconSlot.replaceChildren(icon(!online ? "wifiOff" : this.status.wifi ? "wifi" : "ethernet", 28));
+      }
+    }
     this.updateBellUi();
     if (refreshNotch) this.refreshNotchBody();
   }
@@ -10027,6 +10069,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.popover = kind;
     this.popoverHoverOpened = fromHover;
     if (kind === "battery") void this.refreshBatteryTop(true);
+    if (kind === "network") void this.refreshStatus(true);
     this.renderPopover();
     this.updatePanelActiveStates();
   }
@@ -10706,9 +10749,14 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     if (this.controlVisible("bluetooth")) {
       quickButtons.push(
         this.quickToggle("bluetooth", this.i18n.t("control.bluetooth"), this.status.bluetooth, () => {
-          void this.runText(["bluetoothctl", "power", this.status.bluetooth ? "off" : "on"]).then(() =>
-            this.refreshStatus(),
-          );
+          void this.runText(
+            [
+              "sh",
+              "-c",
+              `rfkill unblock bluetooth 2>/dev/null; bluetoothctl power ${this.status.bluetooth ? "off" : "on"}`,
+            ],
+            10,
+          ).then(() => this.refreshStatus(true));
         }),
       );
     }
@@ -11726,7 +11774,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       icon("wifi", 17),
       radioLabel,
     );
-    void this.runText(["nmcli", "radio", "wifi"]).then((raw) => {
+    void this.runText(["nmcli", "radio", "wifi"], 5).then((raw) => {
       if (!radioButton.isConnected) return;
       const on = raw.trim() === "enabled";
       radioLabel.textContent = `${this.i18n.t("control.wifi")}: ${on ? this.i18n.t("control.on") : this.i18n.t("control.off")}`;
@@ -11766,29 +11814,37 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         h("span", { text: this.i18n.t("panel.network") }),
       ),
     );
-    void this.fillWifiNetworks(wifiList, true);
+    void this.fillWifiNetworks(wifiList, false);
     return root;
   }
 
   private async toggleWifiRadio(): Promise<void> {
-    const raw = (await this.runText(["nmcli", "radio", "wifi"])).trim();
+    const raw = (await this.runText(["nmcli", "radio", "wifi"], 5)).trim();
     const on = raw === "enabled";
-    if (!on) await this.runText(["rfkill", "unblock", "wifi"]);
-    await this.runText(["nmcli", "radio", "wifi", on ? "off" : "on"]);
+    if (!on) await this.runText(["rfkill", "unblock", "wifi"], 5);
+    await this.runText(["nmcli", "radio", "wifi", on ? "off" : "on"], 8);
     this.status.wifiRadio = !on;
+    if (on) {
+      // Radio off: the old SSID must disappear immediately.
+      this.status.wifi = false;
+      this.status.network = "";
+      this.applyStatusUi();
+    }
     await this.refreshStatus();
     this.renderPopoverIfOpen();
   }
 
   private async refreshWifiRadio(): Promise<void> {
-    const raw = (await this.runText(["nmcli", "radio", "wifi"])).trim();
+    const raw = (await this.runText(["nmcli", "radio", "wifi"], 5)).trim();
     if (raw === "enabled" || raw === "disabled") {
       this.status.wifiRadio = raw === "enabled";
     }
   }
 
   private async fillWifiNetworks(list: HTMLElement, rescan = false): Promise<void> {
-    const radio = (await this.runText(["nmcli", "radio", "wifi"])).trim();
+    const token = ++this.wifiFillToken;
+    const radio = (await this.runText(["nmcli", "radio", "wifi"], 5)).trim();
+    if (token !== this.wifiFillToken) return;
     if (radio !== "enabled") {
       if (list.isConnected) {
         list.replaceChildren(h("p", { class: "empty", text: this.i18n.t("network.wifiOff") }));
@@ -11798,14 +11854,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     if (list.isConnected) {
       list.replaceChildren(h("p", { class: "empty", text: this.i18n.t("network.scanning") }));
     }
-    const devices = await this.runText([
-      "nmcli",
-      "-t",
-      "-f",
-      "DEVICE,TYPE",
-      "device",
-      "status",
-    ]);
+    const devices = await this.runText(
+      ["nmcli", "-t", "-f", "DEVICE,TYPE", "device", "status"],
+      6,
+    );
+    if (token !== this.wifiFillToken) return;
     if (!/(^|\n)[^:\n]*:wifi(\n|$)/.test(devices)) {
       if (list.isConnected) {
         list.replaceChildren(h("p", { class: "empty", text: this.i18n.t("network.noAdapter") }));
@@ -11820,22 +11873,33 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       "device",
       "wifi",
       "list",
+      // Opening the panel must not start a scan: repeated scans interrupt
+      // some adapters and drop the active connection.  Only the explicit
+      // "Scan" button (rescan = true) asks NetworkManager for a fresh scan.
+      "--rescan",
+      rescan ? "yes" : "no",
     ];
-    if (rescan) argv.push("--rescan", "yes");
-    let raw = await this.runText(argv);
-    if (raw.trim() === "") {
-      raw = await this.runText([
-        "nmcli",
-        "-t",
-        "-f",
-        "IN-USE,SSID,SIGNAL,SECURITY",
-        "device",
-        "wifi",
-        "list",
-      ]);
-    }
-    if (!list.isConnected) return;
+    const raw = await this.runText(argv, rescan ? 20 : 8);
+    if (!list.isConnected || token !== this.wifiFillToken) return;
     const networks = parseWifiList(raw, true);
+    // The active AP can be absent from an old scan cache; keep it visible and
+    // marked as connected instead of showing an empty list.
+    const activeRaw = await this.runText(
+      ["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi", "--rescan", "no"],
+      6,
+    );
+    if (token !== this.wifiFillToken) return;
+    let activeSsid = "";
+    for (const line of activeRaw.split("\n")) {
+      const fields = nmcliFields(line);
+      if ((fields[0] === "yes" || fields[0] === "*") && (fields[1] ?? "") !== "") {
+        activeSsid = fields[1] ?? "";
+        break;
+      }
+    }
+    if (activeSsid !== "" && !networks.some((network) => network.ssid === activeSsid)) {
+      networks.unshift({ ssid: activeSsid, signal: 100, security: "", active: true });
+    }
     if (networks.length === 0) {
       list.replaceChildren(
         h("p", { class: "empty", text: this.i18n.t("network.noNetworks") }),
@@ -11859,7 +11923,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
             class: `network-wifi-row${network.active ? " active" : ""}`,
             attrs: { type: "button" },
             on: {
-              click: () => void this.connectWifiFromPanel(network.ssid, network.security),
+              click: () => {
+                if (network.active) {
+                  this.closePopover();
+                  return;
+                }
+                void this.connectWifiFromPanel(network.ssid, network.security);
+              },
             },
           },
           icon(network.active ? "check" : wifiNeedsPassword(network.security) ? "lock" : "wifi", 16),
@@ -11890,10 +11960,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       "sh",
       "-c",
       `${argv.map((part) => shellQuote(part)).join(" ")} 2>&1`,
-    ]);
+    ], 30);
     let connected = false;
     for (let attempt = 0; attempt < 8; attempt += 1) {
-      const raw = await this.runText(["nmcli", "-t", "-f", "ACTIVE,SSID", "device", "wifi"]);
+      const raw = await this.runText(
+        ["nmcli", "-t", "-f", "ACTIVE,SSID", "device", "wifi", "--rescan", "no"],
+        5,
+      );
       if (wifiIsConnected(raw, ssid)) {
         connected = true;
         break;
@@ -11901,6 +11974,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       await new Promise((resolve) => window.setTimeout(resolve, 250));
     }
     if (connected) {
+      // The monitor panel can lag by a poll interval; update the header and
+      // panel immediately so the successful connection is never shown as
+      // offline after the password dialog closes.
+      this.status.wifi = true;
+      this.status.network = ssid;
+      this.applyStatusUi();
       this.showNotice(this.i18n.t("network.connected", { name: ssid }));
     } else if (/secrets|password|psk|802-11-wireless-security/i.test(result)) {
       this.showNotice(this.i18n.t("network.wrongPassword"));
