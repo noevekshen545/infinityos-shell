@@ -337,10 +337,11 @@
   position: absolute;
   right: 18px;
   bottom: 16px;
-  left: 270px;
+  left: auto;
+  width: min(460px, calc(100% - 36px));
   z-index: 8;
   display: none;
-  padding: 10px 12px;
+  padding: 14px 16px;
   border: 1px solid rgba(103, 215, 232, .25);
   border-radius: 12px;
   background: rgba(8, 13, 22, .94);
@@ -349,6 +350,77 @@
 }
 
 .store-app .store-job.active { display: block; }
+
+.store-app .store-job-progress {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.store-app .store-job-bar {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(145, 170, 210, .14);
+}
+
+.store-app .store-job-bar span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--cyan), var(--violet));
+  transition: width .25s linear;
+}
+
+.store-app .store-job-bar.indeterminate span {
+  width: 38% !important;
+  animation: store-job-slide 1.15s ease-in-out infinite;
+}
+
+@keyframes store-job-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(300%); }
+}
+
+.store-app .store-job-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  color: var(--dim);
+  font-size: 10px;
+}
+
+.store-app .store-job-phase {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.store-app .store-job-percent {
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.store-app .store-job-speed {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+
+.store-app .store-job-eta {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.store-app .store-job.running {
+  border-color: rgba(103, 215, 232, .45);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, .5), 0 0 0 1px rgba(103, 215, 232, .12);
+}
 
 .store-app .store-job-head {
   display: flex;
@@ -431,7 +503,7 @@
   .store-app .installed-grid { grid-template-columns: minmax(0, 1fr); }
   .store-app .repo-form { grid-template-columns: minmax(0, 1fr); }
   .store-app .store-status-wrap { padding: 8px 20px 0; }
-  .store-app .store-job { left: 18px; }
+  .store-app .store-job { left: auto; width: min(460px, calc(100% - 36px)); }
 }
 
 @media (max-width: 840px) {

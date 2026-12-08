@@ -148,6 +148,13 @@ export class StoreApp {
   private readonly searchButton: HTMLButtonElement;
   private readonly statusLine: HTMLElement;
   private readonly jobOutput: HTMLElement;
+  private readonly jobProgress: HTMLElement;
+  private readonly jobBar: HTMLElement;
+  private readonly jobBarFill: HTMLElement;
+  private readonly jobPercent: HTMLElement;
+  private readonly jobSpeed: HTMLElement;
+  private readonly jobEta: HTMLElement;
+  private readonly jobPhase: HTMLElement;
   private readonly updateBadge: HTMLElement;
   private tab: Tab = "catalog";
   private source: SearchSource = "catalog";
@@ -185,6 +192,18 @@ export class StoreApp {
     }, icon("search", 15), h("span", { text: options.lang === "ru" ? "Найти" : "Search" })) as HTMLButtonElement;
     this.statusLine = h("p", { class: "store-status", attrs: { role: "status", "aria-live": "polite" } });
     this.jobOutput = h("pre", { class: "store-job-output" });
+    this.jobBarFill = h("span");
+    this.jobBar = h("div", { class: "store-job-bar" }, this.jobBarFill);
+    this.jobPercent = h("b", { class: "store-job-percent", text: "0%" });
+    this.jobSpeed = h("span", { class: "store-job-speed" });
+    this.jobEta = h("span", { class: "store-job-eta" });
+    this.jobPhase = h("span", { class: "store-job-phase", text: this.l("Подготовка…", "Preparing…") });
+    this.jobProgress = h(
+      "div",
+      { class: "store-job-progress" },
+      this.jobBar,
+      h("div", { class: "store-job-meta" }, this.jobPhase, this.jobPercent, this.jobSpeed, this.jobEta),
+    );
     this.updateBadge = h("span", { class: "nav-badge", text: "0" });
     this.build();
   }
@@ -290,6 +309,7 @@ export class StoreApp {
           h("b", { text: this.l("Операция", "Job") }),
           h("span", { text: this.l("установка и обновления", "install and updates") }),
           h("button", { class: "text-btn", attrs: { type: "button" }, on: { click: () => this.root.querySelector(".store-job")?.classList.remove("active") } }, icon("close", 13))),
+        this.jobProgress,
         this.jobOutput),
     );
 
@@ -1348,6 +1368,7 @@ export class StoreApp {
     }
     this.jobId = id;
     this.jobOutput.textContent = asText(job.log) || this.l("Операция запущена…", "Job started…");
+    this.updateJobProgress(job);
     this.root.querySelector<HTMLElement>(".store-job")?.classList.add("active");
     if (this.jobFailed(job)) {
       this.showJobFailure(job, label);
@@ -1359,6 +1380,35 @@ export class StoreApp {
       return;
     }
     this.statusLine.textContent = `${label}: ${status || "queued"}`;
+  }
+
+  /** Live progress from the background package job. */
+  private updateJobProgress(job: Record<string, unknown>): void {
+    const status = asText(job.status).toLowerCase();
+    const running = status === "running" || status === "queued";
+    const raw = Number(job.percent);
+    const percent = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 0;
+    const phase = asText(job.phase) || asText(job.name) || this.l("Операция", "Job");
+    this.jobPhase.textContent = phase;
+    this.jobPercent.textContent = `${Math.round(percent)}%`;
+    this.jobSpeed.textContent = asText(job.speed);
+    this.jobEta.textContent = asText(job.eta);
+    this.jobBar.classList.toggle("indeterminate", running && percent <= 0);
+    this.jobBarFill.style.width = `${percent}%`;
+    this.root.querySelector<HTMLElement>(".store-job")?.classList.toggle("running", running);
+    if (running) {
+      this.statusLine.textContent = [
+        phase,
+        `${Math.round(percent)}%`,
+        asText(job.speed),
+        asText(job.eta) === "" ? "" : `${this.l("осталось", "remaining")} ${asText(job.eta)}`,
+      ].filter((part) => part !== "").join(" · ");
+    }
+    if (!running && status === "done") {
+      this.jobPercent.textContent = "100%";
+      this.jobBarFill.style.width = "100%";
+      this.jobBar.classList.remove("indeterminate");
+    }
   }
 
   private jobFailed(job: Record<string, unknown>): boolean {
@@ -1417,6 +1467,7 @@ export class StoreApp {
       const job = asRecord(result.value);
       const status = asText(job.status).toLowerCase();
       this.jobOutput.textContent = asText(job.log) || this.jobOutput.textContent;
+      this.updateJobProgress(job);
       if (this.jobFailed(job)) {
         this.showJobFailure(job, asText(job.name) || id);
         return;
@@ -1453,6 +1504,7 @@ export class StoreApp {
       "Операция выполняется…",
       "Job is running…",
     );
+    this.updateJobProgress(active);
     this.statusLine.textContent = `${asText(active.name) || id}: ${asText(active.status)}`;
     this.root.querySelector<HTMLElement>(".store-job")?.classList.add("active");
   }

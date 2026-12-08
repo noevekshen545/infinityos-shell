@@ -1015,6 +1015,10 @@ export class BrowserApp {
   private addView(id: string): void {
     const view = document.createElement("webview") as BrowserView;
     view.setAttribute("window", id);
+    // Yandex and several portals open their menus/links with target=_blank or
+    // window.open.  Without this the engine silently drops the click; the
+    // browser app adopts the resulting window through browser.windows.
+    view.setAttribute("allowpopups", "");
     view.className = "browser-view";
     view.style.display = "none";
     view.addEventListener("domicile-page-change", () => this.onPageChange(id));

@@ -147,6 +147,8 @@ const WHISPER_PACKAGES = [
 const PIPER_VOICE = "ru_RU-ruslan-medium";
 const PIPER_VOICE_ID = "piper-ru-ruslan-medium";
 const WHISPER_MODEL = "whisper-base";
+const PORTPROTON_PACKAGE = `${BACKEND_DIR}/portproton-1.7.5-1-x86_64.pkg.tar.zst`;
+const PORTPROTON_SHA = "c12f71b63ce2df708c60ec719ad68d7121b1d2cc3610c1ac035bc48bfcc4c4d8";
 
 const formatBytes = (value: number): string => {
   const ru =
@@ -7367,11 +7369,12 @@ export class SystemSettings {
       await runChecked(script, "pacman");
     };
 
-    const [updatesResult, qdrantResult, modelsResult, speechResult] = await Promise.all([
+    const [updatesResult, qdrantResult, modelsResult, speechResult, portprotonResult] = await Promise.all([
       api.get<Record<string, unknown>>("/api/updates/status"),
       api.get<Record<string, unknown>>("/api/qdrant/status"),
       api.get<Record<string, unknown>>("/api/models/status"),
       api.get<Record<string, unknown>>("/api/speech/models"),
+      api.get<Record<string, unknown>>("/api/portproton"),
     ]);
     const updates = asRecord(updatesResult.value);
     const components = asRecord(updates.components);
@@ -7380,6 +7383,7 @@ export class SystemSettings {
     const qdrant = asRecord(qdrantResult.value);
     const models = asRecord(modelsResult.value);
     const speech = asRecord(speechResult.value);
+    const portproton = asRecord(portprotonResult.value);
     const recommendations = rowsOf(models.recommendations);
     const speechModels = rowsOf(speech.models);
     const piperVoice = speechModels.find((entry) => asText(entry.voice_id) === PIPER_VOICE);
@@ -7600,6 +7604,44 @@ export class SystemSettings {
       log(this.bi("Whisper готов.", "Whisper is ready."));
     };
 
+    const installPortProton = async (log: (line: string) => void): Promise<void> => {
+      log(this.bi("PortProton: синхронизирую pacman и multilib…", "PortProton: syncing pacman and multilib…"));
+      await runChecked("pkexec pacman -Sy --noconfirm", "pacman -Sy");
+      log(this.bi("PortProton: ставлю пакет и 32-битные зависимости…", "PortProton: installing the package and 32-bit dependencies…"));
+      await runChecked("pkexec pacman -S --needed --noconfirm portproton", "PortProton");
+      log(this.bi(
+        "PortProton установлен. При первом запуске он докачает Wine/Proton-компоненты.",
+        "PortProton is installed. It will download Wine/Proton components on first launch.",
+      ));
+    };
+
+    const installGeProton = async (log: (line: string) => void): Promise<void> => {
+      log(this.bi("GE-Proton: запрашиваю последний релиз…", "GE-Proton: checking the latest release…"));
+      const started = await api.post<Record<string, unknown>>("/api/portproton/download", {});
+      if (!started.ok) throw new Error(started.error);
+      const value = asRecord(started.value);
+      if (value.ok === false) throw new Error(asText(value.error) || "GE-Proton");
+      if (value.already === true) {
+        log(this.bi("GE-Proton уже установлен.", "GE-Proton is already installed."));
+        return;
+      }
+      for (let attempt = 0; attempt < 1800; attempt += 1) {
+        const status = await api.get<Record<string, unknown>>("/api/portproton/job");
+        if (!status.ok) throw new Error(status.error);
+        const job = asRecord(asRecord(status.value).job);
+        const percent = Math.round(asNumber(job.percent, 0));
+        const phase = asText(job.phase);
+        if (attempt % 5 === 0 && phase !== "") log(`${phase} ${percent}%`);
+        if (asText(job.error) !== "") throw new Error(asText(job.error));
+        if (job.active !== true) {
+          log(this.bi("GE-Proton установлен.", "GE-Proton is installed."));
+          return;
+        }
+        await delay(1000);
+      }
+      throw new Error(this.bi("Таймаут загрузки GE-Proton", "GE-Proton download timed out"));
+    };
+
     const installAll = async (log: (line: string) => void): Promise<void> => {
       const confirmed = this.confirm === undefined
         ? window.confirm(this.bi(
@@ -7692,6 +7734,19 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" },
           button(this.bi("Установить Piper + русский голос", "Install Piper + Russian voice"), false, installPiper),
           button(this.bi("Установить Whisper + модель", "Install Whisper + model"), false, installWhisper),
+        ),
+      ),
+      card(
+        this.bi("Игры: PortProton + GE-Proton", "Games: PortProton + GE-Proton"),
+        this.bi(
+          "PortProton — Wine/Proton-лаунчер для Windows-игр; GE-Proton — свежая сборка GloriousEggroll. Пакет PortProton и multilib ставятся по кнопке, GE-Proton скачивается отдельно.",
+          "PortProton is a Wine/Proton launcher for Windows games; GE-Proton is the latest GloriousEggroll build. The PortProton package and multilib install by button; GE-Proton downloads separately.",
+        ),
+        statusRow("PortProton", portproton.installed === true ? this.bi("установлен", "installed") : this.bi("не установлен", "not installed"), portproton.installed === true),
+        statusRow(this.bi("Сборки Proton", "Proton builds"), String(asNumber(portproton.version_count, 0)), asNumber(portproton.version_count, 0) > 0),
+        h("div", { class: "custom-inline-actions" },
+          button(this.bi("Установить PortProton", "Install PortProton"), true, installPortProton),
+          button(this.bi("Установить GE-Proton", "Install GE-Proton"), false, installGeProton),
         ),
       ),
       this.card(
