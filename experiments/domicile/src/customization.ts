@@ -5215,22 +5215,10 @@ Varyings main(const Attributes a) {
   private shortcutConflict(chord: string, key: string): string | null {
     const normalized = normalizeChord(chord).toLowerCase();
     if (normalized === "") return null;
-    const reserved = new Set<string>([
-      "meta+escape",
-      "meta+f11",
-      "meta+left",
-      "meta+right",
-      "meta+up",
-      "meta+down",
-      "meta+pageup",
-      "meta+pagedown",
-      "meta+shift+left",
-      "meta+shift+right",
-      "meta+shift+tab",
-      "meta+shift+l",
-      ...Array.from({ length: 9 }, (_, index) => `meta+${index + 1}`),
-      ...Array.from({ length: 9 }, (_, index) => `meta+shift+${index + 1}`),
-    ]);
+    // Every Win+K chord now has a configurable action, so only the legacy
+    // layout alias stays reserved.  Conflicts with the other shell actions are
+    // reported by the action-name lookup below.
+    const reserved = new Set<string>(["meta+shift+l"]);
     if (reserved.has(normalized)) return this.t("custom.ruleShortcutReserved");
     for (const [action, value] of Object.entries(this.settings.get().shortcuts)) {
       if (normalizeChord(value).toLowerCase() === normalized) {

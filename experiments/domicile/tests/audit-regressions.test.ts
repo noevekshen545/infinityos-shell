@@ -116,9 +116,14 @@ test("layout switching is serialized and reverts on failure", () => {
 
 test("tiling scroll shortcuts are documented and reveal the focused tile", () => {
   const sheet = src("shortcut-sheet.ts");
-  assert.match(sheet, /Meta\+PageUp \/ PageDown/);
-  assert.match(sheet, /Meta\+Ctrl\+Left \/ Right/);
+  assert.match(sheet, /"tilingScrollPrev"/);
+  assert.match(sheet, /"tilingScrollNext"/);
+  assert.match(sheet, /"tilingResizePrev"/);
+  assert.match(sheet, /"tilingResizeNext"/);
   assert.match(sheet, /Meta\+Wheel/);
+  const core = src("core.ts");
+  assert.match(core, /tilingScrollPrev: "Meta\+PageUp"/);
+  assert.match(core, /tilingResizeNext: "Meta\+Ctrl\+Right"/);
   const wm = src("wm.ts");
   assert.match(wm, /private revealScrollWindow/);
   assert.match(wm, /this\.revealScrollWindow\(window\)/);

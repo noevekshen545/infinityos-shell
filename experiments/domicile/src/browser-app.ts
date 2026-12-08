@@ -254,10 +254,18 @@ const BOOKMARKS_KEY = "infinityos.browser.bookmarks";
 const HISTORY_KEY = "infinityos.browser.history";
 const AGENT_SESSION_KEY = "infinityos.browser.agentSession";
 const LAYOUT_KEY = "infinityos.browser.layout";
+const SIDEBAR_MODE_KEY = "infinityos.browser.sidebarMode";
 const MAX_HISTORY = 80;
 const MAX_CLOSED_TABS = 10;
 
 type BrowserLayout = "classic" | "sidebar";
+
+/**
+ * How the tab/sidebar column behaves: always visible, collapsed by its button,
+ * or revealed when the pointer reaches the left edge and hidden again after
+ * the pointer leaves.  The context menu on the collapse button switches modes.
+ */
+type SidebarMode = "pinned" | "button" | "auto";
 
 const PERMISSIONS = [
   "camera",
@@ -359,6 +367,8 @@ export class BrowserApp {
   private readonly sidebarBody: HTMLElement;
   private readonly main: HTMLElement;
   private readonly toolbar: HTMLElement;
+  private readonly sidebarToggle: HTMLButtonElement;
+  private readonly sidebarReveal: HTMLButtonElement;
   private readonly viewHost: HTMLElement;
   private readonly newtab: HTMLElement;
   private readonly failure: HTMLElement;
@@ -389,6 +399,8 @@ export class BrowserApp {
   private activeId = "";
   private newtabActive = true;
   private layout: BrowserLayout = "classic";
+  private sidebarMode: SidebarMode = "pinned";
+  private sidebarHideTimer: number | undefined;
   private hostOpen = false;
   private opening = false;
   private browserUnsubscribe: (() => void) | null = null;
@@ -422,6 +434,8 @@ export class BrowserApp {
     this.options = options;
     try {
       this.layout = localStorage.getItem(LAYOUT_KEY) === "sidebar" ? "sidebar" : "classic";
+      const mode = localStorage.getItem(SIDEBAR_MODE_KEY);
+      if (mode === "pinned" || mode === "button" || mode === "auto") this.sidebarMode = mode;
     } catch {
       this.layout = "classic";
     }
@@ -432,6 +446,29 @@ export class BrowserApp {
     this.sidebarBody = h("div", { class: "browser-sidebar-body" });
     this.main = h("main", { class: "browser-main" });
     this.toolbar = h("div", { class: "browser-toolbar" });
+    this.sidebarToggle = h("button", {
+      class: "browser-tool browser-sidebar-toggle",
+      attrs: {
+        type: "button",
+        "aria-label": this.text("Боковая панель", "Sidebar"),
+        title: this.text("Свернуть боковую панель", "Collapse sidebar"),
+      },
+      html: icon("panelLeft", 18),
+      on: {
+        click: () => this.toggleSidebar(),
+        contextmenu: (event) => this.openSidebarModeMenu(event as MouseEvent),
+      },
+    }) as HTMLButtonElement;
+    this.sidebarReveal = h("button", {
+      class: "browser-sidebar-reveal",
+      attrs: {
+        type: "button",
+        "aria-label": this.text("Показать боковую панель", "Show sidebar"),
+        title: this.text("Показать боковую панель", "Show sidebar"),
+      },
+      html: icon("panelLeft", 16),
+      on: { click: () => this.expandSidebar() },
+    }) as HTMLButtonElement;
     this.viewHost = h("div", { class: "browser-view-host" });
     this.newtab = h("div", { class: "browser-newtab" });
     this.failure = h("div", { class: "browser-failure" });
@@ -514,6 +551,7 @@ export class BrowserApp {
     this.overlayHost = h("div", { class: "browser-overlay-host" });
     this.build();
     this.bindEvents();
+    this.applySidebarMode();
   }
 
   /** Open the app, adopting every browser window the engine already holds. */
@@ -608,18 +646,98 @@ export class BrowserApp {
   }
 
   private toggleSidebar(): void {
-    if (this.layout === "sidebar") return;
-    const collapsed = this.root.classList.toggle("sidebar-collapsed");
+    this.setSidebarCollapsed(!this.root.classList.contains("sidebar-collapsed"));
+  }
+
+  private expandSidebar(): void {
+    this.clearSidebarHideTimer();
+    this.setSidebarCollapsed(false, false);
+  }
+
+  private setSidebarCollapsed(collapsed: boolean, armAutoHide = true): void {
+    this.clearSidebarHideTimer();
+    this.root.classList.toggle("sidebar-collapsed", collapsed);
     this.sidebar.setAttribute("aria-hidden", collapsed ? "true" : "false");
+    if (collapsed) {
+      this.closeProfileMenu();
+      this.closeShield();
+      if (this.menuOpen) this.toggleMenu(false);
+    } else if (armAutoHide && this.sidebarMode === "auto") {
+      this.armSidebarAutoHide();
+    }
+  }
+
+  private applySidebarMode(): void {
+    this.root.dataset.sidebarMode = this.sidebarMode;
+    if (this.sidebarMode === "auto") {
+      this.setSidebarCollapsed(true, false);
+    } else {
+      this.clearSidebarHideTimer();
+    }
+  }
+
+  /** In auto mode, hide the column after the pointer and focus leave it. */
+  private armSidebarAutoHide(): void {
+    this.clearSidebarHideTimer();
+    if (this.sidebarMode !== "auto") return;
+    this.sidebarHideTimer = window.setTimeout(() => {
+      this.sidebarHideTimer = undefined;
+      if (this.sidebarMode !== "auto") return;
+      if (this.sidebar.matches(":hover")) return;
+      const active = document.activeElement;
+      if (active instanceof Node && this.sidebar.contains(active)) return;
+      if (this.menuOpen || this.profilePopover !== null || this.shieldPopover !== null) return;
+      this.setSidebarCollapsed(true, false);
+    }, 480);
+  }
+
+  private clearSidebarHideTimer(): void {
+    if (this.sidebarHideTimer === undefined) return;
+    window.clearTimeout(this.sidebarHideTimer);
+    this.sidebarHideTimer = undefined;
+  }
+
+  private setSidebarMode(mode: SidebarMode): void {
+    this.sidebarMode = mode;
+    try {
+      localStorage.setItem(SIDEBAR_MODE_KEY, mode);
+    } catch {
+      // Private mode: the mode still applies for this session.
+    }
+    this.applySidebarMode();
+    if (mode !== "auto") this.expandSidebar();
+  }
+
+  private openSidebarModeMenu(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const collapsed = this.root.classList.contains("sidebar-collapsed");
+    const modeItem = (mode: SidebarMode, label: string, iconName: string): MenuItem => ({
+      label,
+      icon: this.sidebarMode === mode ? "check" : iconName,
+      action: () => this.setSidebarMode(mode),
+    });
+    const items: MenuItem[] = [
+      modeItem("pinned", this.text("Показывать всегда", "Always visible"), "panelLeft"),
+      modeItem("button", this.text("Скрывать по кнопке", "Toggle with button"), "chevronLeft"),
+      modeItem("auto", this.text("Автоскрытие", "Auto-hide"), "eye"),
+      { separator: true },
+      {
+        label: collapsed
+          ? this.text("Развернуть панель", "Expand sidebar")
+          : this.text("Свернуть панель", "Collapse sidebar"),
+        icon: collapsed ? "chevronRight" : "chevronLeft",
+        action: () => this.setSidebarCollapsed(!collapsed),
+      },
+    ];
+    const rootRect = this.root.getBoundingClientRect();
+    this.showContextMenu(event.clientX - rootRect.left, event.clientY - rootRect.top, items);
   }
 
   /** Open a sidebar panel and make sure the sidebar is visible. */
   private showPanel(panel: Panel): void {
     this.panel = panel;
-    if (this.layout !== "sidebar") {
-      this.root.classList.remove("sidebar-collapsed");
-      this.sidebar.setAttribute("aria-hidden", "false");
-    }
+    this.expandSidebar();
     this.renderSidebar();
   }
 
@@ -640,6 +758,7 @@ export class BrowserApp {
     this.root.dataset.layout = layout;
     this.renderAll();
     this.applyLayoutMode();
+    this.applySidebarMode();
   }
 
   /**
@@ -706,12 +825,7 @@ export class BrowserApp {
       }),
     );
     this.toolbar.append(
-      h("button", {
-        class: "browser-tool browser-sidebar-toggle",
-        attrs: { type: "button", "aria-label": this.text("Боковая панель", "Sidebar") },
-        html: icon("panelLeft", 18),
-        on: { click: () => this.toggleSidebar() },
-      }),
+      this.sidebarToggle,
       this.backButton,
       this.forwardButton,
       this.reloadButton,
@@ -742,7 +856,7 @@ export class BrowserApp {
         on: { click: () => this.closeFind() },
       }),
     );
-    this.main.append(this.toolbar, this.findBar, this.viewHost, this.newtab, this.menu);
+    this.main.append(this.toolbar, this.findBar, this.viewHost, this.newtab, this.sidebarReveal, this.menu);
     this.viewHost.append(this.failure);
     this.root.append(this.contextMenu, this.overlayHost);
     this.renderAll();
@@ -801,6 +915,21 @@ export class BrowserApp {
       }
       if (this.menuOpen) this.toggleMenu(false);
       this.closeContextMenu();
+    });
+    this.sidebar.addEventListener("pointerenter", () => {
+      this.clearSidebarHideTimer();
+      if (this.sidebarMode === "auto" && this.root.classList.contains("sidebar-collapsed")) {
+        this.expandSidebar();
+      }
+    });
+    this.sidebar.addEventListener("pointerleave", () => {
+      if (this.sidebarMode === "auto") this.armSidebarAutoHide();
+    });
+    this.sidebar.addEventListener("focusout", () => {
+      if (this.sidebarMode === "auto") this.armSidebarAutoHide();
+    });
+    this.sidebarReveal.addEventListener("pointerenter", () => {
+      if (this.sidebarMode === "auto") this.expandSidebar();
     });
   }
 
@@ -1355,6 +1484,19 @@ export class BrowserApp {
         },
       }),
       h("button", {
+        class: "browser-layout-toggle browser-sidebar-collapse",
+        attrs: {
+          type: "button",
+          title: this.text("Свернуть боковую панель", "Collapse sidebar"),
+          "aria-label": this.text("Свернуть боковую панель", "Collapse sidebar"),
+        },
+        html: icon("chevronLeft", 16),
+        on: {
+          click: () => this.setSidebarCollapsed(true),
+          contextmenu: (event) => this.openSidebarModeMenu(event as MouseEvent),
+        },
+      }),
+      h("button", {
         class: "browser-sidebar-new",
         attrs: { type: "button", title: this.text("Новая вкладка", "New tab") },
         html: icon("plus", 15),
@@ -1500,7 +1642,8 @@ export class BrowserApp {
   private renderProfileMenu(): void {
     this.closeProfileMenu();
     const anchor = this.sidebar.querySelector(".browser-profile-button");
-    const rect = anchor?.getBoundingClientRect();
+    if (anchor === null || this.root.classList.contains("sidebar-collapsed")) return;
+    const rect = anchor.getBoundingClientRect();
     const backdrop = h("div", {
       class: "browser-shield-backdrop",
       on: { click: () => this.closeProfileMenu() },
@@ -2662,8 +2805,15 @@ export class BrowserApp {
       class: "browser-shield-popover",
       attrs: { role: "dialog", "aria-label": this.text("Защита сайта", "Site protection") },
     });
+    // Right-align under the button in classic layout; in sidebar layout the
+    // button sits on the left, so open the popover to its right instead of
+    // pinning it to the far edge of the window.
+    const width = Math.min(340, window.innerWidth - 24);
+    const preferred = this.layout === "sidebar" ? rect.right + 8 : rect.right - width;
+    const left = Math.min(Math.max(12, preferred), Math.max(12, window.innerWidth - width - 12));
+    popover.style.left = `${left}px`;
+    popover.style.right = "auto";
     popover.style.top = `${rect.bottom + 8}px`;
-    popover.style.right = `${Math.max(12, window.innerWidth - rect.right)}px`;
 
     const site = view?.privacySite ?? "";
     const mode = view?.blockAdsAndTrackers ?? "";
@@ -3240,6 +3390,31 @@ export class BrowserApp {
     if (next) this.renderMenu();
     this.menuOpen = next;
     this.menu.classList.toggle("open", this.menuOpen);
+    if (next) this.positionBrowserMenu();
+  }
+
+  /**
+   * Anchor the main menu to the button and the current layout.  The button
+   * lives in the top toolbar in classic layout and inside the sidebar in
+   * sidebar layout, so a fixed "top right" position opened at the opposite
+   * side of the window after the address bar was moved.
+   */
+  private positionBrowserMenu(): void {
+    const anchor = this.toolbar.querySelector<HTMLElement>(".browser-menu-button");
+    const mainRect = this.main.getBoundingClientRect();
+    const menuRect = this.menu.getBoundingClientRect();
+    const pad = 10;
+    const left =
+      this.layout === "sidebar"
+        ? pad
+        : Math.max(pad, mainRect.width - menuRect.width - pad);
+    const top =
+      anchor === null
+        ? 50
+        : Math.max(6, Math.min(anchor.getBoundingClientRect().bottom - mainRect.top + 6, mainRect.height - menuRect.height - 6));
+    this.menu.style.left = `${left}px`;
+    this.menu.style.top = `${top}px`;
+    this.menu.style.right = "auto";
   }
 
   private showContextMenu(x: number, y: number, items: MenuItem[]): void {

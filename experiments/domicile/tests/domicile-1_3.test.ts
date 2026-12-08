@@ -105,11 +105,11 @@ test("workspace digits do not depend on a focused window", () => {
   const end = shell.indexOf("private openLauncher");
   assert.ok(start !== -1 && end > start);
   const handler = shell.slice(start, end);
-  const digit = handler.indexOf("/^meta\\+(\\d)$/");
+  const digit = handler.indexOf("/^workspace(\\d)$/");
   const gate = handler.indexOf("this.wm.focusedKey === undefined) return;");
-  assert.ok(digit !== -1, "meta+digit branch");
+  assert.ok(digit !== -1, "workspace digit branch");
   assert.ok(gate !== -1, "focus gate");
-  assert.ok(digit < gate, "meta+digit must run before the focus gate");
+  assert.ok(digit < gate, "workspace digits must run before the focus gate");
 });
 
 test("reconcile keeps shell-hosted windows", () => {

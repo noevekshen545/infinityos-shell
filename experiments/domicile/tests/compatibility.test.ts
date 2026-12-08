@@ -47,8 +47,12 @@ test("the panel layout button and the shortcut both call cycleLayout", () => {
   const shell = read("src/shell.ts");
   assert.match(shell, /dataset: \{ status: "layout" \}/);
   assert.match(shell, /on: \{ click: \(\) => void this\.cycleLayout\(\) \}/);
-  assert.match(shell, /if \(isLayoutShortcut\(normalized\)\) \{\s*void this\.cycleLayout\(\);/);
+  assert.match(
+    shell,
+    /layoutChord === "alt\+shift" && isLayoutShortcut\(normalized\)[\s\S]{0,80}void this\.cycleLayout\(\);/,
+  );
   assert.match(shell, /"Meta\+Shift\+L",/);
+  assert.match(shell, /const layoutChord = normalizeChord\(shortcuts\.layout/);
 });
 
 test("the 1.3 removals our shell does not use stay absent", () => {

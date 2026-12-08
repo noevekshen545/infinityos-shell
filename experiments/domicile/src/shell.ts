@@ -891,11 +891,26 @@ export class InfinityShell {
       isLocked: () => this.domicile.session.locked === true,
     });
 
+    const runSystem = async (argv: string[]): Promise<string> => {
+      const output = await this.runText(argv);
+      // Settings changes the connection outside the shell's own Wi-Fi panel.
+      // Wake the status poller immediately instead of waiting for the 15 s
+      // tick, so the panel never shows "offline" after a successful connect.
+      if (
+        argv[0] === "nmcli" &&
+        argv.some((part) =>
+          ["connect", "disconnect", "down", "up", "on", "off", "delete", "modify"].includes(part),
+        )
+      ) {
+        window.dispatchEvent(new Event("infinityos-network-changed"));
+      }
+      return output;
+    };
     this.systemSettings = new SystemSettings({
       host: this.overlayLayer,
       settings: this.settings,
       i18n: this.i18n,
-      run: (argv) => this.runText(argv),
+      run: runSystem,
       displays: () => this.domicile.displays.list ?? [],
       apps: () => this.catalog.list().map((app) => ({ id: app.id, name: app.name })),
       setColorTemperature: (kelvin) => {
@@ -3642,13 +3657,18 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.resumePolling();
       if (!document.hidden) this.handleNotifications();
     };
+    const networkChanged = (): void => {
+      void this.refreshStatus();
+    };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", wake);
     window.addEventListener("online", wake);
+    window.addEventListener("infinityos-network-changed", networkChanged);
     this.cleanups.push(() => {
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("focus", wake);
       window.removeEventListener("online", wake);
+      window.removeEventListener("infinityos-network-changed", networkChanged);
     });
   }
 
@@ -4214,8 +4234,16 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         this.status.volume = clamp(Math.round(panel.audio.volume ?? 0), 0, 100);
         this.status.muted = panel.audio.muted === true;
       }
-      const ssid = panel.network_ssid ?? "";
-      const connection = panel.network_name ?? "";
+      let ssid = (panel.network_ssid ?? "").trim();
+      const connection = (panel.network_name ?? "").trim();
+      if (ssid === "" && connection !== "") {
+        // The monitor can report a connection profile while its SSID probe
+        // fails (nmcli marks the active row as "yes" or "*" depending on the
+        // version).  Ask NetworkManager directly so Wi-Fi shows the network
+        // name instead of the profile or "offline".
+        const direct = await this.readNetwork();
+        if (direct.wifi && direct.name !== "") ssid = direct.name;
+      }
       this.status.wifi = ssid !== "";
       this.status.network = ssid !== "" ? ssid : connection;
       if (this.status.network === "") {
@@ -4368,6 +4396,18 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private async readNetwork(): Promise<{ wifi: boolean; name: string }> {
+    // Wi-Fi first: the panel must show the SSID the user picked, not the
+    // NetworkManager profile name (they differ when a profile was renamed).
+    // nmcli versions mark the active row with either "yes" or "*".
+    const wifi = await this.runText(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
+    for (const line of wifi.split("\n")) {
+      const fields = nmcliFields(line);
+      const active = (fields[0] ?? "").trim();
+      const ssid = (fields[1] ?? "").trim();
+      if ((active === "yes" || active === "*") && ssid !== "") {
+        return { wifi: true, name: ssid };
+      }
+    }
     const output = await this.runText([
       "nmcli",
       "-t",
@@ -4384,12 +4424,6 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         return { wifi: type === "wifi", name };
       }
       return { wifi: false, name: "" };
-    }
-    const wifi = await this.runText(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
-    const active = wifi.split("\n").find((line) => line.startsWith("yes:") || line.startsWith("*:"));
-    if (active !== undefined) {
-      const fields = nmcliFields(active);
-      return { wifi: true, name: fields[1] ?? "" };
     }
     return { wifi: false, name: "" };
   }
@@ -8505,32 +8539,22 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       const chord = normalizeChord(raw);
       if (chord !== "" && chord.toLowerCase() !== "alt+shift") chords.add(chord);
     }
-    for (const chord of [
-      // Physical Alt+Shift, the gesture users expect from XKB layouts. The
-      // Shift modifier is part of the chord because the key event reports it.
-      "Alt+Shift+Shift_L",
-      "Alt+Shift+Shift_R",
-      // The settings text promises Meta+Shift+L as the layout shortcut.
-      // Under the Russian keymap the same physical key is Cyrillic_de; the
-      // alias is added below from Meta+Shift+L.
-      "Meta+Shift+L",
-      "Meta+Escape",
-      "Meta+Shift+Tab",
-      "Meta+F11",
-      "Meta+Left",
-      "Meta+Right",
-      "Meta+Up",
-      "Meta+Down",
-      "Meta+Shift+Left",
-      "Meta+Shift+Right",
-      "Meta+PageUp",
-      "Meta+PageDown",
-      "Meta+Ctrl+Left",
-      "Meta+Ctrl+Right",
-      ...Array.from({ length: 9 }, (_, index) => `Meta+${index + 1}`),
-      ...Array.from({ length: 9 }, (_, index) => `Meta+Shift+${index + 1}`),
-    ]) {
-      chords.add(normalizeChord(chord));
+    // The physical Alt+Shift gesture and the legacy Meta+Shift+L alias only
+    // exist while the layout action still uses its default chord.  Once the
+    // user rebinds "layout", the old chords must stop swallowing keys.
+    const layoutChord = normalizeChord(shortcuts.layout ?? "").toLowerCase();
+    if (layoutChord === "alt+shift") {
+      for (const chord of [
+        // Physical Alt+Shift, the gesture users expect from XKB layouts. The
+        // Shift modifier is part of the chord because the key event reports it.
+        "Alt+Shift+Shift_L",
+        "Alt+Shift+Shift_R",
+        // The settings UI documents Meta+Shift+L as a compatibility alias.
+        // Under the Russian keymap the same physical key is Cyrillic_de.
+        "Meta+Shift+L",
+      ]) {
+        chords.add(normalizeChord(chord));
+      }
     }
     // XKB reports the keysym of the active layout.  Grabbing both the Latin
     // and Cyrillic spelling at once makes one of them swallow the physical
@@ -8618,33 +8642,34 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     if (normalized === this.lastChord && now - this.lastChordAt < 120) return;
     this.lastChord = normalized;
     this.lastChordAt = now;
-    // The compositor reports the Shift key itself for a modifier-only chord.
-    // Treat either Shift as the user's layout toggle before looking up custom
-    // bindings, so Alt+Shift keeps working in native terminals too.
-    if (isLayoutShortcut(normalized)) {
-      void this.cycleLayout();
-      return;
-    }
-    if (normalized === "meta+shift+tab") {
-      this.cycleOverview(-1);
-      return;
-    }
-    // While the overview is open the arrow keys move its highlight instead of
-    // handing focus to the window behind it.
-    if (this.wm.overview) {
-      if (normalized === "meta+left" || normalized === "meta+up") {
-        this.cycleOverview(-1);
-        return;
-      }
-      if (normalized === "meta+right" || normalized === "meta+down") {
-        this.cycleOverview(1);
-        return;
-      }
-    }
     const shortcuts = this.settings.get().shortcuts;
     const action = Object.entries(shortcuts).find(
       ([, value]) => canonicalChord(normalizeChord(value)).toLowerCase() === normalized,
     )?.[0];
+    // The compositor reports the Shift key itself for a modifier-only chord.
+    // Treat either Shift as the user's layout toggle while "layout" still uses
+    // its default Alt+Shift value; a custom layout chord is matched below.
+    const layoutChord = normalizeChord(shortcuts.layout ?? "").toLowerCase();
+    if (layoutChord === "alt+shift" && isLayoutShortcut(normalized)) {
+      void this.cycleLayout();
+      return;
+    }
+    if (action === "overviewPrev") {
+      this.cycleOverview(-1);
+      return;
+    }
+    // While the overview is open the focus chords move its highlight instead
+    // of handing focus to the window behind it.
+    if (this.wm.overview) {
+      if (action === "focusPrev" || action === "focusUp") {
+        this.cycleOverview(-1);
+        return;
+      }
+      if (action === "focusNext" || action === "focusDown") {
+        this.cycleOverview(1);
+        return;
+      }
+    }
     switch (action) {
       case "launcher":
       case "launcherAlt":
@@ -8738,47 +8763,46 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       case "record":
         void this.toggleRecording();
         return;
-      default:
-        break;
-    }
-    if (normalized === "meta+escape") {
-      const focused = this.wm.focusedKey === undefined ? undefined : this.wm.windows.get(this.wm.focusedKey);
-      if (focused?.fullscreen === true) {
-        this.wm.toggleFullscreen(focused.key);
+      case "escape": {
+        const focused =
+          this.wm.focusedKey === undefined ? undefined : this.wm.windows.get(this.wm.focusedKey);
+        if (focused?.fullscreen === true) {
+          this.wm.toggleFullscreen(focused.key);
+          return;
+        }
+        if (this.launcherOpen) this.closeLauncher();
+        else if (this.popover !== "none") this.closePopover();
+        else if (this.wm.overview) this.wm.setOverview(false);
         return;
       }
-      if (this.launcherOpen) this.closeLauncher();
-      else if (this.popover !== "none") this.closePopover();
-      else if (this.wm.overview) this.wm.setOverview(false);
-      return;
-    }
-    if (normalized === "meta+f11") {
-      if (this.wm.focusedKey !== undefined) this.wm.toggleFullscreen(this.wm.focusedKey);
-      return;
-    }
-    if (normalized === "meta+pageup" || normalized === "meta+pagedown") {
-      const step = Math.round(this.wm.workArea().width * 0.5);
-      this.wm.scrollTiling(normalized === "meta+pageup" ? -step : step);
-      return;
-    }
-    if (normalized === "meta+ctrl+left" || normalized === "meta+ctrl+right") {
-      this.wm.resizeTiling(normalized === "meta+ctrl+left" ? -0.02 : 0.02);
-      return;
-    }
-    if (normalized === "meta+shift+left") {
-      this.wm.cycleWorkspace(-1);
-      this.updateWorkspaceUi();
-      return;
-    }
-    if (normalized === "meta+shift+right") {
-      this.wm.cycleWorkspace(1);
-      this.updateWorkspaceUi();
-      return;
+      case "fullscreenAlias":
+        if (this.wm.focusedKey !== undefined) this.wm.toggleFullscreen(this.wm.focusedKey);
+        return;
+      case "tilingScrollPrev":
+      case "tilingScrollNext": {
+        const step = Math.round(this.wm.workArea().width * 0.5);
+        this.wm.scrollTiling(action === "tilingScrollPrev" ? -step : step);
+        return;
+      }
+      case "tilingResizePrev":
+      case "tilingResizeNext":
+        this.wm.resizeTiling(action === "tilingResizePrev" ? -0.02 : 0.02);
+        return;
+      case "workspacePrev":
+        this.wm.cycleWorkspace(-1);
+        this.updateWorkspaceUi();
+        return;
+      case "workspaceNext":
+        this.wm.cycleWorkspace(1);
+        this.updateWorkspaceUi();
+        return;
+      default:
+        break;
     }
     // Workspace digits must work even when nothing has keyboard focus.  After
     // Meta+2 the target desk may be empty, so gating this on focusedKey made
     // Meta+1 appear dead while Meta+2 worked.
-    const workspace = /^meta\+(\d)$/.exec(normalized);
+    const workspace = /^workspace(\d)$/.exec(action ?? "");
     if (workspace !== null) {
       const number = Number(workspace[1]);
       this.wm.switchWorkspace(number);
@@ -8806,12 +8830,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.wm.toggleFullscreen(focused);
     } else if (action === "minimize") {
       this.wm.minimize(focused);
-    } else if (normalized === "meta+left" || normalized === "meta+up") {
+    } else if (action === "focusPrev" || action === "focusUp") {
       this.wm.focusNext(-1);
-    } else if (normalized === "meta+right" || normalized === "meta+down") {
+    } else if (action === "focusNext" || action === "focusDown") {
       this.wm.focusNext(1);
     } else {
-      const move = /^meta\+shift\+(\d)$/.exec(normalized);
+      const move = /^moveWorkspace(\d)$/.exec(action ?? "");
       if (move !== null) {
         const number = Number(move[1]);
         this.wm.moveToWorkspace(focused, number);

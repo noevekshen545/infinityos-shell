@@ -73,6 +73,41 @@
   border-right: 0;
 }
 
+/* A slim edge button is the only visible handle once the column is hidden.
+   It also acts as the auto-hide hot edge: pointing at it expands the column. */
+.browser-sidebar-reveal {
+  position: absolute;
+  z-index: 26;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 72px;
+  display: none;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--browser-line);
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+  color: var(--text-dim, #aab4c8);
+  background: color-mix(in srgb, var(--surface-strong, #171c2a) 88%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .28);
+}
+
+.browser-app.sidebar-collapsed .browser-sidebar-reveal {
+  display: grid;
+}
+
+.browser-sidebar-reveal:hover {
+  width: 24px;
+  color: var(--text, #e9edf8);
+  background: color-mix(in srgb, var(--surface-hover, rgba(255,255,255,.08)) 72%, var(--surface-strong, #171c2a));
+}
+
+.browser-app[data-layout="classic"] .browser-sidebar-collapse {
+  display: none;
+}
+
 .browser-sidebar-body {
   flex: 1 1 auto;
   display: flex;
@@ -1078,6 +1113,8 @@
   top: 50px;
   right: 10px;
   min-width: 230px;
+  max-height: min(620px, calc(100vh - 90px));
+  overflow-y: auto;
   display: none;
   padding: 6px;
   border-radius: 12px;
