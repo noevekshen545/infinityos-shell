@@ -2494,7 +2494,7 @@ function sanitizeArticleHTML(html){
 
 function uwApi(suffix){ return '/api/userwiki/'+encodeURIComponent(WIKI)+suffix; }
 
-function loadWikiEntry(path){
+function loadWikiEntry(path, fromHistory){
   if(!path) path = 'home';
   var anchor = '';
   var hashIdx = path.indexOf('#');
@@ -2538,7 +2538,7 @@ function loadWikiEntry(path){
       uwBindWikiLinks();
       uwLoadBacklinks(path);
       if(anchor) setTimeout(function(){ var el = document.querySelector(anchor); if(el) el.scrollIntoView({behavior:'smooth'}) }, 200);
-      history.pushState({}, '', '/zim/view?wiki='+encodeURIComponent(WIKI)+'&name='+encodeURIComponent(FN)+'&path='+encodeURIComponent(path));
+      if(!fromHistory) history.pushState({ zimArticle: true }, '', '/zim/view?wiki='+encodeURIComponent(WIKI)+'&name='+encodeURIComponent(FN)+'&path='+encodeURIComponent(path));
       trackReading('view');
     })
     .catch(function(e){ document.getElementById('content').innerHTML = '<div class="err"><i class="icon fa-solid fa-circle-exclamation"></i>'+esc(e.message)+'</div>' });
@@ -2911,8 +2911,8 @@ document.getElementById('uwEditor').addEventListener('keydown', function(e){
   else if((e.ctrlKey || e.metaKey) && (e.key === 'i' || e.key === 'I')){ e.preventDefault(); uwWrap('*','*') }
 });
 
-function loadEntry(path){
-  if(WIKI) return loadWikiEntry(path);
+function loadEntry(path, fromHistory){
+  if(WIKI) return loadWikiEntry(path, fromHistory);
   var anchor = '';
   var hashIdx = path.indexOf('#');
   if(hashIdx>=0){ anchor = path.substring(hashIdx); path = path.substring(0, hashIdx) }
@@ -2955,7 +2955,7 @@ function loadEntry(path){
       updateFavBtn();
       restoreReadPos();
       if(anchor) setTimeout(function(){ var el = document.querySelector(anchor); if(el) el.scrollIntoView({behavior:'smooth'}) }, 200);
-      history.pushState({}, '', '/zim/view?file='+encodeURIComponent(F)+'&name='+encodeURIComponent(FN)+'&path='+encodeURIComponent(path));
+      if(!fromHistory) history.pushState({ zimArticle: true }, '', '/zim/view?file='+encodeURIComponent(F)+'&name='+encodeURIComponent(FN)+'&path='+encodeURIComponent(path));
       trackReading('view');
     })
     .catch(function(e){ document.getElementById('content').innerHTML = '<div class="err"><i class="icon fa-solid fa-circle-exclamation"></i>'+esc(e.message)+'</div>' });
@@ -3117,7 +3117,12 @@ function initGestures(){
     if(dt>500 || Math.abs(dy)>Math.abs(dx) || Math.abs(dx)<80) return;
     var lb = document.getElementById('lightbox');
     if(lb.classList.contains('open')){ dx>0 ? lbPrev() : lbNext(); return }
-    dx>0 ? history.back() : history.forward();
+    if(dx>0){
+      if(history.state && history.state.zimArticle) history.back();
+      else location.assign('/zim');
+    } else {
+      history.forward();
+    }
   }, {passive:true});
 }
 (function(){
@@ -3571,6 +3576,18 @@ var savedEngineZim = localStorage.getItem(LS_ZIM+'ttsEngine') || (window.SpeechC
 if(savedEngineZim) ttsEngine = savedEngineZim;
 initSelMenu();
 initGestures();
+// Back/Forward must restore the article, not just change the address bar.
+window.addEventListener('popstate', function(){
+  var p = new URLSearchParams(location.search);
+  if(!p.get('file') && !p.get('wiki')){
+    if(location.pathname === '/zim/view') location.assign('/zim');
+    return;
+  }
+  var path = p.get('path') || '';
+  if(path){ loadEntry(path, true); }
+  else if(WIKI){ loadWikiEntry('home', true); }
+  else { showList(); }
+});
 var izmStartTime = Date.now();
 var initPath = P.get('path');
 if(initPath){ loadEntry(initPath); }

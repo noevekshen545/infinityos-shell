@@ -15,7 +15,7 @@
   --mosaic-well: #efe9e0;
   --mosaic-ink: #24211e;
   --mosaic-dim: #655f57;
-  --mosaic-faint: #958d82;
+  --mosaic-faint: #6a6359;
   --mosaic-line: rgba(36, 33, 30, 0.13);
   --mosaic-line-strong: rgba(36, 33, 30, 0.24);
   --mosaic-coral: #d77956;
@@ -643,4 +643,12 @@ html[data-shell-design="mosaic"] body {
 
 [data-shell-design="mosaic"] .quick-icon {
   border-radius: 10px;
+}
+
+/* The base shell paints selected desktop labels white for dark wallpapers.
+   Mosaic's desk is cream, so keep selected labels in the same dark ink as
+   Paper/Atelier instead of white-on-cream. */
+[data-shell-design="mosaic"] .desktop-icon.selected .desktop-icon-label {
+  color: var(--mosaic-ink);
+  text-shadow: 0 1px 0 rgba(255, 253, 249, 0.8);
 }

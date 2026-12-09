@@ -1,6 +1,6 @@
 import { h, icon, replace } from "./dom";
 import { releaseFor } from "./listener-registry";
-import { resultOr, type BrowserProfileLike, type BrowserWindowLike, type DirEntry, type DomicileLike, type DownloadLike, type SettingsStore } from "./core";
+import { resultOr, type BrowserProfileLike, type BrowserWindowLike, type DirEntry, type DomicileLike, type DownloadLike, type InstalledExtensionLike, type SettingsStore } from "./core";
 import type { WindowManager } from "./wm";
 import { ShellApi } from "./shell-api";
 import { HermesClient } from "./hermes-client";
@@ -33,6 +33,10 @@ type BrowserView = HTMLElement & {
   findMatches?: number;
   findActiveMatch?: number;
   zoom?: number;
+  contentWidth?: number;
+  contentHeight?: number;
+  renderProcessGone?: string;
+  renderProcessExitCode?: number;
   pageFullscreen?: boolean;
   pageFailure?: string;
   pageFailureUrl?: string;
@@ -74,6 +78,11 @@ type Tab = BrowserWindowLike & {
   isPrivate?: boolean;
   profile?: string | null;
   isApp?: boolean;
+  /** Set for a chrome.windows popup, such as an extension's sign-in window. */
+  popupWindow?: number | null;
+  width?: number;
+  height?: number;
+  partition?: string;
 };
 
 type VaultEntry = {
@@ -96,7 +105,31 @@ type FileEntry = {
   modifiedMs: number | undefined;
 };
 
-type Panel = "tabs" | "bookmarks" | "history" | "downloads" | "passwords" | "extensions" | "agent" | "site";
+type Panel =
+  | "tabs"
+  | "bookmarks"
+  | "history"
+  | "downloads"
+  | "passwords"
+  | "extensions"
+  | "agent"
+  | "site"
+  | "permissions";
+type SidebarGroup = "library" | "tools" | "assistant";
+const SIDEBAR_GROUP_PANELS: Record<SidebarGroup, readonly Panel[]> = {
+  library: ["bookmarks", "history", "downloads"],
+  tools: ["passwords", "extensions", "permissions"],
+  assistant: ["agent"],
+};
+
+type SitePermissionState = "allow" | "block" | "ask";
+type SitePermissionSetting = SitePermissionState;
+type SitePermissionRecord = {
+  profile: string;
+  origin: string;
+  notifications: SitePermissionState;
+  updatedAt: number;
+};
 
 type DialogEvent = Event & {
   dialogType: string;
@@ -257,6 +290,37 @@ const LAYOUT_KEY = "infinityos.browser.layout";
 const SIDEBAR_MODE_KEY = "infinityos.browser.sidebarMode";
 const MAX_HISTORY = 80;
 const MAX_CLOSED_TABS = 10;
+const SIDEBAR_GROUPS_KEY = "infinityos.browser.sidebarGroups";
+const SIDEBAR_HEIGHT_KEY = "infinityos.browser.sidebarHeight";
+const SITE_PERMISSIONS_KEY = "infinityos.browser.sitePermissions";
+const SITE_NOTIFICATION_POLICY_KEY = "infinityos.browser.siteNotificationPolicy";
+const SITE_NOTIFICATIONS_KEY = "infinityos.browser.siteNotifications";
+const PENDING_PANEL_KEY = "infinityos.browser.pendingPanel";
+const TRANSLATE_TARGET_KEY = "infinityos.browser.translateTarget";
+const TRANSLATE_CONSENT_KEY = "infinityos.browser.translateConsent";
+const BITWARDEN_ID = "nngceckbapebfimnlniiiahkandclblb";
+const BITWARDEN_STORE_URL =
+  "https://chromewebstore.google.com/detail/bitwarden/nngceckbapebfimnlniiiahkandclblb";
+const UBLOCK_IDS = new Set([
+  "ddkjiahejlhfcafbddmgiahcphecmpfh", // uBlock Origin Lite (MV3)
+  "cjpalhdlnbpafiamejdnhcphjbkeiagm", // uBlock Origin (MV2; not supported by the engine)
+]);
+const TRANSLATE_LANGUAGES: readonly (readonly [string, string])[] = [
+  ["en", "English"],
+  ["ru", "Русский"],
+  ["de", "Deutsch"],
+  ["fr", "Français"],
+  ["es", "Español"],
+  ["it", "Italiano"],
+  ["pt", "Português"],
+  ["pl", "Polski"],
+  ["uk", "Українська"],
+  ["tr", "Türkçe"],
+  ["zh-CN", "中文"],
+  ["ja", "日本語"],
+  ["ko", "한국어"],
+  ["ar", "العربية"],
+];
 
 type BrowserLayout = "classic" | "sidebar";
 
@@ -375,6 +439,7 @@ export class BrowserApp {
   private readonly address: HTMLInputElement;
   private readonly security: HTMLElement;
   private readonly shieldButton: HTMLButtonElement;
+  private readonly translateButton: HTMLButtonElement;
   private shieldPopover: HTMLElement | null = null;
   private shieldBackdrop: HTMLElement | null = null;
   private shieldScope: "site" | "window" = "site";
@@ -400,14 +465,48 @@ export class BrowserApp {
   private newtabActive = true;
   private layout: BrowserLayout = "classic";
   private sidebarMode: SidebarMode = "pinned";
+  private readonly expandedSidebarGroups = new Set<SidebarGroup>();
+  private sidebarContentHeight = 0;
   private sidebarHideTimer: number | undefined;
   private hostOpen = false;
   private opening = false;
   private browserUnsubscribe: (() => void) | null = null;
   private profilesUnsubscribe: (() => void) | null = null;
   private downloadsUnsubscribe: (() => void) | null = null;
+  private notificationsUnsubscribe: (() => void) | null = null;
+  private siteNotificationsEnabled = true;
+  private readonly sitePermissionRecords = new Map<string, SitePermissionRecord>();
+  /**
+   * What each open or remembered origin should go back to when the global
+   * switch is turned on again.  While it is off every page is set to "block";
+   * the engine has no single profile-wide notification switch to flip.
+   */
+  private readonly siteNotificationPolicy = new Map<string, SitePermissionState>();
+  private permissionFilter = "";
+  private permissionProfileFilter = "all";
+  private permissionBusy = false;
+  private permissionStatus = "";
+  private readonly permissionProbeHost = h("div", { class: "browser-permission-probe-host" });
   private extensionCleanups: (() => void)[] = [];
   private extensionProfile = "";
+  private extensionPopup: HTMLElement | null = null;
+  private extensionPopupBackdrop: HTMLElement | null = null;
+  private readonly extensionPopupHost = h("div", { class: "browser-extension-popup-host" });
+  private readonly extensionWindowHost = h("div", { class: "browser-extension-window-host" });
+  private readonly extensionWindows = new Map<string, HTMLElement>();
+  private translatePopover: HTMLElement | null = null;
+  private translateBackdrop: HTMLElement | null = null;
+  private translateTarget = "en";
+  private pendingTranslate: {
+    originalId: string;
+    originalUrl: string;
+    target: string;
+  } | null = null;
+  private readonly translatedTabs = new Map<string, {
+    originalId: string;
+    originalUrl: string;
+    target: string;
+  }>();
   private panel: Panel = "tabs";
   private pendingBefore: Set<string> | null = null;
   private pendingAddress = "";
@@ -438,6 +537,94 @@ export class BrowserApp {
       if (mode === "pinned" || mode === "button" || mode === "auto") this.sidebarMode = mode;
     } catch {
       this.layout = "classic";
+    }
+    try {
+      const savedHeight = Number(localStorage.getItem(SIDEBAR_HEIGHT_KEY) ?? "0");
+      if (Number.isFinite(savedHeight) && savedHeight >= 140) {
+        this.sidebarContentHeight = savedHeight;
+      }
+    } catch {
+      // No saved height: the flex layout sizes the content.
+    }
+    try {
+      const savedGroups = JSON.parse(
+        localStorage.getItem(SIDEBAR_GROUPS_KEY) ?? "[]",
+      ) as unknown;
+      if (Array.isArray(savedGroups)) {
+        for (const group of savedGroups) {
+          if (group === "library" || group === "tools" || group === "assistant") {
+            this.expandedSidebarGroups.add(group);
+          }
+        }
+      }
+    } catch {
+      // No saved groups: every group starts collapsed.
+    }
+    try {
+      if (localStorage.getItem(SITE_NOTIFICATIONS_KEY) === "off") {
+        this.siteNotificationsEnabled = false;
+      }
+    } catch {
+      // Private mode: site notifications stay on for this session.
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(SITE_PERMISSIONS_KEY) ?? "[]") as unknown;
+      if (Array.isArray(saved)) {
+        for (const item of saved) {
+          const row = asRecord(item);
+          const profile = asText(row.profile);
+          const origin = this.siteOrigin(asText(row.origin));
+          const state = asText(row.notifications);
+          if (
+            profile !== "" &&
+            origin !== "" &&
+            !this.profileIsPrivate(profile) &&
+            (state === "allow" || state === "block" || state === "ask")
+          ) {
+            this.sitePermissionRecords.set(this.permissionKey(profile, origin), {
+              profile,
+              origin,
+              notifications: state,
+              updatedAt: Number(row.updatedAt) || 0,
+            });
+          }
+        }
+      }
+    } catch {
+      // A corrupt list should not stop the browser from opening.
+    }
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem(SITE_NOTIFICATION_POLICY_KEY) ?? "[]",
+      ) as unknown;
+      if (Array.isArray(saved)) {
+        for (const item of saved) {
+          const row = asRecord(item);
+          const profile = asText(row.profile);
+          const origin = this.siteOrigin(asText(row.origin));
+          const state = asText(row.notifications);
+          if (
+            profile !== "" &&
+            origin !== "" &&
+            !this.profileIsPrivate(profile) &&
+            (state === "allow" || state === "block" || state === "ask")
+          ) {
+            this.siteNotificationPolicy.set(this.permissionKey(profile, origin), state);
+          }
+        }
+      }
+    } catch {
+      // A corrupt policy must not stop the browser from opening.
+    }
+    try {
+      const savedTarget = localStorage.getItem(TRANSLATE_TARGET_KEY) ?? "";
+      this.translateTarget = TRANSLATE_LANGUAGES.some(([code]) => code === savedTarget)
+        ? savedTarget
+        : this.lang === "ru"
+          ? "ru"
+          : "en";
+    } catch {
+      this.translateTarget = this.lang === "ru" ? "ru" : "en";
     }
     this.root = h("div", { class: "browser-app" });
     this.root.dataset.layout = this.layout;
@@ -492,6 +679,21 @@ export class BrowserApp {
       },
       html: icon("shield", 17),
       on: { click: () => this.toggleShield() },
+    }) as HTMLButtonElement;
+    this.translateButton = h("button", {
+      class: "browser-tool browser-translate-button",
+      attrs: {
+        type: "button",
+        "aria-label": this.text("Перевести страницу", "Translate page"),
+        title: this.text("Перевести страницу", "Translate page"),
+      },
+      html: icon("globe", 17),
+      on: {
+        click: () => {
+          if (this.translatedTabs.has(this.activeId)) this.restoreTranslatedPage();
+          else this.toggleTranslate();
+        },
+      },
     }) as HTMLButtonElement;
     this.vaultButton = h("button", {
       class: "browser-address-action browser-vault-button",
@@ -556,8 +758,23 @@ export class BrowserApp {
 
   /** Open the app, adopting every browser window the engine already holds. */
   open(): void {
+    let pendingPanel = "";
+    try {
+      pendingPanel = localStorage.getItem(PENDING_PANEL_KEY) ?? "";
+      if (pendingPanel !== "") localStorage.removeItem(PENDING_PANEL_KEY);
+    } catch {
+      pendingPanel = "";
+    }
+    if (pendingPanel === "permissions") {
+      this.panel = "permissions";
+      this.ensureSidebarGroupForPanel("permissions");
+    }
     if (this.hostOpen) {
       this.wm.focus(HOST_KEY);
+      if (pendingPanel === "permissions") this.showPanel("permissions");
+      if (this.siteNotificationsEnabled && this.siteNotificationPolicy.size > 0) {
+        void this.restoreSiteNotificationPolicy();
+      }
       return;
     }
     this.opening = true;
@@ -584,6 +801,20 @@ export class BrowserApp {
       }
     }
     this.updateDownloadButton();
+    if (this.notificationsUnsubscribe === null) {
+      const notifications = this.notificationsApi();
+      if (notifications !== undefined && typeof notifications.on === "function") {
+        this.notificationsUnsubscribe = notifications.on("change", () => {
+          this.enforceSiteNotificationPolicy();
+        });
+      }
+    }
+    this.enforceSiteNotificationPolicy();
+    if (this.siteNotificationsEnabled && this.siteNotificationPolicy.size > 0) {
+      // A previous session closed while the global switch was off; its
+      // per-site blocks must be put back before the user starts browsing.
+      void this.restoreSiteNotificationPolicy();
+    }
     if (this.profilesUnsubscribe === null) {
       this.profilesUnsubscribe = this.options.domicile.browser.on(
         "profilesChange",
@@ -600,10 +831,7 @@ export class BrowserApp {
           extensions.on("change", refresh),
           extensions.on("installed", refresh),
           extensions.on("popup", ((request: { id: string; popup: string; profile: string }) => {
-            const target = /^(https?|chrome-extension):/i.test(request.popup)
-              ? request.popup
-              : `chrome-extension://${request.id}/${request.popup.replace(/^\/+/, "")}`;
-            this.options.domicile.browser.open(target, { profile: request.profile });
+            this.openExtensionPopup(request);
           }) as never),
         );
       }
@@ -615,10 +843,23 @@ export class BrowserApp {
       if (first !== undefined && this.activeId === "") this.activate(first);
     } else {
       this.showNewtab();
+      if (pendingPanel === "permissions") this.showPanel("permissions");
     }
     this.renderAll();
     void this.loadVault(true);
     if (this.activeId !== "") this.focusView();
+  }
+
+  /** Open a URL in a new browser tab, for a shell-side file handler. */
+  openUrl(url: string): void {
+    this.open();
+    this.openTab(url);
+  }
+
+  /** Open a local file in the browser, for a shell-side file handler. */
+  openFile(path: string): void {
+    this.open();
+    this.openFileInBrowser(path);
   }
 
   /** Called by the shell when a managed window closes. */
@@ -637,6 +878,10 @@ export class BrowserApp {
     if (this.downloadsUnsubscribe !== null) {
       this.downloadsUnsubscribe();
       this.downloadsUnsubscribe = null;
+    }
+    if (this.notificationsUnsubscribe !== null) {
+      this.notificationsUnsubscribe();
+      this.notificationsUnsubscribe = null;
     }
     for (const cleanup of this.extensionCleanups) cleanup();
     this.extensionCleanups = [];
@@ -737,6 +982,7 @@ export class BrowserApp {
   /** Open a sidebar panel and make sure the sidebar is visible. */
   private showPanel(panel: Panel): void {
     this.panel = panel;
+    this.ensureSidebarGroupForPanel(panel);
     this.expandSidebar();
     this.renderSidebar();
   }
@@ -810,6 +1056,7 @@ export class BrowserApp {
       { class: "browser-toolbar-end" },
       this.downloadButton,
       this.shieldButton,
+      this.translateButton,
       this.zoomButton,
       h("button", {
         class: "browser-tool",
@@ -858,7 +1105,13 @@ export class BrowserApp {
     );
     this.main.append(this.toolbar, this.findBar, this.viewHost, this.newtab, this.sidebarReveal, this.menu);
     this.viewHost.append(this.failure);
-    this.root.append(this.contextMenu, this.overlayHost);
+    this.root.append(
+      this.overlayHost,
+      this.extensionWindowHost,
+      this.extensionPopupHost,
+      this.permissionProbeHost,
+      this.contextMenu,
+    );
     this.renderAll();
   }
 
@@ -941,6 +1194,7 @@ export class BrowserApp {
     if (!this.hostOpen) return;
     const windows = this.options.domicile.browser.windows ?? [];
     const seen = new Set<string>();
+    const popupIds = new Set<string>();
     const before = this.pendingBefore;
     const previousCount = this.tabs.size;
     let newest = "";
@@ -950,6 +1204,13 @@ export class BrowserApp {
       if (id === "") continue;
       // App windows belong to the desktop, not to the browser's tab strip.
       if ((source as Tab).isApp === true) continue;
+      // A chrome.windows popup (Bitwarden sign-in, an extension side panel)
+      // is a floating view, never a tab.
+      if ((source as Tab).popupWindow != null) {
+        popupIds.add(id);
+        this.showExtensionWindow(source as Tab);
+        continue;
+      }
       seen.add(id);
       let tab = this.tabs.get(id);
       if (tab === undefined) {
@@ -980,11 +1241,22 @@ export class BrowserApp {
       releaseFor(view);
       this.views.delete(id);
       this.tabs.delete(id);
+      this.translatedTabs.delete(id);
       removed = true;
       if (this.activeId === id) this.activeId = "";
     }
+    for (const [id, view] of [...this.extensionWindows]) {
+      if (popupIds.has(id)) continue;
+      view.remove();
+      this.extensionWindows.delete(id);
+    }
     if (before !== null && newest !== "") {
       this.pendingBefore = null;
+      if (this.pendingTranslate !== null) {
+        const pending = this.pendingTranslate;
+        this.pendingTranslate = null;
+        if (pending.originalId !== "") this.translatedTabs.set(newest, pending);
+      }
       this.activate(newest);
     } else if (!this.opening && this.newtabActive && this.tabs.size > previousCount) {
       const last = [...this.tabs.keys()].pop();
@@ -1000,8 +1272,694 @@ export class BrowserApp {
     } else if (removed && this.activeId === "") {
       this.showNewtab();
     }
+    this.prunePrivatePermissionRecords();
     this.renderTabs();
     this.renderToolbar();
+  }
+
+  /**
+   * An extension action popup is not a browser tab.  The engine gives it a
+   * kExtensionPopup view when the element carries `extensionpopup`; without
+   * that, context-sensitive popups (uBlock, Bitwarden) query their own tab
+   * and their controls become inert.
+   */
+  private openExtensionPopup(request: { id: string; popup: string; profile: string }): void {
+    const target = /^(https?|chrome-extension):/i.test(request.popup)
+      ? request.popup
+      : `chrome-extension://${request.id}/${request.popup.replace(/^\/+/, "")}`;
+    if (!/^chrome-extension:\/\//i.test(target)) {
+      this.options.notify(this.text(
+        "Расширение запросило недопустимый попап",
+        "The extension asked for an unsupported popup",
+      ));
+      return;
+    }
+    this.closeExtensionPopup();
+    const view = document.createElement("webview") as BrowserView;
+    // Both attributes are read once, when the element enters the document.
+    view.setAttribute("extensionpopup", "");
+    if (request.profile !== "") view.setAttribute("profile", request.profile);
+    view.setAttribute("src", target);
+    view.className = "browser-extension-popup";
+    view.style.visibility = "hidden";
+
+    const size = (): void => {
+      const contentWidth = view.contentWidth ?? 0;
+      const contentHeight = view.contentHeight ?? 0;
+      if (contentWidth <= 0 || contentHeight <= 0) {
+        // An older engine may not report the size.  Never leave the popup
+        // invisible: keep the default panel box once loading has stopped.
+        if (view.loading === false) view.style.visibility = "visible";
+        return;
+      }
+      const width = Math.min(800, Math.max(25, contentWidth));
+      const height = Math.min(600, Math.max(25, contentHeight));
+      view.style.width = `${Math.min(width, window.innerWidth - 24)}px`;
+      view.style.height = `${Math.min(height, window.innerHeight - 24)}px`;
+      if (view.loading !== true) view.style.visibility = "visible";
+    };
+    view.addEventListener("domicile-content-size-change", size);
+    view.addEventListener("domicile-loading-change", size);
+    view.addEventListener("domicile-close", () => this.closeExtensionPopup());
+    view.addEventListener("domicile-guest-focus", () => this.wm.focus(HOST_KEY));
+    view.addEventListener("domicile-prompt", (event) =>
+      this.onPrompt(event as PromptEvent, "extension-popup"),
+    );
+    view.addEventListener("domicile-permission-request", (event) =>
+      this.onPermission(event as PermissionRequestEvent, "extension-popup"),
+    );
+    view.addEventListener("domicile-dialog", (event) =>
+      this.onDialog(event as DialogEvent, "extension-popup"),
+    );
+
+    const anchor =
+      [...this.root.querySelectorAll<HTMLElement>(".browser-extension-action")]
+        .find((element) => element.dataset.extensionId === request.id) ??
+      this.root.querySelector<HTMLElement>('.browser-tool-link[data-panel="extensions"]');
+    const rect = anchor?.getBoundingClientRect();
+    const width = Math.min(400, window.innerWidth - 24);
+    view.style.left = `${Math.max(12, Math.min(rect?.left ?? 12, window.innerWidth - width - 12))}px`;
+    view.style.top = `${Math.max(12, Math.min((rect?.bottom ?? 44) + 6, window.innerHeight - 120))}px`;
+    view.style.width = `${width}px`;
+    view.style.height = "480px";
+
+    const backdrop = h("div", {
+      class: "browser-extension-popup-backdrop",
+      on: { click: () => this.closeExtensionPopup() },
+    });
+    this.extensionPopup = view;
+    this.extensionPopupBackdrop = backdrop;
+    this.extensionPopupHost.append(backdrop, view);
+    this.wm.focus(HOST_KEY);
+    queueMicrotask(() => {
+      try {
+        view.focus();
+      } catch {
+        // The engine may not have the page yet.
+      }
+    });
+    window.setTimeout(() => {
+      if (this.extensionPopup === view) view.style.visibility = "visible";
+    }, 800);
+  }
+
+  private closeExtensionPopup(): void {
+    this.extensionPopup?.remove();
+    this.extensionPopupBackdrop?.remove();
+    this.extensionPopup = null;
+    this.extensionPopupBackdrop = null;
+    this.extensionPopupHost.replaceChildren();
+    this.wm.focus(HOST_KEY);
+    this.focusView();
+  }
+
+  /** An extension's chrome.windows popup: floating, no address bar. */
+  private showExtensionWindow(tab: Tab): void {
+    let wrap = this.extensionWindows.get(tab.id);
+    if (wrap === undefined) {
+      const view = document.createElement("webview") as BrowserView;
+      view.setAttribute("window", tab.id);
+      view.className = "browser-extension-window-view";
+      view.addEventListener("domicile-focus-request", () => this.wm.focus(HOST_KEY));
+      const close = h("button", {
+        class: "browser-extension-window-close",
+        attrs: { type: "button", title: this.text("Закрыть", "Close") },
+        html: icon("close", 13),
+        on: { click: () => this.options.domicile.browser.close(tab.id) },
+      });
+      wrap = h(
+        "div",
+        { class: "browser-extension-window" },
+        h(
+          "div",
+          { class: "browser-extension-window-bar" },
+          h("span", { text: tab.title || "Extension" }),
+          close,
+        ),
+        view,
+      );
+      this.extensionWindowHost.append(wrap);
+      this.extensionWindows.set(tab.id, wrap);
+    }
+    const title = wrap.querySelector<HTMLElement>(".browser-extension-window-bar > span");
+    if (title !== null) title.textContent = tab.title || "Extension";
+    const width = tab.width !== undefined && tab.width > 0 ? tab.width : 420;
+    const height = tab.height !== undefined && tab.height > 0 ? tab.height : 560;
+    const index = this.extensionWindows.size - 1;
+    wrap.style.width = `${Math.min(width, window.innerWidth - 24)}px`;
+    wrap.style.height = `${Math.min(height, window.innerHeight - 24)}px`;
+    wrap.style.left = `${Math.max(12, window.innerWidth - width - 24 - (index % 5) * 22)}px`;
+    wrap.style.top = `${Math.max(12, 60 + (index % 5) * 22)}px`;
+  }
+
+  private extensionDashboardUrl(extension: InstalledExtensionLike): string {
+    if (extension.optionsUrl?.startsWith("chrome-extension://")) {
+      return extension.optionsUrl;
+    }
+    if (UBLOCK_IDS.has(extension.id)) {
+      return `chrome-extension://${extension.id}/dashboard.html`;
+    }
+    return "";
+  }
+
+  private installedUblock(): InstalledExtensionLike | undefined {
+    return (this.options.domicile.extensions?.installed ?? [])
+      .find((extension) => UBLOCK_IDS.has(extension.id));
+  }
+
+  private installedBitwarden(): InstalledExtensionLike | undefined {
+    return (this.options.domicile.extensions?.installed ?? []).find(
+      (extension) => extension.id === BITWARDEN_ID || /bitwarden/i.test(extension.name),
+    );
+  }
+
+  private async disableUblockAndReload(view: BrowserView): Promise<void> {
+    const extension = this.installedUblock();
+    const profile = this.activeProfile();
+    const browser = this.options.domicile.browser;
+    if (extension === undefined || profile.id === "" || browser.setExtensionEnabled === undefined) {
+      this.options.notify(this.text(
+        "uBlock не найден или профиль ещё не готов",
+        "uBlock is not installed or the profile is not ready",
+      ));
+      return;
+    }
+    try {
+      await browser.setExtensionEnabled(profile.id, extension.id, false);
+      view.reload?.();
+    } catch (error) {
+      this.options.notify(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private syncExtensionProfile(tab: Tab | undefined): void {
+    const profile = tab?.profile ?? "";
+    if (profile === "" || this.options.domicile.extensions === undefined) return;
+    if (this.extensionProfile === profile) return;
+    this.extensionProfile = profile;
+    this.options.domicile.extensions.setProfile(profile);
+  }
+
+  private permissionKey(profile: string, origin: string): string {
+    return `${profile}\n${origin}`;
+  }
+
+  private siteOrigin(url: string): string {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "http:" || parsed.protocol === "https:"
+        ? parsed.origin
+        : "";
+    } catch {
+      return "";
+    }
+  }
+
+  private profileIdForView(id: string): string {
+    const tab = this.tabs.get(id);
+    const profile = tab?.profile ?? "";
+    if (profile !== "") return profile;
+    const profiles = this.options.domicile.browser.profiles ?? [];
+    if (tab?.isPrivate === true) {
+      // An older engine may not name the private profile; never fall back to
+      // the normal one, or private origins would be mixed into its list.
+      return profiles.find((item) => item.isDefaultPrivate)?.id ??
+        profiles.find((item) => item.isPrivate)?.id ??
+        "private";
+    }
+    return (
+      profiles.find((item) => item.isDefault)?.id ??
+      profiles[0]?.id ??
+      "default"
+    );
+  }
+
+  private profileLabel(id: string): string {
+    const profile = (this.options.domicile.browser.profiles ?? [])
+      .find((item) => item.id === id);
+    return profile?.name || id;
+  }
+
+  private profileIsPrivate(id: string): boolean {
+    const profile = (this.options.domicile.browser.profiles ?? [])
+      .find((item) => item.id === id);
+    // "private" is the fallback for an older engine that does not name its
+    // private profile; never persist site data under it.
+    return profile === undefined ? id === "private" : profile.isPrivate;
+  }
+
+  private persistSitePermissions(): void {
+    try {
+      // A private profile forgets its pages when the last one closes, so its
+      // origins must not outlive them in the shell's localStorage.
+      const rows = [...this.sitePermissionRecords.values()]
+        .filter((record) => !this.profileIsPrivate(record.profile));
+      localStorage.setItem(SITE_PERMISSIONS_KEY, JSON.stringify(rows));
+    } catch {
+      // Private mode: the list still works for this session.
+    }
+  }
+
+  private persistSiteNotificationPolicy(): void {
+    try {
+      const rows = [...this.siteNotificationPolicy].flatMap(([key, notifications]) => {
+        const newline = key.indexOf("\n");
+        if (newline <= 0) return [];
+        const profile = key.slice(0, newline);
+        const origin = key.slice(newline + 1);
+        if (this.profileIsPrivate(profile)) return [];
+        return [{ profile, origin, notifications }];
+      });
+      localStorage.setItem(SITE_NOTIFICATION_POLICY_KEY, JSON.stringify(rows));
+    } catch {
+      // Private mode: the policy still applies for this session.
+    }
+  }
+
+  private recordSitePermission(
+    profile: string,
+    origin: string,
+    state: SitePermissionState,
+    force = false,
+  ): void {
+    const site = this.siteOrigin(origin);
+    if (profile === "" || site === "") return;
+    const key = this.permissionKey(profile, site);
+    const existing = this.sitePermissionRecords.get(key);
+    // "ask" is not the engine default here (notifications are allowed by
+    // default), so a reset row stays visible as "Default" instead of
+    // vanishing.  Pages merely visited are never added unless the user asks.
+    if (existing === undefined && state === "ask" && !force) return;
+    if (existing !== undefined && existing.notifications === state) return;
+    this.sitePermissionRecords.set(key, {
+      profile,
+      origin: site,
+      notifications: state,
+      updatedAt: Date.now(),
+    });
+    this.persistSitePermissions();
+    if (this.panel === "permissions") this.renderSidebar();
+  }
+
+  private refreshSitePermissionRecord(id: string, create: boolean): void {
+    const view = this.views.get(id);
+    if (view === undefined) return;
+    const origin = this.siteOrigin(view.url ?? "");
+    if (origin === "") return;
+    let values: Record<string, string> = {};
+    try {
+      values = view.sitePermissions?.() ?? {};
+    } catch {
+      return;
+    }
+    const raw = values.notifications;
+    if (raw !== "allow" && raw !== "block" && raw !== "ask") return;
+    const profile = this.profileIdForView(id);
+    const key = this.permissionKey(profile, origin);
+    if (!this.siteNotificationsEnabled) {
+      // The page itself is blocked by the global policy.  Its remembered
+      // choice is what the list must show, and only when asked to add it.
+      if (!create) return;
+      const remembered = this.siteNotificationPolicy.get(key);
+      if (remembered === undefined) return;
+      this.recordSitePermission(profile, origin, remembered, true);
+      return;
+    }
+    const pending = this.siteNotificationPolicy.get(key);
+    if (pending !== undefined) {
+      // A policy restore could not reach this site earlier; apply it now.
+      try {
+        if (typeof view.setSitePermission !== "function") return;
+        view.setSitePermission("notifications", pending);
+        this.siteNotificationPolicy.delete(key);
+        this.persistSiteNotificationPolicy();
+      } catch {
+        // Keep it for the next navigation.
+      }
+      return;
+    }
+    const existing = this.sitePermissionRecords.get(key);
+    // Do not turn every visited page into a notification entry: the engine's
+    // default is "allow".  Only explicit grants/blocks and records the user
+    // added are listed.
+    if (!create && existing === undefined && raw !== "block") return;
+    this.recordSitePermission(profile, origin, raw);
+  }
+
+  /** Put an open page under the global policy, remembering its choice. */
+  private applyGlobalPolicyToView(id: string, view: BrowserView): void {
+    if (this.siteNotificationsEnabled) return;
+    const origin = this.siteOrigin(view.url ?? "");
+    if (origin === "") return;
+    const profile = this.profileIdForView(id);
+    const key = this.permissionKey(profile, origin);
+    let values: Record<string, string> = {};
+    try {
+      values = view.sitePermissions?.() ?? {};
+    } catch {
+      return;
+    }
+    const current = values.notifications;
+    if (current !== "allow" && current !== "ask" && current !== "block") return;
+    if (!this.siteNotificationPolicy.has(key)) {
+      this.siteNotificationPolicy.set(key, current);
+      this.persistSiteNotificationPolicy();
+    }
+    if (current === "block") return;
+    try {
+      view.setSitePermission?.("notifications", "block");
+    } catch {
+      // The page navigated between the read and the write.
+    }
+  }
+
+  /** Absent on an older engine and in a partial test host. */
+  private notificationsApi(): DomicileLike["notifications"] | undefined {
+    return (this.options.domicile as { notifications?: DomicileLike["notifications"] })
+      .notifications;
+  }
+
+  private enforceSiteNotificationPolicy(): void {
+    if (this.siteNotificationsEnabled) return;
+    const notifications = this.notificationsApi();
+    if (notifications === undefined || typeof notifications.dismiss !== "function") return;
+    const list = notifications.list ?? [];
+    const ids = list
+      .filter((item) => {
+        const browserWindow = (item as { browserWindow?: string }).browserWindow;
+        return browserWindow !== undefined && this.tabs.has(browserWindow);
+      })
+      .map((item) => item.id);
+    if (ids.length > 0) notifications.dismiss(ids);
+  }
+
+  private setSiteNotificationsEnabled(enabled: boolean): void {
+    if (enabled === this.siteNotificationsEnabled) return;
+    this.siteNotificationsEnabled = enabled;
+    try {
+      localStorage.setItem(SITE_NOTIFICATIONS_KEY, enabled ? "on" : "off");
+    } catch {
+      // Private mode: the switch still applies for this session.
+    }
+    if (!enabled) {
+      this.enforceSiteNotificationPolicy();
+      for (const [id, view] of this.views) this.applyGlobalPolicyToView(id, view);
+      this.persistSiteNotificationPolicy();
+      this.permissionStatus = this.text(
+        "Все уведомления сайтов заблокированы.",
+        "All site notifications are blocked.",
+      );
+      this.renderSidebar();
+      return;
+    }
+    void this.restoreSiteNotificationPolicy();
+  }
+
+  private async restoreSiteNotificationPolicy(): Promise<void> {
+    if (this.permissionBusy) return;
+    const entries = [...this.siteNotificationPolicy.entries()];
+    if (entries.length === 0) {
+      this.permissionStatus = this.text(
+        "Уведомления сайтов включены.",
+        "Site notifications are on.",
+      );
+      this.renderSidebar();
+      return;
+    }
+    this.permissionBusy = true;
+    this.permissionStatus = this.text("Включаю…", "Turning on…");
+    this.renderSidebar();
+    let restored = 0;
+    try {
+      // Hidden probes are heavy: restore a few sites at a time, not the
+      // whole list at once.
+      const batchSize = 3;
+      for (let index = 0; index < entries.length; index += batchSize) {
+        const batch = entries.slice(index, index + batchSize);
+        await Promise.all(batch.map(async ([key, setting]) => {
+          const newline = key.indexOf("\n");
+          if (newline <= 0) return;
+          const profile = key.slice(0, newline);
+          const origin = key.slice(newline + 1);
+          if (await this.setPermissionForOrigin(profile, origin, setting)) {
+            restored += 1;
+            this.siteNotificationPolicy.delete(key);
+          }
+        }));
+        this.permissionStatus = this.text(
+          `Включаю… ${Math.min(index + batchSize, entries.length)} из ${entries.length}`,
+          `Turning on… ${Math.min(index + batchSize, entries.length)} of ${entries.length}`,
+        );
+        this.renderSidebar();
+      }
+      // Failures stay so the next visit or open can try again.
+      this.persistSiteNotificationPolicy();
+      this.permissionStatus = this.text(
+        `Восстановлено: ${restored} из ${entries.length}`,
+        `Restored ${restored} of ${entries.length}`,
+      );
+    } finally {
+      this.permissionBusy = false;
+      this.renderSidebar();
+    }
+  }
+
+  private findViewForOrigin(profile: string, origin: string): BrowserView | undefined {
+    for (const [id, view] of this.views) {
+      if (this.profileIdForView(id) !== profile) continue;
+      if (this.siteOrigin(view.url ?? "") === origin) return view;
+    }
+    return undefined;
+  }
+
+  private applyPermissionInProbe(
+    profile: string,
+    origin: string,
+    setting: SitePermissionSetting,
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      const profiles = this.options.domicile.browser.profiles ?? [];
+      // A probe with a profile the engine does not have would silently open
+      // in the default profile and store the choice on the wrong site.
+      const knownProfile =
+        profile === "" ||
+        profiles.some((item) => item.id === profile) ||
+        (profiles.length === 0 && profile === "default");
+      if (!knownProfile) {
+        resolve(false);
+        return;
+      }
+      const view = document.createElement("webview") as BrowserView;
+      if (profile !== "") view.setAttribute("profile", profile);
+      view.setAttribute("src", `${origin}/`);
+      view.className = "browser-permission-probe";
+      let settled = false;
+      let timer = 0;
+      const finish = (ok: boolean): void => {
+        if (settled) return;
+        settled = true;
+        if (timer !== 0) window.clearTimeout(timer);
+        view.remove();
+        resolve(ok);
+      };
+      const apply = (): void => {
+        if (settled) return;
+        if (
+          typeof view.setSitePermission !== "function" ||
+          this.siteOrigin(view.url ?? "") !== origin
+        ) {
+          finish(false);
+          return;
+        }
+        try {
+          view.setSitePermission("notifications", setting);
+          finish(true);
+        } catch {
+          finish(false);
+        }
+      };
+      view.addEventListener("domicile-page-change", apply);
+      view.addEventListener("domicile-loading-change", () => {
+        if (view.loading === false) apply();
+      });
+      this.permissionProbeHost.append(view);
+      timer = window.setTimeout(() => finish(false), 6000);
+    });
+  }
+
+  private async setPermissionForOrigin(
+    profile: string,
+    origin: string,
+    setting: SitePermissionSetting,
+  ): Promise<boolean> {
+    const openView = this.findViewForOrigin(profile, origin);
+    if (openView !== undefined && typeof openView.setSitePermission === "function") {
+      try {
+        openView.setSitePermission("notifications", setting);
+        return true;
+      } catch {
+        // Fall through to a short-lived probe below.
+      }
+    }
+    return this.applyPermissionInProbe(profile, origin, setting);
+  }
+
+  private async updateNotificationPermission(
+    record: SitePermissionRecord,
+    setting: SitePermissionSetting,
+  ): Promise<void> {
+    if (this.permissionBusy) return;
+    const key = this.permissionKey(record.profile, record.origin);
+    if (!this.siteNotificationsEnabled) {
+      // Keep every page blocked; save the choice for when the switch is on.
+      this.siteNotificationPolicy.set(key, setting);
+      this.persistSiteNotificationPolicy();
+      this.recordSitePermission(record.profile, record.origin, setting);
+      this.permissionStatus = this.text(
+        "Сохранено. Применится, когда уведомления сайтов включены.",
+        "Saved. It applies when site notifications are turned on.",
+      );
+      this.renderSidebar();
+      return;
+    }
+    if (this.siteNotificationPolicy.delete(key)) this.persistSiteNotificationPolicy();
+    this.permissionBusy = true;
+    this.permissionStatus = this.text("Применяю…", "Applying…");
+    this.renderSidebar();
+    try {
+      const ok = await this.setPermissionForOrigin(record.profile, record.origin, setting);
+      if (ok) {
+        this.recordSitePermission(record.profile, record.origin, setting);
+        this.permissionStatus = this.text("Сохранено", "Saved");
+      } else {
+        this.permissionStatus = this.text(
+          "Не удалось применить. Откройте сайт и повторите.",
+          "Could not apply. Open the site and try again.",
+        );
+      }
+    } finally {
+      this.permissionBusy = false;
+      this.renderSidebar();
+    }
+  }
+
+  private async clearProfileNotifications(profile: string): Promise<void> {
+    if (this.permissionBusy) return;
+    const records = [...this.sitePermissionRecords.values()]
+      .filter((record) => record.profile === profile);
+    if (records.length === 0) return;
+    const confirmed = await this.options.confirm({
+      title: this.text("Очистить разрешения?", "Clear permissions?"),
+      message: this.text(
+        `Сбросить все разрешения на уведомления для профиля «${this.profileLabel(profile)}»?`,
+        `Reset all notification permissions for “${this.profileLabel(profile)}”?`,
+      ),
+      detail: this.text(
+        "Сайты снова будут спрашивать разрешение.",
+        "Sites will ask for permission again.",
+      ),
+      confirmText: this.text("Очистить", "Clear"),
+      cancelText: this.text("Отмена", "Cancel"),
+      danger: true,
+    });
+    if (!confirmed || this.permissionBusy) return;
+    if (!this.siteNotificationsEnabled) {
+      // The policy restores every cleared origin to "ask" when the global
+      // switch is turned on, whether or not the site is still open now.
+      for (const record of records) {
+        const key = this.permissionKey(profile, record.origin);
+        this.sitePermissionRecords.delete(key);
+        this.siteNotificationPolicy.set(key, "ask");
+      }
+      this.persistSitePermissions();
+      this.persistSiteNotificationPolicy();
+      this.permissionStatus = this.text(
+        `Очищено: ${records.length}`,
+        `Cleared ${records.length}`,
+      );
+      this.renderSidebar();
+      return;
+    }
+    this.permissionBusy = true;
+    this.permissionStatus = this.text("Очищаю…", "Clearing…");
+    this.renderSidebar();
+    const profiles = this.options.domicile.browser.profiles ?? [];
+    const profileStillExists =
+      profiles.some((item) => item.id === profile) ||
+      (profiles.length === 0 && profile === "default");
+    let cleared = 0;
+    let policyChanged = false;
+    try {
+      for (const record of records) {
+        if (
+          profileStillExists &&
+          !(await this.setPermissionForOrigin(record.profile, record.origin, "ask"))
+        ) {
+          continue;
+        }
+        const key = this.permissionKey(profile, record.origin);
+        this.sitePermissionRecords.delete(key);
+        if (this.siteNotificationPolicy.delete(key)) policyChanged = true;
+        cleared += 1;
+      }
+      this.persistSitePermissions();
+      if (policyChanged) this.persistSiteNotificationPolicy();
+      this.permissionStatus = this.text(
+        `Очищено: ${cleared} из ${records.length}`,
+        `Cleared ${cleared} of ${records.length}`,
+      );
+    } finally {
+      this.permissionBusy = false;
+      this.renderSidebar();
+    }
+  }
+
+  private prunePrivatePermissionRecords(): void {
+    const live = new Set<string>();
+    for (const tab of this.tabs.values()) {
+      if (tab.isPrivate === true && tab.profile != null) live.add(tab.profile);
+    }
+    let changed = false;
+    for (const [key, record] of [...this.sitePermissionRecords]) {
+      if (this.profileIsPrivate(record.profile) && !live.has(record.profile)) {
+        this.sitePermissionRecords.delete(key);
+        changed = true;
+      }
+    }
+    let policyChanged = false;
+    for (const key of [...this.siteNotificationPolicy.keys()]) {
+      const newline = key.indexOf("\n");
+      const profile = newline > 0 ? key.slice(0, newline) : "";
+      if (this.profileIsPrivate(profile) && !live.has(profile)) {
+        this.siteNotificationPolicy.delete(key);
+        policyChanged = true;
+      }
+    }
+    if (policyChanged) this.persistSiteNotificationPolicy();
+    if (changed) {
+      this.persistSitePermissions();
+      if (this.panel === "permissions") this.renderSidebar();
+    }
+  }
+
+  private addCurrentSitePermission(): void {
+    if (this.activeId === "") {
+      this.options.notify(this.text("Сначала откройте страницу", "Open a page first"));
+      return;
+    }
+    const view = this.view();
+    if (view === undefined) return;
+    this.applyGlobalPolicyToView(this.activeId, view);
+    this.refreshSitePermissionRecord(this.activeId, true);
+    const origin = this.siteOrigin(view.url ?? "");
+    if (origin === "") {
+      this.options.notify(this.text(
+        "У этой страницы нет сайта с разрешениями",
+        "This page has no site permissions",
+      ));
+      return;
+    }
+    this.renderSidebar();
   }
 
   private rememberClosed(tab: Tab): void {
@@ -1044,8 +2002,20 @@ export class BrowserApp {
     view.addEventListener("domicile-page-failure-change", () => {
       if (id === this.activeId) this.renderFailure();
     });
+    view.addEventListener("domicile-render-process-change", () => {
+      if (id === this.activeId) this.renderFailure();
+    });
     view.addEventListener("domicile-zoom-change", () => {
       if (id === this.activeId) this.renderToolbar();
+    });
+    view.addEventListener("domicile-zoom-in-request", () => {
+      if (id === this.activeId) this.zoomBy(0.1);
+    });
+    view.addEventListener("domicile-zoom-out-request", () => {
+      if (id === this.activeId) this.zoomBy(-0.1);
+    });
+    view.addEventListener("domicile-focus-request", () => {
+      if (this.tabs.has(id)) this.activate(id);
     });
     view.addEventListener("domicile-find-change", () => {
       if (id === this.activeId) this.renderFindCount();
@@ -1054,7 +2024,11 @@ export class BrowserApp {
       if (id === this.activeId) this.applyPageFullscreen();
     });
     view.addEventListener("domicile-site-permissions-change", () => {
-      if (id === this.activeId && this.panel === "site") this.renderSidebar();
+      if (!this.siteNotificationsEnabled) this.applyGlobalPolicyToView(id, view);
+      else this.refreshSitePermissionRecord(id, false);
+      if (id === this.activeId && (this.panel === "site" || this.panel === "permissions")) {
+        this.renderSidebar();
+      }
     });
     view.addEventListener("domicile-site-privacy-change", () => {
       if (id !== this.activeId) return;
@@ -1063,6 +2037,7 @@ export class BrowserApp {
     });
     view.addEventListener("domicile-guest-focus", () => {
       this.wm.focus(HOST_KEY);
+      this.syncExtensionProfile(this.tabs.get(id));
       if (this.menuOpen) this.toggleMenu(false);
       this.closeContextMenu();
     });
@@ -1105,6 +2080,7 @@ export class BrowserApp {
       tab.title = view.title || tab.title;
       tab.favicon = view.favicon ?? tab.favicon;
       tab.description = view.description ?? tab.description;
+      this.applyGlobalPolicyToView(id, view);
       if (id === this.activeId) this.renderToolbar();
       this.renderTabs();
     });
@@ -1118,6 +2094,8 @@ export class BrowserApp {
     tab.title = view.title || tab.title;
     tab.favicon = view.favicon ?? tab.favicon;
     tab.description = view.description ?? tab.description;
+    this.refreshSitePermissionRecord(id, false);
+    this.applyGlobalPolicyToView(id, view);
     if (id === this.activeId) {
       this.pendingAddress = "";
       // A window-only exception must not silently become the default for the
@@ -1134,9 +2112,12 @@ export class BrowserApp {
 
   private activate(id: string): void {
     if (!this.tabs.has(id)) return;
+    if (id !== this.activeId) this.closeExtensionPopup();
+    this.closeTranslate();
     this.activeId = id;
     this.newtabActive = false;
     this.pendingAddress = "";
+    this.syncExtensionProfile(this.tabs.get(id));
     for (const [viewId, view] of this.views) {
       view.style.display = viewId === id ? "flex" : "none";
     }
@@ -1153,6 +2134,9 @@ export class BrowserApp {
   }
 
   private showNewtab(): void {
+    this.closeExtensionPopup();
+    this.closeTranslate();
+    this.panel = "tabs";
     this.activeId = "";
     this.newtabActive = true;
     this.pendingAddress = "";
@@ -1203,6 +2187,9 @@ export class BrowserApp {
           profile === "" ? undefined : { profile },
         );
       }
+      // A synchronous engine (or a fast window) may already have listed the
+      // window; adopt and activate it now instead of waiting for the event.
+      this.syncTabs();
     } catch (error) {
       this.pendingBefore = null;
       this.options.notify(error instanceof Error ? error.message : String(error));
@@ -1229,6 +2216,7 @@ export class BrowserApp {
       } else {
         this.options.domicile.browser.open("about:blank");
       }
+      this.syncTabs();
     } catch (error) {
       this.pendingBefore = null;
       this.options.notify(error instanceof Error ? error.message : String(error));
@@ -1248,6 +2236,10 @@ export class BrowserApp {
   }
 
   private closeAllTabs(): void {
+    this.closeExtensionPopup();
+    this.closeTranslate();
+    for (const view of this.extensionWindows.values()) view.remove();
+    this.extensionWindows.clear();
     for (const id of [...this.tabs.keys()]) {
       try {
         this.options.domicile.browser.close(id);
@@ -1274,7 +2266,14 @@ export class BrowserApp {
       this.options.notify(this.text("Этот адрес не открывается в браузере", "This address cannot open in the browser"));
       return;
     }
-    if (scheme !== "" && scheme !== "http" && scheme !== "https" && scheme !== "about" && scheme !== "file") {
+    if (
+      scheme !== "" &&
+      scheme !== "http" &&
+      scheme !== "https" &&
+      scheme !== "about" &&
+      scheme !== "file" &&
+      scheme !== "chrome-extension"
+    ) {
       void this.options.run(["xdg-open", target]).catch(() => {
         this.options.notify(this.text("Нет приложения для этой ссылки", "No application handles this link"));
       });
@@ -1508,6 +2507,26 @@ export class BrowserApp {
       }),
     );
     const content = h("div", { class: "browser-sidebar-content" });
+    if (this.sidebarContentHeight > 0) {
+      const height = Math.min(
+        this.sidebarContentHeight,
+        Math.max(140, window.innerHeight - 180),
+      );
+      content.style.height = `${height}px`;
+      content.style.flex = "0 0 auto";
+    }
+    let resizingSidebar = false;
+    content.addEventListener("pointerdown", (event) => {
+      const rect = content.getBoundingClientRect();
+      resizingSidebar = event.clientX >= rect.right - 18 && event.clientY >= rect.bottom - 18;
+    });
+    const rememberHeight = (): void => {
+      if (!resizingSidebar) return;
+      resizingSidebar = false;
+      this.rememberSidebarHeight(content);
+    };
+    content.addEventListener("pointerup", rememberHeight);
+    content.addEventListener("mouseup", rememberHeight);
     if (this.panel === "tabs") {
       content.append(
         h(
@@ -1521,17 +2540,51 @@ export class BrowserApp {
     } else {
       content.append(this.renderPanel());
     }
+    const groups = h("div", { class: "browser-sidebar-groups" });
+    for (const group of ["library", "tools", "assistant"] as const) {
+      const meta = this.sidebarGroupMeta(group);
+      const expanded = this.expandedSidebarGroups.has(group);
+      const head = h(
+        "button",
+        {
+          class: `browser-sidebar-group-head ${expanded ? "expanded" : ""}`.trim(),
+          attrs: {
+            type: "button",
+            title: meta.label,
+            "aria-expanded": expanded,
+          },
+          dataset: { group },
+          on: { click: () => this.toggleSidebarGroup(group) },
+        },
+        h("span", { class: "browser-tool-icon", html: icon(meta.icon, 16) }),
+        h("span", { text: meta.label }),
+        h("span", {
+          class: "browser-group-chevron",
+          html: icon(expanded ? "chevronDown" : "chevronRight", 13),
+        }),
+      );
+      const children = h(
+        "div",
+        {
+          class: `browser-sidebar-group-children ${expanded ? "" : "collapsed"}`.trim(),
+        },
+        ...SIDEBAR_GROUP_PANELS[group].map((panel) =>
+          this.toolButton(
+            panel,
+            this.sidebarPanelMeta(panel).icon,
+            this.sidebarPanelMeta(panel).label,
+          ),
+        ),
+      );
+      groups.append(h("div", { class: "browser-sidebar-group-wrap" }, head, children));
+    }
+
     const tools = h(
       "div",
       { class: "browser-sidebar-tools" },
       this.toolButton("tabs", "layers", this.text("Вкладки", "Tabs")),
-      this.toolButton("bookmarks", "star", this.text("Закладки", "Bookmarks")),
-      this.toolButton("history", "clock", this.text("История", "History")),
-      this.toolButton("downloads", "download", this.text("Загрузки", "Downloads")),
-      this.toolButton("passwords", "lock", this.text("Пароли", "Passwords")),
-      this.toolButton("extensions", "grid", this.text("Расширения", "Extensions")),
+      groups,
       this.toolAction("globe", this.text("Перевести страницу", "Translate page"), () => this.translatePage()),
-      this.toolButton("agent", "spark", "Infinity AI"),
     );
     const foot = this.profileFoot();
     replace(this.sidebarBody, content, tools, foot);
@@ -1553,15 +2606,93 @@ export class BrowserApp {
     );
   }
 
+  private sidebarGroupMeta(group: SidebarGroup): { icon: string; label: string } {
+    if (group === "library") {
+      return { icon: "layers", label: this.text("Библиотека", "Library") };
+    }
+    if (group === "tools") {
+      return { icon: "grid", label: this.text("Инструменты", "Tools") };
+    }
+    return { icon: "spark", label: this.text("Помощник", "Assistant") };
+  }
+
+  private sidebarPanelMeta(panel: Panel): { icon: string; label: string } {
+    switch (panel) {
+      case "bookmarks":
+        return { icon: "star", label: this.text("Закладки", "Bookmarks") };
+      case "history":
+        return { icon: "clock", label: this.text("История", "History") };
+      case "downloads":
+        return { icon: "download", label: this.text("Загрузки", "Downloads") };
+      case "passwords":
+        return { icon: "lock", label: this.text("Пароли", "Passwords") };
+      case "extensions":
+        return { icon: "grid", label: this.text("Расширения", "Extensions") };
+      case "permissions":
+        return { icon: "bell", label: this.text("Уведомления сайтов", "Site notifications") };
+      case "agent":
+        return { icon: "spark", label: "Infinity AI" };
+      case "site":
+        return { icon: "shield", label: this.text("Настройки сайта", "Site settings") };
+      default:
+        return { icon: "layers", label: this.text("Вкладки", "Tabs") };
+    }
+  }
+
+  private rememberSidebarHeight(content: HTMLElement): void {
+    const measured = Math.round(content.getBoundingClientRect().height);
+    const height = Math.max(140, Math.min(measured, Math.max(140, window.innerHeight - 180)));
+    if (measured < 140) return;
+    if (height === this.sidebarContentHeight) return;
+    this.sidebarContentHeight = height;
+    content.style.height = `${height}px`;
+    content.style.flex = "0 0 auto";
+    try {
+      localStorage.setItem(SIDEBAR_HEIGHT_KEY, String(height));
+    } catch {
+      // Private mode: the height still holds for this session.
+    }
+  }
+
+  private toggleSidebarGroup(group: SidebarGroup): void {
+    if (this.expandedSidebarGroups.has(group)) this.expandedSidebarGroups.delete(group);
+    else this.expandedSidebarGroups.add(group);
+    this.persistSidebarGroups();
+    this.renderSidebar();
+  }
+
+  private ensureSidebarGroupForPanel(panel: Panel): void {
+    for (const group of Object.keys(SIDEBAR_GROUP_PANELS) as SidebarGroup[]) {
+      if (!SIDEBAR_GROUP_PANELS[group].includes(panel)) continue;
+      if (this.expandedSidebarGroups.has(group)) return;
+      this.expandedSidebarGroups.add(group);
+      this.persistSidebarGroups();
+      return;
+    }
+  }
+
+  private persistSidebarGroups(): void {
+    try {
+      localStorage.setItem(
+        SIDEBAR_GROUPS_KEY,
+        JSON.stringify([...this.expandedSidebarGroups]),
+      );
+    } catch {
+      // Private mode: the groups still work for this session.
+    }
+  }
+
   private toolButton(panel: Panel, iconName: string, label: string): HTMLElement {
     return h(
       "button",
       {
         class: `browser-tool-link ${this.panel === panel ? "active" : ""}`.trim(),
         attrs: { type: "button", title: label },
+        dataset: { panel },
         on: {
           click: () => {
             this.panel = panel;
+            this.ensureSidebarGroupForPanel(panel);
             if (panel === "passwords") void this.loadVault();
             if (panel === "extensions") {
               this.options.domicile.extensions?.setProfile(this.activeProfile().id);
@@ -1879,6 +3010,7 @@ export class BrowserApp {
       downloads: this.text("Загрузки", "Downloads"),
       passwords: this.text("Пароли", "Passwords"),
       extensions: this.text("Расширения", "Extensions"),
+      permissions: this.text("Уведомления сайтов", "Site notifications"),
       agent: "Infinity AI",
       site: this.text("Настройки сайта", "Site settings"),
       tabs: "",
@@ -1904,6 +3036,7 @@ export class BrowserApp {
     else if (this.panel === "downloads") panel.append(this.downloadsPanel());
     else if (this.panel === "passwords") panel.append(this.passwordsPanel());
     else if (this.panel === "extensions") panel.append(this.extensionsPanel());
+    else if (this.panel === "permissions") panel.append(this.permissionsPanel());
     else if (this.panel === "agent") panel.append(this.agentPanel());
     else if (this.panel === "site") panel.append(this.sitePanel());
     return panel;
@@ -2044,10 +3177,81 @@ export class BrowserApp {
     });
   }
 
+  private downloadFolder(download: DownloadLike): string {
+    const folder = browserParentFolder(download.path.replace(/\\/g, "/"));
+    return folder === "" ? "/" : folder;
+  }
+
+  private async openFolderInFiles(path: string): Promise<void> {
+    if (path === "") return;
+    try {
+      await this.options.run(["infinity-open", "--app", "files", path]);
+    } catch {
+      try {
+        await this.options.run(["xdg-open", path]);
+      } catch (error) {
+        this.options.notify(error instanceof Error ? error.message : String(error));
+      }
+    }
+  }
+
+  private async openDownloadsFolder(): Promise<void> {
+    const list = this.options.domicile.downloads?.list ?? [];
+    const first = list[0];
+    let folder = first !== undefined && first.path !== ""
+      ? this.downloadFolder(first)
+      : "";
+    if (folder === "") {
+      try {
+        folder = (await this.options.run([
+          "sh",
+          "-c",
+          'xdg-user-dir DOWNLOAD 2>/dev/null || printf "%s/Downloads" "$HOME"',
+        ])).trim();
+      } catch {
+        folder = "";
+      }
+    }
+    await this.openFolderInFiles(folder);
+  }
+
+  private async openDownloadedFile(path: string): Promise<void> {
+    if (path === "") return;
+    try {
+      await this.options.run(["infinity-open", "--open-file", path]);
+    } catch {
+      try {
+        await this.options.run(["xdg-open", path]);
+      } catch (error) {
+        this.options.notify(error instanceof Error ? error.message : String(error));
+      }
+    }
+  }
+
+  private openFileInBrowser(path: string): void {
+    if (path === "") return;
+    const encoded = path.split("/").map((part) => encodeURIComponent(part)).join("/");
+    this.openTab(`file://${encoded}`);
+  }
+
   private downloadsPanel(): HTMLElement {
     const root = h("div", { class: "browser-panel-body" });
     const downloads = this.options.domicile.downloads;
     const list = downloads?.list ?? [];
+    if (downloads !== undefined) {
+      root.append(
+        h(
+          "div",
+          { class: "browser-download-head" },
+          h("button", {
+            class: "browser-panel-action",
+            attrs: { type: "button" },
+            text: this.text("Открыть папку загрузок", "Open downloads folder"),
+            on: { click: () => void this.openDownloadsFolder() },
+          }),
+        ),
+      );
+    }
     if (list.length === 0) {
       root.append(h("p", {
         class: "browser-empty",
@@ -2068,6 +3272,22 @@ export class BrowserApp {
       root.append(
         h("div", {
           class: `browser-download-row ${state === 0 ? "active" : state === 1 ? "complete" : "failed"}`,
+          attrs: {
+            title: download.path === ""
+              ? ""
+              : this.text("Двойной щелчок — открыть в браузере", "Double-click to open in the browser"),
+          },
+          on: {
+            dblclick: (event) => {
+              if (
+                event.target instanceof Element &&
+                event.target.closest(".browser-download-actions") !== null
+              ) {
+                return;
+              }
+              if (state === 1) this.openFileInBrowser(download.path);
+            },
+          },
         },
           h("span", { class: "browser-download-icon", html: icon(state === 0 ? "download" : state === 1 ? "check" : "warning", 14) }),
           h("div", { class: "browser-download-copy" },
@@ -2087,12 +3307,22 @@ export class BrowserApp {
               ? this.downloadAction("close", "Отменить", "Cancel", () => downloads?.cancel(download.id))
               : null,
             state === 1
-              ? this.downloadAction("folder", "Открыть файл", "Open file", () => {
-                  void this.options.run(["xdg-open", download.path]);
+              ? this.downloadAction("check", "Открыть файл в приложении", "Open file in its app", () => {
+                  void this.openDownloadedFile(download.path);
+                })
+              : null,
+            state === 1
+              ? this.downloadAction("globe", "Открыть в браузере", "Open in browser", () => {
+                  this.openFileInBrowser(download.path);
                 })
               : null,
             state === 2
               ? this.downloadAction("refresh", "Открыть страницу", "Open page", () => this.openTab(download.page))
+              : null,
+            download.path !== ""
+              ? this.downloadAction("folder", "Открыть папку с файлом", "Open containing folder", () => {
+                  void this.openFolderInFiles(this.downloadFolder(download));
+                })
               : null,
             state !== 0
               ? this.downloadAction("trash", "Убрать из списка", "Remove from list", () => downloads?.remove(download.id))
@@ -2114,6 +3344,54 @@ export class BrowserApp {
 
   private passwordsPanel(): HTMLElement {
     const root = h("div", { class: "browser-panel-body" });
+    const bitwarden = this.installedBitwarden();
+    root.append(
+      h("p", {
+        class: "browser-panel-note",
+        text: this.text(
+          "Автозаполнение и сохранение паролей на страницах делает расширение Bitwarden. " +
+          "Хранилище Infinity ниже остаётся для HTTP-входа и ручного копирования; пароли в нём зашифрованы.",
+          "Bitwarden provides form autofill and save prompts. The Infinity vault below stays for " +
+          "HTTP authentication and manual copy; its passwords are encrypted at rest.",
+        ),
+      }),
+      h("div", { class: "browser-extension-install" },
+        h("button", {
+          class: "browser-panel-action browser-panel-action-primary",
+          attrs: { type: "button" },
+          text: bitwarden === undefined
+            ? this.text("Установить Bitwarden", "Install Bitwarden")
+            : this.text("Открыть Bitwarden", "Open Bitwarden"),
+          on: {
+            click: () => {
+              if (bitwarden === undefined) {
+                this.openTab(BITWARDEN_STORE_URL);
+                return;
+              }
+              this.options.domicile.extensions?.activate(bitwarden.id);
+            },
+          },
+        }),
+        h("button", {
+          class: "browser-panel-action",
+          attrs: { type: "button" },
+          text: this.text("Расширения", "Extensions"),
+          on: { click: () => this.showPanel("extensions") },
+        }),
+      ),
+      h("p", {
+        class: "browser-panel-note",
+        text: bitwarden === undefined
+          ? this.text(
+              `Если установка из магазина недоступна, добавьте «${BITWARDEN_ID}» в extensions.web_store в конфиге Domicile и перезапустите сеанс.`,
+              `If the store install is unavailable, add “${BITWARDEN_ID}” to extensions.web_store in the Domicile config and restart the session.`,
+            )
+          : this.text(
+              "Если Bitwarden выключен в профиле, включите его в разделе «Расширения».",
+              "If Bitwarden is switched off in this profile, enable it in Extensions.",
+            ),
+      }),
+    );
     if (this.vaultBusy) {
       root.append(h("p", { class: "browser-empty", text: this.text("Загружаю хранилище…", "Loading vault…") }));
       return root;
@@ -2328,6 +3606,41 @@ export class BrowserApp {
       }),
     );
 
+    const ublock = installed.find((extension) => UBLOCK_IDS.has(extension.id));
+    if (ublock !== undefined) {
+      const dashboard = this.extensionDashboardUrl(ublock);
+      root.append(
+        h("div", { class: "browser-extension-install" },
+          h("button", {
+            class: "browser-panel-action browser-panel-action-primary",
+            attrs: { type: "button" },
+            text: this.text("Открыть настройки uBlock", "Open uBlock dashboard"),
+            on: {
+              click: () => {
+                if (dashboard === "") return;
+                this.options.domicile.browser.open(dashboard, { profile: profile.id });
+              },
+            },
+          }),
+        ),
+        h("p", {
+          class: "browser-panel-note",
+          text: this.text(
+            "Если всплывающее окно uBlock не работает, настройки открываются этой кнопкой. " +
+            "Фильтрация по сайту — в попапе uBlock (ползунок режима)." +
+            (/lite/i.test(ublock.name)
+              ? ""
+              : " Полный uBlock Origin использует MV2 и движком не поддерживается; установите uBlock Origin Lite."),
+            "If the uBlock popup is not working, use this button. " +
+            "Per-site filtering is the mode slider in the uBlock popup." +
+            (/lite/i.test(ublock.name)
+              ? ""
+              : " Full uBlock Origin is MV2 and is not supported by the engine; install uBlock Origin Lite."),
+          ),
+        }),
+      );
+    }
+
     if (actions.length > 0) {
       const strip = h("div", { class: "browser-extension-actions" });
       for (const action of actions) {
@@ -2336,6 +3649,7 @@ export class BrowserApp {
           {
             class: "browser-extension-action",
             attrs: { type: "button", title: action.title || action.name },
+            dataset: { extensionId: action.id },
             on: { click: () => extensions.activate(action.id) },
           },
           this.extensionIcon(action.icon, action.name),
@@ -2372,6 +3686,12 @@ export class BrowserApp {
         h("button", {
           class: "browser-panel-action",
           attrs: { type: "button" },
+          text: this.text("Bitwarden", "Bitwarden"),
+          on: { click: () => this.openTab(BITWARDEN_STORE_URL) },
+        }),
+        h("button", {
+          class: "browser-panel-action",
+          attrs: { type: "button" },
           text: this.text("Обновить", "Refresh"),
           on: {
             click: () => {
@@ -2404,6 +3724,7 @@ export class BrowserApp {
     }
 
     for (const extension of installed) {
+      const dashboard = this.extensionDashboardUrl(extension);
       const toggle = h(
         "button",
         {
@@ -2451,19 +3772,17 @@ export class BrowserApp {
                     : this.text("по клику", "on click")),
             }),
           ),
-          extension.optionsUrl === undefined
+          dashboard === ""
             ? null
             : h("button", {
                 class: "browser-extension-icon-button",
-                attrs: { type: "button", title: this.text("Настройки", "Options") },
+                attrs: { type: "button", title: this.text("Настройки", "Dashboard") },
                 html: icon("settings", 14),
                 on: {
                   click: () => {
-                    if (extension.optionsUrl === undefined) return;
-                    this.options.domicile.browser.open(extension.optionsUrl, {
+                    this.options.domicile.browser.open(dashboard, {
                       profile: profile.id,
                     });
-                    this.closeProfileMenu();
                   },
                 },
               }),
@@ -2542,6 +3861,237 @@ export class BrowserApp {
     return wrap;
   }
 
+  private permissionStateLabel(state: SitePermissionState): string {
+    if (state === "allow") return this.text("Разрешено", "Allowed");
+    if (state === "block") return this.text("Заблокировано", "Blocked");
+    return this.text("Спрашивать", "Default");
+  }
+
+  private permissionProfileIds(): string[] {
+    const ids = new Set<string>();
+    for (const profile of this.options.domicile.browser.profiles ?? []) ids.add(profile.id);
+    for (const record of this.sitePermissionRecords.values()) ids.add(record.profile);
+    return [...ids];
+  }
+
+  private permissionRows(profileFilter: string): HTMLElement[] {
+    const needle = this.permissionFilter.trim().toLowerCase();
+    const records = [...this.sitePermissionRecords.values()]
+      .filter((record) => {
+        if (profileFilter !== "all" && record.profile !== profileFilter) return false;
+        if (needle === "") return true;
+        return record.origin.toLowerCase().includes(needle);
+      })
+      .sort((left, right) =>
+        left.profile.localeCompare(right.profile) || left.origin.localeCompare(right.origin),
+      );
+    if (records.length === 0) {
+      return [
+        h("p", {
+          class: "browser-empty",
+          text: this.permissionFilter === ""
+            ? this.text(
+                "Пока нет сохранённых разрешений на уведомления. Разрешите уведомления на сайте или добавьте текущую страницу.",
+                "No site notification permissions yet. Allow notifications on a site or add the current page.",
+              )
+            : this.text("Ничего не найдено.", "Nothing matches the filter."),
+        }),
+      ];
+    }
+    const groups = new Map<string, SitePermissionRecord[]>();
+    for (const record of records) {
+      const rows = groups.get(record.profile) ?? [];
+      rows.push(record);
+      groups.set(record.profile, rows);
+    }
+    const result: HTMLElement[] = [];
+    for (const [profile, rows] of groups) {
+      const head = h(
+        "div",
+        { class: "browser-permission-profile" },
+        h("b", { text: this.profileLabel(profile) }),
+        h("small", {
+          text: this.profileIsPrivate(profile)
+            ? this.text("приватный профиль", "private profile")
+            : this.text("профиль браузера", "browser profile"),
+        }),
+        h("button", {
+          class: "browser-mini-button",
+          attrs: {
+            type: "button",
+            title: this.text("Очистить все для профиля", "Clear all for profile"),
+            disabled: this.permissionBusy,
+          },
+          html: icon("trash", 13),
+          on: { click: () => void this.clearProfileNotifications(profile) },
+        }),
+      );
+      result.push(head);
+      for (const record of rows) {
+        result.push(
+          h(
+            "div",
+            { class: "browser-permission-row" },
+            h(
+              "div",
+              { class: "browser-permission-copy" },
+              h("b", { text: record.origin }),
+              h("small", {
+                text: `${this.permissionStateLabel(record.notifications)} · ${
+                  record.updatedAt > 0
+                    ? browserRelativeTime(record.updatedAt, this.lang)
+                    : this.text("последнее известное", "last known")
+                }`,
+              }),
+            ),
+            h(
+              "div",
+              { class: "browser-permission-actions" },
+              h("button", {
+                class: `browser-permission-state allow ${record.notifications === "allow" ? "active" : ""}`.trim(),
+                attrs: { type: "button", disabled: this.permissionBusy },
+                text: this.text("Разрешить", "Allow"),
+                on: {
+                  click: () => {
+                    void this.updateNotificationPermission(record, "allow");
+                  },
+                },
+              }),
+              h("button", {
+                class: `browser-permission-state block ${record.notifications === "block" ? "active" : ""}`.trim(),
+                attrs: { type: "button", disabled: this.permissionBusy },
+                text: this.text("Блокировать", "Block"),
+                on: {
+                  click: () => {
+                    void this.updateNotificationPermission(record, "block");
+                  },
+                },
+              }),
+              h("button", {
+                class: `browser-permission-state reset ${record.notifications === "ask" ? "active" : ""}`.trim(),
+                attrs: { type: "button", disabled: this.permissionBusy },
+                text: this.text("Сбросить", "Reset"),
+                on: {
+                  click: () => {
+                    void this.updateNotificationPermission(record, "ask");
+                  },
+                },
+              }),
+            ),
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
+  private permissionsPanel(): HTMLElement {
+    const root = h("div", { class: "browser-panel-body browser-permissions" });
+    const enabled = this.siteNotificationsEnabled;
+    const globalSwitch = h("button", {
+      class: `switch ${enabled ? "on" : ""}`.trim(),
+      attrs: {
+        type: "button",
+        role: "switch",
+        "aria-checked": enabled,
+        "aria-label": this.text("Уведомления сайтов", "Site notifications"),
+        disabled: this.permissionBusy,
+      },
+      on: { click: () => this.setSiteNotificationsEnabled(!this.siteNotificationsEnabled) },
+    }, h("span", { class: "switch-knob" }));
+    const search = h("input", {
+      class: "browser-permission-search",
+      attrs: {
+        type: "search",
+        placeholder: this.text("Фильтр по сайту", "Filter by site"),
+        "aria-label": this.text("Фильтр по сайту", "Filter by site"),
+      },
+    }) as HTMLInputElement;
+    search.value = this.permissionFilter;
+    const profile = h("select", {
+      class: "browser-permission-profile-filter",
+      attrs: { "aria-label": this.text("Профиль", "Profile") },
+    }) as HTMLSelectElement;
+    const all = document.createElement("option");
+    all.value = "all";
+    all.textContent = this.text("Все профили", "All profiles");
+    profile.append(all);
+    for (const id of this.permissionProfileIds()) {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = this.profileLabel(id);
+      option.selected = id === this.permissionProfileFilter;
+      profile.append(option);
+    }
+    if (this.permissionProfileFilter !== "all" &&
+        !this.permissionProfileIds().includes(this.permissionProfileFilter)) {
+      this.permissionProfileFilter = "all";
+      profile.value = "all";
+    }
+    const list = h("div", { class: "browser-permission-list" });
+    const paint = (): void => {
+      replace(list, ...this.permissionRows(profile.value));
+    };
+    search.addEventListener("input", () => {
+      this.permissionFilter = search.value;
+      paint();
+    });
+    profile.addEventListener("change", () => {
+      this.permissionProfileFilter = profile.value;
+      paint();
+    });
+    root.append(
+      h(
+        "div",
+        { class: "browser-permission-global" },
+        h("div", {},
+          h("b", { text: this.text("Уведомления сайтов", "Site notifications") }),
+          h("small", {
+            text: enabled
+              ? this.text(
+                  "Сайты могут показывать уведомления по разрешению.",
+                  "Sites may show notifications when allowed.",
+                )
+              : this.text(
+                  "Все страницы заблокированы. Выбор ниже применится после включения.",
+                  "All pages are blocked. Choices below apply after you turn this on.",
+                ),
+          }),
+        ),
+        globalSwitch,
+      ),
+      h("p", {
+        class: "browser-panel-note",
+        text: this.text(
+          "Разрешения хранятся отдельно для каждого профиля. Движок отдаёт их только для открытой страницы; чтобы изменить закрытый сайт, браузер ненадолго загрузит его корень. В приватном профиле изменения действуют до закрытия последней приватной страницы.",
+          "Permissions are stored per browser profile. The engine exposes them only for an open page; to change a closed site the browser briefly loads its root. In a private profile the change lasts until its last private page closes.",
+        ),
+      }),
+      h("p", {
+        class: "browser-panel-note",
+        text: this.text(
+          "Выключение переключателя блокирует уведомления на всех открытых страницах и на страницах, открытых пока он выключен; при включении прежний выбор сайтов восстанавливается. Список ведёт сам браузер: движок не умеет перечислять сайты с разрешениями.",
+          "Turning the switch off blocks notifications on every open page and on pages opened while it is off; turning it on restores each site's previous choice. The list is kept by this browser because the engine cannot enumerate sites with permissions.",
+        ),
+      }),
+      h("div", { class: "browser-permission-controls" }, search, profile),
+      h(
+        "div",
+        { class: "browser-permission-toolbar" },
+        h("button", {
+          class: "browser-panel-action",
+          attrs: { type: "button" },
+          text: this.text("Добавить текущий сайт", "Add current site"),
+          on: { click: () => this.addCurrentSitePermission() },
+        }),
+        h("span", { class: "browser-permission-status", text: this.permissionStatus }),
+      ),
+      list,
+    );
+    paint();
+    return root;
+  }
+
   private sitePanel(): HTMLElement {
     const root = h("div", { class: "browser-panel-body" });
     const view = this.view();
@@ -2564,8 +4114,15 @@ export class BrowserApp {
         ),
       }),
     );
+    const currentProfile = this.profileIdForView(this.activeId);
+    const currentOrigin = this.siteOrigin(view.url ?? "");
+    const currentKey =
+      currentOrigin === "" ? "" : this.permissionKey(currentProfile, currentOrigin);
     for (const permission of PERMISSIONS) {
-      const setting = values[permission] ?? "ask";
+      const setting =
+        permission === "notifications" && currentKey !== "" && !this.siteNotificationsEnabled
+          ? (this.siteNotificationPolicy.get(currentKey) ?? values[permission] ?? "ask")
+          : values[permission] ?? "ask";
       root.append(
         h(
           "button",
@@ -2588,9 +4145,28 @@ export class BrowserApp {
         class: "browser-panel-action",
         attrs: { type: "button" },
         text: this.text("Сбросить все разрешения сайта", "Reset all site permissions"),
+        // The per-site panel is where a grant is made; the permission center
+        // lists every remembered site notification choice across profiles.
         on: {
           click: () => {
             for (const permission of PERMISSIONS) {
+              if (permission === "notifications" && currentKey !== "") {
+                if (!this.siteNotificationsEnabled) {
+                  this.siteNotificationPolicy.set(currentKey, "ask");
+                  this.persistSiteNotificationPolicy();
+                  this.recordSitePermission(currentProfile, currentOrigin, "ask", true);
+                  try {
+                    view.setSitePermission?.("notifications", "block");
+                  } catch {
+                    // The page may have navigated.
+                  }
+                  continue;
+                }
+                if (this.siteNotificationPolicy.delete(currentKey)) {
+                  this.persistSiteNotificationPolicy();
+                }
+                this.recordSitePermission(currentProfile, currentOrigin, "ask", true);
+              }
               try {
                 view.setSitePermission?.(permission, "ask");
               } catch {
@@ -2600,6 +4176,12 @@ export class BrowserApp {
             this.renderSidebar();
           },
         },
+      }),
+      h("button", {
+        class: "browser-panel-action",
+        attrs: { type: "button" },
+        text: this.text("Все уведомления сайтов", "All site notifications"),
+        on: { click: () => this.showPanel("permissions") },
       }),
       h("button", {
         class: "browser-panel-action",
@@ -2637,15 +4219,38 @@ export class BrowserApp {
   private cycleSitePermission(permission: string): void {
     const view = this.view();
     if (view === undefined) return;
+    const origin = this.siteOrigin(view.url ?? "");
+    const profile = this.profileIdForView(this.activeId);
+    const key = origin === "" ? "" : this.permissionKey(profile, origin);
+    const underPolicy =
+      permission === "notifications" && key !== "" && !this.siteNotificationsEnabled;
     let current = "ask";
     try {
       current = view.sitePermissions?.()[permission] ?? "ask";
     } catch {
       current = "ask";
     }
+    if (underPolicy) current = this.siteNotificationPolicy.get(key) ?? current;
     const next = current === "ask" ? "allow" : current === "allow" ? "block" : "ask";
+    if (underPolicy) {
+      // The page stays blocked until the global switch is turned on again.
+      this.siteNotificationPolicy.set(key, next as SitePermissionState);
+      this.persistSiteNotificationPolicy();
+      this.recordSitePermission(profile, origin, next as SitePermissionState, true);
+      try {
+        view.setSitePermission?.("notifications", "block");
+      } catch {
+        // The page may have navigated.
+      }
+      this.renderSidebar();
+      return;
+    }
     try {
       view.setSitePermission?.(permission, next);
+      if (permission === "notifications" && origin !== "") {
+        if (this.siteNotificationPolicy.delete(key)) this.persistSiteNotificationPolicy();
+        this.recordSitePermission(profile, origin, next as SitePermissionState);
+      }
     } catch (error) {
       this.options.notify(error instanceof Error ? error.message : String(error));
     }
@@ -2687,6 +4292,11 @@ export class BrowserApp {
     replace(this.reloadButton, icon(view?.loading === true ? "close" : "refresh", 17));
     this.renderSecurity(view);
     this.updateShield();
+    const translated = this.translatedTabs.has(this.activeId);
+    this.translateButton.classList.toggle("active", translated);
+    this.translateButton.title = translated
+      ? this.text("Показать оригинал", "Show original")
+      : this.text("Перевести страницу", "Translate page");
     this.updateDownloadButton();
     const bookmarked = tab !== undefined && tab.url !== "" && this.isBookmarked(tab.url);
     this.bookmarkButton.classList.toggle("active", bookmarked);
@@ -2969,7 +4579,10 @@ export class BrowserApp {
             type: "button",
             ...(view === undefined || site === "" ? { disabled: "disabled" } : {}),
           },
-          text: this.text("Выключить для сайта", "Turn off for this site"),
+          text: this.text(
+            "Выключить защиту Infinity для сайта",
+            "Turn off Infinity shield for this site",
+          ),
           on: {
             click: () => {
               try {
@@ -3052,7 +4665,8 @@ export class BrowserApp {
   private renderFailure(): void {
     const view = this.view();
     const failure = view?.pageFailure ?? "";
-    if (this.newtabActive || failure === "") {
+    const gone = view?.renderProcessGone ?? "";
+    if (this.newtabActive || (failure === "" && gone === "")) {
       this.failure.hidden = true;
       replace(this.failure);
       return;
@@ -3060,8 +4674,37 @@ export class BrowserApp {
     const url = view?.pageFailureUrl || this.pendingAddress || this.activeTab()?.url || "";
     const error = view?.pageFailureError ?? "";
     const status = view?.pageFailureHttpStatus ?? 0;
+    const hint =
+      gone !== ""
+        ? this.text(
+            `Процесс страницы завершился (${gone}). Перезагрузите вкладку.`,
+            `The page's renderer went away (${gone}). Reload the tab.`,
+          )
+        : error.includes("ERR_BLOCKED_BY_CLIENT")
+          ? this.text(
+              "Заблокировано расширением или блокировщиком. Отключите uBlock и повторите.",
+              "Blocked by an extension or ad blocker. Disable uBlock and retry.",
+            )
+          : error.includes("ERR_NAME_NOT_RESOLVED")
+            ? this.text(
+                "Ошибка DNS. Проверьте сеть и /etc/resolv.conf.",
+                "DNS failure. Check the network and /etc/resolv.conf.",
+              )
+            : error.startsWith("ERR_PROXY") || error.startsWith("ERR_TUNNEL")
+              ? this.text(
+                  "Прокси недоступен. Проверьте настройки и перезапустите сеанс.",
+                  "Proxy failed. Check Settings and restart the session.",
+                )
+              : error.startsWith("ERR_QUIC")
+                ? this.text(
+                    "Ошибка QUIC; сеанс должен запускаться с --disable-quic.",
+                    "QUIC failed; the session should start with --disable-quic.",
+                  )
+                : "";
     const reason =
-      failure === "network"
+      gone !== ""
+        ? this.text("Страница аварийно завершилась.", "The page crashed.")
+        : failure === "network"
         ? this.text(
             "Сайт недоступен. Проверьте подключение и адрес.",
             "The site could not be reached. Check the connection and the address.",
@@ -3080,7 +4723,13 @@ export class BrowserApp {
                 "Браузер предупредил об этом сайте.",
                 "The browser warned about this site.",
               );
-    const detail = [url, error, status > 0 ? `HTTP ${status}` : ""].filter(Boolean).join("  ·  ");
+    const detail = [
+      url,
+      error,
+      gone === "" ? "" : `renderer ${gone} (${view?.renderProcessExitCode ?? 0})`,
+      status > 0 ? `HTTP ${status}` : "",
+    ].filter(Boolean).join("  ·  ");
+    const ublock = this.installedUblock();
     const actions = h(
       "div",
       { class: "browser-failure-actions" },
@@ -3094,11 +4743,26 @@ export class BrowserApp {
         ? h("button", {
             class: "browser-overlay-button",
             attrs: { type: "button" },
-            text: this.text("Без защиты", "Without protection"),
+            text: this.text(
+              "Выключить защиту Infinity для сайта",
+              "Turn off Infinity shield for this site",
+            ),
             on: {
               click: () => {
                 view?.setBlockAdsAndTrackers?.("off", "site");
                 this.safely(() => view?.reload?.());
+              },
+            },
+          })
+        : null,
+      ublock?.enabled === true && (failure === "network" || failure === "http")
+        ? h("button", {
+            class: "browser-overlay-button",
+            attrs: { type: "button" },
+            text: this.text("Отключить uBlock и повторить", "Disable uBlock and retry"),
+            on: {
+              click: () => {
+                if (view !== undefined) void this.disableUblockAndReload(view);
               },
             },
           })
@@ -3134,6 +4798,7 @@ export class BrowserApp {
         h("span", { class: "browser-failure-icon", html: icon("warning", 26) }),
         h("h2", { text: this.text("Не удалось открыть страницу", "This page could not be opened") }),
         h("p", { text: reason }),
+        hint === "" ? null : h("p", { class: "browser-failure-hint", text: hint }),
         detail === "" ? null : h("code", { class: "browser-failure-detail", text: detail }),
         actions,
       ),
@@ -3340,6 +5005,17 @@ export class BrowserApp {
       item(this.text("Восстановить вкладку", "Reopen tab"), "restore", () => this.reopenClosedTab(), "Ctrl+Shift+T", this.closedTabs.length === 0),
       h("hr", {}),
       item(this.text("Найти на странице", "Find in page"), "search", () => this.toggleFind(true), "Ctrl+F"),
+      item(
+        this.translatedTabs.has(this.activeId)
+          ? this.text("Показать оригинал", "Show original")
+          : this.text("Перевести страницу…", "Translate page…"),
+        "globe",
+        () => this.translatedTabs.has(this.activeId)
+          ? this.restoreTranslatedPage()
+          : this.toggleTranslate(),
+        "",
+        view === undefined,
+      ),
       item(this.text("Масштаб", "Zoom"), "maximize", () => this.setZoom(1), `${zoom}% · ${this.text("сброс", "reset")}`, view === undefined),
       item(this.text("Увеличить", "Zoom in"), "plus", () => this.zoomBy(0.1), "Ctrl++", view === undefined),
       item(this.text("Уменьшить", "Zoom out"), "minus", () => this.zoomBy(-0.1), "Ctrl+−", view === undefined),
@@ -3378,6 +5054,12 @@ export class BrowserApp {
       item(this.text("Загрузки", "Downloads"), "download", () => this.showPanel("downloads"),
         String(this.options.domicile.downloads?.list?.length ?? 0)),
       item(this.text("Пароли", "Passwords"), "lock", () => { void this.loadVault(); this.showPanel("passwords"); }),
+      item(
+        this.text("Уведомления сайтов", "Site notifications"),
+        "bell",
+        () => this.showPanel("permissions"),
+        this.text("разрешения", "permissions"),
+      ),
       item("Infinity AI", "spark", () => this.showPanel("agent")),
       h("hr", {}),
       item(this.text("Закрыть вкладку", "Close tab"), "close", () => { if (this.activeId !== "") this.closeTab(this.activeId); }, "Ctrl+W", this.activeId === ""),
@@ -3490,6 +5172,11 @@ export class BrowserApp {
           action: () => run("copy-link-address"),
         },
         {
+          label: this.text("Скачать по ссылке", "Download link"),
+          icon: "download",
+          action: () => run("save-link-as"),
+        },
+        {
           label: this.text("Сохранить ссылку как…", "Save link as…"),
           icon: "download",
           action: () => run("save-link-as"),
@@ -3514,6 +5201,22 @@ export class BrowserApp {
               : this.text("Копировать адрес медиа", "Copy media address"),
           icon: "clipboard",
           action: () => run(event.mediaType === "image" && event.hasImageContents ? "copy-image" : "copy-media-address"),
+        },
+        {
+          label:
+            event.mediaType === "image"
+              ? this.text("Копировать адрес изображения", "Copy image address")
+              : this.text("Копировать адрес медиа", "Copy media address"),
+          icon: "clipboard",
+          action: () => run("copy-media-address"),
+        },
+        {
+          label:
+            event.mediaType === "image"
+              ? this.text("Скачать изображение", "Download image")
+              : this.text("Скачать медиа", "Download media"),
+          icon: "download",
+          action: () => run("save-media-as"),
         },
         {
           label: this.text("Сохранить как…", "Save as…"),
@@ -3543,6 +5246,11 @@ export class BrowserApp {
           action: () => run("copy"),
         },
         {
+          label: this.text("Найти выделенное", "Search selected text"),
+          icon: "search",
+          action: () => this.openTab(browserSearchUrl(event.selectionText)),
+        },
+        {
           label: this.text("Перевести выделенное", "Translate selection"),
           icon: "globe",
           action: () => void this.translateSelection(event.selectionText),
@@ -3550,7 +5258,28 @@ export class BrowserApp {
         { separator: true },
       );
     }
+    if (!event.isEditable && event.selectionText === "" && event.canSelectAll) {
+      items.push(
+        {
+          label: this.text("Выделить всё", "Select all"),
+          icon: "grid",
+          action: () => run("select-all"),
+        },
+        { separator: true },
+      );
+    }
     items.push(
+      {
+        label: this.translatedTabs.has(this.activeId)
+          ? this.text("Показать оригинал", "Show original")
+          : this.text("Перевести страницу…", "Translate page…"),
+        icon: "globe",
+        disabled: this.view() === undefined,
+        action: () => this.translatedTabs.has(this.activeId)
+          ? this.restoreTranslatedPage()
+          : this.toggleTranslate(),
+      },
+      { separator: true },
       {
         label: this.text("Назад", "Back"),
         icon: "chevronLeft",
@@ -3572,7 +5301,7 @@ export class BrowserApp {
       {
         label: this.text("Инструменты разработчика", "Inspect"),
         icon: "code",
-        action: () => this.safely(() => this.view()?.inspect?.()),
+        action: () => run("inspect"),
       },
     );
     const hostRect = this.viewHost.getBoundingClientRect();
@@ -3668,6 +5397,8 @@ export class BrowserApp {
   private closeOverlays(): void {
     this.closeShield();
     this.closeProfileMenu();
+    this.closeTranslate();
+    this.closeExtensionPopup();
     const chooser = this.chooser;
     const picker = this.picker;
     this.closeOverlay();
@@ -4262,8 +5993,17 @@ export class BrowserApp {
     })();
   }
 
-  private onPermission(event: PermissionRequestEvent, _viewId: string): void {
+  private onPermission(event: PermissionRequestEvent, viewId: string): void {
     event.preventDefault();
+    const wantsNotifications = event.permissions.includes("notifications");
+    if (wantsNotifications && !this.siteNotificationsEnabled) {
+      this.options.notify(this.text(
+        "Уведомления сайтов выключены в настройках браузера.",
+        "Site notifications are disabled in the browser settings.",
+      ));
+      event.dismiss();
+      return;
+    }
     const names = event.permissions.map((permission) => this.permissionLabel(permission)).join(", ");
     void (async () => {
       try {
@@ -4277,8 +6017,25 @@ export class BrowserApp {
           confirmText: this.text("Разрешить", "Allow"),
           cancelText: this.text("Заблокировать", "Block"),
         });
-        if (allow) event.allow();
-        else event.deny();
+        if (allow) {
+          event.allow();
+          if (wantsNotifications) {
+            this.recordSitePermission(
+              this.profileIdForView(viewId),
+              event.origin,
+              "allow",
+            );
+          }
+        } else {
+          event.deny();
+          if (wantsNotifications) {
+            this.recordSitePermission(
+              this.profileIdForView(viewId),
+              event.origin,
+              "block",
+            );
+          }
+        }
       } catch (error) {
         console.warn("infinity-browser: permission answer failed", error);
       }
@@ -4395,6 +6152,30 @@ export class BrowserApp {
           else event.accept(undefined, pin);
           return;
         }
+        if (
+          event.kind === "extension-permissions" ||
+          event.kind === "extension-install" ||
+          event.kind === "extension-re-enable"
+        ) {
+          const allow = await this.options.confirm({
+            title:
+              event.kind === "extension-install"
+                ? this.text("Установить расширение?", "Install the extension?")
+                : event.kind === "extension-re-enable"
+                  ? this.text("Включить расширение?", "Enable the extension?")
+                  : this.text("Разрешение расширения", "Extension permission"),
+            message: this.text(
+              `«${event.subject}» запрашивает доступ.`,
+              `“${event.subject}” asks for access.`,
+            ),
+            detail: event.details.join("\n"),
+            confirmText: this.text("Разрешить", "Allow"),
+            cancelText: this.text("Запретить", "Deny"),
+          });
+          if (allow) event.accept();
+          else event.dismiss();
+          return;
+        }
         event.dismiss();
       } catch (error) {
         console.warn("infinity-browser: prompt answer failed", error);
@@ -4436,7 +6217,7 @@ export class BrowserApp {
   private renderFindCount(): void {
     const view = this.view();
     const count = view?.findMatches ?? 0;
-    this.findCount.textContent = this.findOpen && count > 0 ? `${(view?.findActiveMatch ?? 0) + 1}/${count}` : "";
+    this.findCount.textContent = this.findOpen && count > 0 ? `${view?.findActiveMatch ?? 0}/${count}` : "";
   }
 
   private setZoom(value: number): void {
@@ -4545,29 +6326,199 @@ export class BrowserApp {
     this.overlayHost.append(backdrop, card);
   }
 
+  private toggleTranslate(): void {
+    if (this.translatePopover !== null) {
+      this.closeTranslate();
+      return;
+    }
+    this.renderTranslate();
+  }
+
+  private closeTranslate(): void {
+    this.translatePopover?.remove();
+    this.translateBackdrop?.remove();
+    this.translatePopover = null;
+    this.translateBackdrop = null;
+  }
+
+  private renderTranslate(): void {
+    this.closeTranslate();
+    const view = this.view();
+    const translated = this.translatedTabs.has(this.activeId);
+    const rect = this.translateButton.getBoundingClientRect();
+    const width = Math.min(330, window.innerWidth - 24);
+    const backdrop = h("div", {
+      class: "browser-shield-backdrop",
+      on: { click: () => this.closeTranslate() },
+    });
+    const popover = h("div", {
+      class: "browser-translate-popover",
+      attrs: { role: "dialog", "aria-label": this.text("Перевод страницы", "Translate page") },
+    });
+    const left = Math.min(
+      Math.max(12, this.layout === "sidebar" ? rect.right + 8 : rect.right - width),
+      Math.max(12, window.innerWidth - width - 12),
+    );
+    popover.style.left = `${left}px`;
+    popover.style.top = `${rect.bottom + 8}px`;
+
+    const select = h("select", {
+      class: "browser-translate-select",
+      attrs: { "aria-label": this.text("Язык перевода", "Target language") },
+    }) as HTMLSelectElement;
+    for (const [code, label] of TRANSLATE_LANGUAGES) {
+      const option = document.createElement("option");
+      option.value = code;
+      option.textContent = label;
+      option.selected = code === this.translateTarget;
+      select.append(option);
+    }
+    select.addEventListener("change", () => {
+      this.translateTarget = select.value;
+      try {
+        localStorage.setItem(TRANSLATE_TARGET_KEY, select.value);
+      } catch {
+        // Private mode: the choice still applies for this session.
+      }
+    });
+
+    popover.append(
+      h("div", { class: "browser-shield-head" },
+        h("span", { class: "browser-shield-icon", html: icon("globe", 16) }),
+        h("div", {},
+          h("b", { text: this.text("Перевод страницы", "Translate page") }),
+          h("small", {
+            text: view === undefined
+              ? this.text("Сначала откройте страницу", "Open a page first")
+              : browserHost(view.url ?? ""),
+          }),
+        ),
+      ),
+      h("label", { class: "browser-translate-row" },
+        h("span", { text: this.text("Перевести на", "Translate to") }),
+        select,
+      ),
+      h("p", { class: "browser-shield-note" },
+        h("span", {
+          text: this.text(
+            "Google Translate получает URL страницы и загружает её содержимое. Страницы с входом и приватные вкладки не переводятся.",
+            "Google Translate receives the page URL and fetches its content. Authenticated pages and private tabs are not translated.",
+          ),
+        }),
+      ),
+      h("div", { class: "browser-shield-actions" },
+        h("button", {
+          class: "browser-panel-action",
+          attrs: { type: "button", ...(view === undefined ? { disabled: "disabled" } : {}) },
+          text: this.text("Перевести", "Translate"),
+          on: {
+            click: () => {
+              this.closeTranslate();
+              void this.translatePage();
+            },
+          },
+        }),
+        translated
+          ? h("button", {
+              class: "browser-panel-action",
+              attrs: { type: "button" },
+              text: this.text("Показать оригинал", "Show original"),
+              on: {
+                click: () => {
+                  this.closeTranslate();
+                  this.restoreTranslatedPage();
+                },
+              },
+            })
+          : null,
+        h("button", {
+          class: "browser-panel-action",
+          attrs: { type: "button" },
+          text: this.text("Закрыть", "Close"),
+          on: { click: () => this.closeTranslate() },
+        }),
+      ),
+    );
+    this.overlayHost.append(backdrop, popover);
+    this.translateBackdrop = backdrop;
+    this.translatePopover = popover;
+  }
+
   private async translatePage(): Promise<void> {
     const view = this.view();
+    const tab = this.activeTab();
     const url = view?.url ?? "";
-    if (url === "") {
+    if (tab === undefined || url === "") {
       this.options.notify(this.text("Сначала откройте страницу", "Open a page first"));
       return;
     }
-    const target = this.lang === "ru" ? "ru" : "en";
-    const confirmed = await this.options.confirm({
-      title: this.text("Перевести страницу?", "Translate the page?"),
-      message: this.text(
-        "Встроенный движок пока не умеет переводить DOM страницы. Открыть внешний перевод Google? URL страницы будет отправлен в Google.",
-        "The engine cannot translate the page DOM yet. Open Google Translate externally? The page URL will be sent to Google.",
-      ),
-      confirmText: this.text("Открыть перевод", "Open translation"),
-      cancelText: this.text("Отмена", "Cancel"),
-    });
-    if (!confirmed) return;
+    if (!/^https?:/i.test(url)) {
+      this.options.notify(this.text(
+        "Перевод доступен только для http(s)-страниц",
+        "Translation is only available for http(s) pages",
+      ));
+      return;
+    }
+    if (tab.isPrivate === true) {
+      this.options.notify(this.text(
+        "Приватные вкладки не отправляются в Google",
+        "Private tabs are not sent to Google",
+      ));
+      return;
+    }
+    let consent = false;
+    try {
+      consent = localStorage.getItem(TRANSLATE_CONSENT_KEY) === "yes";
+    } catch {
+      // Private mode: ask each time.
+    }
+    if (!consent) {
+      const confirmed = await this.options.confirm({
+        title: this.text("Перевести страницу?", "Translate the page?"),
+        message: this.text(
+          "Google получит URL страницы и загрузит её содержимое. Не используйте для страниц с входом и приватных данных.",
+          "Google will receive the page URL and fetch its content. Do not use it for authenticated or private pages.",
+        ),
+        detail: url,
+        confirmText: this.text("Перевести", "Translate"),
+        cancelText: this.text("Отмена", "Cancel"),
+      });
+      if (!confirmed) return;
+      try {
+        localStorage.setItem(TRANSLATE_CONSENT_KEY, "yes");
+      } catch {
+        // Private mode: consent lasts for this session.
+      }
+    }
     const external = new URL("https://translate.google.com/translate");
     external.searchParams.set("sl", "auto");
-    external.searchParams.set("tl", target);
+    external.searchParams.set("tl", this.translateTarget);
     external.searchParams.set("u", url);
+    this.pendingTranslate = {
+      originalId: this.activeId,
+      originalUrl: url,
+      target: this.translateTarget,
+    };
     this.openTab(external.toString());
+  }
+
+  private restoreTranslatedPage(): void {
+    const translated = this.activeId;
+    const original = this.translatedTabs.get(translated);
+    if (original === undefined) {
+      this.options.notify(this.text(
+        "Это вкладка не является переводом",
+        "This tab is not a translated page",
+      ));
+      return;
+    }
+    this.translatedTabs.delete(translated);
+    if (original.originalId !== "" && this.tabs.has(original.originalId)) {
+      this.closeTab(translated);
+      this.activate(original.originalId);
+      return;
+    }
+    this.navigate(original.originalUrl);
   }
 
   private async loadVault(silent = false): Promise<void> {
@@ -4671,11 +6622,44 @@ export class BrowserApp {
     } catch {
       // The shell usually has no Clipboard API permission; fall back to wl-copy.
     }
+    // Keep the secret out of argv.  A 0600 file under XDG_RUNTIME_DIR is
+    // readable only by this user and lives in tmpfs on a normal session.
+    const suffix = typeof globalThis.crypto?.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const name = `infinityos-clipboard-${suffix}.txt`;
+    let path = "";
     try {
-      const encoded = btoa(unescape(encodeURIComponent(value)));
-      await this.options.run(["sh", "-c", `printf %s '${encoded}' | base64 -d | wl-copy`]);
+      const runtime = (await this.options.run([
+        "sh",
+        "-c",
+        'printf %s "${XDG_RUNTIME_DIR:-/tmp}"',
+      ])).trim() || "/tmp";
+      path = `${runtime.replace(/\/+$/, "")}/${name}`;
+      await this.options.run([
+        "sh",
+        "-c",
+        'umask 077; : > "$1"; chmod 600 "$1"',
+        "_",
+        path,
+      ]);
+      await this.options.domicile.files.write(path, value);
+      await this.options.run([
+        "sh",
+        "-c",
+        'wl-copy < "$1"; rm -f "$1"',
+        "_",
+        path,
+      ]);
       return true;
     } catch (error) {
+      if (path !== "") {
+        try {
+          await this.options.run(["sh", "-c", 'rm -f "$1"', "_", path]);
+        } catch {
+          // Best effort.
+        }
+      }
       this.options.notify(error instanceof Error ? error.message : String(error));
       return false;
     }

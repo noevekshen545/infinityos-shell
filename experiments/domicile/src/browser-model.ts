@@ -36,6 +36,7 @@ const KNOWN_SCHEMES = new Set([
   "file",
   "ftp",
   "about",
+  "chrome-extension",
   "mailto",
   "tel",
   "sms",

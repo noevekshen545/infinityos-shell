@@ -135,7 +135,7 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
      шапки сюда переехали только действия. -->
 <div class="toolbar" id="zimRail" role="navigation" aria-label="ZIM Viewer">
   <div class="rail-head">
-    <a class="rail-brand" href="/" title="На главную">
+    <a class="rail-brand" href="/zim" title="Библиотека ZIM">
       <span class="rail-logo"><i class="fa-solid fa-book-open"></i></span>
       <span class="rail-name"><b>Infinity</b><small>ZIM Viewer</small></span>
     </a>
@@ -143,7 +143,7 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
   <div class="rail-scroll">
     <div class="rail-group">
       <span class="rail-cap">Библиотека</span>
-      <a class="btn" href="/"><i class="icon fa-solid fa-house"></i><span>Главная</span></a>
+      <a class="btn" href="/zim"><i class="icon fa-solid fa-house"></i><span>Библиотека</span></a>
       <button class="btn active" onclick="showZimLibrary()" title="Библиотека ZIM"><i class="icon fa-solid fa-box-archive"></i><span>Библиотека</span></button>
       <button class="btn" onclick="scrollToUserWikis()" title="Мои вики"><i class="icon fa-solid fa-book-open"></i><span>Мои вики</span></button>
       <button class="btn" onclick="showZimRecs()"><i class="icon fa-solid fa-lightbulb"></i><span>Рекомендации</span></button>
@@ -284,7 +284,12 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 try {
   const _zp = new URLSearchParams(location.search);
   if (_zp.get('file') || _zp.get('wiki')) {
-    location.replace('/zim/view?' + _zp.toString());
+    const target = '/zim/view?' + _zp.toString();
+    // Keep a safe ZIM library entry behind the reader. location.replace()
+    // discarded it, so Back from a deep-linked article left the app/opened
+    // the legacy shell instead of returning to /zim.
+    try { history.replaceState({ zimLibrary: true }, '', '/zim'); } catch (e) { /* ignore */ }
+    location.assign(target);
   }
 } catch (e) { /* ignore */ }
 function esc(t){if(!t)return'';const d=document.createElement('div');d.textContent=t;return d.innerHTML}

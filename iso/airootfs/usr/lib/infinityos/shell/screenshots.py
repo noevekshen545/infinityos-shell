@@ -2,8 +2,9 @@
 
 Wayland не даёт обычному процессу прочитать экран, поэтому съёмку делает
 `grim` (крошечная утилита wlroots). Если её нет в системе, модуль честно
-сообщает об этом, а не падает. Все снимки лежат в состоянии оболочки, удаление
-переносит файл в `.trash` — политика проекта «карантин вместо стирания».
+сообщает об этом, а не падает. Снимки лежат в `$XDG_PICTURES_DIR/Screenshots`;
+история/скрытые имена и `.trash` — в состоянии оболочки, удаление переносит
+файл в `.trash` — политика проекта «карантин вместо стирания».
 """
 import base64
 import datetime as _dt
@@ -12,18 +13,44 @@ import os
 import shutil
 import subprocess
 import time
+from pathlib import Path
 
 from . import core
 
 KINDS = ("full", "window", "region")
-SHOT_DIR = core.DATA_DIR / "screenshots"
-TRASH_DIR = SHOT_DIR / ".trash"
-HIDDEN_FILE = SHOT_DIR / "hidden.json"
+
+
+def _xdg_dir(env_name, xdg_name, fallback):
+    """$XDG_PICTURES_DIR (or the xdg-user-dir helper), with a home fallback."""
+    value = os.environ.get(env_name, "").strip()
+    if value:
+        return Path(os.path.abspath(os.path.expanduser(value)))
+    tool = shutil.which("xdg-user-dir")
+    if tool:
+        try:
+            out = subprocess.run([tool, xdg_name], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, timeout=5)
+            target = out.stdout.decode("utf-8", "replace").strip()
+            if target and os.path.isabs(target):
+                return Path(target)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return Path(os.path.expanduser(fallback))
+
+
+# The visible screenshot library is the XDG Pictures folder the rest of the
+# desktop uses.  Hidden state/trash stays in the shell's data directory so it
+# never appears in the user's album.
+SHOT_DIR = _xdg_dir("XDG_PICTURES_DIR", "PICTURES", "~/Pictures") / "Screenshots"
+STATE_DIR = core.DATA_DIR / "screenshots"
+TRASH_DIR = STATE_DIR / ".trash"
+HIDDEN_FILE = STATE_DIR / "hidden.json"
 EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
 
 def _ensure_dir():
     SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
     return SHOT_DIR
 
 
@@ -110,7 +137,11 @@ def capture(kind="full"):
         # slurp cannot get pointer input.
         if kind == "region":
             kind = "full"
-    path = _new_path()
+    try:
+        path = _new_path()
+    except OSError as exc:
+        return {"ok": False, "error": "Не удалось создать папку снимков %s: %s" % (
+            SHOT_DIR, exc)}
     if kind == "window":
         geometry = _active_geometry()
         if not geometry:
@@ -121,9 +152,17 @@ def capture(kind="full"):
     try:
         proc = _run(cmd, timeout=25)
     except subprocess.TimeoutExpired:
+        try:
+            path.unlink()
+        except OSError:
+            pass
         return {"ok": False, "error": "grim не ответил за 25 секунд"}
     if proc.returncode != 0 or not path.is_file():
         detail = proc.stderr.decode("utf-8", "replace").strip()
+        try:
+            path.unlink()
+        except OSError:
+            pass
         return {"ok": False, "error": "grim: " + (detail or "съёмка не удалась")}
     result = {"ok": True, "shot": _meta(path), "kind": requested}
     if requested == "region":
@@ -180,16 +219,20 @@ def set_hidden(name, hidden=True):
 
 
 def list_shots(limit=60, show_hidden=False):
-    _ensure_dir()
-    hidden = set() if show_hidden else set(hidden_list())
-    items = []
-    for entry in os.listdir(SHOT_DIR):
-        path = SHOT_DIR / entry
-        if not path.is_file() or entry in hidden or entry.startswith("."):
-            continue
-        if not entry.lower().endswith(EXTS):
-            continue
-        items.append(_meta(path))
+    try:
+        _ensure_dir()
+        hidden = set() if show_hidden else set(hidden_list())
+        items = []
+        for entry in os.listdir(SHOT_DIR):
+            path = SHOT_DIR / entry
+            if not path.is_file() or entry in hidden or entry.startswith("."):
+                continue
+            if not entry.lower().endswith(EXTS):
+                continue
+            items.append(_meta(path))
+    except OSError as exc:
+        return {"ok": False, "error": "Не удалось прочитать папку снимков %s: %s" % (
+            SHOT_DIR, exc), "shots": [], "items": [], "closed": 0, "hidden": 0}
     items.sort(key=lambda item: item["created"], reverse=True)
     # N3: страница ждёт `shots`/`closed`, а агентские инструменты исторически
     # читали `items`/`hidden`. Отдаём оба имени: одна модель данных, два
@@ -211,19 +254,20 @@ def save_data_url(data, name=""):
         return {"ok": False, "error": "Некорректные данные изображения: %s" % exc}
     if not raw.startswith(b"\x89PNG"):
         return {"ok": False, "error": "Редактор сохраняет только PNG"}
-    if name:
-        try:
+    try:
+        if name:
             base = os.path.basename(str(name))
             if base.lower().endswith(".png") and not base.startswith("."):
                 path = _ensure_dir() / base
             else:
                 path = _new_path()
-        except Exception:
+        else:
             path = _new_path()
-    else:
-        path = _new_path()
-    with open(path, "wb") as fh:
-        fh.write(raw)
+        with open(path, "wb") as fh:
+            fh.write(raw)
+    except OSError as exc:
+        return {"ok": False, "error": "Не удалось сохранить снимок в %s: %s" % (
+            SHOT_DIR, exc)}
     return {"ok": True, "shot": _meta(path)}
 
 
@@ -238,14 +282,25 @@ def delete(name):
 
 
 def filemanager_dir():
-    pictures = os.path.expanduser("~/Pictures/Screenshots")
-    os.makedirs(pictures, exist_ok=True)
-    return pictures
+    _ensure_dir()
+    return str(SHOT_DIR)
 
 
 def to_filemanager(name):
     path = resolve(name)
-    target_dir = filemanager_dir()
+    try:
+        target_dir = filemanager_dir()
+    except OSError as exc:
+        return {"ok": False, "error": "Не удалось открыть папку снимков %s: %s" % (
+            SHOT_DIR, exc)}
+    # The history now lives in Pictures/Screenshots itself.  An explicit
+    # "send to file manager" must not make a confusing "_1" duplicate.
+    try:
+        if os.path.realpath(str(path.parent)) == os.path.realpath(target_dir):
+            return {"ok": True, "name": path.name, "path": str(path),
+                    "dir": target_dir, "source": path.name, "same": True}
+    except OSError:
+        pass
     target = os.path.join(target_dir, path.name)
     counter = 1
     while os.path.exists(target):

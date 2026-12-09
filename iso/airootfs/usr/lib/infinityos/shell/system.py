@@ -69,7 +69,12 @@ def sync_theme(theme=None):
     except Exception:
         cfg = {}
     if theme is None:
-        theme = str(cfg.get("theme") or "light")
+        raw_theme = cfg.get("theme") or "light"
+        if isinstance(raw_theme, dict):
+            raw_theme = raw_theme.get("mode") or "light"
+        theme = str(raw_theme)
+    elif isinstance(theme, dict):
+        theme = str(theme.get("mode") or "light")
     win = cfg.get("window")
     win = win if isinstance(win, dict) else {}
     try:
@@ -621,6 +626,8 @@ def _write_gtk_settings(position="right", order=None, theme=None, csd=True,
             theme = core.load_config().get("theme")
         except Exception:
             theme = None
+    if isinstance(theme, dict):
+        theme = theme.get("mode")
     layout = _gtk_decoration_layout(position, order, csd)
     dark = not _theme_is_light(theme)
     values = {

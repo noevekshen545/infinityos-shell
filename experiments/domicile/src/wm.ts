@@ -1,5 +1,6 @@
 import type { AppCatalog } from "./apps";
 import type { WindowAnimator } from "./animations";
+import type { ShellSounds } from "./sounds";
 import type {
   AppRule,
   Box,
@@ -7,6 +8,7 @@ import type {
   ClientWindowLike,
   DomicileLike,
   DisplayLike,
+  PanelPosition,
   Settings,
   SettingsStore,
   TitlebarButton,
@@ -75,6 +77,8 @@ export type ManagedWindow = {
   /** A close request is in flight; the client still owns the window. */
   pendingClose?: boolean;
   closeTimer?: ReturnType<typeof globalThis.setTimeout>;
+  /** Shell-window guard: returning false keeps the window open. */
+  onBeforeClose?: () => boolean | Promise<boolean>;
   onClose?: () => void;
 };
 
@@ -97,11 +101,26 @@ type ActiveWorkspaceTransition = {
   finished: boolean;
 };
 
+/**
+ * Rendered panel/dock rectangles reported by the shell.
+ *
+ * An omitted field means that edge does not reserve any space: the chrome is
+ * auto-hidden, smart-hidden, or simply not present on this display. A `null`
+ * field means the rectangle was expected but could not be measured (for
+ * example before the first layout), so the window manager falls back to the
+ * stored settings until the shell re-renders it.
+ */
+export type WorkAreaChrome = {
+  panel?: Box | null;
+  dock?: Box | null;
+};
+
 type WmOptions = {
   domicile: DomicileLike;
   catalog: AppCatalog;
   settings: SettingsStore;
   animations: WindowAnimator;
+  sounds: ShellSounds;
   layer: HTMLElement;
   t: (key: string, values?: Record<string, string | number>) => string;
   onFocusChange: () => void;
@@ -118,6 +137,8 @@ type WmOptions = {
   onOverviewChange?: (open: boolean) => void;
   /** Optional live chrome override for maximize/snap bounds. */
   workAreaOverride?: (display?: DisplayLike) => Box | null;
+  /** Actual rendered panel/dock geometry, measured by the shell. */
+  workAreaChrome?: (display?: DisplayLike) => WorkAreaChrome | null;
 };
 
 const TITLEBAR = 38;
@@ -232,6 +253,7 @@ export class WindowManager {
   private readonly catalog: AppCatalog;
   private readonly settings: SettingsStore;
   private readonly animations: WindowAnimator;
+  private readonly sounds: ShellSounds;
   private readonly layer: HTMLElement;
   private readonly t: WmOptions["t"];
   private readonly onFocusChange: () => void;
@@ -243,6 +265,7 @@ export class WindowManager {
   private readonly workspaceEffect: WmOptions["workspaceEffect"];
   private readonly onOverviewChange: WmOptions["onOverviewChange"];
   private readonly workAreaOverride: WmOptions["workAreaOverride"];
+  private readonly workAreaChrome: WmOptions["workAreaChrome"];
   private zCounter = 10;
   private cascade = 0;
   private wasTiling = false;
@@ -275,6 +298,7 @@ export class WindowManager {
     this.catalog = options.catalog;
     this.settings = options.settings;
     this.animations = options.animations;
+    this.sounds = options.sounds;
     this.layer = options.layer;
     this.t = options.t;
     this.onFocusChange = options.onFocusChange;
@@ -286,6 +310,7 @@ export class WindowManager {
     this.workspaceEffect = options.workspaceEffect;
     this.onOverviewChange = options.onOverviewChange;
     this.workAreaOverride = options.workAreaOverride;
+    this.workAreaChrome = options.workAreaChrome;
     this.layer.classList.add("wm-layer");
 
     this.cleanup.push(
@@ -663,6 +688,7 @@ export class WindowManager {
     width?: number;
     height?: number;
     content: HTMLElement;
+    onBeforeClose?: () => boolean | Promise<boolean>;
     onClose?: () => void;
   }): void {
     if (this.windows.has(options.key)) {
@@ -693,6 +719,7 @@ export class WindowManager {
       minWidth: 480,
       minHeight: 320,
       urgent: false,
+      onBeforeClose: options.onBeforeClose,
       onClose: options.onClose,
     });
     window.surface.append(options.content);
@@ -814,6 +841,7 @@ export class WindowManager {
     maxWidth?: number;
     maxHeight?: number;
     urgent: boolean;
+    onBeforeClose?: () => boolean | Promise<boolean>;
     onClose?: () => void;
   }): ManagedWindow {
     const titleText = h("span", { class: "window-title", text: init.title });
@@ -948,6 +976,9 @@ export class WindowManager {
     });
     titlebar.addEventListener("dblclick", (event) => {
       if ((event.target as Element).closest(".window-button, .window-custom-button") !== null) return;
+      // Tiled windows are layout cells: maximize/minimize gestures belong to
+      // the tiling layout, not to the titlebar.
+      if (this.settings.get().tilingMode && !window.floating) return;
       if (this.settings.get().doubleClickMaximize) this.toggleMaximize(init.key);
     });
     titlebar.addEventListener("contextmenu", (event) => {
@@ -1490,6 +1521,107 @@ export class WindowManager {
     return settings.dock === "bottom" ? settings.dockSize + 28 : 0;
   }
 
+  /** The display edge a rendered dock rectangle is attached to. */
+  private dockEdge(dock: Box, area: Box): PanelPosition {
+    if (dock.width >= area.width * 0.8 || dock.width > dock.height * 2) {
+      return dock.y + dock.height / 2 > area.y + area.height / 2 ? "bottom" : "top";
+    }
+    if (dock.height >= area.height * 0.8 || dock.height > dock.width * 2) {
+      return dock.x + dock.width / 2 > area.x + area.width / 2 ? "right" : "left";
+    }
+    const edges: [PanelPosition, number][] = [
+      ["left", dock.x - area.x],
+      ["right", area.x + area.width - (dock.x + dock.width)],
+      ["top", dock.y - area.y],
+      ["bottom", area.y + area.height - (dock.y + dock.height)],
+    ];
+    edges.sort((first, second) => first[1] - second[1]);
+    return edges[0]?.[0] ?? "bottom";
+  }
+
+  /**
+   * Build the work area from the panel/dock rectangles the shell actually
+   * rendered. Unlike the settings fallback this accounts for pack-specific
+   * geometry (a 188 px Atelier rail, a 48 px Windows 11 taskbar, a 28 px macOS
+   * menu bar) and for the real dock offset/height instead of a stored guess.
+   */
+  private measuredWorkArea(
+    area: Box,
+    settings: Settings,
+    panelPosition: PanelPosition,
+    chrome: WorkAreaChrome,
+    reserve: { panel: boolean; dock: boolean },
+  ): Box | null {
+    const isRect = (rect: Box | null | undefined): rect is Box =>
+      rect !== null &&
+      rect !== undefined &&
+      Number.isFinite(rect.x) &&
+      Number.isFinite(rect.y) &&
+      Number.isFinite(rect.width) &&
+      Number.isFinite(rect.height) &&
+      rect.width > 0 &&
+      rect.height > 0;
+
+    let panel: Box | undefined;
+    if (reserve.panel && chrome.panel !== undefined) {
+      if (!isRect(chrome.panel)) return null;
+      panel = chrome.panel;
+    }
+    let dock: Box | undefined;
+    if (reserve.dock && chrome.dock !== undefined) {
+      if (!isRect(chrome.dock)) return null;
+      dock = chrome.dock;
+    }
+
+    const gaps = Math.max(0, settings.gaps);
+    let left = area.x + gaps;
+    let top = area.y + gaps;
+    let right = area.x + area.width - gaps;
+    let bottom = area.y + area.height - gaps;
+    if (panel !== undefined) {
+      switch (panelPosition) {
+        case "left":
+          left = Math.max(left, panel.x + panel.width + gaps);
+          break;
+        case "right":
+          right = Math.min(right, panel.x - gaps);
+          break;
+        case "top":
+          top = Math.max(top, panel.y + panel.height + gaps);
+          break;
+        case "bottom":
+          bottom = Math.min(bottom, panel.y - gaps);
+          break;
+      }
+    }
+    if (dock !== undefined) {
+      // The shell only reports a dock for the display that owns it, so the
+      // dock scope is already encoded in the rectangle. Infer the edge from
+      // the painted box: packs may move the dock even when the setting says
+      // bottom or left.
+      switch (this.dockEdge(dock, area)) {
+        case "left":
+          left = Math.max(left, dock.x + dock.width + gaps);
+          break;
+        case "right":
+          right = Math.min(right, dock.x - gaps);
+          break;
+        case "top":
+          top = Math.max(top, dock.y + dock.height + gaps);
+          break;
+        case "bottom":
+          bottom = Math.min(bottom, dock.y - gaps);
+          break;
+      }
+    }
+    return {
+      x: left,
+      y: top,
+      width: Math.max(320, right - left),
+      height: Math.max(220, bottom - top),
+    };
+  }
+
   workAreaFor(display?: DisplayLike): Box {
     const area = this.screenArea(display);
     const override = this.workAreaOverride?.(display);
@@ -1498,17 +1630,46 @@ export class WindowManager {
     const panelPosition = effectivePanelPosition(settings);
     const side = panelPosition === "left" || panelPosition === "right";
     const minimal = settings.shellDesign === "minimal-ring";
-    const sideWidth = side && !minimal ? settings.panelSideWidth + settings.gaps : 0;
-    const top = panelPosition === "top" ? this.panelHeight() + settings.gaps : settings.gaps;
+    const panelDesign =
+      settings.panelDesign === "inherit" ? settings.shellDesign : settings.panelDesign;
+    const focused =
+      this.focusedKey === undefined ? undefined : this.windows.get(this.focusedKey);
+    const focusedMax =
+      focused !== undefined &&
+      focused.minimized !== true &&
+      (focused.maximized === true || focused.fullscreen === true);
+    const panelAutoHide =
+      settings.panelAutoHide || (panelDesign === "windows11" && settings.dockAutoHide);
+    const panelSmartHide =
+      (settings.panelSmartHide ||
+        (panelDesign === "windows11" && settings.dockSmartHide)) &&
+      focusedMax;
+    const dockSmartHide = settings.dockSmartHide && focusedMax;
+    const chrome = this.workAreaChrome?.(display);
+    if (chrome !== null && chrome !== undefined) {
+      const measured = this.measuredWorkArea(area, settings, panelPosition, chrome, {
+        panel: !panelAutoHide && !panelSmartHide,
+        dock: !settings.dockAutoHide && !dockSmartHide,
+      });
+      if (measured !== null) return measured;
+    }
+    const reservePanel = !panelAutoHide && !panelSmartHide;
+    const sideWidth =
+      side && !minimal && reservePanel ? settings.panelSideWidth + settings.gaps : 0;
+    const top =
+      panelPosition === "top" && reservePanel
+        ? this.panelHeight() + settings.gaps
+        : settings.gaps;
     const dockHere =
       settings.dock === "bottom" &&
       !settings.dockAutoHide &&
+      !dockSmartHide &&
       (settings.dockScope === "all" ||
         display === undefined ||
         display.name === this.dockDisplay()?.name);
     const bottom = dockHere
       ? this.dockHeight() + settings.dockOffset + settings.gaps
-      : panelPosition === "bottom"
+      : panelPosition === "bottom" && reservePanel
         ? this.panelHeight() + settings.gaps
         : settings.gaps;
     return {
@@ -1751,6 +1912,13 @@ export class WindowManager {
       const area = this.workAreaFor(display);
       if (display !== undefined) window.display = display.name;
       const tiled = tileByKey.get(window.key);
+      // Tiling mode owns geometry.  A non-floating window (including a
+      // maximized one that is temporarily outside the tile list) must not
+      // offer minimize/maximize/close controls that would fight the layout.
+      window.el.classList.toggle(
+        "tiling-frame",
+        settings.tilingMode && !window.floating && !window.el.classList.contains("dialog"),
+      );
       if (tiled !== undefined) {
         if (window.preTile === undefined) {
           window.preTile = {
@@ -2397,6 +2565,7 @@ export class WindowManager {
     if (wasMinimized) this.reportBounds(window, false);
     this.focusClient(window);
     if (wasMinimized) {
+      this.sounds.play("windowRestore");
       this.animations.restore(window.el, this.settings.get().windowRestoreEffect);
     }
     this.onFocusChange();
@@ -2527,6 +2696,22 @@ export class WindowManager {
     const window = this.windows.get(key);
     if (window === undefined) return;
     if (window.kind === "shell" || window.kind === "popup") {
+      if (window.pendingClose === true) return;
+      if (window.onBeforeClose !== undefined) {
+        window.pendingClose = true;
+        void Promise.resolve(window.onBeforeClose())
+          .then((ok) => {
+            window.pendingClose = false;
+            if (ok && this.windows.get(key) === window) {
+              this.dismissWindow(key, window);
+              this.onWindowsChange();
+            }
+          })
+          .catch(() => {
+            window.pendingClose = false;
+          });
+        return;
+      }
       this.dismissWindow(key, window);
       this.onWindowsChange();
       return;
@@ -2577,6 +2762,7 @@ export class WindowManager {
   private dismissWindow(key: string, window: ManagedWindow): void {
     if (window.closing === true) return;
     window.closing = true;
+    this.sounds.play("windowClose");
     if (window.closeTimer !== undefined) {
       globalThis.clearTimeout(window.closeTimer);
       window.closeTimer = undefined;
@@ -2625,6 +2811,7 @@ export class WindowManager {
     if (window.kind === "popup") return;
     requestAnimationFrame(() => {
       if (window.closing === true || !window.el.isConnected) return;
+      this.sounds.play("windowOpen");
       this.animations.open(window.el, this.settings.get().windowEffect);
     });
   }
@@ -2644,6 +2831,7 @@ export class WindowManager {
         // No seat yet.
       }
     }
+    this.sounds.play("windowMinimize");
     this.animations.minimize(window.el, this.settings.get().windowMinimizeEffect, () => {
       window.minimized = true;
       this.applyLayout();
@@ -2656,6 +2844,7 @@ export class WindowManager {
   toggleMaximize(key: string): void {
     const window = this.windows.get(key);
     if (window === undefined) return;
+    const wasMaximized = window.maximized;
     if (window.fullscreen) {
       // Maximize on a fullscreen window leaves fullscreen; it must not then
       // maximize the state fullscreen just returned to.
@@ -2690,6 +2879,7 @@ export class WindowManager {
     }
     this.focus(key);
     this.applyLayout();
+    this.sounds.play(wasMaximized ? "windowRestore" : "windowMaximize");
     // The restore preset covers both expanding and coming back down.
     this.animations.restore(window.el, this.settings.get().windowRestoreEffect);
   }
@@ -2740,6 +2930,7 @@ export class WindowManager {
   toggleFullscreen(key: string): void {
     const window = this.windows.get(key);
     if (window === undefined) return;
+    const wasFullscreen = window.fullscreen;
     const display = this.displayForWindow(window);
     const area = this.workAreaFor(display);
     if (window.fullscreen) {
@@ -2788,6 +2979,7 @@ export class WindowManager {
     this.bringToFront(window, false);
     this.focus(key);
     this.applyLayout();
+    this.sounds.play(wasFullscreen ? "windowRestore" : "windowMaximize");
     this.animations.restore(window.el, this.settings.get().windowRestoreEffect);
     this.onWindowsChange();
   }

@@ -1620,17 +1620,24 @@ function setRailActive(id) {
   });
 }
 
-function switchToLibrary() {
+function switchToLibrary(fromHistory, forcePush) {
+  if (!fromHistory) {
+    if (!forcePush && history.state && history.state.htmlPage && history.state.fromLibrary === true) {
+      history.back();
+      return false;
+    }
+    try { history.pushState({ library: true }, '', '/html/viewer'); } catch (e) {}
+  }
   const lib = document.getElementById('libraryView');
   const reader = document.getElementById('readerView');
   if (lib) lib.hidden = false;
   if (reader) reader.hidden = true;
   document.title = 'HTML Viewer — Infinity';
-  try { history.replaceState(null, '', '/html/viewer'); } catch (e) {}
+  return true;
 }
 
-function showLibrary() {
-  switchToLibrary();
+function showLibrary(fromHistory) {
+  if (!switchToLibrary(fromHistory)) return;
   librarySearchResults = null;
   librarySearchQuery = '';
   const inp = document.getElementById('librarySearch');
@@ -1642,21 +1649,21 @@ function showLibrary() {
 /* Возврат из читалки сохраняет выбранный фильтр и поиск: пользователь
    ожидает увидеть тот же список, из которого открыл страницу. */
 function backToLibrary() {
-  switchToLibrary();
+  if (!switchToLibrary(false)) return;
   applyLibrary();
   if (libraryFilter === 'favorites') setRailActive('railFavorites');
   else if (libraryFilter === 'recent') setRailActive('railRecent');
   else setRailActive('railLibrary');
 }
 
-function showRecent() {
-  switchToLibrary();
+function showRecent(fromHistory) {
+  if (!switchToLibrary(fromHistory, true)) return;
   loadRecent();
   setLibraryFilter('recent');
 }
 
-function showFavorites() {
-  switchToLibrary();
+function showFavorites(fromHistory) {
+  if (!switchToLibrary(fromHistory, true)) return;
   setLibraryFilter('favorites');
 }
 
@@ -2099,7 +2106,7 @@ function filterTree(q) {
 }
 
 // === OPEN HTML ===
-async function openHtml(path, title) {
+async function openHtml(path, title, fromHistory) {
   if (!path) { showToast('Не выбран файл', 'error'); return; }
   currentHtmlPath = path;
   currentHtmlTitle = title || path;
@@ -2173,7 +2180,15 @@ async function openHtml(path, title) {
     }
     setupSelectionListener();
     pushRecent(path, currentHtmlTitle, d.rel_path || '');
-    try { history.replaceState(null, '', '/html/viewer?path=' + encodeURIComponent(path) + '&title=' + encodeURIComponent(currentHtmlTitle)); } catch (e) {}
+    if (!fromHistory) {
+      try {
+        history.pushState(
+          { htmlPage: true, fromLibrary: !!(history.state && history.state.library) },
+          '',
+          '/html/viewer?path=' + encodeURIComponent(path) + '&title=' + encodeURIComponent(currentHtmlTitle)
+        );
+      } catch (e) { /* ignore */ }
+    }
   } catch (e) {
     if (va) va.innerHTML = '<div style="padding:24px;color:var(--red)">' + esc(e.message) + '</div>';
   }
@@ -3047,6 +3062,8 @@ setTimeout(loadTextSettings, 100);
 
     if (p) {
       const t = ps.get('title') || (p.split(/[\\/]/).pop() || p);
+      // Keep the library entry behind a deep link so Back returns to it.
+      try { history.replaceState({ library: true }, '', '/html/viewer'); } catch (e) {}
       await new Promise(r => setTimeout(r, 160));
       await openHtml(p, t);
       if (q) {
@@ -3061,9 +3078,21 @@ setTimeout(loadTextSettings, 100);
       const inp = document.getElementById('librarySearch');
       if (inp) inp.value = q;
       runLibrarySearch();
+    } else {
+      try { history.replaceState({ library: true }, '', '/html/viewer'); } catch (e) {}
     }
   } catch(e) { console.error('bootFromUrl error:', e); }
 })();
+
+// Native/engine Back must restore the library or a previously opened page.
+window.addEventListener('popstate', function () {
+  const p = new URLSearchParams(location.search);
+  if (p.get('path')) {
+    openHtml(p.get('path'), p.get('title') || '', true);
+  } else {
+    showLibrary(true);
+  }
+});
 
 // Keyboard shortcuts
 document.addEventListener('keydown', e => {

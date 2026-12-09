@@ -270,6 +270,29 @@ export type CursorEffect =
   | "comet"
   | "sparkle"
   | "custom";
+
+/** Synthesized shell sound presets. `none` is silence. */
+export const SOUND_PRESETS = ["none", "soft", "pop", "chime", "click"] as const;
+export type SoundPreset = (typeof SOUND_PRESETS)[number];
+
+/** Every window/UI event the shell can play a sound for. */
+export const SOUND_EVENTS = [
+  "windowOpen",
+  "windowClose",
+  "windowMinimize",
+  "windowMaximize",
+  "windowRestore",
+  "uiClick",
+] as const;
+export type SoundEvent = (typeof SOUND_EVENTS)[number];
+
+export type SoundEventMap = Record<SoundEvent, SoundPreset>;
+/**
+ * A data URL for a user-chosen sound, keyed by event. Empty means use the
+ * preset. Data URLs keep playback working without a backend or file route.
+ */
+export type SoundCustomMap = Record<SoundEvent, string>;
+
 export type AnimationEasing = "smooth" | "snappy" | "bounce" | "linear";
 export type LauncherStyle = "full" | "compact";
 export type LauncherLayout = "modern" | "classic" | "grid" | "sidebar" | "spotlight";
@@ -598,6 +621,7 @@ export type Settings = {
   panelShowNetwork: boolean;
   panelShowVolume: boolean;
   panelShowBattery: boolean;
+  inputFocusRing: boolean;
   showLayoutIndicator: boolean;
   /** Control-center entries the user chose to hide. */
   controlCenterHidden: string[];
@@ -606,6 +630,10 @@ export type Settings = {
   panelShowControl: boolean;
   panelShowPower: boolean;
   panelClockCentered: boolean;
+  /** Hide the panel when the pointer is away from its screen edge. */
+  panelAutoHide: boolean;
+  /** Hide the panel while the focused window is maximized or fullscreen. */
+  panelSmartHide: boolean;
   /** Windows 11: put the Start button and app group on the left edge. */
   win11MenuLeft: boolean;
   panelHoverPopovers: boolean;
@@ -663,6 +691,8 @@ export type Settings = {
   inactiveBlur: number;
   inactiveDesaturate: number;
   windowShadow: boolean;
+  /** Allow normal/floating windows to overlap the panel and dock. */
+  windowsOverBars: boolean;
   titlebarHeight: number;
   titlebarStyle: TitlebarStyle;
   windowButtons: WindowButtons;
@@ -699,6 +729,11 @@ export type Settings = {
   cursorEffectSize: number;
   cursorEffectDensity: number;
   customCursorCss: string;
+  /** Shell window/UI sounds. Off by default; every event has its own preset. */
+  soundEnabled: boolean;
+  soundVolume: number;
+  soundEvents: SoundEventMap;
+  soundCustom: SoundCustomMap;
   snapEnabled: boolean;
   snapThreshold: number;
   focusFollowsMouse: boolean;
@@ -736,6 +771,8 @@ export type Settings = {
   launcherShowComments: boolean;
   launcherShowPinned: boolean;
   launcherShowRecent: boolean;
+  /** Show system/config/search-only apps in the browse grid, not just search. */
+  launcherShowSystemApps: boolean;
 
   // Notifications
   notificationEnabled: boolean;
@@ -958,6 +995,7 @@ export const DEFAULT_SETTINGS: Settings = {
   panelShowNetwork: true,
   panelShowVolume: true,
   panelShowBattery: true,
+  inputFocusRing: true,
   showLayoutIndicator: true,
   controlCenterHidden: [],
   panelShowNotifications: true,
@@ -965,6 +1003,8 @@ export const DEFAULT_SETTINGS: Settings = {
   panelShowControl: true,
   panelShowPower: true,
   panelClockCentered: true,
+  panelAutoHide: false,
+  panelSmartHide: false,
   win11MenuLeft: false,
   panelHoverPopovers: false,
   panelPopoverMerge: false,
@@ -1018,6 +1058,7 @@ export const DEFAULT_SETTINGS: Settings = {
   inactiveBlur: 0,
   inactiveDesaturate: 0,
   windowShadow: true,
+  windowsOverBars: false,
   titlebarHeight: 38,
   titlebarStyle: "glass",
   windowButtons: "all",
@@ -1051,6 +1092,24 @@ export const DEFAULT_SETTINGS: Settings = {
   cursorEffectSize: 7,
   cursorEffectDensity: 4,
   customCursorCss: "",
+  soundEnabled: false,
+  soundVolume: 60,
+  soundEvents: {
+    windowOpen: "soft",
+    windowClose: "pop",
+    windowMinimize: "click",
+    windowMaximize: "chime",
+    windowRestore: "soft",
+    uiClick: "click",
+  },
+  soundCustom: {
+    windowOpen: "",
+    windowClose: "",
+    windowMinimize: "",
+    windowMaximize: "",
+    windowRestore: "",
+    uiClick: "",
+  },
   snapEnabled: true,
   snapThreshold: 18,
   focusFollowsMouse: false,
@@ -1084,6 +1143,7 @@ export const DEFAULT_SETTINGS: Settings = {
   launcherShowComments: true,
   launcherShowPinned: true,
   launcherShowRecent: true,
+  launcherShowSystemApps: false,
 
   notificationEnabled: true,
   notificationTimeout: 6,
@@ -1621,6 +1681,42 @@ const normaliseCompanionMacros = (value: unknown): CompanionMacro[] => {
   return macros;
 };
 
+const normaliseSoundPreset = (value: unknown, fallback: SoundPreset): SoundPreset =>
+  typeof value === "string" && (SOUND_PRESETS as readonly string[]).includes(value)
+    ? (value as SoundPreset)
+    : fallback;
+
+const normaliseSoundEvents = (raw: unknown): SoundEventMap => {
+  const source = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const result = { ...DEFAULT_SETTINGS.soundEvents };
+  for (const event of SOUND_EVENTS) {
+    result[event] = normaliseSoundPreset(source[event], result[event]);
+  }
+  return result;
+};
+
+const normaliseSoundCustom = (raw: unknown): SoundCustomMap => {
+  const source = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const result = { ...DEFAULT_SETTINGS.soundCustom };
+  let total = 0;
+  for (const event of SOUND_EVENTS) {
+    const value = source[event];
+    if (typeof value !== "string" || !value.startsWith("data:")) {
+      result[event] = "";
+      continue;
+    }
+    // A short UI sound is well under this; the cap protects localStorage from
+    // an accidental multi-megabyte music file.
+    if (value.length > 1_500_000 || total + value.length > 3_000_000) {
+      result[event] = "";
+      continue;
+    }
+    total += value.length;
+    result[event] = value;
+  }
+  return result;
+};
+
 /** Take only known keys with values the shell can use. */
 export const normaliseSettings = (raw: unknown): Settings => {
   const source = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -1773,6 +1869,7 @@ export const normaliseSettings = (raw: unknown): Settings => {
     panelShowNetwork: bool(source, "panelShowNetwork"),
     panelShowVolume: bool(source, "panelShowVolume"),
     panelShowBattery: bool(source, "panelShowBattery"),
+    inputFocusRing: bool(source, "inputFocusRing"),
     showLayoutIndicator: bool(source, "showLayoutIndicator"),
     controlCenterHidden: Array.isArray(source.controlCenterHidden)
       ? source.controlCenterHidden
@@ -1784,6 +1881,8 @@ export const normaliseSettings = (raw: unknown): Settings => {
     panelShowControl: bool(source, "panelShowControl"),
     panelShowPower: bool(source, "panelShowPower"),
     panelClockCentered: bool(source, "panelClockCentered"),
+    panelAutoHide: bool(source, "panelAutoHide"),
+    panelSmartHide: bool(source, "panelSmartHide"),
     win11MenuLeft: bool(source, "win11MenuLeft"),
     panelHoverPopovers: bool(source, "panelHoverPopovers"),
     panelPopoverMerge: bool(source, "panelPopoverMerge"),
@@ -1846,6 +1945,7 @@ export const normaliseSettings = (raw: unknown): Settings => {
     inactiveBlur: num(source, "inactiveBlur", 0, 8),
     inactiveDesaturate: num(source, "inactiveDesaturate", 0, 100),
     windowShadow: bool(source, "windowShadow"),
+    windowsOverBars: bool(source, "windowsOverBars"),
     titlebarHeight: num(source, "titlebarHeight", 28, 56),
     titlebarStyle: choice(source, "titlebarStyle", ["glass", "solid", "minimal"] as const),
     windowButtons: choice(source, "windowButtons", ["all", "close", "none"] as const),
@@ -1971,6 +2071,10 @@ export const normaliseSettings = (raw: unknown): Settings => {
       typeof source.customCursorCss === "string"
         ? source.customCursorCss.slice(0, 30_000)
         : "",
+    soundEnabled: bool(source, "soundEnabled"),
+    soundVolume: Math.round(num(source, "soundVolume", 0, 100)),
+    soundEvents: normaliseSoundEvents(source.soundEvents),
+    soundCustom: normaliseSoundCustom(source.soundCustom),
     snapEnabled: bool(source, "snapEnabled"),
     snapThreshold: num(source, "snapThreshold", 4, 48),
     focusFollowsMouse: bool(source, "focusFollowsMouse"),
@@ -2013,6 +2117,7 @@ export const normaliseSettings = (raw: unknown): Settings => {
     launcherShowComments: bool(source, "launcherShowComments"),
     launcherShowPinned: bool(source, "launcherShowPinned"),
     launcherShowRecent: bool(source, "launcherShowRecent"),
+    launcherShowSystemApps: bool(source, "launcherShowSystemApps"),
 
     notificationEnabled: bool(source, "notificationEnabled"),
     notificationTimeout: num(source, "notificationTimeout", 2, 30),
@@ -2392,7 +2497,15 @@ export type DomicileLike = {
     on: (type: "change", listener: () => void) => () => void;
   };
   keyboard: {
-    grab: (chord: string) => void;
+    /**
+     * Domicile 1.5+ accepts grab options. `whileInhibited` keeps shell
+     * shortcuts alive in fullscreen apps/VMs that inhibit keys; older hosts
+     * ignore the second argument and the DOM fallback covers them.
+     */
+    grab: (
+      chord: string,
+      options?: { whileInhibited?: boolean; longestTap?: number },
+    ) => void | boolean | Promise<unknown>;
     ungrab: (chord: string) => void;
     on: (type: "shortcut", listener: (shortcut: ShortcutLike) => void) => () => void;
   };

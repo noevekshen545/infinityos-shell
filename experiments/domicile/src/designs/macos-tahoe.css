@@ -1371,3 +1371,38 @@
 [data-shell-design="macos"] .window.macos-buttons-standard.macos-buttons-right .titlebar .window-button {
   order: 2;
 }
+
+/* Golden Gate menu bar: type and icons only over the wallpaper.  This final
+   override must win over macos.css and macos-modern.css regardless of order. */
+[data-shell-design="macos"] .panel.panel-top {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-shell-design="macos"] .panel.panel-top::before,
+[data-shell-design="macos"] .panel.panel-top::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* The dock shelf clips its content by default so long lists can scroll.
+   macOS magnification must paint above the shelf instead of being cut off. */
+[data-shell-design="macos"] .dock,
+[data-shell-design="macos"] .dock-bottom,
+[data-shell-design="macos"] .dock-left {
+  overflow: visible !important;
+}
+
+/* A calm macOS-like spring instead of the 150 ms overshoot that made icons
+   jump into their neighbours. */
+[data-shell-design="macos"] .dock-button {
+  transform-origin: 50% 100%;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms var(--ease) !important;
+  will-change: transform;
+}

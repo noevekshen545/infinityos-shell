@@ -556,7 +556,13 @@
     $('#send').addEventListener('click', function () { send(); });
     $('#newChat').addEventListener('click', resetChat);
     $('#openSettings').addEventListener('click', function () {
-      postJson('/api/open', { app: 'settings' }).catch(function () {});
+      postJson('/api/open', { app: 'settings' }).then(function (res) {
+        // Domicile has no OPEN_CALLBACK installed; fall back to the launcher
+        // endpoint, which routes the settings app through infinity-open.
+        if (!res || !res.ok) {
+          return postJson('/api/launch', { id: 'infinity-settings' });
+        }
+      }).catch(function () {});
     });
     var input = $('#input');
     input.addEventListener('input', autoGrow);

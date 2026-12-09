@@ -123,6 +123,40 @@ const CLOSE_FRAMES: Record<string, Keyframe[]> = {
     { opacity: 1, transform: "translateX(0) skewX(0) scale(1)" },
     { opacity: 0, transform: "translateX(46px) skewX(8deg) scale(0.92)" },
   ],
+  rise: [
+    { opacity: 1, transform: "perspective(900px) translateY(0) rotateX(0) scale(1)" },
+    {
+      opacity: 0,
+      transform: "perspective(900px) translateY(42px) rotateX(8deg) scale(0.94)",
+    },
+  ],
+  unfold: [
+    { opacity: 1, transform: "perspective(1000px) rotateX(0) scaleY(1)" },
+    {
+      opacity: 0,
+      transform: "perspective(1000px) rotateX(-72deg) scaleY(0.38)",
+    },
+  ],
+  glide: [
+    { opacity: 1, transform: "translateX(0) skewX(0) scale(1)", filter: "blur(0)" },
+    {
+      opacity: 0,
+      transform: "translateX(-46px) skewX(-4deg) scale(0.98)",
+      filter: "blur(4px)",
+    },
+  ],
+  bloom: [
+    { opacity: 1, transform: "scale(1)", filter: "blur(0) brightness(1)" },
+    {
+      opacity: 0,
+      transform: "scale(0.86)",
+      filter: "blur(8px) brightness(1.65)",
+    },
+  ],
+  assemble: [
+    { opacity: 1, transform: "scale(1)", filter: "blur(0)" },
+    { opacity: 0, transform: "scale(0.965)", filter: "blur(2px)" },
+  ],
 };
 
 const RESTORE_FRAMES: Record<string, Keyframe[]> = {

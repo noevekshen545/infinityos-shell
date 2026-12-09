@@ -18,6 +18,9 @@ export type BatteryDetails = {
   /** Seconds until empty (discharging) or full (charging). */
   timeToEmpty?: number;
   timeToFull?: number;
+  model?: string;
+  vendor?: string;
+  serial?: string;
 };
 
 export type BatterySample = {
@@ -60,6 +63,9 @@ export function parseBatteryUevent(
   if (percent === undefined) return undefined;
   const status = map.get("POWER_SUPPLY_STATUS") ?? "";
   const charging = /charging|full/i.test(status);
+  const model = map.get("POWER_SUPPLY_MODEL_NAME")?.trim() || undefined;
+  const vendor = map.get("POWER_SUPPLY_MANUFACTURER")?.trim() || undefined;
+  const serial = map.get("POWER_SUPPLY_SERIAL_NUMBER")?.trim() || undefined;
   const voltageUv = number(map, "POWER_SUPPLY_VOLTAGE_NOW");
   const voltageV = voltageUv === undefined ? undefined : voltageUv / 1e6;
   const energyNowUwh =
@@ -136,6 +142,9 @@ export function parseBatteryUevent(
         : undefined,
     timeToEmpty,
     timeToFull,
+    model,
+    vendor,
+    serial,
   };
 }
 
@@ -273,15 +282,26 @@ export class BatteryHistory {
 
 export function batteryGauge(percent: number, charging: boolean, compact = false): HTMLElement {
   const level = Math.max(0, Math.min(100, percent));
-  const filled = Math.max(0, Math.min(compact ? 5 : 10, Math.ceil(level / (compact ? 20 : 10))));
   const gauge = h("span", {
-    class: `battery-gauge ${charging ? "charging" : ""} ${level <= 15 ? "low" : ""} ${compact ? "compact" : ""}`,
+    class: `battery-gauge ${compact ? "compact" : "tall"} ${charging ? "charging" : ""} ${level <= 15 ? "low" : ""}`,
     attrs: { "aria-hidden": "true" },
     dataset: { level: String(Math.round(level)) },
   });
-  const segments = compact ? 5 : 10;
-  for (let index = 0; index < segments; index += 1) {
-    gauge.append(h("i", { class: index < filled ? "on" : "" }));
+  const body = h("span", { class: "battery-gauge-body" });
+  body.append(
+    h("span", {
+      class: "battery-gauge-fill",
+      style: compact ? { width: `${level}%` } : { height: `${level}%` },
+    }),
+  );
+  gauge.append(body, h("span", { class: "battery-gauge-cap" }));
+  if (charging) {
+    gauge.append(
+      h("span", {
+        class: "battery-gauge-bolt",
+        html: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2 4.6 14h5.7l-1.1 8 8.6-12h-5.7l1.1-8Z"/></svg>',
+      }),
+    );
   }
   return gauge;
 }

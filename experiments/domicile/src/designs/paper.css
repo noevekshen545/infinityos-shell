@@ -20,7 +20,10 @@
   --paper-line-strong: #a98d65;
   --paper-ink: #33271a;
   --paper-ink-dim: #69543a;
-  --paper-ink-faint: #8d7658;
+  --paper-ink-faint: #6f5a40;
+  /* 1px rules keep the old lighter tone; the darker text ink is too heavy
+     for the 5px dock indicator. */
+  --paper-ink-faint-line: #8d7658;
   --paper-border: #7c6242;
   --paper-border-strong: #523e26;
   --paper-red: #91382b;
@@ -647,7 +650,7 @@ html[data-shell-design="paper"] body {
   bottom: 2px;
   width: 5px;
   height: 5px;
-  border: 1px solid var(--paper-ink-faint);
+  border: 1px solid var(--paper-ink-faint-line);
   border-radius: 50%;
   background: transparent;
 }

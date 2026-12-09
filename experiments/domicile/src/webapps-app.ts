@@ -10,6 +10,8 @@ type WebApp = {
   url: string;
   kind: "url" | "local";
   createdAt: number;
+  /** Absolute path to a local icon, used verbatim in the .desktop file. */
+  icon?: string;
 };
 
 type Options = {
@@ -34,6 +36,11 @@ const hostOf = (url: string): string => {
 
 const safeName = (value: string): string => value.replace(/[\r\n]+/g, " ").trim().slice(0, 80);
 
+const iconSrc = (value: string): string =>
+  value.startsWith("data:") || /^https?:/i.test(value)
+    ? value
+    : `/api/icon?name=${encodeURIComponent(value)}`;
+
 /**
  * Install a site or a local HTML page as a Domicile app window.
  *
@@ -47,6 +54,7 @@ export class WebAppsApp {
   private apps: WebApp[] = [];
   private name = "";
   private url = "";
+  private icon = "";
   private kind: "url" | "local" = "url";
   private status = "";
   private loaded = false;
@@ -73,6 +81,7 @@ export class WebAppsApp {
   offer(initial: { url: string; title?: string }): void {
     this.url = initial.url;
     this.name = initial.title ?? hostOf(initial.url);
+    this.icon = "";
     this.kind = initial.url.startsWith("file:") ? "local" : "url";
     this.status = "";
     this.render();
@@ -110,6 +119,7 @@ export class WebAppsApp {
             url,
             kind: row.kind === "local" ? ("local" as const) : ("url" as const),
             createdAt: typeof row.createdAt === "number" ? row.createdAt : 0,
+            ...(typeof row.icon === "string" && row.icon !== "" ? { icon: row.icon } : {}),
           };
         })
         .filter((item): item is WebApp => item !== undefined);
@@ -127,6 +137,68 @@ export class WebAppsApp {
       // The directory exists, or this SDK has no createDir; the write below
       // reports the real error if it still cannot create the file.
     }
+  }
+
+  private async homeDir(): Promise<string> {
+    const home = (await this.options.run(["sh", "-c", 'printf %s "$HOME"'])).trim();
+    if (home === "") throw new Error(this.t("Не удалось определить HOME", "Cannot resolve HOME"));
+    return home;
+  }
+
+  /**
+   * Copy/download/upload the chosen image into the icon theme root.  /api/icon
+   * only serves absolute paths under the icon roots, so ~/.local/share/icons
+   * is the safe place for a web app icon.
+   */
+  private async stageIcon(id: string, raw: string): Promise<string> {
+    const value = raw.trim();
+    if (value === "") return "";
+    const home = await this.homeDir();
+    const dir = ".local/share/icons/infinityos-webapps";
+    const mime = /^data:image\/([a-z0-9.+-]+)/i.exec(value)?.[1] ?? "";
+    const urlExt = /\.(svg|png|jpe?g|webp)(?:[?#]|$)/i.exec(value)?.[1] ?? "";
+    let ext = (mime !== "" ? mime : urlExt).toLowerCase();
+    if (ext === "svg+xml") ext = "svg";
+    if (ext === "jpeg") ext = "jpg";
+    if (!["svg", "png", "jpg", "webp"].includes(ext)) ext = "png";
+    const rel = `${dir}/${id}.${ext}`;
+    const dest = `${home}/${rel}`;
+    await this.ensureDir(dir);
+
+    if (value.startsWith("data:")) {
+      const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(value);
+      if (match === null) throw new Error(this.t("Некорректная картинка", "Invalid image"));
+      const body = match[3] ?? "";
+      const bytes = match[2] === ";base64"
+        ? Uint8Array.from(atob(body), (char) => char.charCodeAt(0))
+        : new TextEncoder().encode(decodeURIComponent(body));
+      await this.options.domicile.files.write(rel, bytes);
+    } else if (value.startsWith("/")) {
+      await this.options.run(["sh", "-c", 'cp -- "$1" "$2"', "sh", value, dest]);
+    } else if (/^https?:\/\//i.test(value)) {
+      await this.options.run(["curl", "-fsSL", "--max-time", "20", "-o", dest, value]);
+    } else {
+      throw new Error(this.t(
+        "Иконка должна быть http(s)-URL, абсолютным путём или файлом",
+        "Icon must be an http(s) URL, an absolute path or a file",
+      ));
+    }
+    // runText() swallows command failures, so verify the staged file exists
+    // and is non-empty before writing a broken Icon= into the .desktop file.
+    const staged = (await this.options.run([
+      "sh",
+      "-c",
+      'if [ -s "$1" ]; then printf 1; fi',
+      "sh",
+      dest,
+    ])).trim();
+    if (staged !== "1") {
+      throw new Error(this.t(
+        "Не удалось сохранить изображение иконки",
+        "Could not save the icon image",
+      ));
+    }
+    return dest;
   }
 
   private async save(): Promise<void> {
@@ -152,8 +224,9 @@ export class WebAppsApp {
       "Type=Application",
       `Name=${name}`,
       `Comment=${comment}`,
-      `Exec=domicile open --app --id ${app.id} --reuse focus ${quote(app.url)}`,
-      "Icon=web-browser",
+      `Exec=domicile open --app --id webapp:${app.id} --reuse focus ${quote(app.url)}`,
+      `Icon=${app.icon ?? "web-browser"}`,
+      "NoDisplay=false",
       "Terminal=false",
       "Categories=Network;",
       "StartupNotify=true",
@@ -225,13 +298,29 @@ export class WebAppsApp {
       }
     }
     const id = `webapp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const app: WebApp = { id, name, url, kind: this.kind, createdAt: Date.now() };
+    let icon = "";
+    try {
+      icon = await this.stageIcon(id, this.icon);
+    } catch (error) {
+      this.status = error instanceof Error ? error.message : String(error);
+      this.render();
+      return;
+    }
+    const app: WebApp = {
+      id,
+      name,
+      url,
+      kind: this.kind,
+      createdAt: Date.now(),
+      ...(icon === "" ? {} : { icon }),
+    };
     this.apps = [app, ...this.apps];
     try {
       await this.save();
       await this.writeDesktop(app);
       this.name = "";
       this.url = "";
+      this.icon = "";
       this.status = this.t("Приложение установлено", "App installed");
       this.options.refreshApps?.();
       this.options.notify?.(this.t("Приложение установлено", "App installed"));
@@ -245,10 +334,14 @@ export class WebAppsApp {
   private openApp(app: WebApp): void {
     try {
       if (this.options.domicile.browser.openApp !== undefined) {
-        this.options.domicile.browser.openApp(app.url, {
-          id: `webapp:${app.id}`,
-          reuse: 1,
-        });
+        const id = `webapp:${app.id}`;
+        const windows = this.options.domicile.browser.windows;
+        // Only ask for focus when the app window is actually still open.
+        // A stale "focus" can leave a closed app looking like it never opened.
+        const reuse = windows === undefined
+          ? 1
+          : windows.some((item) => item.isApp === true && item.appId === id) ? 1 : 0;
+        this.options.domicile.browser.openApp(app.url, { id, reuse });
       } else {
         this.options.domicile.browser.open(app.url);
       }
@@ -267,6 +360,9 @@ export class WebAppsApp {
         "-c",
         `rm -f "$HOME/${APPLICATIONS}/infinity-webapp-${app.id}.desktop"`,
       ]);
+      if (app.icon !== undefined && app.icon.startsWith("/")) {
+        await this.options.run(["sh", "-c", 'rm -f -- "$1"', "sh", app.icon]);
+      }
       this.status = this.t("Приложение удалено", "App removed");
       this.options.refreshApps?.();
     } catch (error) {
@@ -300,6 +396,47 @@ export class WebAppsApp {
       },
     }) as HTMLInputElement;
     urlInput.addEventListener("input", () => { this.url = urlInput.value; });
+    const iconInput = h("input", {
+      class: "webapps-input webapps-icon-url",
+      attrs: {
+        type: "text",
+        value: this.icon.startsWith("data:") ? "" : this.icon,
+        placeholder: this.t("URL иконки или путь (необязательно)", "Icon URL or path (optional)"),
+        "aria-label": this.t("Иконка", "Icon"),
+        spellcheck: "false",
+      },
+    }) as HTMLInputElement;
+    iconInput.addEventListener("input", () => { this.icon = iconInput.value.trim(); });
+    const iconFile = h("input", {
+      attrs: {
+        type: "file",
+        accept: "image/png,image/svg+xml,image/jpeg,image/webp",
+        hidden: "true",
+      },
+    }) as HTMLInputElement;
+    iconFile.addEventListener("change", () => {
+      const file = iconFile.files?.[0];
+      if (file === undefined) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        this.icon = typeof reader.result === "string" ? reader.result : "";
+        this.render();
+      };
+      reader.readAsDataURL(file);
+      iconFile.value = "";
+    });
+    const pickIcon = h("button", {
+      class: "webapps-ghost",
+      attrs: { type: "button", title: this.t("Выбрать изображение иконки", "Choose icon image") },
+      text: this.t("Иконка…", "Icon…"),
+      on: { click: () => iconFile.click() },
+    });
+    const iconPreview = this.icon === ""
+      ? null
+      : h("img", {
+          class: "webapps-icon-preview",
+          attrs: { src: iconSrc(this.icon), alt: "" },
+        });
     const kind = h("select", { class: "webapps-input" }) as HTMLSelectElement;
     for (const value of ["url", "local"] as const) {
       kind.append(
@@ -329,7 +466,12 @@ export class WebAppsApp {
         h(
           "div",
           { class: "webapps-row" },
-          h("span", { class: "webapps-icon", html: icon("globe", 18) }),
+          app.icon === undefined || app.icon === ""
+            ? h("span", { class: "webapps-icon", html: icon("globe", 18) })
+            : h("img", {
+                class: "webapps-icon-img",
+                attrs: { src: iconSrc(app.icon), alt: "" },
+              }),
           h(
             "div",
             { class: "webapps-copy" },
@@ -365,7 +507,18 @@ export class WebAppsApp {
         h(
           "section",
           { class: "webapps-card" },
-          h("div", { class: "webapps-form" }, kind, nameInput, urlInput, add),
+          h(
+            "div",
+            { class: "webapps-form" },
+            kind,
+            nameInput,
+            urlInput,
+            iconInput,
+            pickIcon,
+            iconPreview,
+            iconFile,
+            add,
+          ),
           this.status === "" ? null : h("p", { class: "webapps-status", text: this.status }),
         ),
         h(

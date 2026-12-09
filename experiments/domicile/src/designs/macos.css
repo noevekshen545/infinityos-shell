@@ -35,6 +35,8 @@
   --dock-radius: 22px !important;
   --launcher-width: 1120px !important;
   --launcher-icon: 64px !important;
+  /* Floating shelf clearance for bottom toasts, OSD and the on-screen keyboard. */
+  --dock-clearance: 92px;
 }
 
 [data-shell-design="macos"][data-theme="light"] {

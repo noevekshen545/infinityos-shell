@@ -477,7 +477,12 @@ export class TorrentClient {
     return this.request("POST", "/api/torrent/seed", { infoHash });
   }
 
-  /** HTTP stream URL for a media file; the caller passes the token header. */
+  /**
+   * HTTP stream URL for a media file; the caller passes the token header.
+   * `index` is the zero-based position in aria2's file list (`shell/torrent.py`
+   * indexes `tellStatus.files` directly), while `TorrentFile.index` is aria2's
+   * one-based index.
+   */
   async stream(
     infoHash: string,
     index: number,

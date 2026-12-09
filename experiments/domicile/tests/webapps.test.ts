@@ -24,6 +24,13 @@ test("web apps install sites and local folders as app windows", async () => {
 
   const files = new Map<string, string>();
   const opened: { url: string; id?: string; reuse?: number }[] = [];
+  const browserWindows: {
+    id: string;
+    title: string;
+    url: string;
+    isApp?: boolean;
+    appId?: string;
+  }[] = [];
   const domicile = {
     files: {
       async readText(path: string) {
@@ -37,6 +44,7 @@ test("web apps install sites and local folders as app windows", async () => {
       },
     },
     browser: {
+      windows: browserWindows,
       openApp(url: string, options?: { id?: string; reuse?: number }) {
         opened.push({ url, id: options?.id, reuse: options?.reuse });
       },
@@ -78,7 +86,7 @@ test("web apps install sites and local folders as app windows", async () => {
   const desktop = files.get(
     `.local/share/applications/infinity-webapp-${internals.apps[0]?.id}.desktop`,
   ) ?? "";
-  assert.match(desktop, /^Exec=domicile open --app --id webapp-/m);
+  assert.match(desktop, /^Exec=domicile open --app --id webapp:webapp-/m);
   assert.match(desktop, /file:\/\/\/home\/infinity\/site\//);
 
   internals.name = "Example";
@@ -89,8 +97,26 @@ test("web apps install sites and local folders as app windows", async () => {
 
   const first = internals.apps[0];
   assert.ok(first);
-  (app as unknown as { openApp: (item: typeof first) => void }).openApp(first);
+  const open = (item: typeof first): void =>
+    (app as unknown as { openApp: (value: typeof first) => void }).openApp(item);
+  open(first);
   assert.equal(opened.at(-1)?.url, "https://example.com/");
-  assert.match(opened.at(-1)?.id ?? "", /^webapp:/);
+  assert.equal(opened.at(-1)?.id, `webapp:${first.id}`);
+  // No matching app window: open a new one instead of asking to focus a
+  // window that no longer exists.
+  assert.equal(opened.at(-1)?.reuse, 0);
+
+  browserWindows.push({
+    id: "window-1",
+    title: "Example",
+    url: "https://example.com/",
+    isApp: true,
+    appId: `webapp:${first.id}`,
+  });
+  open(first);
   assert.equal(opened.at(-1)?.reuse, 1);
+
+  browserWindows.length = 0;
+  open(first);
+  assert.equal(opened.at(-1)?.reuse, 0);
 });

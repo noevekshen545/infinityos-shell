@@ -3444,13 +3444,22 @@ async function restoreNote(id) {
 
 async function deleteForever(id) {
   if (!(await InfinityDialogs.askConfirm('\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u043d\u0430\u0432\u0441\u0435\u0433\u0434\u0430 \u0431\u0435\u0437 \u0432\u043e\u0437\u0432\u0440\u0430\u0442\u0430?'))) return;
-  // Безвозвратно удаляем только из корзины: отдельного эндпоинта для
-  // физического удаления намеренно нет, чтобы кнопка «удалить» в списке
-  // никогда не была необратимой по недосмотру.
-  const d = await patchNote(id, { trashed: false });
-  if (d.error) return toast(d.error, 'error');
-  toast('\u0423\u0434\u0430\u043b\u0435\u043d\u043e', 'success', 1400);
-  loadList();
+  // Only this trash-context action performs a hard delete.  patchNote with
+  // {trashed:false} restores the note, which was the old (wrong) behaviour.
+  try {
+    const r = await fetch('/api/notes/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'delete failed');
+    toast('\u0423\u0434\u0430\u043b\u0435\u043d\u043e', 'success', 1400);
+    loadList();
+  } catch (e) {
+    toast('\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0443\u0434\u0430\u043b\u0438\u0442\u044c: ' + (e && e.message ? e.message : e), 'error');
+  }
 }
 
 async function emptyTrash() {
@@ -3947,7 +3956,7 @@ function renderAttachmentsSidebar() {
     return `<div class="att-sidebar-item" data-att="${attData}" onclick="event.stopPropagation();openAttPreview(this)" oncontextmenu="event.preventDefault();showAttMenuV2(event,this)">
       ${previewHtml}
       <div class="att-name">${escHtml(att.filename)}</div>
-      <div class="att-meta"><i class="fa-solid fa-note-sticky"></i>${att.note_title || ''} · <i class="fa-solid fa-weight-hanging"></i>${formatBytes(att.size)}</div>
+      <div class="att-meta"><i class="fa-solid fa-note-sticky"></i>${escHtml(att.note_title || '')} · <i class="fa-solid fa-weight-hanging"></i>${formatBytes(att.size)}</div>
     </div>`;
   }).join('');
 }
@@ -4020,7 +4029,11 @@ async function loadTextPreview(att) {
   if (!body) return;
 
   try {
-    const r = await fetch(`/api/notes/attachment-text?note=${att.note_id}&file=${encodeURIComponent(att.filename)}`);
+    let noteId = att.note_id || '';
+    if (!noteId && att.url) {
+      try { noteId = new URL(att.url, location.href).searchParams.get('note') || ''; } catch (e) { }
+    }
+    const r = await fetch(`/api/notes/attachment-text?note=${encodeURIComponent(noteId)}&file=${encodeURIComponent(att.filename)}`);
     const d = await r.json();
 
     if (d.ok) {

@@ -1,10 +1,10 @@
 /* InfinityOS Service Center. */
 .svc-app {
-  --svc-green: #48d597;
-  --svc-cyan: #67d7e8;
-  --svc-violet: #a78bfa;
-  --svc-amber: #ffbd6b;
-  --svc-red: #ff7185;
+  --svc-green: var(--status-ok, #48d597);
+  --svc-cyan: var(--status-info, #67d7e8);
+  --svc-violet: var(--status-violet, #a78bfa);
+  --svc-amber: var(--status-warn, #ffbd6b);
+  --svc-red: var(--status-danger, #ff7185);
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -216,7 +216,7 @@
 
 .svc-danger {
   border: 1px solid rgba(255, 113, 133, .3);
-  color: #ff9aa7;
+  color: var(--status-danger, #ff9aa7);
   background: rgba(255, 113, 133, .1);
   box-shadow: none;
 }

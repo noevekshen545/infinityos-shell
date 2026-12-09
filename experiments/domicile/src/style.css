@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
    InfinityOS Domicile Shell
    One page draws the whole desktop. Tokens are set by the customization
    center; the fallbacks below are what a first boot shows.
@@ -8,6 +8,13 @@
   --accent: #7aa2ff;
   --accent-soft: rgba(122, 162, 255, 0.18);
   --accent-softer: rgba(122, 162, 255, 0.08);
+  /* Semantic status inks. The light theme overrides them with darker values
+     so small good/warn/error labels keep >=4.5:1 contrast on light glass. */
+  --status-ok: #7ee0b8;
+  --status-warn: #ffb86b;
+  --status-danger: #ff9a9a;
+  --status-info: #67d7e8;
+  --status-violet: #a78bfa;
   --panel-height: 46px;
   --panel-opacity: 0.72;
   --panel-blur: 22px;
@@ -65,6 +72,13 @@
   --text-dim: #4d5a75;
   /* Small settings hints need ~4.5:1 on #f3f5fb; the old #7b87a0 was 3.3:1. */
   --text-faint: #5f6b84;
+  /* Contrast-checked status inks for light glass: 4.57:1 or better on
+     #e9edf7 and 5.37:1 or better on #f3f5fb. */
+  --status-ok: #087443;
+  --status-warn: #8a5a00;
+  --status-danger: #b42318;
+  --status-info: #0e7490;
+  --status-violet: #5b3fc4;
   /* Several light designs keep a dark wallpaper; labels must stay readable. */
   --desktop-label: #f3f6fc;
   --border: rgba(20, 35, 65, 0.13);
@@ -544,7 +558,7 @@ textarea:focus-visible {
 
 .widget-btn.close:hover {
   background: rgba(229, 72, 77, 0.16);
-  color: #ff8f8f;
+  color: var(--status-danger, #ff8f8f);
 }
 
 .widget-body {
@@ -1024,7 +1038,7 @@ textarea:focus-visible {
 }
 
 .widget-todo-delete:hover {
-  color: #ff8f9c;
+  color: var(--status-danger, #ff8f9c);
   background: rgba(255, 113, 133, 0.1);
 }
 
@@ -1419,13 +1433,13 @@ textarea:focus-visible {
 }
 
 .secondary-button.danger {
-  color: #ff8d8d;
+  color: var(--status-danger, #ff8d8d);
   border-color: color-mix(in srgb, #ff6b6b 45%, var(--border));
   background: color-mix(in srgb, #ff6b6b 8%, transparent);
 }
 
 .secondary-button.danger:hover {
-  color: #ffd1d1;
+  color: var(--status-danger, #ffd1d1);
   background: color-mix(in srgb, #ff6b6b 18%, transparent);
 }
 
@@ -2005,10 +2019,25 @@ textarea:focus-visible {
 }
 
 /* A tiled window is a layout cell, not a floating frame: no titlebar, no
-   resize handles, and no drag affordance. */
+   resize handles, and no drag affordance.  The !important rules also cover
+   design packs that raise titlebar/button specificity. */
 .window.tiled .titlebar,
 .window.tiled .resize-handle {
-  display: none;
+  display: none !important;
+}
+
+.window.tiled .window-button,
+.window.tiled .window-custom-buttons,
+.window.tiled .window-hit {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.window.tiling-frame .window-button,
+.window.tiling-frame .window-custom-buttons,
+.window.tiling-frame .window-hit {
+  display: none !important;
+  pointer-events: none !important;
 }
 
 .window.tiled .window-body,
@@ -3867,7 +3896,7 @@ textarea:focus-visible {
 }
 
 .text-button.danger {
-  color: #ff8f8f;
+  color: var(--status-danger, #ff8f8f);
 }
 
 .icon-button {
@@ -3887,7 +3916,7 @@ textarea:focus-visible {
 
 .icon-button:hover {
   background: rgba(229, 72, 77, 0.14);
-  color: #ff8f8f;
+  color: var(--status-danger, #ff8f8f);
 }
 
 /* Notifications */
@@ -4633,14 +4662,14 @@ textarea:focus-visible {
 }
 
 .desktop[data-notifications="bottom-right"] .toast-layer {
-  bottom: 104px;
+  bottom: var(--dock-clearance, calc(var(--dock-size, 56px) + 76px));
   right: 0;
   justify-content: flex-end;
   align-items: flex-end;
 }
 
 .desktop[data-notifications="bottom-left"] .toast-layer {
-  bottom: 104px;
+  bottom: var(--dock-clearance, calc(var(--dock-size, 56px) + 76px));
   left: 0;
   justify-content: flex-end;
   align-items: flex-start;
@@ -4778,7 +4807,7 @@ textarea:focus-visible {
 
 .desktop[data-osd="bottom"] .osd {
   left: 50%;
-  bottom: 116px;
+  bottom: var(--dock-clearance, calc(var(--dock-size, 56px) + 76px));
   transform: translateX(-50%);
 }
 
@@ -4956,7 +4985,7 @@ textarea:focus-visible {
 .lock-error {
   min-height: 15px;
   font-size: 10.5px;
-  color: #ff9b9b;
+  color: var(--status-danger, #ff9b9b);
 }
 
 .lock-hint {
@@ -5066,7 +5095,7 @@ textarea:focus-visible {
 }
 
 .modal-card.danger .modal-badge {
-  color: #ff9a9a;
+  color: var(--status-danger, #ff9a9a);
   background: color-mix(in srgb, #ff6b6b 14%, transparent);
   border-color: color-mix(in srgb, #ff6b6b 38%, var(--border));
 }
@@ -5629,6 +5658,17 @@ textarea:focus-visible {
   text-align: center;
   font-size: 11.5px;
   color: var(--text-faint);
+}
+
+/* Base loading/empty state used by the settings surfaces; some app modules
+   render a bare <p class="empty"> before their own stylesheet loads. */
+.custom-body .empty,
+.custom-card .empty {
+  display: block;
+  margin: 8px 0;
+  color: var(--text-faint);
+  font-size: 11.5px;
+  line-height: 1.5;
 }
 
 .custom-section-actions {
@@ -6381,11 +6421,11 @@ textarea:focus-visible {
 }
 
 .driver-status.ok {
-  color: #7ee0b8;
+  color: var(--status-ok, #7ee0b8);
 }
 
 .driver-status.missing {
-  color: #ffb86b;
+  color: var(--status-warn, #ffb86b);
 }
 
 .system-device {
@@ -6446,7 +6486,7 @@ textarea:focus-visible {
 }
 
 .secondary-button.danger {
-  color: #ff8585;
+  color: var(--status-danger, #ff8585);
 }
 
 @media (max-width: 720px) {
@@ -6508,7 +6548,7 @@ textarea:focus-visible {
 }
 
 .context-item.danger {
-  color: #ff8f8f;
+  color: var(--status-danger, #ff8f8f);
 }
 
 /* ------------------------------------------------------------------ */
@@ -6552,7 +6592,7 @@ textarea:focus-visible {
   border: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 10.5px;
   text-align: left;
-  color: #ff9b9b;
+  color: var(--status-danger, #ff9b9b);
 }
 
 /* ------------------------------------------------------------------ */
@@ -7193,7 +7233,7 @@ textarea:focus-visible {
 }
 
 .tasks-cell.cpu.hot {
-  color: #ff9a9a;
+  color: var(--status-danger, #ff9a9a);
 }
 
 .tasks-details {
@@ -7718,7 +7758,7 @@ textarea:focus-visible {
   padding: 9px 11px;
   border: 1px solid color-mix(in srgb, #ff6b6b 32%, var(--border));
   border-radius: 10px;
-  color: #ff9a9a;
+  color: var(--status-danger, #ff9a9a);
   background: color-mix(in srgb, #ff6b6b 8%, transparent);
   font-size: 10.5px;
 }
@@ -8413,7 +8453,7 @@ textarea:focus-visible {
   padding: 0 8px;
   border: 1px solid color-mix(in srgb, #ff5f5f 45%, var(--border));
   border-radius: 999px;
-  color: #ffb3b3;
+  color: var(--status-danger, #ffb3b3);
   background: color-mix(in srgb, #ff5f5f 12%, transparent);
   font: inherit;
   font-size: 9px;
@@ -8566,11 +8606,11 @@ textarea:focus-visible {
 }
 
 .tasks-service-state.active {
-  color: #78dca0;
+  color: var(--status-ok, #78dca0);
 }
 
 .tasks-service-state.failed {
-  color: #ff9a9a;
+  color: var(--status-danger, #ff9a9a);
 }
 
 .tasks-service-description {
@@ -9080,15 +9120,15 @@ textarea:focus-visible {
 }
 
 .files-op-error {
-  color: #ff9a9a;
+  color: var(--status-danger, #ff9a9a);
 }
 
 .files-op.done .files-op-state {
-  color: #78dca0;
+  color: var(--status-ok, #78dca0);
 }
 
 .files-op.cancelled .files-op-state {
-  color: #ffb37a;
+  color: var(--status-warn, #ffb37a);
 }
 
 .files-op-empty {
@@ -9269,7 +9309,7 @@ textarea:focus-visible {
 .osk {
   position: absolute;
   left: 50%;
-  bottom: 88px;
+  bottom: var(--dock-clearance, calc(var(--dock-size, 56px) + 76px));
   transform: translateX(-50%);
   width: min(780px, calc(100vw - 48px));
   padding: 14px;
@@ -9789,7 +9829,7 @@ body.inspector-active .modal-backdrop * {
 }
 
 .inspector-text-button.danger {
-  color: #ff9b9b;
+  color: var(--status-danger, #ff9b9b);
 }
 
 .inspector-text-button.danger:hover {
@@ -9958,7 +9998,7 @@ body.inspector-active .modal-backdrop * {
 
 .inspector-property-remove:hover:not(:disabled) {
   background: rgba(255, 110, 110, 0.14);
-  color: #ff9b9b;
+  color: var(--status-danger, #ff9b9b);
 }
 
 .inspector-property-remove.is-muted {
@@ -10079,7 +10119,7 @@ body.inspector-active .modal-backdrop * {
 
 .inspector-chip-remove:hover {
   background: rgba(255, 110, 110, 0.16);
-  color: #ff9b9b;
+  color: var(--status-danger, #ff9b9b);
 }
 
 .inspector-attr-list {
@@ -11943,7 +11983,7 @@ body.inspector-active .modal-backdrop * {
 
 .companion-macro-tool.danger:hover {
   border-color: color-mix(in srgb, #ff6b8b 52%, transparent);
-  color: #ff6b8b;
+  color: var(--status-danger, #ff6b8b);
 }
 
 .companion-add-macro {
@@ -13173,7 +13213,7 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
 .desktop[data-theme="light"] .secondary-button.danger,
 .desktop[data-theme="light"] .text-button.danger,
 .desktop[data-theme="light"] .context-item.danger {
-  color: #b42318;
+  color: var(--status-danger, #b42318);
 }
 
 .desktop[data-theme="light"] .wide-button.danger,
@@ -13268,4 +13308,234 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
   animation-iteration-count: 1 !important;
   transition-delay: 0s !important;
   transition-duration: 0.01ms !important;
+}
+
+/* Appearance -> Blue input focus ring.  Turning it off keeps every field
+   readable but removes the accent outline, shadow and border tint. */
+html.no-input-focus-ring input:focus,
+html.no-input-focus-ring input:focus-visible,
+html.no-input-focus-ring textarea:focus,
+html.no-input-focus-ring textarea:focus-visible,
+html.no-input-focus-ring select:focus,
+html.no-input-focus-ring select:focus-visible,
+html.no-input-focus-ring [contenteditable="true"]:focus,
+html.no-input-focus-ring [contenteditable="true"]:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+html.no-input-focus-ring input:focus,
+html.no-input-focus-ring input:focus-visible,
+html.no-input-focus-ring textarea:focus,
+html.no-input-focus-ring textarea:focus-visible,
+html.no-input-focus-ring select:focus,
+html.no-input-focus-ring select:focus-visible {
+  border-color: color-mix(in srgb, var(--text) 12%, transparent) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Windows over panel and dock                                         */
+/* ------------------------------------------------------------------ */
+
+/* The chrome layer is normally a stacking context at z-index 2, so windows
+   cannot rise above its panel/dock children. When the user asks for it, the
+   chrome stops being a stacking context and the window host moves above the
+   panel (30) and dock (31), but below popovers (80), launcher (99), overlay
+   (100) and OSD (120). */
+.desktop.windows-over-bars .chrome {
+  z-index: auto;
+}
+
+.desktop.windows-over-bars .wm-host {
+  z-index: 32;
+}
+
+.desktop.windows-over-bars .constructor-layout-layer {
+  z-index: 33;
+}
+
+/* ------------------------------------------------------------------ */
+/* Panel auto-hide / smart-hide                                        */
+/* ------------------------------------------------------------------ */
+
+.panel.panel-auto-hide {
+  transition:
+    transform 180ms var(--ease, ease),
+    opacity 180ms var(--ease, ease);
+}
+
+.panel-slot > .panel.panel-top.panel-auto-hide:not(.panel-visible) {
+  transform: translateY(calc(-100% - 8px));
+}
+
+.panel-slot > .panel.panel-bottom.panel-auto-hide:not(.panel-visible) {
+  transform: translateY(calc(100% + 8px));
+}
+
+.panel-slot > .panel.panel-side-left.panel-auto-hide:not(.panel-visible) {
+  transform: translateX(calc(-100% - 8px));
+}
+
+.panel-slot > .panel.panel-side-right.panel-auto-hide:not(.panel-visible) {
+  transform: translateX(calc(100% + 8px));
+}
+
+/* Keep the panel focusable while smart-hidden: opacity/pointer-events hide it
+   visually, but Tab focus can still reveal it through :focus-within. */
+.panel.panel-smart-hide:not(.panel-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.panel.panel-auto-hide.panel-visible,
+.panel.panel-auto-hide:hover,
+.panel.panel-auto-hide:focus-within,
+.panel.panel-smart-hide.panel-visible,
+.panel.panel-smart-hide:focus-within {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.panel-hotzone {
+  position: absolute;
+  z-index: 0;
+  pointer-events: auto;
+}
+
+.panel-hotzone-top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 8px;
+}
+
+.panel-hotzone-bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+}
+
+.panel-hotzone-left {
+  left: 0;
+  top: 10%;
+  bottom: 10%;
+  width: 8px;
+}
+
+.panel-hotzone-right {
+  right: 0;
+  top: 10%;
+  bottom: 10%;
+  width: 8px;
+}
+
+.desktop.panel-force-visible .panel-auto-hide,
+.desktop.panel-force-visible .panel-smart-hide {
+  transform: none !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Companion CPU fallback                                              */
+/* ------------------------------------------------------------------ */
+
+.companion-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.companion-fallback-orb {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 40% 40%,
+    hsl(var(--orb-hue, 190) 90% 82% / 0.9),
+    hsl(var(--orb-hue, 190) 90% 55% / 0.35) 45%,
+    transparent 70%
+  );
+  filter: blur(1px);
+  animation: companion-fallback-drift 14s ease-in-out infinite alternate;
+}
+
+@keyframes companion-fallback-drift {
+  to {
+    transform: translate3d(28px, -22px, 0) scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .companion-fallback-orb {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Interface sounds UI                                                 */
+/* ------------------------------------------------------------------ */
+
+.sound-grid {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sound-event {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-soft) 55%, transparent);
+}
+
+.sound-event-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sound-event-head b {
+  font-size: 11.5px;
+}
+
+.sound-event-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sound-event-controls .select {
+  min-width: 130px;
+}
+
+.sound-pick,
+.sound-clear,
+.sound-test {
+  min-height: 27px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+}
+
+.sound-file-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sound-test {
+  color: var(--accent);
 }

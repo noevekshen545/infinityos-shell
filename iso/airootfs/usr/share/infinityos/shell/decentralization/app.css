@@ -1690,7 +1690,10 @@ button, input, textarea, select { font-family: inherit; }
   margin: 0 auto;
 }
 .dc-settings-card { padding: 16px; min-width: 0; }
-.dc-profile-card { grid-column: 1 / -1; }
+.dc-profile-card {
+  grid-column: 1 / -1;
+  border-color: color-mix(in srgb, var(--profile-color, var(--accent)) 38%, var(--border));
+}
 .dc-profile-editor { display: flex; gap: 14px; }
 .dc-avatar-editor { display: flex; flex-direction: column; align-items: center; gap: 7px; flex: 0 0 auto; }
 .dc-avatar-editor .dc-avatar-xl { width: 96px; height: 96px; font-size: 34px; cursor: pointer; }
@@ -1698,7 +1701,7 @@ button, input, textarea, select { font-family: inherit; }
 .dc-avatar-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; max-width: 140px; }
 .dc-avatar-controls .btn { padding: 5px 7px; font-size: 8px; }
 .dc-avatar-controls small { width: 100%; color: var(--text3); font-size: 8px; text-align: center; }
-.dc-profile-section-title { margin-top: 3px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--accent); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.dc-profile-section-title { margin-top: 3px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--profile-color, var(--accent)); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
 .dc-profile-completeness { margin-right: auto; color: var(--text3); font-size: 9px; }
 .dc-side-meta { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; color: var(--text2); font-size: 10px; }
 .dc-side-meta span { display: flex; align-items: center; gap: 5px; min-width: 0; }

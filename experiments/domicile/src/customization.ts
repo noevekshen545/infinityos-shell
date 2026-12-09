@@ -29,6 +29,10 @@ import {
   type GradientStyle,
   type GradientSurface,
   type LockDesignId,
+  SOUND_EVENTS,
+  SOUND_PRESETS,
+  type SoundEvent,
+  type SoundPreset,
 } from "./core";
 import {
   LOCK_DESIGN_META,
@@ -54,6 +58,7 @@ import {
 import { WallpaperFilePicker, loadWallpaperLibrary, urlForPath } from "./wallpaper-picker";
 import { ShellBackups, type BackupEntry } from "./backups";
 import { ShellApi } from "./shell-api";
+import { ShellSounds } from "./sounds";
 import { normalizeChord, physicalKeyFromCode } from "./keyboard-chords";
 import { validateCustomAnimation } from "./animation-script";
 import {
@@ -128,6 +133,8 @@ const FALLBACK_CURSOR_THEMES: readonly AppearanceTheme[] = [
   { id: "InfinityOS-Mono", name: "InfinityOS Mono" },
   { id: "InfinityOS-Pixel", name: "InfinityOS Pixel" },
   { id: "InfinityOS-Shadow", name: "InfinityOS Shadow" },
+  { id: "InfinityOS-Ice", name: "InfinityOS Ice" },
+  { id: "InfinityOS-Crimson", name: "InfinityOS Crimson" },
   { id: "Adwaita", name: "Adwaita" },
 ];
 
@@ -412,6 +419,7 @@ type SectionId =
   | "dock"
   | "windows"
   | "animations"
+  | "sounds"
   | "tiling"
   | "workspaces"
   | "launcher"
@@ -457,6 +465,7 @@ const SECTIONS: readonly { id: SectionId; icon: string }[] = [
   { id: "dock", icon: "apps" },
   { id: "windows", icon: "maximize" },
   { id: "animations", icon: "pointer" },
+  { id: "sounds", icon: "volume" },
   { id: "tiling", icon: "grid" },
   { id: "workspaces", icon: "layers" },
   { id: "launcher", icon: "search" },
@@ -604,6 +613,12 @@ const DEFINITIONS: readonly Definition[] = [
   },
   { key: "animations", section: "appearance", labelKey: "custom.animations", kind: "toggle" },
   {
+    key: "inputFocusRing",
+    section: "appearance",
+    labelKey: "custom.inputFocusRing",
+    kind: "toggle",
+  },
+  {
     key: "reducedMotion",
     section: "appearance",
     labelKey: "custom.reducedMotion",
@@ -745,6 +760,18 @@ const DEFINITIONS: readonly Definition[] = [
     key: "panelHoverPopovers",
     section: "panel",
     labelKey: "custom.panelHoverPopovers",
+    kind: "toggle",
+  },
+  {
+    key: "panelAutoHide",
+    section: "panel",
+    labelKey: "custom.panelAutoHide",
+    kind: "toggle",
+  },
+  {
+    key: "panelSmartHide",
+    section: "panel",
+    labelKey: "custom.panelSmartHide",
     kind: "toggle",
   },
   {
@@ -962,6 +989,12 @@ const DEFINITIONS: readonly Definition[] = [
     unit: "%",
   },
   { key: "windowShadow", section: "windows", labelKey: "custom.windowShadow", kind: "toggle" },
+  {
+    key: "windowsOverBars",
+    section: "windows",
+    labelKey: "custom.windowsOverBars",
+    kind: "toggle",
+  },
   {
     key: "titlebarHeight",
     section: "windows",
@@ -1204,6 +1237,12 @@ const DEFINITIONS: readonly Definition[] = [
     key: "launcherShowPinned",
     section: "launcher",
     labelKey: "custom.launcherShowPinned",
+    kind: "toggle",
+  },
+  {
+    key: "launcherShowSystemApps",
+    section: "launcher",
+    labelKey: "custom.launcherShowSystemApps",
     kind: "toggle",
   },
   // Notifications
@@ -1850,6 +1889,10 @@ export class CustomizationCenter {
     this.element = overlay;
     this.body = body;
     this.renderContent();
+    // A throttled compositor may never deliver the first animation frame.
+    // A microtask makes the overlay visible even then, while the frame keeps
+    // the normal fade-in when it does run.
+    queueMicrotask(() => this.element?.classList.add("visible"));
     requestAnimationFrame(() => this.element?.classList.add("visible"));
     this.element?.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
@@ -1919,6 +1962,8 @@ export class CustomizationCenter {
       fragments.push(this.designGallerySection(query));
     } else if (this.section === "animations") {
       fragments.push(this.animationsSection());
+    } else if (query === "" && this.section === "sounds") {
+      fragments.push(this.soundsSection());
     } else if (query === "" && this.section === "apps") {
       fragments.push(this.pinnedSection(), this.addAppSection());
     } else if (query === "" && this.section === "rules") {
@@ -2035,6 +2080,7 @@ export class CustomizationCenter {
       const resettable =
         this.section === "appearance" ||
         this.section === "lock" ||
+        this.section === "sounds" ||
         DEFINITIONS.some((item) => item.section === this.section);
       if (query === "" && this.section !== "inspector" && resettable) {
         fragments.push(
@@ -3032,6 +3078,11 @@ export class CustomizationCenter {
             ["drop", this.bi("Падение", "Drop")],
             ["dissolve", this.bi("Растворение в свете", "Dissolve")],
             ["swoosh", this.bi("Смахивание", "Swoosh")],
+            ["rise", this.bi("Подъём", "Rise")],
+            ["unfold", this.bi("Раскрытие", "Unfold")],
+            ["glide", this.bi("Скольжение", "Glide")],
+            ["bloom", this.bi("Расцвет", "Bloom")],
+            ["assemble", this.bi("Сборка из песчинок", "Sand assemble")],
             ["none", this.bi("Нет", "None")],
             ["custom", this.bi("Свой CSS", "Custom CSS")],
           ],
@@ -3518,6 +3569,149 @@ export class CustomizationCenter {
       developer ? custom : null,
       developer ? jsCustom : null,
     );
+  }
+
+  private soundsSection(): HTMLElement {
+    const settings = this.settings.get();
+    const card = h("section", { class: "custom-card sound-card" });
+    const tester = new ShellSounds();
+    tester.applySettings(settings);
+    const refreshTester = (): void => tester.applySettings(this.settings.get());
+
+    const master = this.checkbox(settings.soundEnabled, (value) => {
+      this.settings.set({ soundEnabled: value });
+      refreshTester();
+    });
+    const volume = this.range(settings.soundVolume, 0, 100, (value) => {
+      this.settings.set({ soundVolume: Math.round(value) });
+      refreshTester();
+    });
+
+    const grid = h("div", { class: "sound-grid" });
+    for (const event of SOUND_EVENTS) {
+      const label = this.t(`custom.sound.event.${event}`);
+      const current = settings.soundEvents[event];
+      const hasCustom = settings.soundCustom[event] !== "";
+      const select = this.select(
+        SOUND_PRESETS.map((preset) => [
+          preset,
+          this.t(`custom.sound.preset.${preset}`),
+        ] as [string, string]),
+        current,
+        (value) => {
+          this.settings.set({
+            soundEvents: {
+              ...this.settings.get().soundEvents,
+              [event]: value as SoundPreset,
+            },
+          });
+          refreshTester();
+        },
+      );
+      const file = h("input", {
+        attrs: { type: "file", accept: "audio/*" },
+        style: { display: "none" },
+      }) as HTMLInputElement;
+      const fileName = h("span", {
+        class: "sound-file-name",
+        text: this.t(hasCustom ? "custom.soundsCustomSet" : "custom.soundsNoCustom"),
+      });
+      const pick = h("button", {
+        class: "secondary-button sound-pick",
+        text: this.t("custom.soundsChoose"),
+        attrs: { type: "button" },
+        on: { click: () => file.click() },
+      });
+      const clear = h("button", {
+        class: "text-button sound-clear",
+        text: this.t("custom.soundsClear"),
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            this.settings.set({
+              soundCustom: {
+                ...this.settings.get().soundCustom,
+                [event]: "",
+              },
+            });
+            fileName.textContent = this.t("custom.soundsNoCustom");
+            clear.hidden = true;
+            refreshTester();
+          },
+        },
+      });
+      clear.hidden = !hasCustom;
+      file.addEventListener("change", () => {
+        const selected = file.files?.[0];
+        file.value = "";
+        if (selected === undefined) return;
+        if (selected.size > 1_500_000) {
+          this.onNotify?.(this.t("custom.soundsFileTooLarge"));
+          return;
+        }
+        const reader = new FileReader();
+        reader.addEventListener("load", () => {
+          const data = typeof reader.result === "string" ? reader.result : "";
+          if (!data.startsWith("data:")) {
+            this.onNotify?.(this.t("custom.soundsFailed"));
+            return;
+          }
+          this.settings.set({
+            soundCustom: {
+              ...this.settings.get().soundCustom,
+              [event]: data,
+            },
+          });
+          fileName.textContent = selected.name;
+          clear.hidden = false;
+          refreshTester();
+        });
+        reader.addEventListener("error", () => this.onNotify?.(this.t("custom.soundsFailed")));
+        reader.readAsDataURL(selected);
+      });
+      const test = h("button", {
+        class: "text-button sound-test",
+        text: this.t("custom.soundsTest"),
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            refreshTester();
+            tester.preview(event as SoundEvent);
+          },
+        },
+      });
+      grid.append(
+        h(
+          "div",
+          { class: "sound-event" },
+          h(
+            "div",
+            { class: "sound-event-head" },
+            h("b", { text: label }),
+            test,
+          ),
+          h(
+            "div",
+            { class: "sound-event-controls" },
+            select,
+            pick,
+            clear,
+            fileName,
+          ),
+          file,
+        ),
+      );
+    }
+
+    card.append(
+      h("h2", { text: this.t("custom.soundsTitle") }),
+      h("p", { class: "design-gallery-hint", text: this.t("custom.soundsHint") }),
+      this.settingRow(this.t("custom.soundsEnabled"), master),
+      this.settingRow(this.t("custom.soundsVolume"), volume),
+      grid,
+      h("p", { class: "settings-note", text: this.t("custom.soundsNote") }),
+    );
+    return card;
   }
 
   private shaderLibraryCard(
@@ -4145,6 +4339,12 @@ Varyings main(const Attributes a) {
     if (section === "lock") {
       patch.lockDesign = DEFAULT_SETTINGS.lockDesign;
       patch.lockThemeId = "";
+    }
+    if (section === "sounds") {
+      patch.soundEnabled = DEFAULT_SETTINGS.soundEnabled;
+      patch.soundVolume = DEFAULT_SETTINGS.soundVolume;
+      patch.soundEvents = { ...DEFAULT_SETTINGS.soundEvents };
+      patch.soundCustom = { ...DEFAULT_SETTINGS.soundCustom };
     }
     const manualUi = this.settings.get().manualUi.filter(
       (key) => !(key in patch) && !sectionDefinitions.some((item) => item.key === key),

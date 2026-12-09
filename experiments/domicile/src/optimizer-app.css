@@ -1,10 +1,10 @@
 /* InfinityOS Optimization Center. */
 .optimizer-app {
-  --opt-green: #48d597;
-  --opt-cyan: #67d7e8;
-  --opt-amber: #ffbd6b;
-  --opt-red: #ff7185;
-  --opt-violet: #a78bfa;
+  --opt-green: var(--status-ok, #48d597);
+  --opt-cyan: var(--status-info, #67d7e8);
+  --opt-amber: var(--status-warn, #ffbd6b);
+  --opt-red: var(--status-danger, #ff7185);
+  --opt-violet: var(--status-violet, #a78bfa);
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -360,7 +360,7 @@
 
 .opt-danger {
   border: 1px solid rgba(255, 113, 133, 0.3);
-  color: #ff9aa7;
+  color: var(--status-danger, #ff9aa7);
   background: rgba(255, 113, 133, 0.1);
   box-shadow: none;
 }

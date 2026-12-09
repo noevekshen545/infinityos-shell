@@ -2937,7 +2937,14 @@ else if(id==='library') renderBooksGrid();
 else if(id==='achievements') loadAchievements();
 window.scrollTo({top:0,behavior:'smooth'});
 }
-function showLibrary(){
+function showLibrary(fromHistory){
+if(!fromHistory){
+  if(history.state && history.state.book && history.state.fromLibrary === true){
+    history.back();
+    return;
+  }
+  history.pushState({library:true}, '', location.pathname);
+}
 showSection('library');
 closeSidebar();
 closeAiFloat();
@@ -4192,8 +4199,12 @@ setTimeout(loadBooks,1000);
 }
 
 // ===== OPEN BOOK =====
-async function openBook(fp){
+async function openBook(fp, fromHistory){
 fp=decodeURIComponent(fp);
+if(!fromHistory){
+  const fromLibrary=!!(history.state && history.state.library);
+  history.pushState({book:fp,fromLibrary:fromLibrary}, '', '?open='+encodeURIComponent(fp));
+}
 currentBook=fp;currentChapter=null;
 document.getElementById('content').innerHTML='<div class="loading"><i class="fa-solid fa-spinner"></i><div>Загрузка...</div></div>';
 document.getElementById('readProgress').classList.add('show');
@@ -4989,8 +5000,27 @@ if((e.ctrlKey||e.metaKey)&&e.key==='-'){e.preventDefault();settings.size=Math.ma
 const params=new URLSearchParams(location.search);
 const openPath=params.get('open');
 syncSortUI();
-if(openPath)openBook(openPath);
-else loadBooks();
+if(openPath){
+  history.replaceState({book:decodeURIComponent(openPath),fromLibrary:false}, '', '?open='+encodeURIComponent(openPath));
+  openBook(openPath, true);
+}else{
+  history.replaceState({library:true}, '', location.pathname);
+  loadBooks();
+}
+// Native/engine Back must return to the library instead of leaving Books.
+window.addEventListener('popstate', function(){
+  const open=new URLSearchParams(location.search).get('open');
+  if(open)openBook(open, true);
+  else showLibrary(true);
+});
+// Calibre conversion/polish routes intentionally return an error in this
+// offline image; do not offer actions that can only fail.
+try{
+  document.querySelectorAll('[onclick="calibryOpenConvert()"], [onclick="calibryOpenPolish()"]').forEach(function(btn){
+    btn.disabled=true;
+    btn.title='Calibre недоступен в этой сборке';
+  });
+}catch(e){ /* ignore */ }
 
 // ===== TTS =====
 let ttsUtterance=null,ttsPlaying=false,ttsParagraphs=[],ttsIdx=0,ttsRate=1;

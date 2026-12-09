@@ -41,6 +41,27 @@
   display: none;
 }
 
+/* Minimized: keep the now-playing bar (and every restore control) visible. */
+.mini-player.is-collapsed {
+  height: auto !important;
+  min-height: 0 !important;
+  width: min(360px, calc(100vw - 32px));
+}
+
+.mini-player.is-collapsed .mini-player-body {
+  display: none;
+}
+
+.mini-player.is-collapsed .mini-player-head {
+  border-bottom: 0;
+}
+
+.mini-player.is-collapsed .mini-player-art {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
 .mini-player:focus {
   outline: none;
 }

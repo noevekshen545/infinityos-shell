@@ -97,7 +97,8 @@ export const NOTES_START_COMMAND =
 const QUICK_FALLBACK = `
 import base64, datetime, json, os, secrets, sys
 payload = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
-path = os.path.expanduser("~/.local/share/infinityos/quick_notes.json")
+base = os.environ.get("INFINITY_DATA_DIR") or os.path.expanduser("~/.local/share/infinityos")
+path = os.path.join(base, "quick_notes.json")
 def load():
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -114,7 +115,7 @@ def load():
     return data
 def save(data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temp = path + ".tmp"
+    temp = path + ".%d.tmp" % os.getpid()
     with open(temp, "w", encoding="utf-8") as handle:
         json.dump(data, handle, ensure_ascii=False, indent=2)
     os.replace(temp, path)
@@ -501,6 +502,7 @@ export class NotesClient {
   async quickNotes(): Promise<NotesResult<QuickNote[]>> {
     const result = await this.request("GET", "/api/quick-notes");
     if (!result.ok) {
+      if (result.offline !== true) return result;
       return this.quickFallback({ op: "list" });
     }
     const notes = collections(result.value, ["notes", "data"])
@@ -514,6 +516,7 @@ export class NotesClient {
     if (id !== undefined && id !== "") body.id = id;
     const result = await this.request("POST", "/api/quick-notes/save", body);
     if (!result.ok) {
+      if (result.offline !== true) return result;
       const fallback = await this.quickFallback({ op: "save", text: textValue, id: id ?? "" });
       if (!fallback.ok) return fallback;
       const notes = fallback.value;
@@ -539,6 +542,7 @@ export class NotesClient {
   async pinQuickNote(id: string, pinned: boolean): Promise<NotesResult<undefined>> {
     const result = await this.request("POST", "/api/quick-notes/pin", { id, pinned });
     if (!result.ok) {
+      if (result.offline !== true) return result;
       const fallback = await this.quickFallback({ op: "pin", id, pinned });
       if (!fallback.ok) return fallback;
       return { ok: true, value: undefined, status: 200 };
@@ -549,6 +553,7 @@ export class NotesClient {
   async deleteQuickNote(id: string): Promise<NotesResult<undefined>> {
     const result = await this.request("POST", "/api/quick-notes/delete", { id });
     if (!result.ok) {
+      if (result.offline !== true) return result;
       const fallback = await this.quickFallback({ op: "delete", id });
       if (!fallback.ok) return fallback;
       return { ok: true, value: undefined, status: 200 };
@@ -814,6 +819,16 @@ export class NotesClient {
     const trimmed = raw.trim();
     if (trimmed === "") return { ok: true, value: undefined, status };
     const parsed = parseJson(trimmed);
+    if (isRecord(parsed) && parsed.ok === false) {
+      const detail = isRecord(parsed.error)
+        ? text(parsed.error.message)
+        : text(parsed.error) || text(parsed.message);
+      return {
+        ok: false,
+        status,
+        error: detail === "" ? `Notes request failed (${status}).` : detail,
+      };
+    }
     return {
       ok: true,
       value: parsed === undefined ? trimmed : parsed,

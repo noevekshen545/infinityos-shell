@@ -26,7 +26,7 @@ test("shell-only apps survive discovery and are searchable in Russian", () => {
     "infinity-torrent.desktop",
     "infinity-browser.desktop",
     "infinity-webapps.desktop",
-    "infinity-tools.desktop",
+    "infinityhub.desktop",
     "infinity-translator.desktop",
     "infinity-pigment.desktop",
   ]) {
@@ -71,6 +71,22 @@ test("hidden Domicile reference apps stay out of the catalog", () => {
   assert.ok(ids(merged).includes("infinity-torrent.desktop"));
 });
 
+test("standalone centres replaced by InfinityHub stay out of the catalog", () => {
+  const replaced = [
+    "infinity-optimizer.desktop",
+    "infinity-security.desktop",
+    "infinity-service.desktop",
+    "infinity-tools.desktop",
+    "infinity-snapshots.desktop",
+  ];
+  const merged = mergeCatalogEntries(
+    replaced.map((id) => entry({ id, name: id, command: ["infinity-open", "--app", id] })),
+  );
+  for (const id of replaced) {
+    assert.ok(!ids(merged).includes(id), `${id} must not appear next to InfinityHub`);
+  }
+});
+
 test("system and duplicate apps are search-only, not browse-only", () => {
   for (const id of [
     "qt6ct.desktop",
@@ -91,7 +107,6 @@ test("system and duplicate apps are search-only, not browse-only", () => {
   for (const id of [
     "infinity-files.desktop",
     "infinity-torrent.desktop",
-    "infinity-tools.desktop",
     "zen.desktop",
     "blender.desktop",
   ]) {

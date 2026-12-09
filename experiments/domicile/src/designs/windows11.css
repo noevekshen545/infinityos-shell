@@ -38,6 +38,8 @@
   --window-border: 1px !important;
   --active-border: 0px !important;
   --titlebar-height: 32px !important;
+  /* The taskbar sits at the bottom edge; keep toasts/OSD/OSK above it. */
+  --dock-clearance: 60px;
 }
 
 [data-shell-design="windows11"][data-theme="light"] {

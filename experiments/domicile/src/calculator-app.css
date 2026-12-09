@@ -1,14 +1,19 @@
 /* InfinityOS calculator: shell-native glass, history and scientific keys. */
 
 .calc-app {
+  --calc-accent: var(--accent, #7aa2ff);
+  --calc-accent-soft: color-mix(in srgb, var(--calc-accent) 14%, transparent);
+  --calc-accent-line: color-mix(in srgb, var(--calc-accent) 42%, var(--border));
+  --calc-on-accent: #08111f;
+  --calc-danger: color-mix(in srgb, #ff5470 72%, var(--text, #fff));
   height: 100%;
   min-height: 0;
   overflow: hidden;
   color: var(--text);
   background:
-    radial-gradient(800px 500px at 0% -10%, rgba(103, 215, 232, .14), transparent 60%),
-    radial-gradient(700px 500px at 110% 10%, rgba(167, 139, 250, .13), transparent 60%),
-    linear-gradient(160deg, color-mix(in srgb, var(--surface) 96%, #070c16), var(--surface));
+    radial-gradient(800px 500px at 0% -10%, color-mix(in srgb, var(--calc-accent) 14%, transparent), transparent 60%),
+    radial-gradient(700px 500px at 110% 10%, color-mix(in srgb, var(--calc-accent) 9%, transparent), transparent 60%),
+    linear-gradient(160deg, color-mix(in srgb, var(--surface) 96%, var(--surface-strong)), var(--surface));
   font: 12px/1.45 var(--font, "Inter", "Noto Sans", system-ui, sans-serif);
 }
 
@@ -49,11 +54,15 @@
   height: 36px;
   flex: none;
   border-radius: 12px;
-  color: #061018;
+  color: var(--calc-on-accent);
   font-size: 20px;
   font-weight: 900;
-  background: linear-gradient(135deg, #67d7e8, #a78bfa);
-  box-shadow: 0 10px 26px rgba(103, 215, 232, .22);
+  background: linear-gradient(
+    135deg,
+    var(--calc-accent),
+    color-mix(in srgb, var(--calc-accent) 55%, #fff)
+  );
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--calc-accent) 24%, transparent);
 }
 
 .calc-brand b { display: block; font-size: 13px; }
@@ -81,9 +90,13 @@
 }
 
 .calc-mode.on {
-  color: #061018;
+  color: var(--calc-on-accent);
   border-color: transparent;
-  background: linear-gradient(135deg, #67d7e8, #a7eef5);
+  background: linear-gradient(
+    135deg,
+    var(--calc-accent),
+    color-mix(in srgb, var(--calc-accent) 58%, #fff)
+  );
 }
 
 .calc-ghost {
@@ -98,7 +111,7 @@
   cursor: pointer;
 }
 
-.calc-ghost:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent, #7aa2ff) 35%, var(--border)); }
+.calc-ghost:hover { color: var(--text); border-color: color-mix(in srgb, var(--calc-accent) 35%, var(--border)); }
 
 .calc-display {
   display: flex;
@@ -118,15 +131,21 @@
 
 .calc-badge {
   padding: 2px 6px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border, rgba(255,255,255,.12));
   border-radius: 999px;
   color: var(--text-faint);
   font-size: 8px;
   letter-spacing: .04em;
 }
 
-.calc-badge--mem { color: #67d7e8; border-color: rgba(103, 215, 232, .3); }
-.calc-badge--error { color: #ff7185; border-color: rgba(255, 113, 133, .3); }
+.calc-badge--mem {
+  color: var(--calc-accent);
+  border-color: color-mix(in srgb, var(--calc-accent) 32%, transparent);
+}
+.calc-badge--error {
+  color: var(--calc-danger);
+  border-color: color-mix(in srgb, var(--calc-danger) 32%, transparent);
+}
 
 .calc-expression {
   min-height: 17px;
@@ -145,10 +164,10 @@
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-shadow: 0 0 24px rgba(103, 215, 232, .12);
+  text-shadow: 0 0 24px color-mix(in srgb, var(--calc-accent) 14%, transparent);
 }
 
-.calc-result.is-error { color: #ff7185; font-size: 18px; text-shadow: none; }
+.calc-result.is-error { color: var(--calc-danger); font-size: 18px; text-shadow: none; }
 
 .calc-memory-row {
   display: grid;
@@ -176,7 +195,7 @@
   place-items: center;
   min-height: 44px;
   padding: 0 6px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border, rgba(255,255,255,.12));
   border-radius: 11px;
   color: var(--text);
   background: color-mix(in srgb, var(--surface-strong) 46%, transparent);
@@ -186,20 +205,23 @@
 }
 
 .calc-key:hover {
-  border-color: color-mix(in srgb, var(--accent, #7aa2ff) 30%, var(--border));
+  border-color: color-mix(in srgb, var(--calc-accent) 30%, var(--border));
   background: color-mix(in srgb, var(--surface-strong) 66%, transparent);
 }
 
 .calc-key:active { transform: scale(.97); }
 
 .calc-key--op {
-  color: #67d7e8;
-  background: rgba(103, 215, 232, .07);
-  border-color: rgba(103, 215, 232, .18);
+  color: color-mix(in srgb, var(--calc-accent) 68%, var(--text));
+  background: var(--calc-accent-soft);
+  border-color: var(--calc-accent-line);
 }
 
-.calc-key--fn { color: #a78bfa; font-size: 14px; }
-.calc-key--danger { color: #ff7185; }
+.calc-key--fn {
+  color: color-mix(in srgb, var(--calc-accent) 72%, var(--text));
+  font-size: 14px;
+}
+.calc-key--danger { color: var(--calc-danger); }
 
 .calc-key--sci {
   min-height: 32px;
@@ -224,10 +246,14 @@
   grid-column: span 4;
   min-height: 48px;
   border: 0;
-  color: #331107;
+  color: var(--calc-on-accent);
   font-size: 20px;
-  background: linear-gradient(135deg, #ffab2e, #ff5470);
-  box-shadow: 0 12px 26px rgba(255, 84, 112, .22);
+  background: linear-gradient(
+    135deg,
+    var(--calc-accent),
+    color-mix(in srgb, var(--calc-accent) 55%, #000)
+  );
+  box-shadow: 0 12px 26px color-mix(in srgb, var(--calc-accent) 24%, transparent);
 }
 
 .calc-key--eq:hover { filter: brightness(1.05); }
@@ -246,7 +272,7 @@
   min-height: 0;
   padding: 14px;
   overflow: hidden;
-  border-left: 1px solid var(--border-soft);
+  border-left: 1px solid var(--border, rgba(255,255,255,.12));
   background: color-mix(in srgb, var(--surface-strong) 30%, transparent);
 }
 
@@ -274,7 +300,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 7px 9px;
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--border, rgba(255,255,255,.12));
   border-radius: 9px;
   color: var(--text-faint);
   background: color-mix(in srgb, var(--surface) 55%, transparent);
@@ -292,7 +318,7 @@
 .calc-history-item b { color: var(--text); font: 600 11px var(--mono, monospace); }
 
 .calc-history-item:hover {
-  border-color: color-mix(in srgb, var(--accent, #7aa2ff) 32%, var(--border));
+  border-color: color-mix(in srgb, var(--calc-accent) 32%, var(--border));
   background: color-mix(in srgb, var(--surface-strong) 52%, transparent);
 }
 
@@ -307,7 +333,7 @@
   text-align: center;
 }
 
-.calc-history-empty .ico { color: var(--accent, #7aa2ff); opacity: .75; }
+.calc-history-empty .ico { color: var(--calc-accent); opacity: .75; }
 .calc-history-empty b { color: var(--text-dim); font-size: 11px; }
 .calc-history-empty span { max-width: 180px; font-size: 9px; line-height: 1.5; }
 

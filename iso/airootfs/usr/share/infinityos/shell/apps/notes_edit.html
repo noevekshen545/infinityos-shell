@@ -7116,7 +7116,9 @@ let savePending = false;
 function scheduleAutoSave() {
   savePending = true;
   clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => { savePending = false; save(); }, 5000);
+  // save() owns the flag: it clears it only after a confirmed save and keeps
+  // it set when the server is unreachable.
+  autoSaveTimer = setTimeout(() => { save(); }, 5000);
 }
 
 function flushPendingSave() {
@@ -7131,8 +7133,7 @@ function flushPendingSave() {
      сообщением. Её страхуют автосохранение раз в 5 с и локальная копия,
      которую при следующем открытии подхватывает seedExcalidrawStorage(). */
   if (!savePending) return;
-  savePending = false;
-  try { save({ keepalive: true }); } catch (e) { /* страница уже уходит */ }
+  try { save({ keepalive: true }); } catch (e) { /* save() keeps savePending set */ }
 }
 
 window.addEventListener('beforeunload', flushPendingSave);
@@ -7246,10 +7247,16 @@ function toggleLuckysheetFullscreen() {
 
 // === FOLDERS ===
 async function loadFolders() {
-  const r = await fetch('/api/notes/folders');
-  const d = await r.json();
-  const sel = document.getElementById('folderSelect');
-  sel.innerHTML = d.folders.filter(f => f !== 'all').map(f => `<option value="${f}" ${f === noteFolder ? 'selected' : ''}><i class="fa-solid ${f === 'inbox' ? 'fa-inbox' : 'fa-folder'}"></i> ${f === 'inbox' ? 'Входящие' : f}</option>`).join('');
+  try {
+    const r = await fetch('/api/notes/folders');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    if (!Array.isArray(d.folders)) throw new Error(d.error || 'bad folders payload');
+    const sel = document.getElementById('folderSelect');
+    sel.innerHTML = d.folders.filter(f => f !== 'all').map(f => `<option value="${esc(f)}" ${f === noteFolder ? 'selected' : ''}><i class="fa-solid ${f === 'inbox' ? 'fa-inbox' : 'fa-folder'}"></i> ${f === 'inbox' ? 'Входящие' : esc(f)}</option>`).join('');
+  } catch (e) {
+    toast('Не удалось загрузить папки: ' + (e && e.message ? e.message : e), 'error');
+  }
 }
 
 async function moveNote() {
@@ -7309,8 +7316,14 @@ function getEditorText() {
 
 async function loadNote() {
   if (!noteId) return;
-  const r = await fetch('/api/notes/get?id=' + noteId);
-  const d = await r.json();
+  let d;
+  try {
+    const r = await fetch('/api/notes/get?id=' + noteId);
+    d = await r.json();
+  } catch (e) {
+    toast('Не удалось загрузить заметку: ' + (e && e.message ? e.message : e), 'error');
+    return;
+  }
   if (d.error) {
     if (collab.token && !collab.accessDenied) {
       // Участник (не владелец): в его профиле этого файла нет. Содержимое
@@ -7342,9 +7355,12 @@ async function loadNote() {
 }
 
 async function save(opts) {
-  /* keepalive нужен только при уходе со страницы: обычный fetch при
-     выгрузке документа обрывается, а с keepalive запрос доходит. */
-  const ka = !!(opts && opts.keepalive);
+  /* keepalive нужен только при уходе со страницы и только для небольшого
+     тела: браузеры ограничивают keepalive-запрос примерно 64 КиБ, а большая
+     заметка/сцена молча терялась бы при выгрузке. */
+  const contentPreview = getEditorText();
+  const ka = !!(opts && opts.keepalive) && !noteScene && !noteSheet &&
+    contentPreview.length < 48 * 1024;
   const title = document.getElementById('title').value.trim() || 'Без названия';
   const folder = document.getElementById('folderSelect').value;
 
@@ -7352,14 +7368,16 @@ async function save(opts) {
     /* Раньше здесь было только сообщение «сохраняется автоматически», хотя
        в заметку ничего не писалось: рисунок жил в localStorage. */
     const ok = await saveExcalidrawToNote({ force: true, keepalive: ka, timeout: 2500, hint: true });
+    savePending = !ok;
     toast(ok ? 'Рисунок сохранён' : 'Не удалось сохранить рисунок', ok ? 'ok' : 'error', 1800);
-    return;
+    return ok;
   }
 
   if (currentNoteMode === 'luckysheet') {
     const ok = await saveLuckysheetToNote({ force: true, keepalive: ka, hint: true });
-    if (!ok) toast('Таблица пустая — сохранять нечего', 'info', 1600);
-    return;
+    savePending = !ok;
+    if (!ok) toast('Не удалось сохранить таблицу', 'error', 1800);
+    return ok;
   }
 
   const body = document.getElementById('content').value;
@@ -7373,27 +7391,39 @@ async function save(opts) {
   if (noteScene) payload.scene = noteScene;
   if (noteSheet) payload.sheet = noteSheet;
 
-  const r = await fetch('/api/notes/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    keepalive: ka,
-    body: JSON.stringify(payload)
-  });
-  const d = await r.json();
-  if (d.ok) {
+  try {
+    const r = await fetch('/api/notes/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: ka,
+      body: JSON.stringify(payload)
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    if (!d || !d.ok) throw new Error((d && d.error) || 'save failed');
     noteId = d.id;
     noteTags = allTags;
     lastSaved = { id: noteId, title, content };
+    savePending = false;
     renderTags();
     const ind = document.getElementById('savedInd');
-    ind.style.display = 'block';
-    setTimeout(() => ind.style.display = 'none', 2000);
+    if (ind) {
+      ind.style.display = 'block';
+      setTimeout(() => ind.style.display = 'none', 2000);
+    }
     loadAttachments();
     fetch('/api/notes/version/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: noteId, title, content, folder })
     }).catch(() => { });
+    return true;
+  } catch (e) {
+    savePending = true;
+    const ind = document.getElementById('savedInd');
+    if (ind) ind.style.display = 'none';
+    toast('Не удалось сохранить: ' + (e && e.message ? e.message : e), 'error');
+    return false;
   }
 }
 
@@ -7505,7 +7535,9 @@ function renderTags() {
   noteTags.forEach(tag => {
     const pill = document.createElement('span');
     pill.className = 'tag-pill';
-    pill.innerHTML = '<i class="fa-solid fa-hashtag" style="font-size:10px"></i>' + esc(tag) + ' <span class="remove" onclick="removeTag(\'' + tag + '\')"><i class="fa-solid fa-xmark"></i></span>';
+    pill.innerHTML = '<i class="fa-solid fa-hashtag" style="font-size:10px"></i>' + esc(tag) + ' <span class="remove"><i class="fa-solid fa-xmark"></i></span>';
+    const remove = pill.querySelector('.remove');
+    if (remove) remove.addEventListener('click', () => removeTag(tag));
     row.insertBefore(pill, input);
   });
 }

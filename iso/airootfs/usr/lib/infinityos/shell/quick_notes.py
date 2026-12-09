@@ -15,6 +15,7 @@ FTS/историей/папками дороже, чем нужно, а спис
 Запись атомарная (tmp + os.replace): сбой посреди сохранения не портит файл.
 """
 import json
+import math
 import os
 import threading
 import time
@@ -27,6 +28,14 @@ MAX_NOTES = 500
 
 _LOCK = threading.Lock()
 _PATH = core.DATA_DIR / "quick_notes.json"
+
+
+def _timestamp(value, fallback):
+    try:
+        number = float(value or 0)
+    except (TypeError, ValueError):
+        return fallback
+    return number if math.isfinite(number) and number else fallback
 
 
 def _read():
@@ -48,18 +57,25 @@ def _read():
             "id": str(item.get("id") or uuid.uuid4().hex[:12]),
             "text": text[:MAX_TEXT],
             "pinned": bool(item.get("pinned")),
-            "created": float(item.get("created") or 0) or time.time(),
-            "updated": float(item.get("updated") or 0) or time.time(),
+            "created": _timestamp(item.get("created"), time.time()),
+            "updated": _timestamp(item.get("updated"), time.time()),
         })
     return cleaned
 
 
 def _write(notes):
     core.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = _PATH.with_suffix(".json.tmp")
+    tmp = _PATH.with_name("%s.%d.%d.tmp" % (
+        _PATH.name, os.getpid(), threading.get_ident()))
     payload = json.dumps({"version": 1, "notes": notes}, ensure_ascii=False)
-    tmp.write_text(payload, encoding="utf-8")
-    os.replace(tmp, _PATH)
+    try:
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(tmp, _PATH)
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
 
 
 def _sorted(notes):

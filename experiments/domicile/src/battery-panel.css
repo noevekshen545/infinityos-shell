@@ -1,38 +1,114 @@
 .battery-gauge {
+  position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  padding: 2px 3px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  opacity: 0.9;
   flex: 0 0 auto;
+  color: currentColor;
 }
 
-.battery-gauge i {
+.battery-gauge.tall {
+  flex-direction: column;
+}
+
+.battery-gauge.compact {
+  flex-direction: row;
+}
+
+.battery-gauge-body {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  padding: 2px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  overflow: hidden;
+}
+
+.battery-gauge.tall .battery-gauge-body {
+  width: 24px;
+  height: 42px;
+}
+
+.battery-gauge.compact .battery-gauge-body {
+  width: 23px;
+  height: 11px;
+  padding: 1.5px;
+}
+
+.battery-gauge-fill {
   display: block;
-  width: 3px;
-  height: 9px;
-  border-radius: 1px;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #8bf3c4, #36c97c);
+  transition:
+    height 0.35s var(--ease, ease),
+    width 0.35s var(--ease, ease),
+    background 0.3s var(--ease, ease);
+}
+
+.battery-gauge.compact .battery-gauge-fill {
+  width: 0;
+  background: linear-gradient(90deg, #8bf3c4, #36c97c);
+}
+
+.battery-gauge.tall .battery-gauge-cap {
+  order: -1;
+  width: 10px;
+  height: 3px;
+  margin-bottom: 1px;
+  border-radius: 2px 2px 0 0;
   background: currentColor;
-  opacity: 0.18;
+  opacity: 0.55;
 }
 
-.battery-gauge i.on {
-  opacity: 0.95;
+.battery-gauge.compact .battery-gauge-cap {
+  width: 2px;
+  height: 5px;
+  border-radius: 0 1px 1px 0;
+  background: currentColor;
+  opacity: 0.55;
 }
 
-.battery-gauge.charging i.on {
-  background: #63e6a7;
+.battery-gauge.low .battery-gauge-fill {
+  background: linear-gradient(180deg, #ff9b9b, #ff5b6e);
 }
 
-.battery-gauge.low i.on {
-  background: #ff6b6b;
+.battery-gauge.compact.low .battery-gauge-fill {
+  background: linear-gradient(90deg, #ff9b9b, #ff5b6e);
 }
 
-.battery-gauge.compact i {
-  width: 3px;
-  height: 8px;
+.battery-gauge.charging .battery-gauge-fill {
+  background: linear-gradient(180deg, #b8ffe0, #2ee58c);
+}
+
+.battery-gauge.compact.charging .battery-gauge-fill {
+  background: linear-gradient(90deg, #b8ffe0, #2ee58c);
+}
+
+.battery-gauge-bolt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #07130d;
+  pointer-events: none;
+}
+
+.battery-gauge-bolt svg {
+  width: 13px;
+  height: 13px;
+}
+
+.battery-gauge.compact .battery-gauge-bolt svg {
+  width: 9px;
+  height: 9px;
 }
 
 .battery-popover {

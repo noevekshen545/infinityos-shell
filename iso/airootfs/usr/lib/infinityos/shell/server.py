@@ -2296,11 +2296,18 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/torrent/create/status":
             return _json(self, torrent.create_status(query.get("taskId", [""])[0]))
         if path in ("/api/torrent/stream", "/api/torrent/stream-transcoded"):
-            target = torrent.stream(query.get("hash", [""])[0],
-                                    query.get("file", ["0"])[0])
+            info_hash = query.get("hash", [""])[0]
+            file_index = query.get("file", ["0"])[0]
+            target, error = self._torrent_stream_target(info_hash, file_index)
             if not target:
-                return _json(self, {"error": "Файл ещё не скачан"}, 404)
-            return self._serve_files_raw({"path": [target]})
+                return _json(self, {"error": error or "Файл ещё не скачан"}, 404)
+            return self._serve_files_raw({
+                "path": [target],
+                "growing": ["1"],
+                "hash": [info_hash],
+                "growing_idle": ["5"],
+                "dl": query.get("dl", ["0"]),
+            })
         if path == "/api/repos":
             return _json(self, torrent.repos_list())
         if path == "/api/repos/items":
@@ -3190,9 +3197,260 @@ class Handler(BaseHTTPRequestHandler):
             return _json(self, {"ok": False, "error": str(exc)}, 500)
         return _json(self, {"ok": True, "path": target})
 
+    def _torrent_stream_target(self, info_hash, index):
+        """Resolve a torrent file path even before aria2 has created the file.
+
+        ``torrent.stream()`` only returns an existing file, so a player opened
+        right after "Play" used to get a 404.  The detail list names the
+        destination before the first byte arrives; the growing reader below
+        waits for it.
+        """
+        if not info_hash:
+            return "", "Не указан infoHash"
+        deadline = time.time() + 10.0
+        last_error = "Файл ещё не скачан"
+        while True:
+            try:
+                target = torrent.stream(info_hash, index)
+            except Exception as exc:  # noqa: BLE001 - report a useful error
+                target = ""
+                last_error = str(exc) or last_error
+            if target:
+                return target, ""
+            try:
+                details = torrent.details(info_hash)
+            except Exception as exc:  # noqa: BLE001 - report a useful error
+                details = {"error": str(exc)}
+            if isinstance(details, dict):
+                error = str(details.get("error") or "").strip()
+                if error:
+                    return "", error
+                item = details.get("torrent")
+                if isinstance(item, dict):
+                    file_list = item.get("files")
+                    try:
+                        ordinal = int(index)
+                    except (TypeError, ValueError):
+                        ordinal = 0
+                    if isinstance(file_list, list) and 0 <= ordinal < len(file_list):
+                        selected = file_list[ordinal]
+                        if isinstance(selected, dict):
+                            path = str(selected.get("path") or "").strip()
+                            if path and files._ok(path):
+                                # The file itself may still be zero bytes or
+                                # absent; _serve_growing_file waits for it.
+                                return path, ""
+                    if item.get("complete") is True:
+                        last_error = "Файл ещё не скачан"
+                    elif str(item.get("status") or "").lower() in ("removed", "error"):
+                        last_error = str(item.get("error") or "Торрент остановлен")
+            if time.time() >= deadline:
+                return "", last_error
+            time.sleep(0.35)
+
+    def _torrent_stream_state(self, info_hash):
+        """'active' | 'complete' | 'error' for the growing reader."""
+        if not info_hash:
+            return "unknown", ""
+        try:
+            details = torrent.details(info_hash)
+        except Exception as exc:  # noqa: BLE001 - report a useful error
+            return "error", str(exc)
+        if not isinstance(details, dict):
+            return "unknown", ""
+        error = str(details.get("error") or "").strip()
+        if error:
+            return "error", error
+        item = details.get("torrent")
+        if not isinstance(item, dict):
+            return "unknown", ""
+        error = str(item.get("error") or "").strip()
+        if error:
+            return "error", error
+        if item.get("complete") is True:
+            return "complete", ""
+        if str(item.get("status") or "").lower() in ("removed", "error"):
+            return "error", "Торрент остановлен"
+        return "active", ""
+
+    @staticmethod
+    def _file_size(path):
+        try:
+            return os.path.getsize(path)
+        except OSError:
+            return 0
+
+    def _file_content_type(self, target):
+        ext = os.path.splitext(target)[1].lower()
+        ctype = mimetypes.guess_type(target)[0] or "application/octet-stream"
+        if ext in (".mp4", ".m4v"):
+            return "video/mp4"
+        if ext == ".mkv":
+            return "video/x-matroska"
+        if ext == ".webm":
+            return "video/webm"
+        if ext == ".mp3":
+            return "audio/mpeg"
+        if ext == ".flac":
+            return "audio/flac"
+        if ext == ".ogg":
+            return "audio/ogg"
+        if ext == ".wav":
+            return "audio/wav"
+        return ctype
+
+    def _serve_growing_file(self, target, query):
+        """Stream a file while another process is appending to it.
+
+        Unlike a normal file answer this response has no Content-Length unless
+        the client asked for a closed range.  HTTP/1.1 then uses the mandatory
+        ``Connection: close`` as the body delimiter.  aria2's ``inorder``
+        download makes the prefix playable while the rest arrives.
+        """
+        info_hash = query.get("hash", [""])[0]
+        try:
+            idle_timeout = max(0.5, float(query.get("growing_idle", ["5"])[0]))
+        except (TypeError, ValueError):
+            idle_timeout = 5.0
+        ctype = self._file_content_type(target)
+        range_header = self.headers.get("Range", "")
+        match = re.match(r"bytes=(\d*)-(\d*)", range_header or "")
+        start = 0
+        wanted_end = None
+        suffix_len = 0
+        if match:
+            if match.group(1) == "" and match.group(2) != "":
+                suffix_len = int(match.group(2))
+            else:
+                start = int(match.group(1) or 0)
+                if match.group(2):
+                    wanted_end = int(match.group(2))
+        if start < 0 or (wanted_end is not None and wanted_end < start):
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{self._file_size(target)}")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            return
+
+        # Wait for the first requested byte (or metadata) instead of sending a
+        # zero-length 200/206 that players treat as a damaged file.
+        deadline = time.time() + 30.0
+        size = self._file_size(target)
+        while size <= start and suffix_len == 0:
+            state, error = self._torrent_stream_state(info_hash)
+            if state == "error":
+                return _json(self, {"error": error or "Торрент недоступен"}, 404)
+            if state == "complete" and size <= start:
+                return _json(self, {"error": "Файл ещё не скачан"}, 404)
+            if time.time() >= deadline:
+                return _json(self, {"error": "Файл ещё не скачан"}, 404)
+            time.sleep(0.35)
+            size = self._file_size(target)
+
+        if suffix_len:
+            while size <= 0:
+                state, error = self._torrent_stream_state(info_hash)
+                if state == "error":
+                    return _json(self, {"error": error or "Торрент недоступен"}, 404)
+                if state == "complete":
+                    return _json(self, {"error": "Файл ещё не скачан"}, 404)
+                if time.time() >= deadline:
+                    return _json(self, {"error": "Файл ещё не скачан"}, 404)
+                time.sleep(0.35)
+                size = self._file_size(target)
+            start = max(0, size - suffix_len)
+            wanted_end = size - 1
+
+        # A closed range gets a fixed 206.  Open-ended/no-range requests stay
+        # close-delimited so the body can grow.
+        fixed_length = wanted_end is not None
+        if fixed_length:
+            while size <= wanted_end:
+                state, error = self._torrent_stream_state(info_hash)
+                if state == "error":
+                    return _json(self, {"error": error or "Торрент недоступен"}, 404)
+                if state == "complete":
+                    break
+                if time.time() >= deadline:
+                    break
+                time.sleep(0.35)
+                size = self._file_size(target)
+            wanted_end = min(wanted_end, size - 1)
+            if wanted_end < start:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                return
+            length = wanted_end - start + 1
+            status = 206
+        else:
+            length = None
+            status = 200
+
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Connection", "close")
+        self.send_header("Cache-Control", "no-cache")
+        if fixed_length:
+            self.send_header("Content-Range", f"bytes {start}-{wanted_end}/{size}")
+            self.send_header("Content-Length", str(length))
+        if query.get("dl", ["0"])[0] in ("1", "true"):
+            name = os.path.basename(target)
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" +
+                             urllib.parse.quote(name))
+        self.end_headers()
+        self.close_connection = True
+
+        pos = start
+        remaining = length
+        idle_since = time.time()
+        try:
+            with open(target, "rb", buffering=0) as fh:
+                fh.seek(pos)
+                while remaining is None or remaining > 0:
+                    current = self._file_size(target)
+                    if pos < current:
+                        to_read = min(65536, current - pos)
+                        if remaining is not None:
+                            to_read = min(to_read, remaining)
+                        chunk = fh.read(to_read)
+                        if chunk:
+                            self.wfile.write(chunk)
+                            self.wfile.flush()
+                            pos += len(chunk)
+                            if remaining is not None:
+                                remaining -= len(chunk)
+                            idle_since = time.time()
+                            continue
+                    # EOF for now.  A completed/errored torrent ends the
+                    # stream; without a hash (a test/local writer) an idle
+                    # timeout prevents a stuck connection.
+                    state, _error = self._torrent_stream_state(info_hash)
+                    if state in ("complete", "error"):
+                        break
+                    if state == "unknown" and time.time() - idle_since >= idle_timeout:
+                        break
+                    time.sleep(0.3)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            # The player closed the range, the browser navigated away, or the
+            # file disappeared.  Nothing useful can be sent after the headers.
+            pass
+
     def _serve_files_raw(self, query):
         target = files._abs(query.get("path", [""])[0])
-        if not files._ok(target) or not os.path.isfile(target):
+        growing = str(query.get("growing", ["0"])[0]).lower() in ("1", "true", "yes")
+        if not files._ok(target):
+            self.send_error(404)
+            return
+        if growing:
+            return self._serve_growing_file(target, query)
+        if not os.path.isfile(target):
             self.send_error(404)
             return
         size = os.path.getsize(target)
@@ -3955,16 +4213,21 @@ class Handler(BaseHTTPRequestHandler):
                 return _json(self, _capture_screenshot(data.get("kind") or "full"))
             if path == "/api/record/start":
                 data = _read_json(self)
-                return _json(self, recording.start(
-                    data.get("kind") or "full", bool(data.get("audio"))))
+                result = recording.start(
+                    data.get("kind") or "full", bool(data.get("audio")))
+                return _json(self, result, 200 if result.get("ok") else 500)
             if path == "/api/record/stop":
-                return _json(self, recording.stop())
+                result = recording.stop()
+                return _json(self, result, 200 if result.get("ok") else 500)
             if path == "/api/record/pause":
-                return _json(self, recording.pause())
+                result = recording.pause()
+                return _json(self, result, 200 if result.get("ok") else 500)
             if path == "/api/record/resume":
-                return _json(self, recording.resume())
+                result = recording.resume()
+                return _json(self, result, 200 if result.get("ok") else 500)
             if path == "/api/record/toggle-pause":
-                return _json(self, recording.toggle_pause())
+                result = recording.toggle_pause()
+                return _json(self, result, 200 if result.get("ok") else 500)
             if path == "/api/clipboard/toggle":
                 return _json(self, clipboard.set_enabled(
                     bool(_read_json(self).get("enabled"))))

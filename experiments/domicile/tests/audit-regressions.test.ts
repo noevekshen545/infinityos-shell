@@ -129,6 +129,21 @@ test("tiling scroll shortcuts are documented and reveal the focused tile", () =>
   assert.match(wm, /this\.revealScrollWindow\(window\)/);
 });
 
+test("tiling mode removes window controls and macOS keeps a chrome-free menu bar", () => {
+  const style = src("style.css");
+  const wm = src("wm.ts");
+  const macos = src(path.join("designs", "macos-tahoe.css"));
+  assert.match(style, /\.window\.tiling-frame \.window-button/);
+  assert.match(style, /\.window\.tiled \.titlebar[\s\S]*display: none !important/);
+  assert.match(wm, /classList\.toggle\(\s*"tiling-frame"/);
+  assert.match(
+    macos,
+    /\.panel\.panel-top \{[\s\S]*?background: transparent !important[\s\S]*?box-shadow: none !important/,
+  );
+  assert.match(macos, /\.dock-bottom[\s\S]*?overflow: visible !important/);
+  assert.match(macos, /transform 220ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
+});
+
 test("HTML and website wallpapers stay sandboxed and opt-in", () => {
   const core = src("core.ts");
   assert.match(core, /"html",\s*"url"/);

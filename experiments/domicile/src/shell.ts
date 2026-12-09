@@ -3,6 +3,7 @@ import { KeymapChoice } from "@domicile-desktop/sdk/keymap-choice";
 import { canonicalChord, cyrillicChordAlias, isLayoutShortcut, keymapsFromEvent, normalizeChord, physicalKeyFromCode } from "./keyboard-chords";
 import { WindowAnimator } from "./animations";
 import { ShaderEffects } from "./shader-effects";
+import { ShellSounds } from "./sounds";
 import { AgentSeatsOverlay } from "./agent-seats";
 import { ShellBackups } from "./backups";
 import { AppCatalog, isSearchOnlyApp, keyOf, pinnedApps, sameApp, type AppRecord } from "./apps";
@@ -34,7 +35,7 @@ import {
 import { h, icon, replace } from "./dom";
 import { CustomizationCenter } from "./customization";
 import { applyInspectorStyles, setInspectorScope } from "./inspector";
-import { applyShellDesign, designThemeMode, SHELL_DESIGNS_META } from "./design-packs";
+import { applyShellDesign, designThemeMode, MANUAL_SHELL_DESIGNS, SHELL_DESIGNS_META } from "./design-packs";
 import { CompanionDesktopLayer, type CompanionPet } from "./companion-desktop";
 import { DesktopIcons, type DesktopMenuItem } from "./desktop-icons";
 import { DictationOverlay, SpeechController } from "./dictation";
@@ -86,7 +87,7 @@ import { nmcliFields, parseWifiList, wifiIsConnected, wifiNeedsPassword } from "
 import { releaseFor } from "./listener-registry";
 import { TaskManagerApp } from "./tasks-app";
 import { WidgetManager } from "./widgets";
-import { WindowManager, type ManagedWindow, type WorkspaceShaderTransition } from "./wm";
+import { WindowManager, type ManagedWindow, type WorkAreaChrome, type WorkspaceShaderTransition } from "./wm";
 import {
   BatteryHistory,
   batteryChartSvg,
@@ -350,6 +351,9 @@ const CURSOR_PALETTES: Record<string, { fill: string; outline: string }> = {
   "InfinityOS-Mono": { fill: "#babec8", outline: "#0a0a0c" },
   "InfinityOS-Pixel": { fill: "#eeeeee", outline: "#000000" },
   "InfinityOS-Shadow": { fill: "#ffffff", outline: "rgba(0, 0, 0, 0.75)" },
+  "InfinityOS-Ice": { fill: "#c8f5ff", outline: "#04202a" },
+  "InfinityOS-Crimson": { fill: "#ff5a64", outline: "#2a0408" },
+  Adwaita: { fill: "#2e3436", outline: "#ffffff" },
 };
 
 const CURSOR_ARROW =
@@ -362,6 +366,8 @@ export class InfinityShell {
   private readonly catalog: AppCatalog;
   private readonly i18n: I18n;
   private readonly wm: WindowManager;
+  private readonly sounds: ShellSounds;
+  private shaderEffectsWasEnabled = false;
   private readonly customization: CustomizationCenter;
   private readonly systemSettings: SystemSettings;
   private readonly widgets: WidgetManager;
@@ -379,6 +385,7 @@ export class InfinityShell {
   private wallpaperFolderPath = "";
   private wallpaperFolderGeneration = 0;
   private wallpaperHome = "";
+  private wallpaperRetryKey = "";
   private autoWallpaperPalette: WallpaperPalette | undefined;
   private autoWallpaperKey = "";
   private autoWallpaperPending = "";
@@ -399,6 +406,11 @@ export class InfinityShell {
   private constructorLayout: ConstructorLiveLayout | null = null;
   private constructorLayoutInvalid = false;
   private constructorLayoutKey = "";
+  /** Rendered chrome rectangles, cached per display and invalidated on render. */
+  private readonly workAreaChromeCache = new Map<string, WorkAreaChrome | null>();
+  private workAreaChromeGeneration = 0;
+  private workAreaChromeRetryGeneration = -1;
+  private workAreaChromeRaf: number | undefined;
   private readonly popoverLayer: HTMLElement;
   private readonly overlayLayer: HTMLElement;
   private readonly launcherLayer: HTMLElement;
@@ -412,6 +424,7 @@ export class InfinityShell {
   private readonly legacyViews = new Map<string, HTMLElement>();
   private appearanceSignature = "";
   private appearanceTimer: number | undefined;
+  private appearanceRetries = 0;
   private appearanceApplied = {
     cursorTheme: "",
     cursorSize: 0,
@@ -537,6 +550,8 @@ export class InfinityShell {
   private lastFocusedTitle = "";
   private boundChords: string[] = [];
   private shortcutSignature = "";
+  private shortcutRetryTimer: number | undefined;
+  private shortcutRetryCount = 0;
   private autostartApplied = false;
   private lastChord = "";
   private lastChordAt = 0;
@@ -610,6 +625,7 @@ export class InfinityShell {
     // backdrop-filter surfaces.  Probe once, before the first paint.
     this.performanceMode = detectLowPowerShell();
     this.desktop = h("div", { class: "desktop" });
+    this.sounds = new ShellSounds(this.settings.get());
     this.wallpaperEl = h("div", { class: "wallpaper", attrs: { "aria-hidden": "true" } });
     this.wallpaperEl.innerHTML =
       '<div class="wallpaper-orb orb-a"></div><div class="wallpaper-orb orb-b"></div><div class="wallpaper-orb orb-c"></div><div class="wallpaper-grid"></div><div class="wallpaper-vignette"></div>';
@@ -738,7 +754,7 @@ export class InfinityShell {
     this.dockEqualizer = new DockEqualizer({
       lang: this.settings.get().language,
       onOpen: () => this.openMiniPlayer(),
-      onToggle: () => void this.mediaPlayer.playPause(),
+      onToggle: () => this.mediaControl("toggle"),
     });
     this.dictation = new DictationOverlay({
       host: this.overlayLayer,
@@ -810,6 +826,7 @@ export class InfinityShell {
       chrome,
     );
     root.append(this.desktop);
+    this.cleanups.push(this.sounds.installUiClicks(this.desktop));
     const onWallpaperVisibility = (): void => this.updateWallpaperPause();
     document.addEventListener("visibilitychange", onWallpaperVisibility);
     this.cleanups.push(() =>
@@ -844,6 +861,7 @@ export class InfinityShell {
       t: (key) => this.i18n.t(key),
       onOpenSettings: () => this.openCustomization("companion"),
       onContextMenu: (pet, event) => this.showCompanionContextMenu(pet, event),
+      warmBackend: () => this.warmLocalBackend(),
     });
 
     this.customization = new CustomizationCenter({
@@ -867,7 +885,7 @@ export class InfinityShell {
         this.inspector.openConstructor();
       },
       onOpenWallpaperPicker: () => this.wallpaperQuick.open(),
-      onOpenFractalis: () => this.openFractalisApp(),
+      onOpenFractalis: () => void this.openFractalisApp(),
     });
 
     // The browser preview can boot straight into the constructor without
@@ -953,11 +971,13 @@ export class InfinityShell {
       catalog: this.catalog,
       settings: this.settings,
       animations: this.animations,
+      sounds: this.sounds,
       layer: wmHost,
       t: (key, values) => this.i18n.t(key, values),
       onFocusChange: () => {
         this.renderDock();
         this.renderPanelTasks();
+        this.updatePanelSmartVisibility();
         this.updateActiveTitle();
         this.updateWorkspaceUi();
         this.desktopIcons?.refreshSoon();
@@ -965,6 +985,7 @@ export class InfinityShell {
       onWindowsChange: () => {
         this.renderDock();
         this.renderPanelTasks();
+        this.updatePanelSmartVisibility();
         this.updateActiveTitle();
         this.renderPopoverIfOpen();
         this.minimalRing?.refresh();
@@ -975,9 +996,40 @@ export class InfinityShell {
       onTitlebarScript: (button, window) => this.runTitlebarScript(button, window),
       onWebviewDialog: (event) => void this.answerWebviewDialog(event),
       workspaceEffect: (from, to) => this.workspaceShaderEffect(from, to),
-      onOverviewChange: (open) => this.applyOverviewDepth(open),
+      onOverviewChange: (open) => {
+        this.applyOverviewDepth(open);
+        this.desktop.classList.toggle(
+          "panel-force-visible",
+          open || this.workspaceOverviewOpen,
+        );
+      },
       workAreaOverride: (display) => this.constructorLayoutWorkArea(display),
+      workAreaChrome: (display) => this.measuredWorkAreaChrome(display),
     });
+
+    // A viewport resize does not trigger a shell re-render, but the panel/dock
+    // rectangles and the settings fallback both move with it.
+    const onWindowResize = (): void => {
+      this.invalidateMeasuredWorkArea();
+      this.wm.applyLayout();
+    };
+    window.addEventListener("resize", onWindowResize);
+    this.cleanups.push(() => {
+      window.removeEventListener("resize", onWindowResize);
+      if (this.workAreaChromeRaf !== undefined) {
+        window.cancelAnimationFrame(this.workAreaChromeRaf);
+        this.workAreaChromeRaf = undefined;
+      }
+    });
+    this.cleanups.push(
+      this.domicile.displays.on("change", () => {
+        // Panel slots and the dock are laid out per display, so monitor
+        // hotplug/resolution changes must rebuild the chrome before the WM
+        // re-fits maximized windows.
+        this.renderPanels();
+        this.renderDock();
+      }),
+    );
 
     // A click on the wallpaper asks for the desktop, not for the last window.
     // Without this the shell keeps the old window logically focused (needed
@@ -1037,7 +1089,9 @@ export class InfinityShell {
       openFile: (path) => {
         if (/\.(exe|msi|lnk|bat|cmd|com|reg)$/i.test(path)) void this.openWindowsFile(path);
         else if (/\.(txt|md|markdown|mdown|mkd|text)$/i.test(path)) this.openNotepadApp(path);
-        else void this.runText(["xdg-open", path]);
+        // Use the same native router as Files: audio/video/torrent/books/
+        // browser/HTML before falling back to xdg-open.
+        else this.openLegacyFile(path);
       },
       openFolder: (path) => this.openFilesApp(path),
       openWith: (path) => {
@@ -1473,6 +1527,7 @@ export class InfinityShell {
     this.applyConfigOptions();
     this.applyTheme();
     this.applySettings();
+    void this.warmLocalBackend();
     this.lastThemeSignature = this.themeSignature(this.settings.get());
     const themeMedia = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (themeMedia !== undefined) {
@@ -1505,9 +1560,15 @@ export class InfinityShell {
     void this.startKeymapWatch();
     this.bindKeys();
     const rebind = window.setTimeout(() => this.bindKeys(), 1600);
-    this.cleanups.push(() => window.clearTimeout(rebind));
+    this.cleanups.push(() => {
+      window.clearTimeout(rebind);
+      if (this.shortcutRetryTimer !== undefined) window.clearTimeout(this.shortcutRetryTimer);
+    });
     const shortcutFallback = (event: KeyboardEvent): void => {
       if (document.body.classList.contains("constructor-active")) return;
+      // A composing IME owns the key; repeats are handled by handleChord's
+      // debounce only for engine-delivered events.
+      if (event.isComposing || event.repeat) return;
       // A compositor that refuses or silently swallows the modifier-only
       // Alt+Shift grab still sends the DOM keydown.  Handle it here so the
       // layout cannot get stuck; cycleLayout debounces a double delivery.
@@ -1592,8 +1653,8 @@ export class InfinityShell {
       event.preventDefault();
       this.handleChord(chord);
     };
-    document.addEventListener("keydown", shortcutFallback);
-    this.cleanups.push(() => document.removeEventListener("keydown", shortcutFallback));
+    document.addEventListener("keydown", shortcutFallback, true);
+    this.cleanups.push(() => document.removeEventListener("keydown", shortcutFallback, true));
     void this.catalog.load().then(() => {
       this.renderDock();
       if (this.launcherOpen) this.renderLauncherPreservingScroll();
@@ -1614,6 +1675,10 @@ export class InfinityShell {
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups = [];
     this.unbindKeys();
+    if (this.appearanceTimer !== undefined) {
+      window.clearTimeout(this.appearanceTimer);
+      this.appearanceTimer = undefined;
+    }
     if (this.refreshTimer !== undefined) window.clearTimeout(this.refreshTimer);
     if (this.clockTimer !== undefined) window.clearTimeout(this.clockTimer);
     if (this.osdTimer !== undefined) window.clearTimeout(this.osdTimer);
@@ -1646,9 +1711,82 @@ export class InfinityShell {
   /* Settings, theme, wallpaper                                          */
   /* ------------------------------------------------------------------ */
 
+  /**
+   * The documented `shell_options` schema is grouped (appearance, panel, dock,
+   * windows, ...), while Settings is flat. Flatten it here so the Settings app
+   * and the hand-written lite/VM configs both reach the same keys.
+   */
+  private flattenShellOptions(raw: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = { ...raw };
+    const put = (key: string, value: unknown): void => {
+      if (value !== undefined && value !== null) out[key] = value;
+    };
+    const a = raw.appearance as Record<string, unknown> | undefined;
+    if (a !== undefined && a !== null) {
+      put("language", a.language);
+      put("themeMode", a.theme);
+      put("accent", a.accent);
+      put("wallpaper", a.wallpaper);
+      if (a.wallpaper !== undefined) out.wallpaperMode = "builtin";
+    }
+    const p = raw.panel as Record<string, unknown> | undefined;
+    if (p !== undefined && p !== null) {
+      put("panelPosition", p.position);
+      put("panelHeight", p.height);
+      if (typeof p.opacity === "number") out.panelOpacity = p.opacity / 100;
+    }
+    const d = raw.dock as Record<string, unknown> | undefined;
+    if (d !== undefined && d !== null) {
+      put("dock", d.position);
+      put("dockSize", d.size);
+      put("dockAutoHide", d.autoHide);
+    }
+    const w = raw.windows as Record<string, unknown> | undefined;
+    if (w !== undefined && w !== null) {
+      put("gaps", w.gaps);
+      put("windowRadius", w.radius);
+      if (typeof w.opacity === "number") out.windowOpacity = w.opacity / 100;
+      put("windowEffect", w.effect);
+    }
+    const ws = raw.workspaces as Record<string, unknown> | undefined;
+    if (ws !== undefined && ws !== null) {
+      put("workspaces", ws.count);
+      put("overviewColumns", ws.overviewColumns);
+    }
+    const l = raw.launcher as Record<string, unknown> | undefined;
+    if (l !== undefined && l !== null) {
+      put("launcherStyle", l.style);
+      put("launcherColumns", l.columns);
+      put("launcherShowComments", l.showComments);
+    }
+    const n = raw.notifications as Record<string, unknown> | undefined;
+    if (n !== undefined && n !== null) {
+      put("notificationTimeout", n.timeout);
+      if (n.doNotDisturb !== undefined) out.notificationDoNotDisturb = n.doNotDisturb;
+      else if (n.enabled !== undefined) out.notificationDoNotDisturb = !n.enabled;
+    }
+    const c = raw.clock as Record<string, unknown> | undefined;
+    if (c !== undefined && c !== null) {
+      put("clockSeconds", c.seconds);
+      put("clockFormat", c.format);
+    }
+    return out;
+  }
+
   private applyConfigOptions(): void {
-    const options = this.domicile.shell.options;
-    if (options !== undefined) this.settings.applyConfig(options);
+    const raw = this.domicile.shell.options;
+    if (raw !== undefined) {
+      const options = this.flattenShellOptions(raw as Record<string, unknown>);
+      const current = this.settings.get();
+      // A packaged default must not undo an explicit wallpaper choice.
+      if (current.wallpaperCustom) {
+        delete options.wallpaper;
+        delete options.wallpaperMode;
+        delete options.wallpaperFit;
+        delete options.wallpaperCustom;
+      }
+      this.settings.applyConfig(options);
+    }
     // shell_options win over stored values, so a lite login must re-apply its
     // overrides after the compositor sends a new config.
     if (this.performance.mode() === "lite") this.performance.setMode("lite");
@@ -2179,6 +2317,163 @@ html.theme-wipe-running::view-transition-new(root) {
     });
   }
 
+  private invalidateMeasuredWorkArea(): void {
+    this.workAreaChromeCache.clear();
+    this.workAreaChromeGeneration += 1;
+  }
+
+  /**
+   * A real panel/dock rectangle. `undefined` means the element is translated
+   * off-screen (auto-hidden), while `null` means it is expected but has no
+   * usable box yet, so the caller should use the settings fallback.
+   */
+  private renderedChromeRect(element: HTMLElement, area: Box): Box | undefined | null {
+    if (!element.isConnected) return null;
+    const rect = element.getBoundingClientRect();
+    if (
+      !Number.isFinite(rect.x) ||
+      !Number.isFinite(rect.y) ||
+      !Number.isFinite(rect.width) ||
+      !Number.isFinite(rect.height) ||
+      rect.width <= 0 ||
+      rect.height <= 0
+    ) {
+      return null;
+    }
+    const visible =
+      rect.right > area.x &&
+      rect.left < area.x + area.width &&
+      rect.bottom > area.y &&
+      rect.top < area.y + area.height;
+    return visible
+      ? { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+      : undefined;
+  }
+
+  /** True when a design pack removes an element from layout entirely. */
+  private elementDisplayNone(element: HTMLElement): boolean {
+    if (typeof globalThis.getComputedStyle !== "function") return false;
+    try {
+      return globalThis.getComputedStyle(element).display === "none";
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Measure the panel and dock the shell actually painted for a display.
+   * The rectangles are cached per display and invalidated whenever the chrome
+   * is rebuilt, a monitor changes, or the viewport resizes.
+   */
+  private measureWorkAreaChrome(display?: DisplayLike): WorkAreaChrome | null {
+    const settings = this.settings.get();
+    const displays = this.domicile.displays.list ?? [];
+    const target = display ?? displays[0];
+    const area: Box =
+      target === undefined
+        ? {
+            x: 0,
+            y: 0,
+            width: globalThis.innerWidth,
+            height: globalThis.innerHeight,
+          }
+        : { x: target.x, y: target.y, width: target.width, height: target.height };
+    const minimal = settings.shellDesign === "minimal-ring";
+    const name = target?.name;
+    const chrome: WorkAreaChrome = {};
+
+    const panels = [...this.panelLayer.querySelectorAll<HTMLElement>(".panel")];
+    if (panels.length === 0) {
+      // The first layout can run before renderPanels(); use settings until the
+      // next frame instead of reporting a chrome-less work area.
+      if (!minimal) return null;
+    } else {
+      const panel =
+        name === undefined
+          ? panels[0]
+          : panels.find((element) => element.dataset.display === name);
+      if (panel === undefined) return null;
+      if (
+        !minimal &&
+        !panel.classList.contains("panel-auto-hide")
+      ) {
+        const rect = this.renderedChromeRect(panel, area);
+        if (rect === null || rect === undefined) chrome.panel = null;
+        else chrome.panel = rect;
+      }
+    }
+
+    if (!minimal && settings.dock !== "off") {
+      const docks = [...this.dockLayer.querySelectorAll<HTMLElement>(".dock")];
+      if (docks.length === 0) return null;
+      const dock =
+        name === undefined
+          ? docks[0]
+          : docks.find((element) => element.dataset.display === name);
+      // Some packs (Windows 11) hide the floating dock entirely and move the
+      // running apps into the bottom panel. There is no dock strip to reserve.
+      if (
+        dock !== undefined &&
+        !this.elementDisplayNone(this.dockLayer) &&
+        !this.elementDisplayNone(dock)
+      ) {
+        if (settings.dockAutoHide) {
+          // An auto-hidden dock is an overlay: it never reserves work area,
+          // even while the pointer reveals it.
+        } else if (
+          dock.classList.contains("dock-auto-hide") &&
+          !dock.classList.contains("dock-visible")
+        ) {
+          // A smart-hidden dock is translated off-screen. Report it as
+          // unmeasured so this layout uses the settings fallback; the retry
+          // below re-runs once renderDock has restored its home position.
+          chrome.dock = null;
+        } else {
+          const rect = this.renderedChromeRect(dock, area);
+          if (rect === null || rect === undefined) chrome.dock = null;
+          else chrome.dock = rect;
+        }
+      }
+    }
+    return chrome;
+  }
+
+  private measuredWorkAreaChrome(display?: DisplayLike): WorkAreaChrome | null {
+    const key = display?.name ?? "__primary__";
+    const cached = this.workAreaChromeCache.has(key);
+    if (cached) {
+      const chrome = this.workAreaChromeCache.get(key) ?? null;
+      if (chrome === null || chrome.panel === null || chrome.dock === null) {
+        this.scheduleMeasuredWorkAreaRetry();
+      }
+      return chrome;
+    }
+    const chrome = this.measureWorkAreaChrome(display);
+    this.workAreaChromeCache.set(key, chrome);
+    if (chrome === null || chrome.panel === null || chrome.dock === null) {
+      this.scheduleMeasuredWorkAreaRetry();
+    }
+    return chrome;
+  }
+
+  /**
+   * If the first paint has not produced a panel/dock rect yet, retry once on
+   * the next frame so maximized windows re-fit to the real chrome geometry.
+   */
+  private scheduleMeasuredWorkAreaRetry(): void {
+    if (this.destroyed) return;
+    const generation = this.workAreaChromeGeneration;
+    if (this.workAreaChromeRetryGeneration === generation) return;
+    this.workAreaChromeRetryGeneration = generation;
+    if (this.workAreaChromeRaf !== undefined) return;
+    this.workAreaChromeRaf = window.requestAnimationFrame(() => {
+      this.workAreaChromeRaf = undefined;
+      if (this.destroyed) return;
+      this.workAreaChromeCache.clear();
+      this.wm.applyLayout();
+    });
+  }
+
   private constructorLiveSnapshot(): ConstructorLiveSnapshot {
     return {
       volume: this.status.volume,
@@ -2340,13 +2635,13 @@ html.theme-wipe-running::view-transition-new(root) {
         return true;
       }
       case "mediaPlay":
-        void this.mediaPlayer.playPause().then(() => this.refreshStatus());
+        this.mediaControl("toggle");
         return true;
       case "mediaNext":
-        void this.mediaPlayer.next().then(() => this.refreshStatus());
+        this.mediaControl("next");
         return true;
       case "mediaPrev":
-        void this.mediaPlayer.previous().then(() => this.refreshStatus());
+        this.mediaControl("prev");
         return true;
       default:
         return false;
@@ -2459,6 +2754,7 @@ html.theme-wipe-running::view-transition-new(root) {
   }
 
   private applySettings(): void {
+    this.invalidateMeasuredWorkArea();
     const settings = this.settings.get();
     // Shrinking the workspace count in Settings must not strand windows or
     // leave activeWorkspace past the last tab.
@@ -2475,6 +2771,11 @@ html.theme-wipe-running::view-transition-new(root) {
     this.desktop.classList.toggle("performance-mode", performanceMode);
     this.animations.setPerformanceMode(performanceMode);
     this.animations.applySettings(settings);
+    this.sounds.applySettings(settings);
+    if (settings.shaderEffects && !this.shaderEffectsWasEnabled) {
+      this.shaderEffects.retry();
+    }
+    this.shaderEffectsWasEnabled = settings.shaderEffects;
     if (settings.shaderEffects) {
       void this.shaderEffects.register().then(() => {
         this.applyShaderSurfaces();
@@ -2492,14 +2793,21 @@ html.theme-wipe-running::view-transition-new(root) {
     const forcedTheme = this.forcedDesignAppearance(settings);
     const customTheme = settings.themeMode === "custom" && forcedTheme === undefined;
     const wallpaper = this.autoWallpaperPaletteFor(settings);
-    const accent = wallpaper?.accent ?? (customTheme ? settings.customTheme.accent : settings.accent);
+    const designAccent = this.designPackAccent(settings);
+    const usingDesignAccent =
+      wallpaper === undefined && !customTheme && designAccent !== undefined;
+    const accent =
+      wallpaper?.accent ??
+      (customTheme ? settings.customTheme.accent : designAccent ?? settings.accent);
     const lightTheme =
       forcedTheme === "light" ||
       settings.themeMode === "light" ||
       (settings.themeMode === "auto" && this.theme === "light");
     // The default #7aa2ff is only 2.3:1 on the light surface.  Darken the
-    // shell accent in light mode; custom themes still own their palette.
-    const uiAccent = lightTheme && !customTheme ? shade(accent, 0.72) : accent;
+    // shell accent in light mode; custom themes and fixed packs already own
+    // their palette, so keep their advertised swatch untouched.
+    const uiAccent =
+      lightTheme && !customTheme && !usingDesignAccent ? shade(accent, 0.72) : accent;
     this.shellAccent = uiAccent;
     root.dataset.autoTheme = settings.autoThemeFromWallpaper ? "true" : "false";
     applyShellDesign(root, hasComponentDesign ? "domicile" : settings.shellDesign);
@@ -2537,6 +2845,13 @@ html.theme-wipe-running::view-transition-new(root) {
     root.style.setProperty("--panel-height", `${settings.panelHeight}px`);
     root.style.setProperty("--panel-side-width", `${settings.panelSideWidth}px`);
     root.style.setProperty("--dock-size", `${settings.dockSize}px`);
+    const dockOffset = Math.max(0, settings.dockOffset);
+    root.style.setProperty("--dock-offset", `${dockOffset}px`);
+    // Bottom overlays sit above the dock with a 24 px breathing room.
+    root.style.setProperty(
+      "--dock-clearance",
+      `${dockOffset + settings.dockSize + 24}px`,
+    );
     root.style.setProperty("--dock-opacity", String(settings.dockOpacity));
     this.dockEqualizer.configure({
       bars: settings.dockEqualizerBars,
@@ -2681,8 +2996,10 @@ html.theme-wipe-running::view-transition-new(root) {
     root.classList.toggle("panel-popover-merge", settings.panelPopoverMerge);
     root.classList.toggle("popover-custom", settings.popoverCustom);
     root.classList.toggle("popover-no-animation", !settings.popoverAnimation);
+    root.classList.toggle("no-input-focus-ring", !settings.inputFocusRing);
     root.classList.toggle("panel-hover-popovers", settings.panelHoverPopovers);
     root.classList.toggle("window-no-shadow", !settings.windowShadow);
+    root.classList.toggle("windows-over-bars", settings.windowsOverBars);
     root.classList.toggle("dock-no-magnify", !settings.dockMagnify);
     root.classList.toggle("dock-auto-hide", settings.dockAutoHide);
       root.classList.toggle("clock-centered", settings.panelClockCentered);
@@ -2729,13 +3046,17 @@ html.theme-wipe-running::view-transition-new(root) {
         else root.style.setProperty(key, value);
       }
       root.style.setProperty("--surface-hover", hexToRgba(theme.text, 0.07));
-      this.setWallpaperBackground("");
-      this.desktop.classList.remove("has-image-wallpaper");
+      // An explicit wallpaper is a user choice; the custom theme paints the
+      // backdrop only when no wallpaper was chosen.
+      if (!settings.wallpaperCustom) {
+        this.setWallpaperBackground("");
+        this.desktop.classList.remove("has-image-wallpaper");
+      }
       root.style.setProperty("--glass", hexToRgba(theme.surface, 0.8));
       root.style.setProperty("--glass-strong", hexToRgba(theme.surface, 0.94));
       root.style.setProperty("--scrim", hexToRgba(theme.background, 0.55));
       root.style.setProperty("--shadow", "0 24px 70px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.24)");
-      this.desktop.classList.add("custom-theme-background");
+      this.desktop.classList.toggle("custom-theme-background", !settings.wallpaperCustom);
       if (theme.backgroundImage.trim() !== "") {
         this.desktop.style.background = `${theme.background} ${theme.backgroundImage}`;
         this.desktop.style.backgroundImage = `url("${theme.backgroundImage}")`;
@@ -2858,14 +3179,27 @@ html.theme-wipe-running::view-transition-new(root) {
     const sessionSignature = `${settings.cursorTheme}:${settings.cursorSize}:${settings.iconTheme}`;
     if (sessionSignature !== this.sessionEnvSignature) {
       this.sessionEnvSignature = sessionSignature;
-      void this.domicile.files
-        .write(
-          ".config/infinityos/domicile/session.env",
-          `XCURSOR_THEME=${shellQuote(settings.cursorTheme)}\nXCURSOR_SIZE=${settings.cursorSize}\n`,
-        )
-        .catch(() => {
+      void (async () => {
+        try {
+          const path = ".config/infinityos/domicile/session.env";
+          const existing = await this.readText(path).catch(() => "");
+          const kept = existing
+            .split(/\r?\n/)
+            .filter(
+              (line) =>
+                !/^\s*(?:export\s+)?(XCURSOR_THEME|XCURSOR_SIZE)=/.test(line),
+            )
+            .filter((line) => line.trim() !== "");
+          const content = [
+            ...kept,
+            `export XCURSOR_THEME=${shellQuote(settings.cursorTheme)}`,
+            `export XCURSOR_SIZE=${settings.cursorSize}`,
+          ].join("\n");
+          await this.domicile.files.write(path, `${content}\n`);
+        } catch {
           // The session still runs with the defaults from the wrapper.
-        });
+        }
+      })();
     }
     this.desktopIcons?.updateSettings();
     this.applyAppearance(settings);
@@ -2921,7 +3255,6 @@ html.theme-wipe-running::view-transition-new(root) {
       reducedMotion: settings.reducedMotion,
     };
     const previous = this.appearanceApplied;
-    this.appearanceApplied = next;
     if (
       next.cursorTheme === previous.cursorTheme &&
       next.cursorSize === previous.cursorSize &&
@@ -2976,7 +3309,27 @@ html.theme-wipe-running::view-transition-new(root) {
         }),
       );
     }
-    await Promise.allSettled(calls);
+    const results = await Promise.allSettled(calls);
+    const failed = results.some((result) => {
+      if (result.status === "rejected") return true;
+      const value = result.value as { ok?: boolean } | undefined;
+      return value !== undefined && value.ok === false;
+    });
+    if (failed) {
+      // Let the next settings change (or the retry below) try again. The
+      // debounce signature must be cleared or applyAppearance() would skip it.
+      this.appearanceSignature = "";
+      if (this.appearanceRetries < 5 && this.appearanceTimer === undefined) {
+        this.appearanceRetries += 1;
+        this.appearanceTimer = window.setTimeout(() => {
+          this.appearanceTimer = undefined;
+          void this.pushAppearance();
+        }, 3000);
+      }
+    } else {
+      this.appearanceRetries = 0;
+      this.appearanceApplied = next;
+    }
     // Run after the config/accent writes above; theme-sync reads the saved
     // config and publishes it to Domicile's portal.
     await api.post("/api/system/theme-sync", {});
@@ -3172,14 +3525,28 @@ html.theme-wipe-running::view-transition-new(root) {
       this.desktop.classList.remove("has-image-wallpaper");
       return;
     }
+    const url = urlForPath(path);
     this.wallpaperEl.style.setProperty(
       "background-image",
-      `url("${urlForPath(path).replace(/"/g, "%22")}")`,
+      `url("${url.replace(/"/g, "%22")}")`,
       "important",
     );
     this.applyWallpaperFit();
     this.syncOverviewWallpaper();
     this.desktop.classList.add("has-image-wallpaper");
+    // The local backend starts asynchronously. If the first image request
+    // raced the Python import, retry once before giving up.
+    if (url.startsWith("http://127.0.0.1:8787/api/wallpaper/file?")) {
+      const retryKey = `${path}\n${url}`;
+      if (this.wallpaperRetryKey !== retryKey) {
+        const probe = new Image();
+        probe.onerror = () => {
+          this.wallpaperRetryKey = retryKey;
+          window.setTimeout(() => this.setWallpaperBackground(path), 1500);
+        };
+        probe.src = url;
+      }
+    }
   }
 
   private applyWallpaperFit(): void {
@@ -4052,6 +4419,51 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     );
   }
 
+  /**
+   * Infinity's mpv is controlled over its IPC socket.  Use that route first;
+   * playerctl remains the fallback for other MPRIS players and older images.
+   */
+  private mediaControl(action: string, value?: number): void {
+    // The backend player-command route owns Infinity's mpv IPC socket.  For a
+    // third-party MPRIS player use playerctl directly; otherwise a backend
+    // no-op would swallow the command.
+    const player = this.mediaTrack?.player ?? "";
+    if (player !== "" && !/(mpv|infinity)/i.test(player)) {
+      this.mediaControlFallback(action, value);
+      return;
+    }
+    const body: Record<string, unknown> = { action };
+    if (value !== undefined) body.value = value;
+    const fallback = (): void => this.mediaControlFallback(action, value);
+    void this.legacyClient()
+      .post("/api/media/player-command", body)
+      .then((result) => {
+        if (!result.ok) {
+          fallback();
+          return;
+        }
+        this.refreshMedia();
+      })
+      .catch(fallback);
+  }
+
+  private mediaControlFallback(action: string, value?: number): void {
+    const done = (): void => { void this.refreshMedia(); };
+    if (action === "toggle") {
+      void this.mediaPlayer.playPause().then(done);
+    } else if (action === "prev") {
+      void this.mediaPlayer.previous().then(done);
+    } else if (action === "next") {
+      void this.mediaPlayer.next().then(done);
+    } else if (action === "seek" && value !== undefined) {
+      void this.mediaPlayer.seek(value).then(done);
+    } else if (action === "stop") {
+      void this.runText(["playerctl", "stop"]).then(done);
+    } else if (action === "speed" && value !== undefined) {
+      void this.runText(["playerctl", "rate", String(value)]).then(done);
+    }
+  }
+
   private openMiniPlayer(): void {
     if (this.miniPlayer !== null && this.miniPlayer.isOpen) {
       this.miniPlayer.focus();
@@ -4072,27 +4484,25 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           },
         actions: {
           playPause: () => {
-            void this.mediaPlayer.playPause().then(() => this.refreshMedia());
+            this.mediaControl("toggle");
           },
           previous: () => {
-            void this.mediaPlayer.previous().then(() => this.refreshMedia());
+            this.mediaControl("prev");
           },
           next: () => {
-            void this.mediaPlayer.next().then(() => this.refreshMedia());
+            this.mediaControl("next");
           },
           seek: (seconds) => {
-            void this.mediaPlayer.seek(seconds).then(() => this.refreshMedia());
+            this.mediaControl("seek", seconds);
           },
           volume: (value) => {
             void this.mediaPlayer.volume(value);
           },
           speed: (value) => {
-            const api = this.legacyClient();
-            void api.post("/api/mpris", {
-              action: "rate",
-              value,
-              player: this.mediaTrack?.player ?? "",
-            });
+            this.mediaControl("speed", value);
+          },
+          stop: () => {
+            this.mediaControl("stop");
           },
           tracks: async () => {
             const empty = { audio: [], subtitle: [], audio_selected: "", subtitle_selected: "" };
@@ -4632,6 +5042,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   private renderPanels(): void {
     this.clearHoverTimers();
+    this.invalidateMeasuredWorkArea();
     const settings = this.settings.get();
     const panelDesign =
       settings.panelDesign === "inherit" ? settings.shellDesign : settings.panelDesign;
@@ -4647,9 +5058,21 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.statusEls = [];
     const position = effectivePanelPosition(settings);
     const side = position === "left" || position === "right";
+    const focusedWindow =
+      this.wm.focusedKey === undefined ? undefined : this.wm.windows.get(this.wm.focusedKey);
+    const panelAutoHide =
+      settings.panelAutoHide || (panelDesign === "windows11" && settings.dockAutoHide);
+    const panelSmartHide =
+      settings.panelSmartHide || (panelDesign === "windows11" && settings.dockSmartHide);
+    const panelSmartHidden =
+      panelSmartHide &&
+      focusedWindow !== undefined &&
+      focusedWindow.minimized !== true &&
+      (focusedWindow.maximized === true || focusedWindow.fullscreen === true);
     for (const [index, display] of list.entries()) {
       const slot = h("div", {
         class: "panel-slot",
+        dataset: { display: display.name },
         style: {
           left: `${display.x}px`,
           top: `${display.y}px`,
@@ -4658,7 +5081,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         },
       });
       const panel = h("div", {
-        class: `panel panel-${side ? `side-${position}` : position}`,
+        class:
+          `panel panel-${side ? `side-${position}` : position}` +
+          `${panelAutoHide ? " panel-auto-hide" : ""}` +
+          `${panelSmartHidden ? " panel-smart-hide" : ""}`,
+        dataset: { display: display.name },
       });
       const left = h("div", { class: "panel-left" });
       if (index === 0) {
@@ -4681,19 +5108,17 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           left.append(h("div", { class: "panel-tasks" }));
         }
         if (settings.panelShowActiveTitle) {
-          const focused =
-            this.wm.focusedKey === undefined ? undefined : this.wm.windows.get(this.wm.focusedKey);
           // macOS names the active application in the menu bar, not the
           // document title. Keep the fuller title in every other pack.
           const macApp =
-            panelDesign === "macos" && focused !== undefined
-              ? this.catalog.findForWindow(focused.appId, focused.appId)?.name ??
-                focused.title.split(" - ")[0]?.trim()
+            panelDesign === "macos" && focusedWindow !== undefined
+              ? this.catalog.findForWindow(focusedWindow.appId, focusedWindow.appId)?.name ??
+                focusedWindow.title.split(" - ")[0]?.trim()
               : undefined;
           left.append(
             h("span", {
               class: "panel-active-title",
-              text: macApp ?? focused?.title ?? "",
+              text: macApp ?? focusedWindow?.title ?? "",
               attrs: { "aria-live": "polite" },
             }),
           );
@@ -4755,6 +5180,22 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         });
         this.syncNotchPanelButtons(panel);
       }
+      if (panelAutoHide || panelSmartHide) {
+        const hotzone = h("div", { class: `panel-hotzone panel-hotzone-${position}` });
+        const show = (): void => panel.classList.add("panel-visible");
+        const hide = (): void => panel.classList.remove("panel-visible");
+        hotzone.addEventListener("pointerenter", show);
+        // The visible panel overlaps the hotzone. Do not hide when the
+        // pointer crossed from the hotzone into the panel itself.
+        hotzone.addEventListener("pointerleave", () => {
+          if (!panel.matches(":hover")) hide();
+        });
+        panel.addEventListener("pointerenter", show);
+        panel.addEventListener("pointerleave", hide);
+        panel.addEventListener("focusin", show);
+        panel.addEventListener("focusout", hide);
+        slot.append(hotzone);
+      }
       slot.append(panel);
       this.panelLayer.append(slot);
     }
@@ -4772,6 +5213,31 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.bindPanelHoverPopovers();
     this.status.trayCount = this.domicile.tray.items?.length ?? 0;
     this.panelShape = `${this.status.battery !== undefined}|${this.status.trayCount}`;
+    // Maximized and tiled windows are positioned from the rendered panel
+    // geometry, so re-fit them as soon as the new panel exists.
+    this.wm.applyLayout();
+  }
+
+  /** Update smart-hide classes without rebuilding the panel on every focus. */
+  private updatePanelSmartVisibility(): void {
+    const settings = this.settings.get();
+    const panelDesign =
+      settings.panelDesign === "inherit" ? settings.shellDesign : settings.panelDesign;
+    const focused =
+      this.wm.focusedKey === undefined ? undefined : this.wm.windows.get(this.wm.focusedKey);
+    const enabled =
+      settings.panelSmartHide || (panelDesign === "windows11" && settings.dockSmartHide);
+    const hidden =
+      enabled &&
+      focused !== undefined &&
+      focused.minimized !== true &&
+      (focused.maximized === true || focused.fullscreen === true);
+    for (const panel of this.panelLayer.querySelectorAll<HTMLElement>(".panel")) {
+      const was = panel.classList.contains("panel-smart-hide");
+      if (was === hidden) continue;
+      panel.classList.toggle("panel-smart-hide", hidden);
+      if (hidden) panel.classList.remove("panel-visible");
+    }
   }
 
   /**
@@ -5088,7 +5554,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           attrs: { type: "button", title: label, "aria-label": label },
           on: {
             click: () => {
-              void this.runText(["playerctl", command]).then(() => this.refreshStatus());
+              const action = command === "play-pause"
+                ? "toggle"
+                : command === "previous"
+                  ? "prev"
+                  : command;
+              this.mediaControl(action);
             },
           },
         },
@@ -5333,6 +5804,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.shortcutSheet.close();
     if (this.wm.overview) this.wm.setOverview(false);
     this.workspaceOverviewOpen = true;
+    this.desktop.classList.add("panel-force-visible");
     this.workspaceOverviewSelected = this.wm.activeWorkspace;
     this.workspaceOverviewReturnKey = this.wm.focusedKey;
     this.renderWorkspaceOverview();
@@ -5347,6 +5819,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   private closeWorkspaceOverview(restoreFocus = true): void {
     if (!this.workspaceOverviewOpen) return;
     this.workspaceOverviewOpen = false;
+    if (!this.wm.overview) this.desktop.classList.remove("panel-force-visible");
     this.workspaceOverviewEl?.remove();
     this.workspaceOverviewEl = null;
     const returnKey = this.workspaceOverviewReturnKey;
@@ -5796,7 +6269,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return [
         { label: this.lt("Лаунчер", "Launcher"), shortcut: "⌘Space", action: () => this.openLauncher() },
         { label: this.lt("Файлы", "Files"), action: () => this.openFilesApp() },
-        { label: this.lt("Заметки", "Notes"), action: () => this.openNotepadApp() },
+        { label: this.lt("Блокнот", "Notepad"), action: () => this.openNotepadApp() },
         { label: "Infinity Browser", action: () => this.openBrowserApp() },
         { label: "", separator: true },
         { label: this.lt("Настройки", "Settings"), action: () => this.openCustomization() },
@@ -5853,6 +6326,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private renderDock(): void {
+    this.invalidateMeasuredWorkArea();
     const settings = this.settings.get();
     if (settings.dock === "off") {
       this.dockLayer.style.display = "none";
@@ -5973,6 +6447,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.renderExtraDocks(settings, all, pinned, pinnedKeys);
     this.applyShaderSurfaces();
     this.updateDockUi();
+    // Smart-hide moves the dock off-screen rather than just hiding it, so a
+    // focus change can briefly leave the measured rectangle stale. Re-run the
+    // layout on the next frame, after the rebuilt dock has its home box.
+    this.scheduleMeasuredWorkAreaRetry();
   }
 
   private renderExtraDocks(
@@ -6050,6 +6528,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
               };
     const dock = h("div", {
       class: `dock dock-${position}`,
+      dataset: { display: display?.name ?? "" },
       style: metrics,
     });
     if (force) {
@@ -6792,7 +7271,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return;
     }
     if (id.includes("infinity-torrent") || command.includes("--app torrent")) {
-      this.openTorrentApp();
+      const source = [...app.command].reverse().find(
+        (part) =>
+          part.startsWith("/") ||
+          /^magnet:/i.test(part) ||
+          /^(https?|ftp):\/\//i.test(part),
+      ) ?? "";
+      this.openTorrentApp(source);
       return;
     }
     if (id.includes("infinity-store") || command.includes("--app store")) {
@@ -6840,7 +7325,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return;
     }
     if (id.includes("infinity-pigment") || command.includes("--app pigment")) {
-      this.openPigmentApp();
+      void this.openPigmentApp();
       return;
     }
     if (id.includes("infinity-stopwatch") || command.includes("--app stopwatch")) {
@@ -6860,7 +7345,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     // Installed web apps are .desktop files whose command is
     // `domicile open --app --id webapp:<id> --reuse focus <url>`.
     const idFlag = app.command.indexOf("--id");
-    const webappId = idFlag >= 0 ? app.command[idFlag + 1] ?? "" : "";
+    const rawWebappId = idFlag >= 0 ? app.command[idFlag + 1] ?? "" : "";
+    const webappId = rawWebappId === ""
+      ? ""
+      : rawWebappId.startsWith("webapp:")
+        ? rawWebappId
+        : `webapp:${rawWebappId}`;
     if (id.includes("infinity-webapp-") || webappId.startsWith("webapp:")) {
       const url = [...app.command].reverse().find(
         (part) => /^[a-z][a-z0-9+.-]*:/i.test(part) && !part.startsWith("webapp:"),
@@ -6868,7 +7358,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       if (url !== "") {
         try {
           if (this.domicile.browser.openApp !== undefined) {
-            this.domicile.browser.openApp(url, { id: webappId, reuse: 1 });
+            const windows = this.domicile.browser.windows;
+            const reuse = windows === undefined
+              ? 1
+              : windows.some((item) => item.isApp === true && item.appId === webappId)
+                ? 1
+                : 0;
+            this.domicile.browser.openApp(url, { id: webappId, reuse });
           } else {
             this.domicile.browser.open(url);
           }
@@ -6905,7 +7401,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.openAiApp();
       return;
     }
-    if (id.includes("infinity-settings")) {
+    if (id.includes("infinity-settings") || command.includes("--app settings")) {
       this.openSystemSettings();
       return;
     }
@@ -7136,6 +7632,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       run: (argv) => this.runText(argv),
       notify: (message) => this.showNotice(message),
       confirm: (options) => this.modal.confirm(options),
+      prompt: (options) => this.modal.prompt(options),
       close: () => this.wm.close(key),
       ...(initialPath === "" ? {} : { initialPath }),
     });
@@ -7146,6 +7643,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       width: 1040,
       height: 720,
       content: app.element(),
+      onBeforeClose: () => app.confirmClose(),
       onClose: () => {
         app.destroy();
         this.notepadApp = null;
@@ -7154,7 +7652,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     void app.open();
   }
 
-  private openPigmentApp(): void {
+  private async openPigmentApp(): Promise<void> {
     const key = "shell:pigment";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -7162,6 +7660,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.wm.focus(key);
       return;
     }
+    await this.warmLocalBackend();
     const settings = this.settings.get();
     const override = (window as unknown as { __INFINITY_PIGMENT_URL__?: string })
       .__INFINITY_PIGMENT_URL__;
@@ -7344,23 +7843,44 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     const lang = this.settings.get().language;
     const override = (window as unknown as { __INFINITY_CALCULATOR_URL__?: string })
       .__INFINITY_CALCULATOR_URL__;
-    const base = typeof override === "string" && override.trim() !== ""
-      ? override
-      : `${SHELL_API_BASE_URL}/calculator/`;
-    const url = new URL(base, location.href);
-    url.searchParams.set("lang", lang);
-    url.searchParams.set("theme", this.decentralizationTheme().theme);
-    const frame = document.createElement("iframe");
-    frame.className = "calculator-frame";
-    frame.title = lang === "ru" ? "Калькулятор" : "Calculator";
-    frame.setAttribute("allow", "clipboard-write");
+    // Keep the standalone /calculator/ page available for embed/override
+    // testing, but the launcher uses the native app.  The old iframe-only path
+    // left the maintained CalculatorApp dead and could show a blank frame when
+    // the legacy document was blocked or failed to paint.
+    if (typeof override === "string" && override.trim() !== "") {
+      const url = new URL(override, location.href);
+      url.searchParams.set("lang", lang);
+      url.searchParams.set("theme", this.decentralizationTheme().theme);
+      const frame = document.createElement("iframe");
+      frame.className = "calculator-frame";
+      frame.title = lang === "ru" ? "Калькулятор" : "Calculator";
+      frame.setAttribute("allow", "clipboard-write");
+      this.wm.openShellWindow({
+        key,
+        title: lang === "ru" ? "Калькулятор" : "Calculator",
+        width: 600,
+        height: 740,
+        content: this.checkedIframe(frame, url.toString()),
+      });
+      return;
+    }
+    const app = new CalculatorApp({
+      lang,
+      notify: (message) => this.showNotice(message),
+      close: () => this.wm.close(key),
+    });
+    this.calculatorApp = app;
     this.wm.openShellWindow({
       key,
       title: lang === "ru" ? "Калькулятор" : "Calculator",
       width: 600,
       height: 740,
-      content: this.checkedIframe(frame, url.toString()),
+      content: app.element(),
+      onClose: () => {
+        this.calculatorApp = null;
+      },
     });
+    app.open();
   }
 
   private openStopwatchApp(): void {
@@ -7450,6 +7970,28 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     // The page's own close button calls window.close(); Domicile reports it as
     // domicile-close on the webview and waits for the shell to remove the view.
     view.addEventListener("domicile-close", () => this.wm.close(key));
+    // Legacy pages still carry links to "/" and "/settings", which are the old
+    // WebKit shell.  Keep those links from replacing the app with home.html:
+    // "/" returns to the Domicile desktop and "/settings" opens Domicile
+    // settings.  Page-level history fixes handle Back; this catches links.
+    const pageOrigin = new URL(base).origin;
+    view.addEventListener("domicile-will-navigate", (event) => {
+      const target = (event as Event & { url?: string }).url ?? "";
+      let next: URL;
+      try {
+        next = new URL(target, `${base}/`);
+      } catch {
+        return;
+      }
+      if (next.origin !== pageOrigin) return;
+      if (next.pathname === "/") {
+        event.preventDefault();
+        this.wm.close(key);
+      } else if (next.pathname === "/settings") {
+        event.preventDefault();
+        this.openSystemSettings();
+      }
+    });
     this.legacyViews.set(key, view);
     this.wm.openShellWindow({
       key,
@@ -7466,8 +8008,16 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
               : page.name === "fractalis"
                 ? "/api/fractique/stop"
                 : "";
-        // Agent also owns Hermes, which an open AI window still uses.
-        const sharedWithAi = page.name === "agent" && this.wm.windows.has("shell:ai");
+        // Agent also owns Hermes, which an open AI window and Infinity Social
+        // still use.  Social is a top-level browser app, not a shell window.
+        const sharedWithSocial =
+          page.name === "agent" &&
+          (this.domicile.browser.windows ?? []).some((item) =>
+            /\/decentralization\//.test(item.url),
+          );
+        const sharedWithAi =
+          page.name === "agent" &&
+          (this.wm.windows.has("shell:ai") || sharedWithSocial);
         // A ZIM article can be open in a browser window after the library
         // window is closed; keep kiwix-serve alive for it.
         const sharedWithZim =
@@ -7491,6 +8041,14 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     if (target === "") return false;
     const base = target.split(/[\\/]/).pop() ?? target;
     const ext = base.includes(".") ? `.${base.split(".").pop()?.toLowerCase() ?? ""}` : "";
+    if (/^magnet:/i.test(target)) {
+      this.openTorrentApp(target);
+      return true;
+    }
+    if (ext === ".torrent") {
+      this.openTorrentApp(target);
+      return true;
+    }
     if (ext === ".zim") {
       const id = base.slice(0, -4);
       const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "zim");
@@ -7530,20 +8088,23 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return true;
     }
     if (VIDEO_EXTENSIONS.has(ext)) {
-      const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "media");
-      if (page !== undefined) {
-        this.openLegacyPage(page, `?play=${encodeURIComponent(target)}`);
-        return true;
-      }
-      return false;
-    }
-    try {
-      this.domicile.processes.launch(["xdg-open", target]);
+      this.openBrowserFile(target);
       return true;
-    } catch (error) {
-      console.error("infinity-domicile: could not open file", target, error);
-      return false;
     }
+    if (ext === ".html" || ext === ".htm" || ext === ".xhtml") {
+      this.openBrowserFile(target);
+      return true;
+    }
+    // Unknown files: let the Domicile browser try instead of spawning a
+    // desktop opener that may not exist in the session.
+    this.openBrowserFile(target);
+    return true;
+  }
+
+  /** Open a local file in the Domicile browser's file viewer. */
+  private openBrowserFile(path: string): void {
+    this.openBrowserApp();
+    this.browserApp?.openFile(path);
   }
 
   /** Route an explicit Open With choice to the native page that owns it. */
@@ -7554,6 +8115,19 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     const identity = `${app.key} ${app.desktopId ?? ""} ${app.command.join(" ")}`.toLowerCase();
     const base = path.split(/[\\/]/).pop() ?? path;
     const ext = base.includes(".") ? `.${base.split(".").pop()?.toLowerCase()}` : "";
+    const browser =
+      identity.includes("infinity-browser") ||
+      identity.includes("--app browser") ||
+      identity.includes("--browser");
+    if (browser) {
+      this.openBrowserFile(path);
+      return true;
+    }
+    const torrent = identity.includes("infinity-torrent") || identity.includes("--app torrent");
+    if (torrent && (ext === ".torrent" || /^magnet:/i.test(path))) {
+      this.openTorrentApp(path);
+      return true;
+    }
     const media = identity.includes("infinity-media") || identity.includes("--app media");
     if (media && (AUDIO_EXTENSIONS.has(ext) || VIDEO_EXTENSIONS.has(ext))) {
       this.openLegacyFile(path);
@@ -7568,6 +8142,15 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     if (zim && ext === ".zim") {
       this.openLegacyFile(path);
       return true;
+    }
+    const html =
+      identity.includes("infinity-htmlviewer") || identity.includes("--app htmlviewer");
+    if (html && (ext === ".html" || ext === ".htm" || ext === ".xhtml")) {
+      const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "htmlviewer");
+      if (page !== undefined) {
+        this.openLegacyPage(page, `?path=${encodeURIComponent(path)}`);
+        return true;
+      }
     }
     return false;
   }
@@ -7640,8 +8223,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
   }
 
+  private async warmLocalBackend(): Promise<void> {
+    await new ShellApi({ run: (argv) => this.runText(argv) }).warmBackend();
+  }
+
   /** Open the Fractalis wallpaper generator in a native Domicile window. */
-  private openFractalisApp(): void {
+  private async openFractalisApp(): Promise<void> {
+    await this.warmLocalBackend();
     const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "fractalis");
     if (page !== undefined) this.openLegacyPage(page);
   }
@@ -7815,13 +8403,21 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         this.openPortProtonApp(path);
         return true;
       }
+      if (clean === "torrent") {
+        this.openTorrentApp(path);
+        return true;
+      }
+      if (clean === "browser") {
+        this.openBrowserFile(path);
+        return true;
+      }
       if (clean === "books" || clean === "media" || clean === "zim") {
         return this.openLegacyFile(path);
       }
       if (clean === "htmlviewer") {
         const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "htmlviewer");
         if (page !== undefined) {
-          this.openLegacyPage(page, `?file=${encodeURIComponent(path)}`);
+          this.openLegacyPage(page, `?path=${encodeURIComponent(path)}`);
           return true;
         }
       }
@@ -7863,7 +8459,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
     try {
       if (this.domicile.browser.openApp !== undefined) {
-        this.domicile.browser.openApp(url, { id: `webapp:${clean}`, reuse: 1 });
+        const id = `webapp:${clean}`;
+        const windows = this.domicile.browser.windows;
+        const reuse = windows === undefined
+          ? 1
+          : windows.some((item) => item.isApp === true && item.appId === id) ? 1 : 0;
+        this.domicile.browser.openApp(url, { id, reuse });
       } else {
         this.domicile.browser.open(url);
       }
@@ -8076,17 +8677,19 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     void app.open(mode);
   }
 
-  private openTorrentApp(): void {
+  private openTorrentApp(path = ""): void {
     const key = "shell:torrent";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
     if (this.wm.windows.has(key)) {
       this.wm.focus(key);
+      if (path !== "") void this.torrentApp?.openSource(path);
       return;
     }
     const lang = this.settings.get().language;
     const app = new TorrentApp({
       lang,
+      initialSource: path,
       run: (argv) => this.runText(argv),
       openFolder: (path) => {
         try {
@@ -8149,6 +8752,17 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
   }
 
+  /**
+   * The accent advertised by a fixed design pack. Component-based layouts,
+   * the manual Domicile/Blank packs, custom themes and wallpaper palettes all
+   * keep their own accent and must not be replaced by a pack swatch.
+   */
+  private designPackAccent(settings: Settings): string | undefined {
+    if (this.hasMixedDesign(settings)) return undefined;
+    if (MANUAL_SHELL_DESIGNS.has(settings.shellDesign)) return undefined;
+    return SHELL_DESIGNS_META.find((design) => design.id === settings.shellDesign)?.accent;
+  }
+
   private forcedDesignAppearance(settings: Settings): "light" | "dark" | undefined {
     const hasComponentDesign = this.hasMixedDesign(settings);
     if (hasComponentDesign) return undefined;
@@ -8171,19 +8785,19 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     const customLight = customRgb.every(Number.isFinite) &&
       (red * 0.299 + green * 0.587 + blue * 0.114) > 150;
     const forced = this.forcedDesignAppearance(settings);
+    const customTheme = settings.themeMode === "custom" && forced === undefined;
     const light = forced !== undefined
       ? forced === "light"
       : settings.themeMode === "light" ||
         (settings.themeMode === "auto" && this.theme === "light") ||
         (settings.themeMode === "custom" && customLight);
-    const designAccent = SHELL_DESIGNS_META.find((design) => design.id === settings.shellDesign)?.accent;
+    const wallpaper = this.autoWallpaperPaletteFor(settings, false);
+    const designAccent = this.designPackAccent(settings);
     return {
       theme: light ? "light" : "dark",
-      accent: forced !== undefined && designAccent !== undefined
-        ? designAccent
-        : settings.themeMode === "custom"
-          ? settings.customTheme.accent
-          : settings.accent,
+      accent:
+        wallpaper?.accent ??
+        (customTheme ? settings.customTheme.accent : designAccent ?? settings.accent),
       font: settings.fontFamily,
     };
   }
@@ -8569,11 +9183,17 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.failedChords.clear();
     const shortcuts = this.settings.get().shortcuts;
     const chords = new Set<string>();
+    // Shell shortcuts stay active while a fullscreen app/VM inhibits keys;
+    // per-app launch shortcuts respect the inhibitor.
+    const critical = new Set<string>();
     for (const raw of Object.values(shortcuts)) {
       const chord = normalizeChord(raw.trim());
       // Alt+Shift has no keysym of its own; the two Shift keys are grabbed
       // below and handled as the layout action.
-      if (chord !== "" && chord.toLowerCase() !== "alt+shift") chords.add(chord);
+      if (chord !== "" && chord.toLowerCase() !== "alt+shift") {
+        chords.add(chord);
+        critical.add(chord);
+      }
     }
     for (const rule of Object.values(this.settings.get().appRules)) {
       const raw = typeof rule.shortcut === "string" ? rule.shortcut.trim() : "";
@@ -8595,7 +9215,9 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         // Under the Russian keymap the same physical key is Cyrillic_de.
         "Meta+Shift+L",
       ]) {
-        chords.add(normalizeChord(chord));
+        const normalized = normalizeChord(chord);
+        chords.add(normalized);
+        critical.add(normalized);
       }
     }
     // XKB reports the keysym of the active layout.  Grabbing both the Latin
@@ -8606,19 +9228,86 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     for (const chord of [...chords]) {
       const alias = cyrillicChordAlias(chord);
       if (alias === null) continue;
-      if (russian === true) chords.delete(chord);
-      if (russian !== false) chords.add(normalizeChord(alias));
-    }
-    for (const chord of chords) {
-      try {
-        this.domicile.keyboard.grab(chord);
-        this.boundChords.push(chord);
-      } catch {
-        this.failedChords.add(chord);
-        this.failedChords.add(canonicalChord(chord));
+      const isCritical = critical.has(chord);
+      if (russian === true) {
+        chords.delete(chord);
+        critical.delete(chord);
+      }
+      if (russian !== false) {
+        const normalized = normalizeChord(alias);
+        chords.add(normalized);
+        if (isCritical) critical.add(normalized);
       }
     }
+    const keyboard = this.domicile.keyboard;
+    if (keyboard === undefined || typeof keyboard.grab !== "function") {
+      // Older host without a keyboard API: the capture-phase DOM fallback
+      // still handles every shortcut.
+      this.shortcutSignature = this.shortcutSignatureFor();
+      return;
+    }
+    for (const chord of chords) {
+      this.grabChord(keyboard, chord, critical.has(chord));
+    }
+    if (this.failedChords.size > 0) this.scheduleGrabRetry();
+    else this.shortcutRetryCount = 0;
     this.shortcutSignature = this.shortcutSignatureFor();
+  }
+
+  private grabChord(
+    keyboard: NonNullable<DomicileLike["keyboard"]>,
+    chord: string,
+    critical: boolean,
+  ): void {
+    const options = critical ? { whileInhibited: true, longestTap: 300 } : undefined;
+    const fail = (): void => {
+      const index = this.boundChords.indexOf(chord);
+      if (index >= 0) this.boundChords.splice(index, 1);
+      this.failedChords.add(chord);
+      this.failedChords.add(canonicalChord(chord));
+      this.scheduleGrabRetry();
+    };
+    const track = (result: void | boolean | Promise<unknown>): void => {
+      if (result === false) {
+        fail();
+        return;
+      }
+      this.boundChords.push(chord);
+      if (result !== null && typeof result === "object" && "then" in result) {
+        void Promise.resolve(result)
+          .then((value) => {
+            if (value === false) fail();
+          })
+          .catch(fail);
+      }
+    };
+    const plain = (): void => {
+      try {
+        track(keyboard.grab(chord));
+      } catch {
+        fail();
+      }
+    };
+    if (options === undefined) {
+      plain();
+      return;
+    }
+    try {
+      track(keyboard.grab(chord, options));
+    } catch {
+      // A host that predates `whileInhibited` rejects the options object;
+      // retry the plain grab before falling back to the DOM handler.
+      plain();
+    }
+  }
+
+  private scheduleGrabRetry(): void {
+    if (this.shortcutRetryTimer !== undefined || this.shortcutRetryCount >= 3) return;
+    this.shortcutRetryCount += 1;
+    this.shortcutRetryTimer = window.setTimeout(() => {
+      this.shortcutRetryTimer = undefined;
+      this.bindKeys();
+    }, 2500);
   }
 
   private activeKeymapIsRussian(): boolean | null {
@@ -9135,7 +9824,9 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       }
       const pinnedKeys = new Set(pinned.map((app) => app.key.toLowerCase()));
       const others = all.filter(
-        (app) => !pinnedKeys.has(app.key.toLowerCase()) && !isSearchOnlyApp(app.id),
+        (app) =>
+          !pinnedKeys.has(app.key.toLowerCase()) &&
+          (settings.launcherShowSystemApps || !isSearchOnlyApp(app.id)),
       );
       sections.push(
         this.launcherSection(
@@ -10232,7 +10923,16 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.constructorLayout?.closeOverlays();
     if (this.launcherOpen) this.closeLauncher();
     this.wm.setOverview(false);
-    this.customization.open(section);
+    try {
+      this.customization.open(section);
+    } catch (error) {
+      console.error("infinity-domicile: customization failed to open", error);
+      this.showNotice(
+        this.settings.get().language === "ru"
+          ? "Не удалось открыть настройки оболочки"
+          : "Could not open the shell settings",
+      );
+    }
   }
 
   private openSystemSettings(): void {
@@ -10241,7 +10941,16 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.constructorLayout?.closeOverlays();
     if (this.launcherOpen) this.closeLauncher();
     this.wm.setOverview(false);
-    this.systemSettings.open();
+    try {
+      this.systemSettings.open();
+    } catch (error) {
+      console.error("infinity-domicile: system settings failed to open", error);
+      this.showNotice(
+        this.settings.get().language === "ru"
+          ? "Не удалось открыть системные настройки"
+          : "Could not open the system settings",
+      );
+    }
   }
 
   private syncCompanionWindow(settings: Settings): void {
@@ -10691,7 +11400,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
             attrs: { type: "button", title: label, "aria-label": label },
             on: {
               click: () => {
-                void this.runText(["playerctl", command]).then(() => this.refreshStatus());
+                const action = command === "play-pause"
+                  ? "toggle"
+                  : command === "previous"
+                    ? "prev"
+                    : command;
+                this.mediaControl(action);
               },
             },
           },
@@ -12117,6 +12831,15 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.i18n.t("battery.temperature"),
       details.temperatureC !== undefined ? `${details.temperatureC.toFixed(1)} °C` : "—",
     );
+    const capacity =
+      details.energyFullWh !== undefined && details.energyDesignWh !== undefined
+        ? `${details.energyFullWh.toFixed(1)} / ${details.energyDesignWh.toFixed(1)} Wh`
+        : details.energyFullWh !== undefined
+          ? `${details.energyFullWh.toFixed(1)} Wh`
+          : "—";
+    stat(this.i18n.t("battery.capacity"), capacity);
+    if (details.model !== undefined) stat(this.i18n.t("battery.model"), details.model);
+    if (details.vendor !== undefined) stat(this.i18n.t("battery.vendor"), details.vendor);
     if (this.batterySessionStart !== undefined) {
       stat(
         this.i18n.t("battery.session"),
@@ -12273,18 +12996,75 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     if (this.popover === "battery") this.renderPopover();
   }
 
+  /** The capture fields are present in newer Domicile hosts than core.ts names. */
+  private nativeCapture(): { screenshot?: () => Promise<unknown>; screenRecord?: () => Promise<unknown> } | undefined {
+    return this.domicile.capture as
+      | { screenshot?: () => Promise<unknown>; screenRecord?: () => Promise<unknown> }
+      | undefined;
+  }
+
+  /**
+   * Warn while a plain live boot keeps files in RAM.  The same check as
+   * infinityos-persistence/infinityos-is-live: live session without a
+   * cow_label/cow_device has no persistent partition.
+   */
+  private async livePersistenceWarning(): Promise<string> {
+    const live = (await this.runText([
+      "sh",
+      "-c",
+      'command -v infinityos-is-live >/dev/null 2>&1 && infinityos-is-live >/dev/null 2>&1 && ! grep -qs "cow_label=\\|cow_device=" /proc/cmdline && printf 1',
+    ])).trim();
+    if (live !== "1") return "";
+    return this.i18n.language === "ru"
+      ? "Live-сессия: файлы хранятся в RAM и исчезнут после перезагрузки. Подготовьте раздел INFINITYOS-PERSIST или скопируйте их на диск."
+      : "Live session: files are kept in RAM and will be lost on reboot. Prepare an INFINITYOS-PERSIST partition or copy them to a disk.";
+  }
+
   private async takeScreenshot(region: boolean): Promise<void> {
     if (region) {
       await this.captureForEditor(true);
       return;
     }
-    const script = 'd="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"; grim "$f" >/dev/null 2>&1 && printf %s "$f"';
-    const path = (await this.runText(["sh", "-c", script])).trim();
-    if (path === "") this.showNotice(this.i18n.t("screenshot.failed"));
-    else {
-      this.showNotice(this.i18n.t("screenshot.saved", { path }));
+    const capture = this.nativeCapture();
+    if (typeof capture?.screenshot === "function") {
+      let kept: Record<string, unknown> = {};
+      try {
+        kept = recordOf(resultOr(await capture.screenshot(), {}));
+      } catch (error) {
+        this.showNotice(error instanceof Error ? error.message : this.i18n.t("screenshot.failed"));
+        return;
+      }
+      if (Number(kept.kind) === 1) {
+        this.showNotice(this.i18n.language === "ru"
+          ? "Снимок скопирован в буфер обмена"
+          : "Screenshot copied to the clipboard");
+        return;
+      }
+      const path = textOf(kept.path);
+      if (path === "") {
+        this.showNotice(this.i18n.t("screenshot.failed"));
+        return;
+      }
+      const warning = await this.livePersistenceWarning();
+      this.showNotice(warning === ""
+        ? this.i18n.t("screenshot.saved", { path })
+        : `${this.i18n.t("screenshot.saved", { path })} ${warning}`);
       this.companionDesktop.emit("screenshot", { path });
+      return;
     }
+    // Older hosts: keep a grim fallback, but use the XDG Pictures folder and
+    // verify the file is non-empty so a failed capture is visible.
+    const script = 'd="$(xdg-user-dir PICTURES 2>/dev/null || printf \'%s\' "$HOME/Pictures")/Screenshots"; mkdir -p "$d"; f="$d/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"; grim "$f" >/dev/null 2>&1 && [ -s "$f" ] && printf %s "$f"';
+    const path = (await this.runText(["sh", "-c", script])).trim();
+    if (path === "") {
+      this.showNotice(this.i18n.t("screenshot.failed"));
+      return;
+    }
+    const warning = await this.livePersistenceWarning();
+    this.showNotice(warning === ""
+      ? this.i18n.t("screenshot.saved", { path })
+      : `${this.i18n.t("screenshot.saved", { path })} ${warning}`);
+    this.companionDesktop.emit("screenshot", { path });
   }
 
   /**
@@ -12298,8 +13078,28 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.wm.close(shotKey);
       await new Promise((resolve) => window.setTimeout(resolve, 260));
     }
-    const script = 'd="$HOME/.local/share/infinityos/screenshots"; mkdir -p "$d"; f="$d/shot_$(date +%Y-%m-%d_%H-%M-%S_%3N).png"; grim "$f" >/dev/null 2>&1 && basename "$f"';
-    const name = (await this.runText(["sh", "-c", script])).trim();
+    let name = "";
+    const capture = this.nativeCapture();
+    if (typeof capture?.screenshot === "function") {
+      let kept: Record<string, unknown> = {};
+      try {
+        kept = recordOf(resultOr(await capture.screenshot(), {}));
+      } catch (error) {
+        this.showNotice(error instanceof Error ? error.message : this.i18n.t("screenshot.failed"));
+        return;
+      }
+      if (Number(kept.kind) === 1) {
+        this.showNotice(this.i18n.language === "ru"
+          ? "Снимок скопирован в буфер обмена"
+          : "Screenshot copied to the clipboard");
+        return;
+      }
+      const path = textOf(kept.path);
+      name = path.split(/[\\/]/).pop() ?? "";
+    } else {
+      const script = 'd="$(xdg-user-dir PICTURES 2>/dev/null || printf \'%s\' "$HOME/Pictures")/Screenshots"; mkdir -p "$d"; f="$d/shot_$(date +%Y-%m-%d_%H-%M-%S_%3N).png"; grim "$f" >/dev/null 2>&1 && [ -s "$f" ] && basename "$f"';
+      name = (await this.runText(["sh", "-c", script])).trim();
+    }
     if (name === "") {
       this.showNotice(this.i18n.t("screenshot.failed"));
       return;
@@ -12323,19 +13123,59 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private async toggleRecording(): Promise<void> {
+    const capture = this.nativeCapture();
+    if (typeof capture?.screenRecord === "function") {
+      if (this.recordingPid !== null) {
+        this.showNotice(this.i18n.language === "ru"
+          ? "Остановите запись на панели Domicile"
+          : "Stop the recording from the Domicile recorder toolbar");
+        return;
+      }
+      this.recordingPid = 1;
+      this.recordingPath = "";
+      this.recordingPaused = false;
+      this.renderPanels();
+      if (this.popover === "control") this.renderPopover();
+      let path = "";
+      try {
+        path = resultOr(await capture.screenRecord(), "");
+      } catch (error) {
+        this.showNotice(error instanceof Error ? error.message : this.i18n.t("record.failed"));
+      }
+      this.recordingPid = null;
+      this.recordingPath = path;
+      this.recordingPaused = false;
+      this.renderPanels();
+      if (this.popover === "control") this.renderPopover();
+      if (path === "") {
+        this.showNotice(this.i18n.t("record.failed"));
+        return;
+      }
+      const warning = await this.livePersistenceWarning();
+      this.showNotice(warning === ""
+        ? this.i18n.t("record.stopped", { path })
+        : `${this.i18n.t("record.stopped", { path })} ${warning}`);
+      this.companionDesktop.emit("record:stop", { path });
+      return;
+    }
+
     if (this.recordingPid !== null) {
       const api = this.legacyClient();
       const result = await api.post<Record<string, unknown>>("/api/record/stop", {});
-      const path = result.ok
-        ? textOf(recordOf(result.value).path) || this.recordingPath
-        : this.recordingPath;
+      const recording = recordOf(recordOf(result.value).recording);
+      const bytes = Number(recording.bytes ?? 0);
+      const path = textOf(recordOf(result.value).path) || textOf(recording.path) || this.recordingPath;
       this.recordingPid = null;
       this.recordingPath = "";
       this.recordingPaused = false;
-      this.showNotice(this.i18n.t("record.stopped", { path }));
-      this.companionDesktop.emit("record:stop", { path });
       this.renderPanels();
       if (this.popover === "control") this.renderPopover();
+      if (!result.ok || bytes <= 0 || path === "") {
+        this.showNotice(result.error || this.i18n.t("record.failed"));
+        return;
+      }
+      this.showNotice(this.i18n.t("record.stopped", { path }));
+      this.companionDesktop.emit("record:stop", { path });
       return;
     }
     const api = this.legacyClient();
@@ -12343,16 +13183,21 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       kind: this.recordingKind,
       audio: this.recordingAudio,
     });
-    if (!result.ok) {
-      this.showNotice(result.error || this.i18n.t("record.failed"));
+    const payload = recordOf(result.value);
+    const recording = recordOf(payload.recording);
+    const active = payload.active === true || recording.active === true;
+    const path = textOf(payload.path) || textOf(recording.path);
+    if (!result.ok || !active) {
+      this.showNotice(textOf(payload.error) || result.error || this.i18n.t("record.failed"));
       return;
     }
-    const payload = recordOf(result.value);
-    const path = textOf(payload.path) || textOf(recordOf(payload.recording).path);
     this.recordingPid = 1;
     this.recordingPath = path;
     this.recordingPaused = false;
-    this.showNotice(this.i18n.t("record.started", { path }));
+    const warning = await this.livePersistenceWarning();
+    this.showNotice(warning === ""
+      ? this.i18n.t("record.started", { path })
+      : `${this.i18n.t("record.started", { path })} ${warning}`);
     this.companionDesktop.emit("record:start", { path });
     this.renderPanels();
     if (this.popover === "control") this.renderPopover();
@@ -12360,6 +13205,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   private async toggleRecordingPause(): Promise<void> {
     if (this.recordingPid === null) return;
+    if (typeof this.nativeCapture()?.screenRecord === "function") {
+      this.showNotice(this.i18n.language === "ru"
+        ? "Пауза доступна на панели Domicile"
+        : "Pause is available in the Domicile recorder toolbar");
+      return;
+    }
     const api = this.legacyClient();
     const result = await api.post<Record<string, unknown>>(
       this.recordingPaused ? "/api/record/resume" : "/api/record/pause", {});
@@ -13401,11 +14252,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         },
         media: (action) => {
           if (action === "previous") {
-            void this.mediaPlayer.previous().then(() => this.refreshMedia());
+            this.mediaControl("prev");
           } else if (action === "next") {
-            void this.mediaPlayer.next().then(() => this.refreshMedia());
+            this.mediaControl("next");
           } else {
-            void this.mediaPlayer.playPause().then(() => this.refreshMedia());
+            this.mediaControl("toggle");
           }
         },
         refresh: () => void this.refreshLockExtras(),

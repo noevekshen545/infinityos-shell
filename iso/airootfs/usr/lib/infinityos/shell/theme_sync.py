@@ -154,7 +154,15 @@ def apply(theme=None, force=False):
     global _LAST_SIG
     cfg = core.load_config()
     look = _look(cfg)
-    theme = str(theme or cfg.get("theme") or "light")
+    # `theme` in domicile.json is an object ({"mode": "dark", ...}); older
+    # shell configs used a string. Unwrap it instead of stringifying the dict,
+    # which used to select the light palette for every dark session.
+    raw_theme = theme or cfg.get("theme") or "light"
+    if isinstance(raw_theme, dict):
+        raw_theme = raw_theme.get("mode") or "light"
+    theme = str(raw_theme)
+    if theme not in PALETTES:
+        theme = "light"
     pal = PALETTES.get(theme) or PALETTES.get("light") or {}
     dark = not is_light(theme)
     accent = _hex(look.get("accent") or pal.get("accent"))

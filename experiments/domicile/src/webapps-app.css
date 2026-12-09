@@ -158,6 +158,28 @@
   background: linear-gradient(145deg, var(--accent, #7aa2ff), #a06cff);
 }
 
+.webapps-icon-img {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+.webapps-icon-url {
+  flex: 1 1 220px;
+  min-width: 160px;
+}
+
+.webapps-icon-preview {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+}
+
 .webapps-copy {
   min-width: 0;
   flex: 1;

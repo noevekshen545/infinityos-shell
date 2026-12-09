@@ -8,6 +8,10 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
+  /* The picker can be hosted inside .overlay-layer, which is mouse-transparent.
+     Children inherit pointer-events, so opt this overlay back in or only the
+     keyboard can reach X/backdrop/entries. */
+  pointer-events: auto;
   background: rgba(2, 6, 14, 0.54);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);

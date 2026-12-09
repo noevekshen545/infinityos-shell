@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import threading
 import time
@@ -17,6 +18,14 @@ from pathlib import Path
 from .core import DATA_DIR, ensure_dirs
 
 _local = threading.local()
+# Notes DB initialisation is per-thread (sqlite connections cannot be shared),
+# but the schema migration is shared.  Two threads opening their first
+# connection at the same time used to race on `ALTER TABLE ... ADD COLUMN ord`
+# and one of them surfaced "duplicate column name: ord" to the notes app.
+_DB_LOCK = threading.Lock()
+# Check-then-create for the daily note is not atomic in SQLite without a
+# unique index; serialize it in-process so a double click does not create two.
+_DAILY_LOCK = threading.Lock()
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -100,16 +109,47 @@ def _db():
     conn = getattr(_local, "conn", None)
     if conn is None:
         ensure_dirs()
-        conn = sqlite3.connect(DATA_DIR / "notes.db")
+        # WAL + a matching busy timeout keep readers and writers from
+        # surfacing "database is locked" while another thread saves a large
+        # scene/sheet.  The explicit timeout is also used by migration.
+        conn = sqlite3.connect(DATA_DIR / "notes.db", timeout=30)
         conn.row_factory = sqlite3.Row
-        conn.executescript(_SCHEMA)
-        # Мягкая миграция: базы прошлых сборок не знают про избранное,
-        # архив, корзину и ручной порядок.
-        have = {r["name"] for r in conn.execute("PRAGMA table_info(notes)")}
-        for name, ddl in _EXTRA_COLUMNS:
-            if name not in have:
-                conn.execute("ALTER TABLE notes ADD COLUMN %s %s" % (name, ddl))
-        conn.commit()
+        try:
+            with _DB_LOCK:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA synchronous=NORMAL")
+                conn.execute("PRAGMA busy_timeout=30000")
+                schema_version = conn.execute(
+                    "PRAGMA user_version").fetchone()[0]
+                conn.executescript(_SCHEMA)
+                # Мягкая миграция: базы прошлых сборок не знают про избранное,
+                # архив, корзину и ручной порядок.
+                have = {r["name"] for r in conn.execute("PRAGMA table_info(notes)")}
+                for name, ddl in _EXTRA_COLUMNS:
+                    if name not in have:
+                        try:
+                            conn.execute("ALTER TABLE notes ADD COLUMN %s %s" % (name, ddl))
+                        except sqlite3.OperationalError as exc:
+                            # Another process may have migrated the shared file
+                            # between our PRAGMA and ALTER.
+                            if "duplicate column name" not in str(exc).lower():
+                                raise
+                # External-content FTS5 tables do not index rows that existed
+                # before the virtual table was created.  Rebuild once for old
+                # databases and remember it in user_version.
+                if schema_version < 1:
+                    conn.execute(
+                        "INSERT INTO notes_fts(notes_fts) VALUES('rebuild')")
+                    conn.execute("PRAGMA user_version = 1")
+                conn.commit()
+        except Exception:
+            # A persistent schema error (for example missing FTS5) must not
+            # leak one connection per failed request.
+            try:
+                conn.close()
+            except Exception:
+                pass
+            raise
         _local.conn = conn
     return conn
 
@@ -159,6 +199,89 @@ def _store_folder(folder):
     return "" if folder in ("", "inbox", "all") else folder
 
 
+def _like_escape(value):
+    """Escape LIKE metacharacters so a folder/tag named A_B is not A?B."""
+    return (str(value).replace("\\", "\\\\")
+            .replace("%", "\\%").replace("_", "\\_"))
+
+
+def _json_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, (dict, list)):
+        try:
+            return json.dumps(value, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return ""
+    return str(value)
+
+
+def _parse_frontmatter_header(body):
+    """Return YAML frontmatter as a dict, or None when there is no header.
+
+    This intentionally implements the simple ``key: value`` subset used by the
+    editor.  It returns None for text without a leading header so an unrelated
+    save does not clear an existing frontmatter column.
+    """
+    lines = str(body or "").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    end = next((i for i in range(1, len(lines))
+                if lines[i].strip() in ("---", "...")), None)
+    if end is None:
+        return None
+    props = {}
+    for line in lines[1:end]:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, sep, value = line.partition(":")
+        if not sep or not key.strip():
+            continue
+        value = value.strip()
+        if (len(value) >= 2 and value[0] == value[-1]
+                and value[0] in ("'", '"')):
+            value = value[1:-1]
+        props[key.strip()] = value
+    return props
+
+
+def _replace_frontmatter_header(body, props, remove_empty=False):
+    """Keep the visible YAML header in sync with the frontmatter column."""
+    original = str(body or "")
+    lines = original.splitlines()
+    if lines and lines[0].strip() == "---":
+        end = next((i for i in range(1, len(lines))
+                    if lines[i].strip() in ("---", "...")), None)
+        if end is not None:
+            lines = lines[end + 1:]
+    props = props or {}
+    if not props:
+        # A plain merge with no properties must not erase a manually written
+        # header.  set_property() passes remove_empty=True when the last
+        # property is deliberately deleted.
+        return "\n".join(lines) if remove_empty else original
+    header = ["---"]
+    for key, value in (props or {}).items():
+        if isinstance(value, (dict, list)):
+            value = json.dumps(value, ensure_ascii=False)
+        else:
+            value = str(value if value is not None else "").replace("\n", " ")
+        header.append("%s: %s" % (key, value))
+    header.append("---")
+    return "\n".join(header + lines)
+
+
+def _folder_exists(db, path):
+    if not path:
+        return False
+    if db.execute("SELECT 1 FROM note_folders WHERE id = ? LIMIT 1",
+                  (path,)).fetchone():
+        return True
+    return bool(db.execute("SELECT 1 FROM notes WHERE folder = ? LIMIT 1",
+                           (path,)).fetchone())
+
+
 def _page(limit, offset):
     try:
         limit = int(limit)
@@ -185,6 +308,9 @@ def list_notes(folder=None, query=None, tag=None, sort=None, view=None,
         "manual": "n.ord ASC, n.updated DESC",
     }.get(sort or "", "n.pinned DESC, n.updated DESC")
     view = view or "active"
+    if view not in ("active", "favorites", "pinned", "archived",
+                    "trashed", "all"):
+        view = "active"
     where, params = [], []
     if view == "active":
         where.append("n.archived = 0 AND n.trashed = 0")
@@ -211,8 +337,9 @@ def list_notes(folder=None, query=None, tag=None, sort=None, view=None,
         rows = db.execute(sql + f" ORDER BY {order}" + page_sql,
                           list(params) + page_params).fetchall()
     elif tag:
-        sql = ("SELECT n.* FROM notes n WHERE ',' || n.tags || ',' LIKE ?")
-        params = ["%," + tag + ",%"]
+        sql = ("SELECT n.* FROM notes n "
+               "WHERE ',' || n.tags || ',' LIKE ? ESCAPE '\\'")
+        params = ["%," + _like_escape(tag) + ",%"]
         if where:
             sql += " AND " + " AND ".join(where)
         page_sql, page_params = _page(limit, offset)
@@ -222,8 +349,8 @@ def list_notes(folder=None, query=None, tag=None, sort=None, view=None,
         stored = _store_folder(folder)
         if stored:
             sql = ("SELECT * FROM notes n WHERE (n.folder = ? "
-                   "OR n.folder LIKE ?)")
-            params = [stored, stored + "/%"]
+                   "OR n.folder LIKE ? ESCAPE '\\')")
+            params = [stored, _like_escape(stored) + "/%"]
         else:
             sql = ("SELECT * FROM notes n WHERE (n.folder = '' "
                    "OR n.folder = 'inbox')")
@@ -264,50 +391,56 @@ def create_note(title="", body="", folder="", tags=None, created=None):
 
 
 def update_note(note_id, title=None, body=None, folder=None, tags=None, pinned=None,
-                scene=_UNSET, sheet=_UNSET):
-    note = get_note(note_id)
-    if not note:
+                scene=_UNSET, sheet=_UNSET, frontmatter=_UNSET):
+    """Update only the fields that were passed.
+
+    The previous implementation read the whole row and wrote all fields back.
+    A text autosave and a scene/sheet autosave running at the same time could
+    therefore overwrite each other with stale values.
+    """
+    if get_note(note_id) is None:
         return None
-    if scene is _UNSET:
-        scene_text = json.dumps(note.get("scene"), ensure_ascii=False) if note.get("scene") else ""
-    elif scene is None:
-        scene_text = ""
-    elif isinstance(scene, (dict, list)):
-        try:
-            scene_text = json.dumps(scene, ensure_ascii=False)
-        except (TypeError, ValueError):
-            scene_text = ""
-    else:
-        scene_text = str(scene)
-    if sheet is _UNSET:
-        sheet_text = json.dumps(note.get("sheet"), ensure_ascii=False) if note.get("sheet") else ""
-    elif sheet is None:
-        sheet_text = ""
-    elif isinstance(sheet, (dict, list)):
-        try:
-            sheet_text = json.dumps(sheet, ensure_ascii=False)
-        except (TypeError, ValueError):
-            sheet_text = ""
-    else:
-        sheet_text = str(sheet)
-    fields = {
-        "title": note["title"] if title is None else title,
-        "body": note["body"] if body is None else body,
-        "folder": note["folder"] if folder is None else _store_folder(folder),
-        "tags": ",".join(t or "" for t in tags) if tags is not None else ",".join(note["tags"]),
-        "pinned": int(note["pinned"] if pinned is None else bool(pinned)),
-        "updated": time.time(),
-    }
+    sets = ["updated = ?"]
+    params = [time.time()]
+    if title is not None:
+        sets.append("title = ?")
+        params.append(title)
+    if body is not None:
+        sets.append("body = ?")
+        params.append(body)
+    stored = None
+    if folder is not None:
+        stored = _store_folder(folder)
+        sets.append("folder = ?")
+        params.append(stored)
+    if tags is not None:
+        if isinstance(tags, str) or not isinstance(tags, (list, tuple)):
+            tags = [tags]
+        sets.append("tags = ?")
+        params.append(",".join(str(t or "") for t in tags))
+    if pinned is not None:
+        sets.append("pinned = ?")
+        params.append(int(bool(pinned)))
+    if scene is not _UNSET:
+        sets.append("scene = ?")
+        params.append(_json_text(scene))
+    if sheet is not _UNSET:
+        sets.append("sheet = ?")
+        params.append(_json_text(sheet))
+    if frontmatter is not _UNSET:
+        sets.append("frontmatter = ?")
+        if isinstance(frontmatter, dict):
+            params.append(json.dumps(frontmatter, ensure_ascii=False))
+        elif frontmatter is None:
+            params.append("{}")
+        else:
+            params.append(str(frontmatter))
     db = _db()
-    db.execute(
-        "UPDATE notes SET title=?, body=?, folder=?, tags=?, pinned=?, scene=?, sheet=?, updated=?"
-        " WHERE id=?",
-        (fields["title"], fields["body"], fields["folder"], fields["tags"],
-         fields["pinned"], scene_text, sheet_text, fields["updated"], note_id),
-    )
+    db.execute("UPDATE notes SET " + ", ".join(sets) + " WHERE id = ?",
+               params + [note_id])
     db.commit()
-    if fields["folder"]:
-        _register_folder(fields["folder"])
+    if stored:
+        _register_folder(stored)
     return get_note(note_id)
 
 
@@ -319,6 +452,10 @@ def delete_note(note_id):
     db.execute("DELETE FROM note_links WHERE note_id = ? OR target_id = ?",
                (note_id, note_id))
     db.commit()
+    try:
+        shutil.rmtree(_note_dir(note_id), ignore_errors=True)
+    except (OSError, ValueError):
+        pass
     return True
 
 
@@ -433,20 +570,28 @@ def tree_rename(folder_id, name):
         return {"ok": False, "error": "Нужны id и название"}
     parent = folder_id.rpartition("/")[0]
     new_id = parent + "/" + name if parent else name
+    if new_id == folder_id:
+        return {"ok": True, "id": new_id}
     db = _db()
-    rows = db.execute("SELECT id, folder FROM notes").fetchall()
-    for row in rows:
-        folder = _replace_prefix(row["folder"], folder_id, new_id)
-        if folder != row["folder"]:
-            db.execute("UPDATE notes SET folder = ? WHERE id = ?", (folder, row["id"]))
-    for row in db.execute("SELECT id FROM note_folders").fetchall():
-        old = row["id"]
-        new = _replace_prefix(old, folder_id, new_id)
-        if new != old:
-            parent2, _, base = new.rpartition("/")
-            db.execute("UPDATE note_folders SET id=?, name=?, parent_id=? WHERE id=?",
-                       (new, base, parent2, old))
-    db.commit()
+    if _folder_exists(db, new_id):
+        return {"ok": False, "error": "Папка уже существует"}
+    try:
+        rows = db.execute("SELECT id, folder FROM notes").fetchall()
+        for row in rows:
+            folder = _replace_prefix(row["folder"], folder_id, new_id)
+            if folder != row["folder"]:
+                db.execute("UPDATE notes SET folder = ? WHERE id = ?", (folder, row["id"]))
+        for row in db.execute("SELECT id FROM note_folders").fetchall():
+            old = row["id"]
+            new = _replace_prefix(old, folder_id, new_id)
+            if new != old:
+                parent2, _, base = new.rpartition("/")
+                db.execute("UPDATE note_folders SET id=?, name=?, parent_id=? WHERE id=?",
+                           (new, base, parent2, old))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"ok": True, "id": new_id}
 
 
@@ -455,14 +600,18 @@ def tree_delete(folder_id):
     if not folder_id:
         return {"ok": False, "error": "Нужен id"}
     db = _db()
-    rows = db.execute("SELECT id, folder FROM notes").fetchall()
-    for row in rows:
-        folder = row["folder"]
-        if folder == folder_id or folder.startswith(folder_id + "/"):
-            db.execute("UPDATE notes SET folder = '' WHERE id = ?", (row["id"],))
-    db.execute("DELETE FROM note_folders WHERE id = ? OR id LIKE ?",
-               (folder_id, folder_id + "/%"))
-    db.commit()
+    try:
+        rows = db.execute("SELECT id, folder FROM notes").fetchall()
+        for row in rows:
+            folder = row["folder"]
+            if folder == folder_id or folder.startswith(folder_id + "/"):
+                db.execute("UPDATE notes SET folder = '' WHERE id = ?", (row["id"],))
+        db.execute("DELETE FROM note_folders WHERE id = ? OR id LIKE ? ESCAPE '\\'",
+                   (folder_id, _like_escape(folder_id) + "/%"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"ok": True}
 
 
@@ -552,10 +701,17 @@ def save_note(payload):
         content = payload.get("body")
     scene = payload["scene"] if "scene" in payload else _UNSET
     sheet = payload["sheet"] if "sheet" in payload else _UNSET
+    frontmatter = (payload["frontmatter"] if "frontmatter" in payload
+                   else _UNSET)
     folder = payload.get("folder")
     tags = payload.get("tags")
     if tags is not None and not isinstance(tags, list):
         tags = [str(tags)]
+    if frontmatter is _UNSET and has_content:
+        parsed_frontmatter = _parse_frontmatter_header(
+            content if content is not None else payload.get("body") or "")
+        if parsed_frontmatter is not None:
+            frontmatter = parsed_frontmatter
     deduplicated = False
     if note_id not in (None, ""):
         # Частичное обновление: страница сохраняет только сцену
@@ -571,6 +727,8 @@ def save_note(payload):
             fields["scene"] = scene
         if sheet is not _UNSET:
             fields["sheet"] = sheet
+        if frontmatter is not _UNSET:
+            fields["frontmatter"] = frontmatter
         try:
             note = update_note(int(note_id), **fields)
         except (TypeError, ValueError):
@@ -596,12 +754,14 @@ def save_note(payload):
         else:
             note = create_note(title, body_text, folder or "inbox", tags or [],
                                created=payload.get("created"))
-            if note and (scene is not _UNSET or sheet is not _UNSET):
-                extra = {}
-                if scene is not _UNSET:
-                    extra["scene"] = scene
-                if sheet is not _UNSET:
-                    extra["sheet"] = sheet
+            extra = {}
+            if scene is not _UNSET:
+                extra["scene"] = scene
+            if sheet is not _UNSET:
+                extra["sheet"] = sheet
+            if frontmatter is not _UNSET:
+                extra["frontmatter"] = frontmatter
+            if note and extra:
                 note = update_note(int(note["id"]), **extra)
     if not note:
         return {"ok": False, "error": "not found"}
@@ -671,58 +831,56 @@ def patch_note(note_id, patch):
     if not data:
         return {"ok": True, "id": str(nid), "note": article(note)}
 
-    fields = {
-        "title": note["title"],
-        "body": note["body"],
-        "folder": note["folder"],
-        "tags": ",".join(note["tags"]),
-        "pinned": int(note["pinned"]),
-        "favorite": int(note["favorite"]),
-        "archived": int(note["archived"]),
-        "trashed": int(note["trashed"]),
-        "daily": note.get("daily") or "",
-        "ord": note.get("order") or 0,
-        "frontmatter": json.dumps(note.get("frontmatter") or {}, ensure_ascii=False),
-    }
+    sets, params = [], []
+    folder = None
     if "title" in data:
-        fields["title"] = str(data["title"] or "Без названия")
+        sets.append("title = ?")
+        params.append(str(data["title"] or "Без названия"))
     if "content" in data:
-        fields["body"] = str(data["content"] or "")
+        sets.append("body = ?")
+        params.append(str(data["content"] or ""))
     if "folder" in data:
-        fields["folder"] = _store_folder(data["folder"])
+        folder = _store_folder(data["folder"])
+        sets.append("folder = ?")
+        params.append(folder)
     if "tags" in data and isinstance(data["tags"], list):
-        fields["tags"] = ",".join(str(t) for t in data["tags"])
+        sets.append("tags = ?")
+        params.append(",".join(str(t) for t in data["tags"]))
     for flag in ("pinned", "favorite", "archived"):
         if flag in data:
-            fields[flag] = int(bool(data[flag]))
+            sets.append("%s = ?" % flag)
+            params.append(int(bool(data[flag])))
     if "trashed" in data:
-        fields["trashed"] = int(bool(data["trashed"]))
-        fields["trashed_at"] = time.time() if data["trashed"] else 0
+        sets.append("trashed = ?")
+        params.append(int(bool(data["trashed"])))
+        sets.append("trashed_at = ?")
+        params.append(time.time() if data["trashed"] else 0)
     if "daily" in data:
-        fields["daily"] = str(data["daily"] or "")
+        sets.append("daily = ?")
+        params.append(str(data["daily"] or ""))
     if "order" in data:
         try:
-            fields["ord"] = float(data["order"] or 0)
+            order = float(data["order"] or 0)
         except (TypeError, ValueError):
-            fields["ord"] = 0
+            order = 0
+        sets.append("ord = ?")
+        params.append(order)
     if "frontmatter" in data and isinstance(data["frontmatter"], dict):
-        fields["frontmatter"] = json.dumps(data["frontmatter"], ensure_ascii=False)
+        sets.append("frontmatter = ?")
+        params.append(json.dumps(data["frontmatter"], ensure_ascii=False))
+    sets.append("updated = ?")
+    params.append(time.time())
 
     db = _db()
-    db.execute(
-        "UPDATE notes SET title=?, body=?, folder=?, tags=?, pinned=?, "
-        "favorite=?, archived=?, trashed=?, trashed_at=?, daily=?, ord=?, "
-        "frontmatter=?, updated=? WHERE id=?",
-        (fields["title"], fields["body"], fields["folder"], fields["tags"],
-         fields["pinned"], fields["favorite"], fields["archived"],
-         fields["trashed"], fields.get("trashed_at", note.get("trashed_at") or 0),
-         fields["daily"], fields["ord"], fields["frontmatter"],
-         time.time(), nid),
-    )
+    db.execute("UPDATE notes SET " + ", ".join(sets) + " WHERE id = ?",
+               params + [nid])
     db.commit()
-    if fields["folder"]:
-        _register_folder(fields["folder"])
-    return {"ok": True, "id": str(nid), "note": article(get_note(nid))}
+    updated = get_note(nid)
+    if not updated:
+        return {"ok": False, "error": "Заметка не найдена"}
+    if folder:
+        _register_folder(folder)
+    return {"ok": True, "id": str(nid), "note": article(updated)}
 
 
 def trash_note(note_id):
@@ -778,8 +936,10 @@ def merge_notes(source_id, target_id, separator="\n\n---\n\n", trash_source=True
             tags.append(str(tag))
     props = dict(src.get("frontmatter") or {})
     props.update(dst.get("frontmatter") or {})
-    update_note(dst_id, body=content, tags=tags)
-    patch_note(dst_id, {"frontmatter": props})
+    # One column-scoped write for body/tags/frontmatter; keep the visible YAML
+    # header consistent with the merged properties.
+    update_note(dst_id, body=_replace_frontmatter_header(content, props),
+                tags=tags, frontmatter=props)
     if trash_source:
         trash_note(src_id)
     return {"ok": True, "id": str(dst_id), "words": len(content.split()),
@@ -798,7 +958,12 @@ def set_property(note_id, key, value):
         props.pop(key, None)
     else:
         props[key] = value
-    patch_note(nid, {"frontmatter": props})
+    # Keep the YAML header in the visible body in sync with the JSON column.
+    # The editor reads the header from the body and save_note() parses it back,
+    # so both directions now use the same source text.
+    body = _replace_frontmatter_header(
+        note.get("body") or "", props, remove_empty=True)
+    patch_note(nid, {"frontmatter": props, "content": body})
     return {"ok": True, "id": str(nid), "properties": props,
             "headings": outline(nid)["headings"]}
 
@@ -861,18 +1026,27 @@ def suggest_tags(text, limit=6):
 # ─────────────────────────────── версии ───────────────────────────────
 def save_version(note_id, title, content, folder=""):
     db = _db()
-    row = db.execute("SELECT MAX(num) AS n FROM note_versions WHERE note_id = ?",
-                     (note_id,)).fetchone()
-    num = int(row["n"] or 0) + 1
-    db.execute(
-        "INSERT INTO note_versions(note_id, num, title, content, folder, time) "
-        "VALUES (?,?,?,?,?,?)",
-        (note_id, num, title or "", content or "", folder or "", time.time()))
-    # Держим разумную историю: последние 60 версий на заметку.
-    db.execute(
-        "DELETE FROM note_versions WHERE note_id = ? AND num <= ?",
-        (note_id, num - 60))
-    db.commit()
+    try:
+        if db.in_transaction:
+            db.rollback()
+        # The read of MAX(num) and the insert must be one write transaction,
+        # otherwise two autosaves can both allocate the same number.
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT MAX(num) AS n FROM note_versions WHERE note_id = ?",
+                         (note_id,)).fetchone()
+        num = int(row["n"] or 0) + 1
+        db.execute(
+            "INSERT INTO note_versions(note_id, num, title, content, folder, time) "
+            "VALUES (?,?,?,?,?,?)",
+            (note_id, num, title or "", content or "", folder or "", time.time()))
+        # Держим разумную историю: последние 60 версий на заметку.
+        db.execute(
+            "DELETE FROM note_versions WHERE note_id = ? AND num <= ?",
+            (note_id, num - 60))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"ok": True, "num": num}
 
 
@@ -983,17 +1157,21 @@ def save_attachment(note_id, filename, data):
     except OSError as exc:
         return {"ok": False, "error": str(exc)}
     target = folder / name
-    if target.exists():
-        stem, ext = os.path.splitext(name)
-        idx = 1
-        while target.exists():
-            target = folder / f"{stem}_{idx}{ext}"
+    stem, ext = os.path.splitext(name)
+    idx = 0
+    # Exclusive create closes the exists()-then-write TOCTOU window: two
+    # simultaneous uploads of the same filename must not overwrite each other.
+    while True:
+        try:
+            with open(target, "xb") as handle:
+                handle.write(data)
+            break
+        except FileExistsError:
             idx += 1
-        name = target.name
-    try:
-        target.write_bytes(data)
-    except OSError as exc:
-        return {"ok": False, "error": str(exc)}
+            target = folder / f"{stem}_{idx}{ext}"
+        except (OSError, TypeError) as exc:
+            return {"ok": False, "error": str(exc)}
+    name = target.name
     ext = os.path.splitext(name)[1].lower()
     return {
         "ok": True,
@@ -1031,6 +1209,7 @@ def attachments(note_id):
             ext = item.suffix.lower()
             items.append({
                 "filename": item.name,
+                "note_id": str(note_id),
                 "url": "/api/notes/attachment?note=%s&file=%s" % (
                     urllib.parse.quote(str(note_id)), urllib.parse.quote(item.name)),
                 "is_image": ext in IMAGE_EXT,
@@ -1061,6 +1240,7 @@ def attachments_all():
             ext = item.suffix.lower()
             items.append({
                 "filename": item.name,
+                "note_id": folder.name,
                 "url": "/api/notes/attachment?note=%s&file=%s" % (
                     urllib.parse.quote(folder.name), urllib.parse.quote(item.name)),
                 "is_image": ext in IMAGE_EXT,
@@ -1141,19 +1321,25 @@ def tree_move(folder_id, new_parent_id):
     if new_id == folder_id:
         return {"ok": True, "id": new_id}
     db = _db()
-    for row in db.execute("SELECT id, folder FROM notes").fetchall():
-        folder = _replace_prefix(row["folder"], folder_id, new_id)
-        if folder != row["folder"]:
-            db.execute("UPDATE notes SET folder = ? WHERE id = ?",
-                       (folder, row["id"]))
-    for row in db.execute("SELECT id FROM note_folders ORDER BY LENGTH(id)").fetchall():
-        old = row["id"]
-        new = _replace_prefix(old, folder_id, new_id)
-        if new != old:
-            parent, _, name = new.rpartition("/")
-            db.execute("UPDATE note_folders SET id=?, name=?, parent_id=? WHERE id=?",
-                       (new, name, parent, old))
-    db.commit()
+    if _folder_exists(db, new_id):
+        return {"ok": False, "error": "Папка уже существует"}
+    try:
+        for row in db.execute("SELECT id, folder FROM notes").fetchall():
+            folder = _replace_prefix(row["folder"], folder_id, new_id)
+            if folder != row["folder"]:
+                db.execute("UPDATE notes SET folder = ? WHERE id = ?",
+                           (folder, row["id"]))
+        for row in db.execute("SELECT id FROM note_folders ORDER BY LENGTH(id)").fetchall():
+            old = row["id"]
+            new = _replace_prefix(old, folder_id, new_id)
+            if new != old:
+                parent, _, name = new.rpartition("/")
+                db.execute("UPDATE note_folders SET id=?, name=?, parent_id=? WHERE id=?",
+                           (new, name, parent, old))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"ok": True, "id": new_id}
 
 
@@ -1161,23 +1347,24 @@ def tree_move(folder_id, new_parent_id):
 def daily_note(date=None, folder="inbox"):
     date = str(date or time.strftime("%Y-%m-%d"))
     title = "Ежедневная — %s" % date
-    db = _db()
-    row = db.execute("SELECT id FROM notes WHERE daily = ? AND trashed = 0",
-                     (date,)).fetchone()
-    if row:
-        return {"ok": True, "id": str(row["id"]), "created": False,
+    with _DAILY_LOCK:
+        db = _db()
+        row = db.execute("SELECT id FROM notes WHERE daily = ? AND trashed = 0",
+                         (date,)).fetchone()
+        if row:
+            return {"ok": True, "id": str(row["id"]), "created": False,
+                    "title": title}
+        row = db.execute("SELECT id FROM notes WHERE title = ? AND trashed = 0",
+                         (title,)).fetchone()
+        if row:
+            return {"ok": True, "id": str(row["id"]), "created": False,
+                    "title": title}
+        text = ("# {date}\n\n## Сделано\n\n\n## В процессе\n\n\n"
+                "## Заметки и мысли\n\n\n## Планы на завтра\n").replace("{date}", date)
+        note = create_note(title, text, folder or "inbox", ["daily"])
+        patch_note(note["id"], {"daily": date})
+        return {"ok": True, "id": str(note["id"]), "created": True,
                 "title": title}
-    row = db.execute("SELECT id FROM notes WHERE title = ? AND trashed = 0",
-                     (title,)).fetchone()
-    if row:
-        return {"ok": True, "id": str(row["id"]), "created": False,
-                "title": title}
-    text = ("# {date}\n\n## Сделано\n\n\n## В процессе\n\n\n"
-            "## Заметки и мысли\n\n\n## Планы на завтра\n").replace("{date}", date)
-    note = create_note(title, text, folder or "inbox", ["daily"])
-    patch_note(note["id"], {"daily": date})
-    return {"ok": True, "id": str(note["id"]), "created": True,
-            "title": title}
 
 
 # ─────────────────────────── библиотека шаблонов ───────────────────────────
@@ -1205,6 +1392,19 @@ DEFAULT_TEMPLATES = [
 TEMPLATES_FILE = DATA_DIR / "notes_templates.json"
 
 
+def _atomic_write_text(path, text):
+    tmp = path.with_name("%s.%d.%d.tmp" % (
+        path.name, os.getpid(), threading.get_ident()))
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
 def list_templates():
     try:
         data = json.loads(TEMPLATES_FILE.read_text(encoding="utf-8"))
@@ -1216,8 +1416,8 @@ def list_templates():
         pass
     try:
         ensure_dirs()
-        TEMPLATES_FILE.write_text(json.dumps(DEFAULT_TEMPLATES, ensure_ascii=False,
-                                             indent=2), encoding="utf-8")
+        _atomic_write_text(TEMPLATES_FILE, json.dumps(
+            DEFAULT_TEMPLATES, ensure_ascii=False, indent=2))
     except OSError:
         pass
     return {"templates": list(DEFAULT_TEMPLATES)}
@@ -1228,8 +1428,8 @@ def save_templates(templates):
         return {"ok": False, "error": "Нужен список шаблонов"}
     try:
         ensure_dirs()
-        TEMPLATES_FILE.write_text(json.dumps(templates, ensure_ascii=False,
-                                             indent=2), encoding="utf-8")
+        _atomic_write_text(TEMPLATES_FILE, json.dumps(
+            templates, ensure_ascii=False, indent=2))
     except OSError as exc:
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "count": len(templates)}

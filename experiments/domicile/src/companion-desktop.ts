@@ -76,6 +76,12 @@ type CompanionDesktopOptions = {
   t: (key: string) => string;
   onOpenSettings: () => void;
   onContextMenu: (pet: CompanionPet, event: MouseEvent) => void;
+  /**
+   * Start the local backend before the iframe is expected to load. The shell
+   * passes `warmLocalBackend` so a slow first Python start is not mistaken for
+   * a missing companion page. Optional for previews and tests.
+   */
+  warmBackend?: () => Promise<void> | void;
 };
 
 type DragState = {
@@ -135,6 +141,11 @@ export class CompanionDesktopLayer {
   private ready = false;
   private readyRepairs = 0;
   private hideTimer: number | null = null;
+  private reloadTimer: number | null = null;
+  private backendWarm: Promise<void> | null = null;
+  private enabled = false;
+  private fallback: HTMLElement | null = null;
+  private fallbackTimer: number | null = null;
 
   private readonly outside = (event: PointerEvent): void => {
     if (this.chatPetId === 0) return;
@@ -171,6 +182,9 @@ export class CompanionDesktopLayer {
 
   private readonly onMessage = (event: MessageEvent): void => {
     if (!this.ownsSource(event.source)) return;
+    // A chat frame also announces itself. It must never be mistaken for a
+    // broken desktop scene and trigger a desktop reload.
+    if (this.chatFrame !== null && event.source === this.chatFrame.contentWindow) return;
     const data = event.data as {
       type?: unknown;
       embed?: unknown;
@@ -207,18 +221,72 @@ export class CompanionDesktopLayer {
     this.ai = settings.companionAi;
     this.agent = settings.companionAgent;
     if (!settings.companionEnabled) {
+      this.enabled = false;
       this.stop();
       return;
     }
+    this.enabled = true;
+    // Start the backend now; the iframe retries with backoff if the first
+    // Python import is slower than the shell's first paint.
+    this.startBackendWarm();
     try {
       this.ensureFrame(settings);
       this.ensureLayers();
       this.start();
+      this.scheduleFallback(settings);
     } catch (error) {
       // The Domicile webview can refuse a cross-origin companion frame.  Keep
       // the rest of the shell alive and leave a diagnostic in the console.
       console.warn("infinity-domicile: companion frame not created", error);
+      this.scheduleFallback(settings);
     }
+  }
+
+  private startBackendWarm(): void {
+    if (this.backendWarm !== null || this.options.warmBackend === undefined) return;
+    try {
+      this.backendWarm = Promise.resolve(this.options.warmBackend()).catch(() => undefined);
+    } catch {
+      this.backendWarm = Promise.resolve();
+    }
+  }
+
+  /**
+   * If the iframe cannot load (backend not bootstraped, cross-origin frame
+   * blocked, or a GPU-less engine that never paints it), draw a small CPU-only
+   * set of orbs so the feature is never an empty layer. The real scene replaces
+   * them as soon as its ready message arrives.
+   */
+  private scheduleFallback(settings: Settings): void {
+    if (this.fallback !== null || this.fallbackTimer !== null) return;
+    this.fallbackTimer = window.setTimeout(() => {
+      this.fallbackTimer = null;
+      if (this.destroyed || this.ready || !this.enabled || this.fallback !== null) return;
+      const layer = h("div", {
+        class: "companion-fallback",
+        attrs: { "aria-hidden": "true" },
+      });
+      const count = Math.max(1, Math.min(16, Math.round(settings.companionCount) || 8));
+      for (let index = 0; index < count; index += 1) {
+        const orb = h("span", { class: "companion-fallback-orb" });
+        orb.style.left = `${8 + ((index * 37) % 84)}%`;
+        orb.style.top = `${12 + ((index * 29) % 70)}%`;
+        orb.style.setProperty("--orb-hue", String((index * 47) % 360));
+        orb.style.animationDelay = `${-index * 1.7}s`;
+        layer.append(orb);
+      }
+      this.fallback = layer;
+      this.options.desktop.insertBefore(layer, this.options.hitBefore);
+    }, 5000);
+  }
+
+  private clearFallback(): void {
+    if (this.fallbackTimer !== null) {
+      window.clearTimeout(this.fallbackTimer);
+      this.fallbackTimer = null;
+    }
+    this.fallback?.remove();
+    this.fallback = null;
   }
 
   /** Pet a creature by id; used by the context menu. */
@@ -366,6 +434,10 @@ export class CompanionDesktopLayer {
 
     if (signature !== this.signature) {
       this.signature = signature;
+      if (this.reloadTimer !== null) {
+        window.clearTimeout(this.reloadTimer);
+        this.reloadTimer = null;
+      }
       this.ready = false;
       this.readyRepairs = 0;
       this.remotePets = [];
@@ -386,21 +458,32 @@ export class CompanionDesktopLayer {
     this.frameBox = null;
     if (this.hideTimer !== null) window.clearTimeout(this.hideTimer);
     this.hideTimer = null;
+    this.clearFallback();
     this.frame?.classList.add("ready");
+    // Reduced motion or a frame that finished loading after `start()` may not
+    // have hit circles yet; refresh them once the scene is known.
+    this.syncHits();
   }
 
-  /** Reload once when the page loaded without its embed/ready handshake. */
+  /** Retry with backoff when the page loaded without its ready handshake. */
   private reloadFrame(): void {
-    if (this.frame === null || this.signature === "" || this.readyRepairs >= 1) {
+    if (this.frame === null || this.signature === "" || this.readyRepairs >= 4) {
       return;
     }
+    if (this.reloadTimer !== null) return;
+    const attempt = this.readyRepairs;
     this.readyRepairs += 1;
-    const params = new URLSearchParams(this.signature);
-    params.set("_", String(Date.now()));
-    this.ready = false;
-    this.frame.classList.remove("ready");
-    this.frame.src = this.companionUrl(params);
-    this.scheduleHide();
+    const delay = [1200, 2500, 5000, 10000][attempt] ?? 10000;
+    this.reloadTimer = window.setTimeout(() => {
+      this.reloadTimer = null;
+      if (this.frame === null || this.ready || this.destroyed) return;
+      const params = new URLSearchParams(this.signature);
+      params.set("_", String(Date.now()));
+      this.ready = false;
+      this.frame.classList.remove("ready");
+      this.frame.src = this.companionUrl(params);
+      this.scheduleHide();
+    }, delay);
   }
 
   private scheduleHide(): void {
@@ -476,9 +559,15 @@ export class CompanionDesktopLayer {
   private start(): void {
     if (this.raf !== null) return;
     this.syncHits();
-    // Static/reduced-motion pets do not need a 60 fps hit-test loop.
+    // Static/reduced-motion pets do not need a 60 fps hit-test loop, but they
+    // still need periodic hit-circle sync once the scene announces itself.
     if (typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (this.timer === null) {
+        this.timer = window.setInterval(() => {
+          if (document.visibilityState === "visible") this.syncHits();
+        }, 250);
+      }
       return;
     }
     let lastSync = 0;
@@ -508,6 +597,10 @@ export class CompanionDesktopLayer {
     this.timer = null;
     if (this.hideTimer !== null) window.clearTimeout(this.hideTimer);
     this.hideTimer = null;
+    if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
+    this.reloadTimer = null;
+    this.clearFallback();
+    this.enabled = false;
     this.ready = false;
     this.readyRepairs = 0;
     this.remotePets = [];

@@ -615,7 +615,13 @@ export class SystemSettings {
     this.host.append(overlay);
     this.element = overlay;
     this.body = body;
-    requestAnimationFrame(() => overlay.classList.add("visible"));
+    // Let the layer paint once at opacity 0 before transitioning in; a raw rAF
+    // can still land in the same frame on a busy compositor.
+    queueMicrotask(() => {
+      requestAnimationFrame(() => {
+        if (overlay.isConnected) overlay.classList.add("visible");
+      });
+    });
     overlay.addEventListener("keydown", (event) => {
       if (event.key === "Escape") this.close();
     });
@@ -4035,6 +4041,28 @@ export class SystemSettings {
     }
 
     const result = h("pre", { class: "system-output", text: "" });
+    const notifications = h("button", {
+      class: "secondary-button",
+      text: this.bi("Уведомления сайтов", "Site notifications"),
+      on: {
+        click: async () => {
+          try {
+            localStorage.setItem("infinityos.browser.pendingPanel", "permissions");
+          } catch {
+            // The browser still opens; its panel can be selected manually.
+          }
+          try {
+            await this.run(["infinity-open", "--app", "browser"]);
+            result.textContent = this.bi(
+              "Открываю разрешения уведомлений в браузере.",
+              "Opening site notification permissions in the browser.",
+            );
+          } catch (error) {
+            result.textContent = String(error);
+          }
+        },
+      },
+    });
     const save = h("button", {
       class: "secondary-button",
       text: this.bi("Сохранить защиту браузера", "Save browser protection"),
@@ -4081,7 +4109,14 @@ export class SystemSettings {
       this.row(this.bi("Профиль", "Profile"), profileSelect),
       this.row(this.bi("Реклама и трекеры", "Ads and trackers"), mode),
       h("div", { class: "system-actions" }, ...toggleRows),
-      h("div", { class: "custom-inline-actions" }, save),
+      h("div", { class: "custom-inline-actions" }, notifications, save),
+      h("p", {
+        class: "settings-note",
+        text: this.bi(
+          "Разрешения на уведомления сайтов и их сброс — в браузере: «Уведомления сайтов».",
+          "Per-site notification grants and resets are in the browser: “Site notifications”.",
+        ),
+      }),
       result,
     );
   }
@@ -4164,13 +4199,35 @@ export class SystemSettings {
       this.getLayoutIndicator?.() ?? true,
       (checked) => this.setLayoutIndicator?.(checked),
     );
-    const configuredCursor =
+    const configuredCursorRaw =
       typeof theme.cursor_theme === "string" ? theme.cursor_theme : "InfinityOS";
-    const cursorTheme = this.field(
-      configuredCursor.endsWith("-Domicile")
-        ? configuredCursor.slice(0, -"-Domicile".length)
-        : configuredCursor,
-      "InfinityOS",
+    const configuredCursor = configuredCursorRaw.endsWith("-Domicile")
+      ? configuredCursorRaw.slice(0, -"-Domicile".length)
+      : configuredCursorRaw;
+    const cursorChoices: [string, string][] = [
+      ["InfinityOS", "InfinityOS"],
+      ["InfinityOS-Light", "InfinityOS Light"],
+      ["InfinityOS-Neon", "InfinityOS Neon"],
+      ["InfinityOS-Mint", "InfinityOS Mint"],
+      ["InfinityOS-Rose", "InfinityOS Rose"],
+      ["InfinityOS-Gold", "InfinityOS Gold"],
+      ["InfinityOS-Ocean", "InfinityOS Ocean"],
+      ["InfinityOS-Mono", "InfinityOS Mono"],
+      ["InfinityOS-Pixel", "InfinityOS Pixel"],
+      ["InfinityOS-Shadow", "InfinityOS Shadow"],
+      ["InfinityOS-Ice", "InfinityOS Ice"],
+      ["InfinityOS-Crimson", "InfinityOS Crimson"],
+      ["Adwaita", "Adwaita"],
+    ];
+    // Keep an installed third-party theme selectable instead of silently
+    // rewriting it to InfinityOS when the page opens.
+    if (configuredCursor !== "" && !cursorChoices.some(([id]) => id === configuredCursor)) {
+      cursorChoices.push([configuredCursor, configuredCursor]);
+    }
+    const cursorTheme = this.selectInput(
+      cursorChoices,
+      configuredCursor === "" ? "InfinityOS" : configuredCursor,
+      () => undefined,
     );
     const cursorSize = this.field(String(theme.cursor_size ?? 24), "24");
     const cursorHideTyping = this.toggleInput(

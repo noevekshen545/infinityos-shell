@@ -55,6 +55,8 @@ export type MiniPlayerActions = {
   subtitleTrack?: (id: string) => void;
   toggleShuffle?: () => void;
   cycleRepeat?: () => void;
+  /** Stop playback (not just pause) when the window is closed. */
+  stop?: () => void;
   collapse: () => void; // hide the window and return to the dock
   close: () => void;
 };
@@ -91,6 +93,7 @@ type Text = {
   unmute: string;
   volume: string;
   collapse: string;
+  expand: string;
   close: string;
   seek: string;
   speed: string;
@@ -124,6 +127,7 @@ const TEXT: Record<Lang, Text> = {
     unmute: "Включить звук",
     volume: "Громкость",
     collapse: "Свернуть в док",
+    expand: "Развернуть",
     close: "Закрыть",
     seek: "Перемотка",
     speed: "Скорость",
@@ -155,6 +159,7 @@ const TEXT: Record<Lang, Text> = {
     unmute: "Unmute",
     volume: "Volume",
     collapse: "Collapse to dock",
+    expand: "Expand",
     close: "Close",
     seek: "Seek",
     speed: "Speed",
@@ -243,6 +248,7 @@ export class MiniPlayer {
   private elapsedEl!: HTMLElement;
   private durationEl!: HTMLElement;
   private playButton!: HTMLButtonElement;
+  private collapseButton!: HTMLButtonElement;
   private previousButton!: HTMLButtonElement;
   private nextButton!: HTMLButtonElement;
   private shuffleButton: HTMLButtonElement | null = null;
@@ -259,6 +265,7 @@ export class MiniPlayer {
   private track: MiniPlayerTrack;
   private opened = false;
   private destroyed = false;
+  private collapsed = false;
   private seeking = false;
   private seekPointerId: number | null = null;
   private seekPreview = 0;
@@ -284,7 +291,7 @@ export class MiniPlayer {
     if (key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      this.close();
+      this.requestClose();
       return;
     }
     if (!event.ctrlKey && !event.altKey && !event.metaKey && (key === "m" || key === "M")) {
@@ -415,10 +422,11 @@ export class MiniPlayer {
 
   open(): void {
     if (this.destroyed || this.opened) {
-      if (this.opened) this.root.focus({ preventScroll: true });
+      if (this.opened) this.focus();
       return;
     }
     this.opened = true;
+    this.setCollapsed(false);
     this.root.hidden = false;
     this.options.host.append(this.root);
     this.floating.prepare();
@@ -460,6 +468,7 @@ export class MiniPlayer {
       this.open();
       return;
     }
+    this.setCollapsed(false);
     this.root.focus({ preventScroll: true });
   }
 
@@ -523,7 +532,7 @@ export class MiniPlayer {
     });
     for (let index = 0; index < 5; index += 1) equalizer.append(h("i"));
 
-    const collapseButton = h("button", {
+    this.collapseButton = h("button", {
       class: "mini-player-tool",
       attrs: {
         type: "button",
@@ -533,7 +542,7 @@ export class MiniPlayer {
       },
       on: { click: () => this.requestCollapse() },
     }) as HTMLButtonElement;
-    collapseButton.append(icon("minus", 15));
+    this.collapseButton.append(icon("chevronDown", 15));
 
     const closeButton = h("button", {
       class: "mini-player-tool",
@@ -553,7 +562,7 @@ export class MiniPlayer {
       this.artEl,
       meta,
       equalizer,
-      h("span", { class: "mini-player-tools" }, collapseButton, closeButton),
+      h("span", { class: "mini-player-tools" }, this.collapseButton, closeButton),
     );
 
     this.seekEl = h("div", {
@@ -806,12 +815,32 @@ export class MiniPlayer {
     return button;
   }
 
+  /**
+   * "Minimize" now keeps a compact now-playing bar in place instead of
+   * destroying the panel: the dock meter and this bar are both restore paths.
+   */
   private requestCollapse(): void {
-    this.close();
-    this.options.actions.collapse();
+    this.setCollapsed(!this.collapsed);
+  }
+
+  private setCollapsed(value: boolean): void {
+    this.collapsed = value;
+    this.root.classList.toggle("is-collapsed", value);
+    this.root.dataset.collapsed = value ? "true" : "false";
+    this.collapseButton.replaceChildren(icon(value ? "chevronUp" : "chevronDown", 15));
+    const label = value ? this.text.expand : this.text.collapse;
+    setTitle(this.collapseButton, label);
+    this.collapseButton.setAttribute("aria-label", label);
+    if (value) this.finishSeek(false);
   }
 
   private requestClose(): void {
+    // Closing means "stop", not "keep singing from the dock".  `stop` stops
+    // mpv; without it, pause so no audio is left running behind a closed UI.
+    if (this.track.active && this.track.playing) {
+      if (this.options.actions.stop !== undefined) this.options.actions.stop();
+      else this.options.actions.playPause();
+    }
     this.close();
     this.options.actions.close();
   }
@@ -1052,11 +1081,12 @@ export class DockEqualizer {
     event.stopPropagation();
     if (event.detail > 1) return;
     this.cancelClick();
+    // The tooltip promises "open player": a single click restores the window,
+    // a double click is the quick play/pause shortcut.
     this.clickTimer = window.setTimeout(() => {
       this.clickTimer = null;
       if (!this.visible) return;
-      if (this.options.onToggle !== undefined) this.options.onToggle();
-      else this.options.onOpen();
+      this.options.onOpen();
     }, 190);
   };
 
@@ -1065,7 +1095,8 @@ export class DockEqualizer {
     event.preventDefault();
     event.stopPropagation();
     this.cancelClick();
-    this.options.onOpen();
+    if (this.options.onToggle !== undefined) this.options.onToggle();
+    else this.options.onOpen();
   };
 
   /**

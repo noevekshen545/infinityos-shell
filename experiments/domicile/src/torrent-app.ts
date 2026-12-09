@@ -5,6 +5,7 @@ import {
   type TorrentDetails,
   type TorrentFile,
   type TorrentItem,
+  type TorrentResult,
   type TorrentSettings,
 } from "./torrent-client";
 import {
@@ -29,6 +30,11 @@ type Options = {
     danger?: boolean;
   }) => Promise<boolean>;
   close?: () => void;
+  /**
+   * A `.torrent` path, magnet or HTTP(S) URL handed over by the shell.
+   * `infinity-open --app torrent PATH` and a MIME default both land here.
+   */
+  initialSource?: string;
 };
 
 type View = "all" | "created" | "downloading" | "seeding" | "completed" | "history" | "media" | "settings";
@@ -142,6 +148,8 @@ export class TorrentApp {
   private mediaFolderInput: HTMLInputElement | null = null;
   private mediaStatusEl: HTMLElement | null = null;
   private mediaListEl: HTMLElement | null = null;
+  private initialSource = "";
+  private playBusy = false;
   private readonly onVisibilityChange = (): void => {
     if (document.hidden) {
       this.stopPolling();
@@ -155,6 +163,7 @@ export class TorrentApp {
 
   constructor(options: Options) {
     this.options = options;
+    this.initialSource = options.initialSource?.trim() ?? "";
     this.client = new TorrentClient({ run: options.run });
     this.ytdlp = new YtDlpClient({ run: options.run });
     this.root = h("div", { class: "torrent-app" });
@@ -227,8 +236,15 @@ export class TorrentApp {
   open(): void {
     this.statusEl.textContent = this.l("Подключение к сервису торрентов…", "Connecting to the torrent service…");
     document.addEventListener("visibilitychange", this.onVisibilityChange);
-    void this.refresh();
+    void this.refresh().then(() => this.consumeInitialSource());
     if (!document.hidden) this.startPolling();
+  }
+
+  private consumeInitialSource(): void {
+    const source = this.initialSource;
+    if (source === "") return;
+    this.initialSource = "";
+    void this.openSource(source);
   }
 
   close(): void {
@@ -1557,6 +1573,62 @@ export class TorrentApp {
     return h("section", { class: "torrent-settings-card" }, h("h2", { text: title }), ...content);
   }
 
+  /**
+   * Add a source handed over by the shell: a `.torrent` path, a magnet or a
+   * remote `.torrent` URL.  Public so an already-open window can accept a
+   * second double-click from the file manager or desktop.
+   */
+  async openSource(source: string): Promise<void> {
+    const value = source.trim();
+    if (value === "") return;
+    this.statusEl.textContent = this.l("Добавляю торрент…", "Adding a torrent…");
+    try {
+      let result: TorrentResult<unknown>;
+      if (/^magnet:/i.test(value)) {
+        result = await this.client.add({ magnet: value });
+      } else if (/^(https?|ftp):\/\//i.test(value)) {
+        result = await this.client.add({ url: value });
+      } else {
+        const path = this.localPath(value);
+        const encoded = (await this.options.run(["base64", "-w0", "--", path])).trim();
+        if (encoded === "") {
+          throw new Error(
+            this.l(
+              `Не удалось прочитать .torrent: ${path}`,
+              `Could not read the .torrent file: ${path}`,
+            ),
+          );
+        }
+        result = await this.client.add({
+          file_base64: encoded,
+          name: this.baseName(path) || "download.torrent",
+        });
+      }
+      if (!result.ok) {
+        this.statusEl.textContent = result.error;
+        return;
+      }
+      this.options.notify?.(this.l("Торрент добавлен", "Torrent added"));
+      await this.refresh();
+    } catch (error) {
+      this.statusEl.textContent = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  private localPath(value: string): string {
+    let path = value.replace(/^file:\/\//i, "");
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+      // A literal '%' in the path is not an escape.
+    }
+    return path;
+  }
+
+  private baseName(path: string): string {
+    return path.split(/[\\/]/).pop() ?? "";
+  }
+
   private async addMagnet(): Promise<void> {
     const source = this.magnetInput.value.trim();
     if (source === "") return;
@@ -1614,21 +1686,67 @@ export class TorrentApp {
   }
 
   private async play(item: TorrentItem, file: TorrentFile): Promise<void> {
-    const target = await this.client.stream(item.infoHash, file.index);
-    if (!target.ok) {
-      this.statusEl.textContent = target.error;
-      return;
+    if (this.playBusy) return;
+    this.playBusy = true;
+    try {
+      if (!(await this.waitForPlayable(item.infoHash, file.index))) return;
+      // aria2 numbers files from 1; torrent.py:stream() indexes the file list
+      // from 0, so a multi-file torrent would otherwise play its neighbour.
+      const target = await this.client.stream(item.infoHash, Math.max(0, file.index - 1));
+      if (!target.ok) {
+        this.statusEl.textContent = target.error;
+        return;
+      }
+      const header = `--http-header-fields=X-Infinity-Token: ${target.value.token}`;
+      this.statusEl.textContent = this.l(
+        "Открываю плеер… Пока файл качается, воспроизведение дойдёт до уже скачанного края; нажмите «Смотреть» ещё раз, чтобы продолжить.",
+        "Opening the player… While the file is downloading, playback stops at the downloaded edge; press Play again to continue.",
+      );
+      void this.options
+        .run(["mpv", "--force-window=yes", "--no-terminal", header, target.value.url])
+        .catch((error) => {
+          this.statusEl.textContent = error instanceof Error ? error.message : String(error);
+        });
+    } finally {
+      this.playBusy = false;
     }
-    const header = `--http-header-fields=X-Infinity-Token: ${target.value.token}`;
+  }
+
+  /**
+   * The stream route 404s until aria2 has created the file.  Wait for the
+   * first verified bytes instead of opening a player on a missing file.
+   */
+  private async waitForPlayable(infoHash: string, index: number): Promise<boolean> {
+    const deadline = Date.now() + 60_000;
+    let waiting = false;
+    while (Date.now() < deadline) {
+      if (!this.root.isConnected) return false;
+      const result = await this.client.details(infoHash);
+      if (result.ok) {
+        const file = result.value.torrent.files.find((entry) => entry.index === index);
+        if (file !== undefined && !file.selected) {
+          this.statusEl.textContent = this.l(
+            "Этот файл не выбран для скачивания.",
+            "This file is not selected for download.",
+          );
+          return false;
+        }
+        if (file !== undefined && file.completedLength > 0) return true;
+      }
+      if (!waiting) {
+        waiting = true;
+        this.statusEl.textContent = this.l(
+          "Жду первые куски файла…",
+          "Waiting for the first pieces of the file…",
+        );
+      }
+      await delay(700);
+    }
     this.statusEl.textContent = this.l(
-      "Открываю плеер… Если файл ещё качается, начнётся уже загруженная часть.",
-      "Opening the player… If the file is still downloading, the loaded part starts first.",
+      "Файл ещё не начал скачиваться — попробуйте позже.",
+      "The file has not started downloading yet — try again later.",
     );
-    void this.options
-      .run(["mpv", "--force-window=yes", "--no-terminal", header, target.value.url])
-      .catch((error) => {
-        this.statusEl.textContent = error instanceof Error ? error.message : String(error);
-      });
+    return false;
   }
 
   private async seedCreated(item: TorrentItem): Promise<void> {

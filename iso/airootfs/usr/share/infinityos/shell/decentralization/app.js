@@ -7503,6 +7503,9 @@
 
   function renderIdentity() {
     const identity = state.identity;
+    // Profile colour drives avatars and the profile/anketa card, not only the
+    // per-contact data. The CSS falls back to --accent when unset.
+    document.documentElement.style.setProperty("--profile-color", identity.color);
     setAvatar(dom.profileChipAvatar, identity);
     setAvatar(dom.composerAvatar, identity);
     if (dom.profileChipName) dom.profileChipName.textContent = identity.name;
@@ -13190,6 +13193,13 @@
     });
 
     $("#profile-save")?.addEventListener("click", () => saveProfile());
+    // Preview the chosen profile colour immediately; Save still commits the
+    // rest of the form and synchronises the full anketa.
+    dom.setColor?.addEventListener("input", () => {
+      state.identity.color = safeColor(dom.setColor.value, state.identity.color);
+      saveStateSoon();
+      renderIdentity();
+    });
     $("#profile-preview")?.addEventListener("click", showOwnProfileModal);
     dom.profileAgentSync?.addEventListener("click", () => {
       if (saveProfile({ sync: false })) void syncProfileToBackend({ silent: false });

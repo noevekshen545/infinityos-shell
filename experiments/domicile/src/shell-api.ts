@@ -106,7 +106,7 @@ const BACKEND_START_COMMAND =
   "else cd /usr/lib/infinityos 2>/dev/null && " +
   "nohup /usr/bin/python3 -m shell.server >/tmp/infinityos-shell-server.log 2>&1 & fi; fi";
 
-const BACKEND_START_WAIT_MS = 900;
+const BACKEND_START_WAIT_MS = 8000;
 
 const errorFromPayload = (raw: string): string => {
   const trimmed = raw.trim();
@@ -315,6 +315,14 @@ export class ShellApi {
   resetToken(): void {
     this.token = "";
     this.tokenPromise = null;
+  }
+
+  /**
+   * Start the local backend before opening a server-hosted app frame.  The
+   * supervisor exits immediately when a healthy server is already running.
+   */
+  async warmBackend(): Promise<void> {
+    await this.startBackend();
   }
 
   /**

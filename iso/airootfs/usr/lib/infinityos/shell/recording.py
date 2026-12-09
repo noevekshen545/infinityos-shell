@@ -3,8 +3,10 @@
 Wayland-композитор не даёт обычному процессу писать экран, поэтому запись
 делает `wf-recorder` (wlroots). Модуль держит один фоновый процесс: пока он
 жив, повторный старт возвращает уже идущую запись, а `stop()` отправляет
-SIGINT — wf-recorder корректно финализирует mp4. Если пакета нет, модуль
-честно сообщает `available: false`, как screenshots.py для grim.
+SIGINT — wf-recorder корректно финализирует mp4. Файлы лежат в
+`$XDG_VIDEOS_DIR/Screen recordings`; stderr пишется в `wf-recorder.log`, чтобы
+падение кодека/источника было видно в UI. Если пакета нет, модуль честно
+сообщает `available: false`, как screenshots.py для grim.
 """
 import datetime as _dt
 import os
@@ -13,10 +15,32 @@ import signal
 import subprocess
 import threading
 import time
+from pathlib import Path
 
-from . import core
 
-REC_DIR = core.DATA_DIR / "recordings"
+def _xdg_dir(env_name, xdg_name, fallback):
+    """$XDG_VIDEOS_DIR (or the xdg-user-dir helper), with a home fallback."""
+    value = os.environ.get(env_name, "").strip()
+    if value:
+        return Path(os.path.abspath(os.path.expanduser(value)))
+    tool = shutil.which("xdg-user-dir")
+    if tool:
+        try:
+            out = subprocess.run([tool, xdg_name], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, timeout=5)
+            target = out.stdout.decode("utf-8", "replace").strip()
+            if target and os.path.isabs(target):
+                return Path(target)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return Path(os.path.expanduser(fallback))
+
+
+# Screen recordings live where the rest of the desktop's videos live.  The
+# shell's legacy /api/record endpoint is a fallback for Domicile's native
+# capture; both should point at the same XDG directory.
+REC_DIR = _xdg_dir("XDG_VIDEOS_DIR", "VIDEOS", "~/Videos") / "Screen recordings"
+REC_LOG = REC_DIR / "wf-recorder.log"
 
 # Один процесс записи на оболочку. Lock защищает и Popen, и чтение статуса,
 # потому что панель может опрашивать /api/record/status параллельно со стопом.
@@ -79,14 +103,36 @@ def _meta(path):
             "created": os.path.getmtime(path) if size else time.time()}
 
 
+def _log_tail(path=REC_LOG, limit=600):
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - 4096))
+            text = fh.read().decode("utf-8", "replace").strip()
+        return text[-limit:]
+    except OSError:
+        return ""
+
+
+def _exit_error(code):
+    detail = _log_tail()
+    if detail:
+        return "wf-recorder завершился (код %s): %s" % (code, detail)
+    return "wf-recorder завершился (код %s); файл не создан. Смотрите %s" % (
+        code, REC_LOG)
+
+
 def _reap_locked():
-    """Если процесс завершился сам, убирает его из состояния."""
+    """Если процесс завершился сам, убирает его из состояния и сохраняет причину."""
     proc = _state["proc"]
     if proc is None:
         return None
-    if proc.poll() is None:
+    code = proc.poll()
+    if code is None:
         return proc
     _state["proc"] = None
+    _state["error"] = _state.get("error") or _exit_error(code)
     return None
 
 
@@ -95,7 +141,9 @@ def status():
         proc = _reap_locked()
         active = proc is not None
         started = _state["started"] if active else 0.0
-        path = _state["path"] if active else ""
+        # Keep the last path visible after an unexpected exit so the UI can
+        # show where the fragment (if any) was written.
+        path = _state["path"]
         kind = _state["kind"] if active else ""
         error = _state["error"]
         paused = bool(_state.get("paused")) if active else False
@@ -134,7 +182,7 @@ def start(kind="full", audio=False):
     try:
         path = _new_path()
     except OSError as exc:
-        return {"ok": False, "error": "не удалось создать папку записей: %s" % exc}
+        return {"ok": False, "error": "не удалось создать папку записей %s: %s" % (REC_DIR, exc)}
     cmd = ["wf-recorder", "-f", str(path)]
     if geometry:
         cmd[1:1] = ["-g", geometry]
@@ -145,10 +193,19 @@ def start(kind="full", audio=False):
         cmd = ["systemd-inhibit", "--what=idle:sleep",
                "--why=InfinityOS screen recording", "--mode=block"] + cmd
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+        REC_DIR.mkdir(parents=True, exist_ok=True)
+        with open(REC_LOG, "ab") as log:
+            log.write(("\n--- %s ---\n" % _stamp()).encode("utf-8", "replace"))
+            log.flush()
+            proc = subprocess.Popen(cmd, stdout=log, stderr=log)
     except OSError as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": "не удалось запустить wf-recorder: %s" % exc}
+    # Popen returning does not mean the encoder started: a missing codec,
+    # unreadable output path or failed PipeWire source exits immediately.
+    time.sleep(0.6)
+    if proc.poll() is not None:
+        return {"ok": False, "path": str(path),
+                "error": _exit_error(proc.returncode)}
     with _lock:
         # Пока шёл slurp, запись могла успеть стартовать в другой вкладке.
         running = _state["proc"]
@@ -158,7 +215,11 @@ def start(kind="full", audio=False):
         _state.update({"proc": proc, "path": str(path),
                        "started": time.time(), "kind": kind, "error": "",
                        "paused": False, "paused_at": 0.0, "paused_total": 0.0})
-    return status()
+    result = status()
+    if result.get("active") is not True:
+        return {"ok": False, "path": str(path),
+                "error": result.get("error") or "wf-recorder не запустился"}
+    return result
 
 
 def pause():
@@ -207,10 +268,12 @@ def stop():
         proc = _reap_locked()
         path = _state["path"]
         if proc is None:
-            payload = {"ok": True, "active": False}
-            if path and os.path.isfile(path):
-                payload["recording"] = _meta(path)
-            return payload
+            if path and os.path.isfile(path) and os.path.getsize(path) > 0:
+                return {"ok": True, "active": False, "path": path,
+                        "recording": _meta(path)}
+            return {"ok": False, "active": False, "path": path,
+                    "error": _state.get("error") or
+                             "запись не идёт и готового файла нет"}
         paused = bool(_state.get("paused"))
         _state["proc"] = None
         _state["paused"] = False
@@ -237,7 +300,14 @@ def stop():
             proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
             pass
-    payload = {"ok": True, "active": False, "path": path}
-    if path and os.path.isfile(path):
-        payload["recording"] = _meta(path)
-    return payload
+    if not path:
+        return {"ok": False, "active": False, "error": "wf-recorder не сообщил путь файла"}
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        size = 0
+    if size <= 0:
+        return {"ok": False, "active": False, "path": path,
+                "error": "wf-recorder не сохранил файл %s (0 байт). Смотрите %s" % (
+                    path, REC_LOG)}
+    return {"ok": True, "active": False, "path": path, "recording": _meta(path)}

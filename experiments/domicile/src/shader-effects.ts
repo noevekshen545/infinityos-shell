@@ -532,6 +532,17 @@ class ShaderEffects {
   }
 
   /**
+   * Re-arm registration after the GPU dropped an effect or after an effect
+   * was disabled. `register()` refuses to run while `failed` is set, so the
+   * settings master switch calls this when shader effects are turned on.
+   */
+  retry(): void {
+    this.failed = false;
+    this.ready = false;
+    this.lost.clear();
+  }
+
+  /**
    * Register shaders the user added or edited while the shell is running.
    * Built-ins keep their state; deleted custom names stop drawing at once and
    * newly saved ones become available without a restart.
