@@ -29,6 +29,8 @@ export class ShellBackups {
   private readonly options: Options;
   private readonly text: (key: string) => string;
   private timer: number | undefined;
+  private startTimer: number | undefined;
+  private unsubscribe: (() => void) | null = null;
   private started = false;
   private lastPayload = "";
   private disposed = false;
@@ -63,8 +65,10 @@ export class ShellBackups {
   start(): void {
     if (this.started || this.disposed) return;
     this.started = true;
-    this.options.settings.subscribe(() => this.schedule());
-    window.setTimeout(() => {
+    this.unsubscribe = this.options.settings.subscribe(() => this.schedule());
+    this.startTimer = window.setTimeout(() => {
+      this.startTimer = undefined;
+      if (this.disposed) return;
       if (this.options.settings.get().autoBackup) void this.create("auto");
     }, 2500);
   }
@@ -73,9 +77,14 @@ export class ShellBackups {
     this.disposed = true;
     if (this.timer !== undefined) window.clearTimeout(this.timer);
     this.timer = undefined;
+    if (this.startTimer !== undefined) window.clearTimeout(this.startTimer);
+    this.startTimer = undefined;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
   }
 
   async create(reason = "manual"): Promise<boolean> {
+    if (this.disposed) return false;
     const payload = JSON.stringify({
       format: "infinityos-domicile-backup",
       version: 1,
@@ -86,8 +95,9 @@ export class ShellBackups {
     if (reason === "auto" && payload === this.lastPayload) return false;
     this.lastPayload = payload;
     const dir = await this.resolveDir();
-    if (dir === "") return false;
+    if (this.disposed || dir === "") return false;
     await this.run(["sh", "-c", `mkdir -p ${q(dir)}`]);
+    if (this.disposed) return false;
     const name = `${PREFIX}${new Date()
       .toISOString()
       .replace(/[:.]/g, "-")}.json`;

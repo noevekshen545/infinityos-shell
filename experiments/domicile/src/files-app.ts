@@ -42,6 +42,8 @@ type Options = {
   launch?: (argv: readonly string[]) => void;
   openWindows?: (path: string) => void;
   openFile?: (path: string) => void;
+  /** Open several selected files at once (the shell turns audio into a queue). */
+  openFiles?: (paths: readonly string[]) => void;
   /** Let the shell route Media/Books/ZIM choices to their native pages. */
   openWith?: (app: AppOption, path: string) => boolean;
   apps?: () => readonly AppOption[];
@@ -133,6 +135,7 @@ const TEXT: Record<Lang, Record<string, string>> = {
     pasteHere: "Вставить сюда",
     selectAll: "Выбрать всё",
     open: "Открыть",
+    openAll: "Открыть все",
     openWith: "Открыть с помощью…",
     openWithTitle: "Открыть с помощью",
     searchPrograms: "Поиск программы",
@@ -320,6 +323,7 @@ const TEXT: Record<Lang, Record<string, string>> = {
     pasteHere: "Paste here",
     selectAll: "Select all",
     open: "Open",
+    openAll: "Open all",
     openWith: "Open with…",
     openWithTitle: "Open with",
     searchPrograms: "Search applications",
@@ -1135,6 +1139,9 @@ export class FilesApp {
       } else if (event.key === "F2" && this.selected !== null) {
         event.preventDefault();
         void this.rename(this.selected);
+      } else if (event.key === "Enter" && this.selection.size > 1) {
+        event.preventDefault();
+        this.openEntries(this.selectedEntries());
       } else if (event.key === "Enter" && this.selected !== null) {
         event.preventDefault();
         void this.openEntry(this.selected);
@@ -3175,7 +3182,11 @@ export class FilesApp {
     const menu = h(
       "div",
       { class: "context-menu files-menu", style: { left: `${event.clientX}px`, top: `${event.clientY}px` } },
-      single === undefined ? null : this.menuItem(this.text.open, () => void this.openDualEntry(single)),
+      single === undefined
+        ? entries.every((entry) => !entry.directory)
+          ? this.menuItem(this.text.openAll, () => this.openEntries(entries))
+          : null
+        : this.menuItem(this.text.open, () => void this.openDualEntry(single)),
       entries.length > 1 ? null : single === undefined ? null : this.menuItem(this.text.rename, () => void this.dualRename(single)),
       entries.length > 1 ? this.menuItem(this.text.batchRename, () => void this.dualRenameMany(entries)) : null,
       this.menuItem(this.text.moveToTrash, () => void this.dualRemove(entries, false), true),
@@ -3836,6 +3847,20 @@ export class FilesApp {
     );
   }
 
+  private openEntries(entries: readonly Entry[]): void {
+    const files = entries.filter((entry) => !entry.directory);
+    if (files.length === 0) {
+      const first = entries[0];
+      if (first !== undefined) void this.openEntry(first);
+      return;
+    }
+    if (files.length > 1 && this.options.openFiles !== undefined) {
+      this.options.openFiles(files.map((entry) => entry.path));
+      return;
+    }
+    void this.openEntry(files[0] as Entry);
+  }
+
   private async openEntry(entry: Entry): Promise<void> {
     if (entry.directory) {
       await this.go(entry.path);
@@ -4104,7 +4129,11 @@ export class FilesApp {
     const menu = h(
       "div",
       { class: "context-menu files-menu", style: { left: `${event.clientX}px`, top: `${event.clientY}px` } },
-      single === undefined ? null : this.menuItem(this.text.open, () => void this.openEntry(single)),
+      single === undefined
+        ? entries.every((entry) => !entry.directory)
+          ? this.menuItem(this.text.openAll, () => this.openEntries(entries))
+          : null
+        : this.menuItem(this.text.open, () => void this.openEntry(single)),
       single === undefined || single.directory
         ? null
         : this.menuItem(this.text.openWith, () => this.openWith(single)),

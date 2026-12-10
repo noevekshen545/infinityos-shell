@@ -43,6 +43,20 @@ export type MiniPlayerTracks = {
   subtitle_selected: string;
 };
 
+/** One row of the player queue, as reported by the media backend. */
+export type MiniPlayerQueueItem = {
+  title: string;
+  path?: string;
+  artist?: string;
+  duration?: number;
+};
+
+export type MiniPlayerQueue = {
+  items: MiniPlayerQueueItem[];
+  /** Index of the track that is playing right now, or -1 when unknown. */
+  index: number;
+};
+
 export type MiniPlayerActions = {
   playPause: () => void;
   previous: () => void;
@@ -57,6 +71,12 @@ export type MiniPlayerActions = {
   cycleRepeat?: () => void;
   /** Stop playback (not just pause) when the window is closed. */
   stop?: () => void;
+  /** Queue of the media backend; omitted when the player cannot expose one. */
+  queue?: () => Promise<MiniPlayerQueue>;
+  /** Jump to a queue row (0-based, in the order returned by `queue`). */
+  queueSelect?: (index: number) => void;
+  /** Hand playback over to the full Media application. */
+  openPlayer?: () => void;
   collapse: () => void; // hide the window and return to the dock
   close: () => void;
 };
@@ -94,6 +114,10 @@ type Text = {
   volume: string;
   collapse: string;
   expand: string;
+  openApp: string;
+  queue: string;
+  queueEmpty: string;
+  queueUnavailable: string;
   close: string;
   seek: string;
   speed: string;
@@ -128,6 +152,10 @@ const TEXT: Record<Lang, Text> = {
     volume: "Громкость",
     collapse: "Свернуть в док",
     expand: "Развернуть",
+    openApp: "Открыть в Медиа",
+    queue: "Очередь",
+    queueEmpty: "Очередь пуста",
+    queueUnavailable: "Плеер не сообщает очередь",
     close: "Закрыть",
     seek: "Перемотка",
     speed: "Скорость",
@@ -160,6 +188,10 @@ const TEXT: Record<Lang, Text> = {
     volume: "Volume",
     collapse: "Collapse to dock",
     expand: "Expand",
+    openApp: "Open in Media",
+    queue: "Queue",
+    queueEmpty: "Queue is empty",
+    queueUnavailable: "The player does not expose a queue",
     close: "Close",
     seek: "Seek",
     speed: "Speed",
@@ -229,6 +261,12 @@ const usableArtUrl = (value: string | undefined): string => {
   return /^(data:|https?:\/\/)/i.test(url) ? url : "";
 };
 
+const baseName = (value: string): string => {
+  const normalized = value.replace(/\\/g, "/").replace(/\/+$/, "");
+  const name = normalized.split("/").pop() ?? "";
+  return name === "" ? value : name;
+};
+
 export class MiniPlayer {
   private readonly options: MiniPlayerOptions;
   private readonly text: Text;
@@ -258,6 +296,15 @@ export class MiniPlayer {
   private tracksButton: HTMLButtonElement | null = null;
   private tracksPanel: HTMLElement | null = null;
   private tracksLoaded = false;
+  private queueButton: HTMLButtonElement | null = null;
+  private queuePanel: HTMLElement | null = null;
+  private queueListEl: HTMLElement | null = null;
+  private queueCountEl: HTMLElement | null = null;
+  private queueOpen = false;
+  private queueLoading = false;
+  private queueRequest = 0;
+  private queueData: MiniPlayerQueue = { items: [], index: -1 };
+  private lastQueueTitle = "";
   private rate = 1;
   private muteButton!: HTMLButtonElement;
   private volumeInput!: HTMLInputElement;
@@ -291,7 +338,20 @@ export class MiniPlayer {
     if (key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      this.requestClose();
+      if (this.queueOpen) this.closeQueue();
+      else this.requestClose();
+      return;
+    }
+    if (
+      !onField &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      (key === "q" || key === "Q")
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.toggleQueue();
       return;
     }
     if (!event.ctrlKey && !event.altKey && !event.metaKey && (key === "m" || key === "M")) {
@@ -435,6 +495,7 @@ export class MiniPlayer {
   }
 
   close(): void {
+    if (this.queueOpen) this.closeQueue();
     if (!this.opened) return;
     this.opened = false;
     this.volumeDragging = false;
@@ -460,6 +521,11 @@ export class MiniPlayer {
       if (this.volume > 0) this.lastVolume = this.volume;
     }
     this.render();
+    const title = (track.title ?? "").trim();
+    if (this.queueOpen && title !== this.lastQueueTitle) {
+      this.lastQueueTitle = title;
+      void this.loadQueue();
+    }
   }
 
   focus(): void {
@@ -475,6 +541,7 @@ export class MiniPlayer {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.queueRequest += 1;
     this.opened = false;
     this.volumeDragging = false;
     this.finishSeek(false);
@@ -532,6 +599,19 @@ export class MiniPlayer {
     });
     for (let index = 0; index < 5; index += 1) equalizer.append(h("i"));
 
+    const expandButton = this.options.actions.openPlayer === undefined
+      ? null
+      : h("button", {
+          class: "mini-player-tool",
+          attrs: {
+            type: "button",
+            title: this.text.openApp,
+            "aria-label": this.text.openApp,
+            "data-no-drag": "true",
+          },
+          on: { click: () => this.options.actions.openPlayer?.() },
+        }, icon("external", 15));
+
     this.collapseButton = h("button", {
       class: "mini-player-tool",
       attrs: {
@@ -562,7 +642,7 @@ export class MiniPlayer {
       this.artEl,
       meta,
       equalizer,
-      h("span", { class: "mini-player-tools" }, this.collapseButton, closeButton),
+      h("span", { class: "mini-player-tools" }, expandButton, this.collapseButton, closeButton),
     );
 
     this.seekEl = h("div", {
@@ -717,6 +797,57 @@ export class MiniPlayer {
       this.tracksPanel = tracksPanel;
     }
 
+    if (this.options.actions.queue !== undefined) {
+      this.queueButton = h("button", {
+        class: "mini-player-control mini-player-queue-btn",
+        attrs: {
+          type: "button",
+          title: this.text.queue,
+          "aria-label": this.text.queue,
+          "aria-expanded": "false",
+        },
+        on: { click: () => this.toggleQueue() },
+      }, icon("list", 16)) as HTMLButtonElement;
+      this.queueCountEl = h("span", { class: "mini-player-queue-count" });
+      this.queueListEl = h("div", {
+        class: "mini-player-queue-list",
+        attrs: { role: "list" },
+      });
+      const closeQueueButton = h("button", {
+        class: "mini-player-queue-close",
+        attrs: {
+          type: "button",
+          title: this.text.close,
+          "aria-label": this.text.close,
+        },
+        on: { click: () => this.closeQueue() },
+      }, icon("close", 14));
+      this.queuePanel = h(
+        "div",
+        {
+          class: "mini-player-queue",
+          attrs: {
+            hidden: "",
+            role: "dialog",
+            "aria-label": this.text.queue,
+          },
+        },
+        h(
+          "div",
+          { class: "mini-player-queue-head" },
+          h(
+            "div",
+            { class: "mini-player-queue-heading" },
+            icon("list", 15),
+            h("b", { text: this.text.queue }),
+            this.queueCountEl,
+          ),
+          closeQueueButton,
+        ),
+        this.queueListEl,
+      );
+    }
+
     const controls = h(
       "div",
       { class: "mini-player-controls" },
@@ -727,6 +858,7 @@ export class MiniPlayer {
       this.repeatButton,
       this.rateButton,
       this.tracksButton,
+      this.queueButton,
     );
 
     this.muteButton = h("button", {
@@ -785,6 +917,7 @@ export class MiniPlayer {
       },
       this.headerEl,
       body,
+      this.queuePanel,
     ) as HTMLElement;
   }
 
@@ -825,6 +958,7 @@ export class MiniPlayer {
 
   private setCollapsed(value: boolean): void {
     this.collapsed = value;
+    if (value) this.closeQueue();
     this.root.classList.toggle("is-collapsed", value);
     this.root.dataset.collapsed = value ? "true" : "false";
     this.collapseButton.replaceChildren(icon(value ? "chevronUp" : "chevronDown", 15));
@@ -832,6 +966,119 @@ export class MiniPlayer {
     setTitle(this.collapseButton, label);
     this.collapseButton.setAttribute("aria-label", label);
     if (value) this.finishSeek(false);
+  }
+
+  private toggleQueue(): void {
+    if (this.queueOpen) this.closeQueue();
+    else this.openQueue();
+  }
+
+  private openQueue(): void {
+    if (this.queuePanel === null || this.options.actions.queue === undefined) return;
+    this.queueOpen = true;
+    this.queuePanel.hidden = false;
+    this.queueButton?.setAttribute("aria-expanded", "true");
+    this.lastQueueTitle = this.track.title;
+    void this.loadQueue();
+  }
+
+  private closeQueue(): void {
+    if (this.queuePanel === null) return;
+    this.queueOpen = false;
+    this.queuePanel.hidden = true;
+    this.queueButton?.setAttribute("aria-expanded", "false");
+  }
+
+  private async loadQueue(): Promise<void> {
+    if (this.options.actions.queue === undefined) return;
+    const token = ++this.queueRequest;
+    this.queueLoading = true;
+    this.renderQueue();
+    let data: MiniPlayerQueue = { items: [], index: -1 };
+    try {
+      data = await this.options.actions.queue();
+    } catch {
+      // A player without an exposed queue is reported as an empty list, but
+      // the caller can distinguish it by throwing. Keep the UI quiet.
+    }
+    if (this.destroyed || token !== this.queueRequest) return;
+    this.queueLoading = false;
+    const items = Array.isArray(data.items) ? data.items.filter((item) => item !== null) : [];
+    const index = Number.isFinite(data.index) ? Math.trunc(data.index) : -1;
+    this.queueData = { items, index };
+    this.renderQueue(true);
+  }
+
+  private renderQueue(scrollToCurrent = false): void {
+    const list = this.queueListEl;
+    if (list === null) return;
+    if (this.queueCountEl !== null) {
+      this.queueCountEl.textContent = this.queueLoading
+        ? "…"
+        : String(this.queueData.items.length);
+    }
+    list.replaceChildren();
+    if (this.queueLoading && this.queueData.items.length === 0) {
+      list.append(h("div", { class: "mini-player-queue-empty", text: "…" }));
+      return;
+    }
+    if (this.queueData.items.length === 0) {
+      list.append(
+        h("div", {
+          class: "mini-player-queue-empty",
+          text: this.options.actions.queue === undefined
+            ? this.text.queueUnavailable
+            : this.text.queueEmpty,
+        }),
+      );
+      return;
+    }
+    this.queueData.items.forEach((item, index) => {
+      const title = (item.title ?? "").trim() || baseName(item.path ?? "");
+      const path = (item.path ?? "").trim();
+      const subtitle = (item.artist ?? "").trim() || (path !== "" && path !== title ? path : "");
+      const current = index === this.queueData.index;
+      const row = h(
+        "button",
+        {
+          class: "mini-player-queue-item",
+          attrs: {
+            type: "button",
+            role: "listitem",
+            title: title,
+            "aria-current": current ? "true" : "false",
+          },
+          dataset: { current: current ? "true" : "false" },
+          on: {
+            click: () => {
+              if (index === this.queueData.index) return;
+              this.options.actions.queueSelect?.(index);
+              this.queueData = { ...this.queueData, index };
+              this.renderQueue();
+            },
+          },
+        },
+        h("span", { class: "mini-player-queue-number", text: String(index + 1).padStart(2, "0") }),
+        h(
+          "span",
+          { class: "mini-player-queue-copy" },
+          h("b", { text: title }),
+          subtitle === "" ? null : h("span", { text: subtitle }),
+        ),
+        h(
+          "span",
+          { class: "mini-player-queue-state", attrs: { "aria-hidden": "true" } },
+          icon(current ? "volume" : "play", 13),
+        ),
+      );
+      list.append(row);
+      if (current && scrollToCurrent) {
+        // Wait for the dialog to become visible before measuring its rows.
+        window.requestAnimationFrame(() => {
+          row.scrollIntoView({ block: "nearest" });
+        });
+      }
+    });
   }
 
   private requestClose(): void {

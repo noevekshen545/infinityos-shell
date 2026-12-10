@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import { h, icon, replace } from "./dom";
+import { monitorPathsForUid, resolveMonitorUid } from "./monitor-paths";
 import "./tasks-app.css";
 
 type Lang = "ru" | "en";
@@ -137,7 +138,6 @@ type ChartCard = {
 
 const MAX_SAMPLES = 90;
 const SAMPLE_MS = 2000;
-const MONITOR_PATH = "/run/user/1000/infinity-monitor.json";
 const DAEMON_MAX_AGE_SECONDS = 5;
 
 const COLORS = {
@@ -821,6 +821,8 @@ export class TaskManagerApp {
   private timer: number | null = null;
   private ageTimer: number | null = null;
   private loading = false;
+  private monitorPaths: string[] | null = null;
+  private monitorPathsPromise: Promise<string[]> | null = null;
   private refreshing = false;
   private opened = false;
   private tab: "processes" | "performance" | "services" | "startup" = "processes";
@@ -1340,6 +1342,25 @@ export class TaskManagerApp {
     }
   }
 
+  private monitorPathList(): Promise<string[]> {
+    if (this.monitorPaths !== null) return Promise.resolve(this.monitorPaths);
+    this.monitorPathsPromise ??= resolveMonitorUid(this.options.run).then(
+      (uid) => monitorPathsForUid(uid).full,
+    );
+    return this.monitorPathsPromise.then((paths) => {
+      this.monitorPaths = paths;
+      return paths;
+    });
+  }
+
+  private async readDaemon(): Promise<string> {
+    for (const path of await this.monitorPathList()) {
+      const text = await this.options.read(path);
+      if (text.trim() !== "") return text;
+    }
+    return "";
+  }
+
   private async refresh(): Promise<void> {
     if (this.tab === "services") {
       if (Date.now() - this.servicesAt > 3000) await this.loadServices();
@@ -1354,7 +1375,7 @@ export class TaskManagerApp {
     if (this.loading) return;
     this.loading = true;
     try {
-      const daemonText = await this.options.read(MONITOR_PATH);
+      const daemonText = await this.readDaemon();
       const daemon = parseDaemon(daemonText);
       const daemonFresh = daemonAgeSeconds(daemon) !== null;
       this.sourceRust = daemonFresh;

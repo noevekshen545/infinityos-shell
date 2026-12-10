@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { companionEmbedUrl, parseCompanionPetState } from "../src/companion-protocol";
+import {
+  companionEmbedUrl,
+  companionFrameBox,
+  companionOrigin,
+  isAllowedCompanionOrigin,
+  parseCompanionPetState,
+} from "../src/companion-protocol";
 
 test("embed parameters survive in both the query and the hash", () => {
   const url = new URL(
@@ -38,6 +44,35 @@ test("remote pet state is capped and tolerates missing fields", () => {
   assert.equal(pets.length, 5);
   assert.equal(pets[0]?.name, "");
   assert.equal(pets[0]?.rCur, 30);
+});
+
+test("only the shell and the configured Companion API origin may command it", () => {
+  const shell = "domicile://shell";
+  const api = "http://127.0.0.1:8787";
+  assert.equal(isAllowedCompanionOrigin(shell, shell, api), true);
+  assert.equal(isAllowedCompanionOrigin(api, shell, api), true);
+  assert.equal(isAllowedCompanionOrigin("https://evil.example", shell, api), false);
+  assert.equal(isAllowedCompanionOrigin(api, shell, ""), false);
+  assert.equal(
+    companionOrigin("http://127.0.0.1:8787/companion/companions.html"),
+    api,
+  );
+  assert.equal(companionOrigin("http://[bad/"), "");
+});
+
+test("the companion frame is clamped to one display, not the virtual desktop", () => {
+  const primary = companionFrameBox(
+    { x: 1920, y: 0, width: 1920, height: 1080 },
+    { width: 3840, height: 1080 },
+  );
+  assert.deepEqual(primary, { left: 1920, top: 0, width: 1920, height: 1080 });
+  const fallback = companionFrameBox(undefined, { width: 2560, height: 1440 });
+  assert.deepEqual(fallback, { left: 0, top: 0, width: 2560, height: 1440 });
+  const invalid = companionFrameBox(
+    { x: 0, y: 0, width: 0, height: -1 },
+    { width: 1280, height: 720 },
+  );
+  assert.deepEqual(invalid, { left: 0, top: 0, width: 1280, height: 720 });
 });
 
 test("remote pet state drops malformed entries and fills defaults", () => {

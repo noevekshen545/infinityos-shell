@@ -597,6 +597,8 @@ export class AppCatalog {
   private dataDirs: string[] = [];
   private readonly domicile: DomicileLike;
   private readonly run: ((argv: string[]) => Promise<string>) | undefined;
+  private disposed = false;
+  private iconRetryTimer: number | null = null;
 
   constructor(domicile: DomicileLike, run?: (argv: string[]) => Promise<string>) {
     this.domicile = domicile;
@@ -606,6 +608,25 @@ export class AppCatalog {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Stop icon retry chains and forget listeners when the shell is destroyed. */
+  destroy(): void {
+    this.disposed = true;
+    if (this.iconRetryTimer !== null) {
+      window.clearTimeout(this.iconRetryTimer);
+      this.iconRetryTimer = null;
+    }
+    this.listeners.clear();
+    this.iconLookup = null;
+    this.loading = null;
+    // Drop the large catalog/icon arrays immediately even if an SDK icon
+    // lookup promise is still pending; the array itself may be captured by
+    // that promise but the data URLs do not have to stay reachable.
+    this.apps = [];
+    this.byKey.clear();
+    this.iconCache.clear();
+    this.dataDirs = [];
   }
 
   list(): readonly AppRecord[] {
@@ -644,6 +665,7 @@ export class AppCatalog {
   }
 
   async load(): Promise<void> {
+    if (this.disposed) return;
     if (this.loading !== null) return this.loading;
     // A rejected load must not poison this.loading for the rest of the
     // session; the next launcher open is allowed to retry.
@@ -665,6 +687,7 @@ export class AppCatalog {
     } catch (error) {
       console.warn("infinity-domicile: data dirs failed, using defaults", error);
     }
+    if (this.disposed) return;
     if (dirs.length === 0) {
       dirs = [".local/share", "/usr/local/share", "/usr/share"];
     }
@@ -694,6 +717,7 @@ export class AppCatalog {
       console.warn("infinity-domicile: icon lookup failed", error);
       this.iconLookup = null;
     }
+    if (this.disposed) return;
     for (const listener of this.listeners) {
       try {
         listener();
@@ -756,6 +780,7 @@ export class AppCatalog {
 
   /** Ask for icons again, for example when the launcher opens. */
   ensureIcons(): void {
+    if (this.disposed) return;
     if (this.apps.every((app) => app.icon === undefined || app.icon === "" || app.iconUrl)) {
       return;
     }
@@ -765,6 +790,7 @@ export class AppCatalog {
 
   /** Re-resolve icons after the system icon theme changes. */
   reloadIcons(): void {
+    if (this.disposed) return;
     this.iconCache.clear();
     for (const app of this.apps) app.iconUrl = undefined;
     for (const listener of this.listeners) listener();
@@ -773,6 +799,7 @@ export class AppCatalog {
 
   /** Resolve icons in parallel, informing the UI as each arrives. */
   private scheduleIconRetry(): void {
+    if (this.disposed || this.iconRetryTimer !== null) return;
     const pending = this.apps.some(
       (app) =>
         app.icon !== undefined && app.icon !== "" &&
@@ -781,15 +808,20 @@ export class AppCatalog {
     if (!pending || this.iconRetry >= 15) return;
     this.iconRetry += 1;
     const delay = Math.min(5000, 1000 + this.iconRetry * 400);
-    window.setTimeout(() => void this.resolveIcons(), delay);
+    this.iconRetryTimer = window.setTimeout(() => {
+      this.iconRetryTimer = null;
+      if (!this.disposed) void this.resolveIcons();
+    }, delay);
   }
 
   private async resolveIcons(): Promise<void> {
+    if (this.disposed) return;
     try {
       await this.resolveBackendIcons();
     } catch {
       // A backend miss must not stop the SDK lookup or the retry timer.
     }
+    if (this.disposed) return;
     if (this.iconLookup === null) {
       this.scheduleIconRetry();
       return;
@@ -821,7 +853,7 @@ export class AppCatalog {
         }
       }),
     );
-    this.scheduleIconRetry();
+    if (!this.disposed) this.scheduleIconRetry();
   }
 
   /** Trigger a resolve for an app that was not in the initial list. */

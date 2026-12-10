@@ -2937,6 +2937,27 @@ textarea:focus-visible {
   pointer-events: auto;
 }
 
+/* The dock scrolls horizontally and clips overflow; the equalizer therefore
+   lives in the dock layer as a zero-sized anchor outside that clip box. */
+.dock-eq-float {
+  position: absolute;
+  z-index: 6;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease, ease), visibility 160ms var(--ease, ease);
+}
+
+.dock-eq-float .dock-eq-slot {
+  pointer-events: none;
+}
+
+.dock-eq-float[data-hidden="true"] {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .dock-left .dock-eq-slot {
   left: 0;
   right: 0;
@@ -12258,12 +12279,13 @@ body.inspector-active .modal-backdrop * {
   color: var(--text-faint);
 }
 
-/* LUMEN pets live behind windows, above the wallpaper. The frame is only a
-   transparent canvas transport: no border, no backdrop, no scrollbars. */
+/* LUMEN pets are visible over normal windows by default, but stay below the
+   panel, dock, popovers and dialogs. The frame is only a transparent canvas
+   transport: no border, no backdrop, no scrollbars. */
 .companion-desktop-frame {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: 2;
   display: block;
   width: 100%;
   height: 100%;
@@ -12294,7 +12316,7 @@ body.inspector-active .modal-backdrop * {
 .companion-hits {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: 2;
   pointer-events: none;
   overflow: hidden;
 }
@@ -13492,7 +13514,7 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
 .companion-fallback {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: 2;
   overflow: hidden;
   pointer-events: none;
 }

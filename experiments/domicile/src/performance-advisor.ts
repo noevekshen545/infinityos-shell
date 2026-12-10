@@ -439,6 +439,8 @@ export class PerformanceAdvisor {
   private readonly options: AdvisorOptions;
   private busy = false;
   private detectionRetries = 0;
+  private disposed = false;
+  private readonly timers = new Set<number>();
 
   constructor(options: AdvisorOptions) {
     this.options = options;
@@ -446,8 +448,26 @@ export class PerformanceAdvisor {
 
   /** Call once after the desktop is up. */
   scheduleFirstRun(delayMs = 3500): void {
-    if (readPerformanceCheck() !== null || isLiteMode()) return;
-    window.setTimeout(() => void this.checkOnce(), Math.max(0, delayMs));
+    if (this.disposed || readPerformanceCheck() !== null || isLiteMode()) return;
+    this.schedule(() => void this.checkOnce(), Math.max(0, delayMs));
+  }
+
+  /** Cancel the first-run timer and every retry chain. */
+  destroy(): void {
+    this.disposed = true;
+    for (const timer of this.timers) window.clearTimeout(timer);
+    this.timers.clear();
+    this.busy = false;
+  }
+
+  private schedule(callback: () => void, delayMs: number): void {
+    if (this.disposed) return;
+    const timer = window.setTimeout(() => {
+      this.timers.delete(timer);
+      if (this.disposed) return;
+      callback();
+    }, Math.max(0, delayMs));
+    this.timers.add(timer);
   }
 
   mode(): "lite" | "full" {
@@ -537,12 +557,13 @@ export class PerformanceAdvisor {
 
   /** Automatic path: never repeats and never asks a strong machine. */
   async checkOnce(): Promise<void> {
-    if (readPerformanceCheck() !== null || isLiteMode()) return;
+    if (this.disposed || readPerformanceCheck() !== null || isLiteMode()) return;
     await this.run(false);
   }
 
   /** Settings button: always probes again and reports the result. */
   async checkNow(): Promise<void> {
+    if (this.disposed) return;
     await this.run(true);
   }
 
@@ -594,15 +615,16 @@ export class PerformanceAdvisor {
   }
 
   private async run(force: boolean): Promise<void> {
-    if (this.busy) return;
+    if (this.disposed || this.busy) return;
     if (this.options.isLocked?.() === true) return;
     this.busy = true;
     try {
       const profile = await detectHardware(this.options.api);
+      if (this.disposed) return;
       if (profile === null) {
         if (!force && this.detectionRetries < 3) {
           this.detectionRetries += 1;
-          window.setTimeout(() => void this.checkOnce(), 8000);
+          this.schedule(() => void this.checkOnce(), 8000);
         }
         if (force) {
           this.options.notify?.(this.t(
@@ -659,6 +681,7 @@ export class PerformanceAdvisor {
         cancelText: this.t("Оставить полный", "Keep full mode"),
         danger: false,
       });
+      if (this.disposed) return;
       check.decision = yes ? "lite" : "full";
       writePerformanceCheck(check);
       if (yes) {

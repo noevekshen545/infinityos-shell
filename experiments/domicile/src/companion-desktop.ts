@@ -1,5 +1,10 @@
-import type { Settings } from "./core";
-import { companionEmbedUrl, parseCompanionPetState } from "./companion-protocol";
+import type { DisplayLike, Settings } from "./core";
+import {
+  companionEmbedUrl,
+  companionFrameBox,
+  companionOrigin,
+  parseCompanionPetState,
+} from "./companion-protocol";
 import { h } from "./dom";
 
 /**
@@ -99,9 +104,16 @@ type FrameBox = {
   height: number;
 };
 
-const COMPANION_URL =
+export const COMPANION_URL =
   (globalThis as { __INFINITY_COMPANION_URL__?: string }).__INFINITY_COMPANION_URL__ ??
   "http://127.0.0.1:8787/companion/companions.html";
+
+/** Origin allowed to send Companion commands to the shell. */
+export const companionApiOrigin = (): string =>
+  companionOrigin(
+    COMPANION_URL,
+    typeof location === "undefined" ? "http://127.0.0.1:8787/" : location.href,
+  );
 
 const CHAT_WIDTH = 354;
 const CHAT_HEIGHT = 500;
@@ -146,6 +158,7 @@ export class CompanionDesktopLayer {
   private enabled = false;
   private fallback: HTMLElement | null = null;
   private fallbackTimer: number | null = null;
+  private display: DisplayLike | undefined;
 
   private readonly outside = (event: PointerEvent): void => {
     if (this.chatPetId === 0) return;
@@ -163,9 +176,14 @@ export class CompanionDesktopLayer {
   };
 
   private readonly onResize = (): void => {
-    // The frame is fixed to the viewport; only re-measure after the viewport
-    // actually changes instead of forcing layout on every hit-test tick.
+    // The frame is fixed to the selected display; only re-measure after the
+    // viewport actually changes instead of forcing layout on every tick.
     this.frameBox = null;
+    // The old remote size belongs to the previous viewport. Until the scene
+    // reports the new one, measure the real iframe instead of stretching hits.
+    this.remoteWidth = 0;
+    this.remoteHeight = 0;
+    this.applyFrameBounds();
     const pet = this.findPet(this.chatPetId);
     if (pet !== null) this.positionChatFor(pet);
   };
@@ -214,9 +232,14 @@ export class CompanionDesktopLayer {
     window.addEventListener("message", this.onMessage);
   }
 
-  /** Show, update or remove the desktop companion for the current settings. */
-  sync(settings: Settings): void {
+  /**
+   * Show, update or remove the desktop companion for the current settings.
+   * `display` is the compositor monitor the scene belongs to; without it the
+   * frame keeps the full viewport (previews and older hosts).
+   */
+  sync(settings: Settings, display?: DisplayLike): void {
     if (this.destroyed) return;
+    this.display = display;
     this.popups = settings.companionPopups;
     this.ai = settings.companionAi;
     this.agent = settings.companionAgent;
@@ -226,6 +249,7 @@ export class CompanionDesktopLayer {
       return;
     }
     this.enabled = true;
+    this.applyFrameBounds();
     // Start the backend now; the iframe retries with backoff if the first
     // Python import is slower than the shell's first paint.
     this.startBackendWarm();
@@ -277,6 +301,7 @@ export class CompanionDesktopLayer {
       }
       this.fallback = layer;
       this.options.desktop.insertBefore(layer, this.options.hitBefore);
+      this.applyFrameBounds();
     }, 5000);
   }
 
@@ -287,6 +312,63 @@ export class CompanionDesktopLayer {
     }
     this.fallback?.remove();
     this.fallback = null;
+  }
+
+  /** Rectangle of the selected monitor in shell CSS pixels. */
+  private displayBox(): { left: number; top: number; width: number; height: number } {
+    return companionFrameBox(this.display, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+  }
+
+  /**
+   * Constrain the scene iframe to one physical monitor. The frame is the
+   * scene's viewport, so this also fixes multi-monitor placement and gives the
+   * page's own resize handler a chance to clamp saved off-screen positions.
+   */
+  private applyFrameBounds(): void {
+    const box = this.displayBox();
+    this.frameBox = null;
+    if (this.frame !== null) {
+      this.frame.style.left = `${box.left}px`;
+      this.frame.style.top = `${box.top}px`;
+      this.frame.style.width = `${box.width}px`;
+      this.frame.style.height = `${box.height}px`;
+      this.frame.style.right = "auto";
+      this.frame.style.bottom = "auto";
+    }
+    if (this.fallback !== null) {
+      this.fallback.style.left = `${box.left}px`;
+      this.fallback.style.top = `${box.top}px`;
+      this.fallback.style.width = `${box.width}px`;
+      this.fallback.style.height = `${box.height}px`;
+      this.fallback.style.right = "auto";
+      this.fallback.style.bottom = "auto";
+    }
+  }
+
+  /**
+   * Reset the scene. A fresh load puts every creature back inside the current
+   * monitor instead of keeping an off-screen position from a previous layout.
+   */
+  recenter(): void {
+    const frame = this.frame;
+    if (frame === null || this.signature === "") return;
+    this.ready = false;
+    this.readyRepairs = 0;
+    this.remotePets = [];
+    this.remoteWidth = 0;
+    this.remoteHeight = 0;
+    this.speciesNames.clear();
+    frame.classList.remove("ready");
+    const params = new URLSearchParams(this.signature);
+    params.set("_", String(Date.now()));
+    frame.src = this.companionUrl(params);
+    this.frameBox = null;
+    this.applyFrameBounds();
+    this.resetHits();
+    this.scheduleHide();
   }
 
   /** Pet a creature by id; used by the context menu. */
@@ -430,6 +512,7 @@ export class CompanionDesktopLayer {
       });
       this.frame = frame;
       this.options.desktop.insertBefore(frame, this.options.hitBefore);
+      this.applyFrameBounds();
     }
 
     if (signature !== this.signature) {
@@ -1012,8 +1095,9 @@ export class CompanionDesktopLayer {
       hue: String(pet.hue),
     });
     frame.src = this.companionUrl(params);
-    frame.style.width = `${CHAT_WIDTH}px`;
-    frame.style.height = `${Math.min(CHAT_HEIGHT, window.innerHeight - 24)}px`;
+    const display = this.displayBox();
+    frame.style.width = `${Math.min(CHAT_WIDTH, display.width - 24)}px`;
+    frame.style.height = `${Math.min(CHAT_HEIGHT, display.height - 24, window.innerHeight - 24)}px`;
     this.positionChatFor(pet);
   }
 
@@ -1062,7 +1146,8 @@ export class CompanionDesktopLayer {
       if (chat === null || chat === undefined) return;
       const height = Math.ceil(chat.getBoundingClientRect().height) + 24;
       if (height > 160) {
-        const next = Math.min(window.innerHeight - 24, height);
+        const display = this.displayBox();
+        const next = Math.min(display.height - 24, window.innerHeight - 24, height);
         if (Math.abs(frame.offsetHeight - next) > 1) {
           frame.style.height = `${next}px`;
           const pet = this.findPet(this.chatPetId);
@@ -1094,13 +1179,20 @@ export class CompanionDesktopLayer {
     const x = rect.left + pet.drawX * (rect.width / Math.max(1, innerWidth));
     const y = rect.top + pet.drawY * (rect.height / Math.max(1, innerHeight));
     const width = frame.offsetWidth || CHAT_WIDTH;
-    const height = frame.offsetHeight || Math.min(CHAT_HEIGHT, window.innerHeight - 24);
+    const display = this.displayBox();
+    const height = frame.offsetHeight || Math.min(
+      CHAT_HEIGHT,
+      display.height - 24,
+      window.innerHeight - 24,
+    );
     let left = x + Math.max(28, pet.rCur) + 16;
-    if (left + width > window.innerWidth - 12) left = x - width - 16;
-    left = Math.max(12, Math.min(window.innerWidth - width - 12, left));
+    if (left + width > display.left + display.width - 12) left = x - width - 16;
+    const minLeft = display.left + 12;
+    const maxLeft = display.left + display.width - width - 12;
+    left = Math.max(minLeft, Math.min(maxLeft, left));
     const top = Math.max(
-      12,
-      Math.min(window.innerHeight - height - 12, y - height * 0.38),
+      display.top + 12,
+      Math.min(display.top + display.height - height - 12, y - height * 0.38),
     );
     frame.style.left = `${left}px`;
     frame.style.top = `${top}px`;

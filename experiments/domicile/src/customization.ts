@@ -1240,6 +1240,12 @@ const DEFINITIONS: readonly Definition[] = [
     kind: "toggle",
   },
   {
+    key: "launcherShowRecent",
+    section: "launcher",
+    labelKey: "custom.launcherShowRecent",
+    kind: "toggle",
+  },
+  {
     key: "launcherShowSystemApps",
     section: "launcher",
     labelKey: "custom.launcherShowSystemApps",
@@ -1457,6 +1463,7 @@ export class CustomizationCenter {
   private readonly onOpenConstructor: (() => void) | undefined;
   private readonly onOpenWallpaperPicker: (() => void) | undefined;
   private readonly onOpenFractalis: (() => void) | undefined;
+  private soundTester: ShellSounds | null = null;
   private appearanceApi: ShellApi | null = null;
   private appearanceThemesPromise: Promise<{ icons: AppearanceTheme[]; cursors: AppearanceTheme[] }> | null = null;
   private appearanceFonts: string[] | null = null;
@@ -1513,6 +1520,8 @@ export class CustomizationCenter {
     this.modal.close();
     this.wallpaperPicker?.close();
     this.wallpaperPicker = null;
+    this.soundTester?.destroy();
+    this.soundTester = null;
     this.element?.remove();
     this.element = null;
     this.body = null;
@@ -3574,7 +3583,12 @@ export class CustomizationCenter {
   private soundsSection(): HTMLElement {
     const settings = this.settings.get();
     const card = h("section", { class: "custom-card sound-card" });
+    this.soundTester?.destroy();
     const tester = new ShellSounds();
+    this.soundTester = tester;
+    tester.setErrorReporter((message) => {
+      this.onNotify?.(`${this.t("custom.soundsPlaybackFailed")}: ${message}`);
+    });
     tester.applySettings(settings);
     const refreshTester = (): void => tester.applySettings(this.settings.get());
 
@@ -3676,7 +3690,7 @@ export class CustomizationCenter {
         on: {
           click: () => {
             refreshTester();
-            tester.preview(event as SoundEvent);
+            void tester.preview(event as SoundEvent);
           },
         },
       });

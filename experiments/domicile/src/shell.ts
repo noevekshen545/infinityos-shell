@@ -36,7 +36,9 @@ import { h, icon, replace } from "./dom";
 import { CustomizationCenter } from "./customization";
 import { applyInspectorStyles, setInspectorScope } from "./inspector";
 import { applyShellDesign, designThemeMode, MANUAL_SHELL_DESIGNS, SHELL_DESIGNS_META } from "./design-packs";
-import { CompanionDesktopLayer, type CompanionPet } from "./companion-desktop";
+import { CompanionDesktopLayer, companionApiOrigin, type CompanionPet } from "./companion-desktop";
+import { isAllowedCompanionOrigin } from "./companion-protocol";
+import { monitorPathsForUid, resolveMonitorUid, type MonitorPaths } from "./monitor-paths";
 import { DesktopIcons, type DesktopMenuItem } from "./desktop-icons";
 import { DictationOverlay, SpeechController } from "./dictation";
 import { LockScreen, type LockScreenConfig, type LockSnapshot, type LockWidgetId } from "./lock-screen";
@@ -306,11 +308,9 @@ type MonitorPanel = {
   bluetooth?: { powered?: boolean };
 };
 
-const MONITOR_PATHS = [
-  "/run/user/1000/infinity-panel.json",
-  "/run/user/1000/infinity-monitor.json",
-  "/run/infinity-monitor.json",
-];
+const RECENT_APPS_KEY = "infinityos.launcher.recent.v1";
+const MAX_RECENT_APPS = 8;
+const MAX_PENDING_NOTIFICATIONS = 128;
 
 const PORTAL = {
   Access: 0,
@@ -509,6 +509,11 @@ export class InfinityShell {
   private readonly notificationsRecent = new Map<string, number>();
   /** Events received while the desk is hidden, locked or idle are shown on return. */
   private readonly pendingNotifications = new Map<number, NotificationLike>();
+  /** Timeout ids per live toast, so cap/click removal cancels them too. */
+  private readonly toastTimers = new Map<HTMLElement, number[]>();
+  /** Per-user monitor paths; resolved once from `id -u`. */
+  private monitorPaths: MonitorPaths | null = null;
+  private monitorPathsPromise: Promise<MonitorPaths> | null = null;
   /** Notifications newer than this arrived while the shell was still starting. */
   private readonly shellStartedAt = Date.now();
   private notificationsPrimed = false;
@@ -638,6 +643,9 @@ export class InfinityShell {
     this.performanceMode = detectLowPowerShell();
     this.desktop = h("div", { class: "desktop" });
     this.sounds = new ShellSounds(this.settings.get());
+    this.sounds.setErrorReporter((message) => {
+      console.warn("infinity-domicile: sound", message);
+    });
     this.wallpaperEl = h("div", { class: "wallpaper", attrs: { "aria-hidden": "true" } });
     this.wallpaperEl.innerHTML =
       '<div class="wallpaper-orb orb-a"></div><div class="wallpaper-orb orb-b"></div><div class="wallpaper-orb orb-c"></div><div class="wallpaper-grid"></div><div class="wallpaper-vignette"></div>';
@@ -1048,6 +1056,9 @@ export class InfinityShell {
         // re-fits maximized windows.
         this.renderPanels();
         this.renderDock();
+        // Re-anchor and re-clamp companions to the primary display; the scene
+        // page re-clamps every saved pet position on its own resize event.
+        this.syncCompanionWindow(this.settings.get());
       }),
     );
 
@@ -1541,7 +1552,18 @@ export class InfinityShell {
     };
     document.addEventListener("click", extensionClick);
     const companionMessage = (event: MessageEvent): void => {
-      if (event.origin !== location.origin) return;
+      // The scene is served by the local API on 127.0.0.1:8787 while the shell
+      // may run on domicile://. Allow exactly those two origins, then require
+      // the message to come from the companion frame itself.
+      if (
+        !isAllowedCompanionOrigin(
+          event.origin,
+          location.origin,
+          companionApiOrigin(),
+        )
+      ) {
+        return;
+      }
       if (!this.companionDesktop.ownsSource(event.source)) return;
       const data = event.data as {
         type?: string;
@@ -1736,6 +1758,10 @@ export class InfinityShell {
 
   destroy(): void {
     this.destroyed = true;
+    this.performance.destroy();
+    this.catalog.destroy();
+    this.clearToastTimers();
+    this.pendingNotifications.clear();
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups = [];
     this.unbindKeys();
@@ -1769,6 +1795,7 @@ export class InfinityShell {
     this.backups.stop();
     this.animations.destroy();
     this.companionDesktop.destroy();
+    this.sounds.destroy();
     this.constructorLayout?.unmount();
     this.constructorLayout = null;
     this.desktop.remove();
@@ -2925,6 +2952,14 @@ html.theme-wipe-running::view-transition-new(root) {
       height: settings.dockEqualizerHeight,
       opacity: settings.dockEqualizerOpacity,
     });
+    if (this.mediaTrack !== undefined) {
+      // Toggling the setting must take effect now, not after the next media
+      // poll (which can be several seconds away while paused).
+      this.dockEqualizer.update(
+        this.mediaTrack,
+        settings.dockEqualizer && settings.dock !== "off",
+      );
+    }
     root.style.setProperty("--dock-radius", `${settings.dockRadius}px`);
     root.style.setProperty("--gaps", `${settings.gaps}px`);
     root.style.setProperty("--window-radius", `${settings.windowRadius}px`);
@@ -3316,6 +3351,7 @@ html.theme-wipe-running::view-transition-new(root) {
   }
 
   private async pushAppearance(): Promise<void> {
+    if (this.destroyed) return;
     const settings = this.settings.get();
     const next = {
       cursorTheme: settings.cursorTheme,
@@ -3382,6 +3418,7 @@ html.theme-wipe-running::view-transition-new(root) {
       );
     }
     const results = await Promise.allSettled(calls);
+    if (this.destroyed) return;
     const failed = results.some((result) => {
       if (result.status === "rejected") return true;
       const value = result.value as { ok?: boolean } | undefined;
@@ -3405,6 +3442,7 @@ html.theme-wipe-running::view-transition-new(root) {
     // Run after the config/accent writes above; theme-sync reads the saved
     // config and publishes it to Domicile's portal.
     await api.post("/api/system/theme-sync", {});
+    if (this.destroyed) return;
     if (reloadIconsAfter) this.catalog.reloadIcons();
   }
 
@@ -4119,6 +4157,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private resumePolling(): void {
+    if (this.destroyed) return;
     for (const resume of this.pollingResumers) resume();
     this.flushPendingNotifications();
   }
@@ -4138,17 +4177,20 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       }
     };
     const schedule = (): void => {
+      if (this.destroyed) return;
       if (this.clockTimer !== undefined) window.clearTimeout(this.clockTimer);
       this.clockTimer = undefined;
       if (document.hidden) return;
       const delay = this.settings.get().clockSeconds ? 1000 : 30000;
       this.clockTimer = window.setTimeout(() => {
         this.clockTimer = undefined;
+        if (this.destroyed) return;
         tick();
         schedule();
       }, delay);
     };
     const resume = (): void => {
+      if (this.destroyed) return;
       if (document.hidden) {
         if (this.clockTimer !== undefined) window.clearTimeout(this.clockTimer);
         this.clockTimer = undefined;
@@ -4367,6 +4409,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   private startMediaPolling(): void {
     let inFlight = false;
     const schedule = (): void => {
+      if (this.destroyed) return;
       if (this.mediaTimer !== undefined) window.clearTimeout(this.mediaTimer);
       this.mediaTimer = undefined;
       if (this.shellInactive()) return;
@@ -4378,7 +4421,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     };
     const tick = async (): Promise<void> => {
       // A slow monitor read must not stack behind the next timer tick.
-      if (this.shellInactive() || inFlight) return;
+      if (this.destroyed || this.shellInactive() || inFlight) return;
       inFlight = true;
       try {
         await this.refreshMedia();
@@ -4388,6 +4431,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       schedule();
     };
     const resume = (): void => {
+      if (this.destroyed) return;
       if (this.shellInactive()) {
         if (this.mediaTimer !== undefined) window.clearTimeout(this.mediaTimer);
         this.mediaTimer = undefined;
@@ -4613,6 +4657,40 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
               .post("/api/media/player-command", { action: "subtitle-track", value: id })
               .then(() => this.refreshMedia());
           },
+          queue: async () => {
+            const empty = { items: [], index: -1 };
+            const result = await this.legacyClient().get<Record<string, unknown>>("/api/media/status");
+            if (!result.ok || result.value === null || typeof result.value !== "object") {
+              return empty;
+            }
+            const payload = result.value as Record<string, unknown>;
+            const rows = Array.isArray(payload.playlist) ? payload.playlist : [];
+            const items = rows.flatMap((entry) => {
+              if (entry === null || typeof entry !== "object") return [];
+              const row = entry as Record<string, unknown>;
+              const path = typeof row.path === "string" ? row.path : "";
+              const title = typeof row.title === "string" ? row.title : "";
+              return path === "" && title === "" ? [] : [{ title, path }];
+            });
+            const rawIndex = Number(payload.playlist_index);
+            return {
+              items,
+              index: Number.isFinite(rawIndex) ? Math.trunc(rawIndex) : -1,
+            };
+          },
+          queueSelect: (index) => {
+            void this.legacyClient()
+              .post("/api/media/player-command", { action: "playlist-index", value: index })
+              .then(() => {
+                // /api/media/status caches for 0.7 s; refresh after it expires
+                // so the new playlist position is visible immediately.
+                window.setTimeout(() => void this.refreshMedia(), 800);
+              });
+          },
+          openPlayer: () => {
+            this.openMediaApp();
+            this.miniPlayer?.close();
+          },
           collapse: () => this.miniPlayer?.close(),
           close: () => {
             this.miniPlayer?.destroy();
@@ -4632,6 +4710,72 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         duration: 0,
       },
     );
+  }
+
+  /**
+   * Hand the current mpv track to the full Media application. The page accepts
+   * `?play=<path>&t=<seconds>` and stops backend mpv before starting its own
+   * <audio>, so there is one audible stream during the hand-off.
+   */
+  private openMediaApp(): void {
+    const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "media");
+    if (page === undefined) return;
+    const open = (params = ""): void => this.openLegacyPage(page, params);
+    if (this.mediaTrack === undefined || !this.mediaTrack.active) {
+      open();
+      return;
+    }
+    void this.legacyClient()
+      .get<Record<string, unknown>>("/api/media/status")
+      .then((result) => {
+        const payload =
+          result.ok && result.value !== null && typeof result.value === "object"
+            ? (result.value as Record<string, unknown>)
+            : undefined;
+        const path = typeof payload?.path === "string" ? payload.path : "";
+        if (path === "") {
+          open();
+          return;
+        }
+        const rawPosition = Number(payload?.position ?? 0);
+        const position = Number.isFinite(rawPosition) && rawPosition > 0
+          ? Math.max(0, Math.round(rawPosition))
+          : 0;
+        open(`?play=${encodeURIComponent(path)}${position > 0 ? `&t=${position}` : ""}`);
+      })
+      .catch(() => open());
+  }
+
+  /**
+   * Open several audio files as one mpv queue. The mini player and Media page
+   * then share the same playlist, so Next/Previous walk the selection instead
+   * of stopping after the first file.
+   */
+  private openAudioSelection(paths: readonly string[]): boolean {
+    const audio = paths.filter((path) => {
+      const base = path.split(/[\\/]/).pop() ?? path;
+      const ext = base.includes(".") ? `.${base.split(".").pop()?.toLowerCase() ?? ""}` : "";
+      return AUDIO_EXTENSIONS.has(ext);
+    });
+    if (audio.length === 0) return false;
+    if (audio.length === 1) {
+      this.openLegacyFile(audio[0] ?? "");
+      return true;
+    }
+    const api = this.legacyClient();
+    this.openMiniPlayer();
+    void api.post("/api/media/play", { path: audio[0], playlist: audio }).then((result) => {
+      if (!result.ok) {
+        this.showNotice(
+          this.settings.get().language === "ru"
+            ? "Не удалось запустить выбранные треки"
+            : "Could not start the selected tracks",
+        );
+        return;
+      }
+      window.setTimeout(() => void this.refreshMedia(), 250);
+    });
+    return true;
   }
 
   private insertDictatedText(text: string): void {
@@ -4672,6 +4816,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   private startStatusPolling(): void {
     let inFlight = false;
     const schedule = (): void => {
+      if (this.destroyed) return;
       if (this.refreshTimer !== undefined) window.clearTimeout(this.refreshTimer);
       this.refreshTimer = undefined;
       if (this.shellInactive()) return;
@@ -4682,7 +4827,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       }, delay);
     };
     const tick = async (): Promise<void> => {
-      if (this.shellInactive() || inFlight) return;
+      if (this.destroyed || this.shellInactive() || inFlight) return;
       inFlight = true;
       try {
         await this.refreshStatus();
@@ -4692,6 +4837,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       }
     };
     const resume = (): void => {
+      if (this.destroyed) return;
       if (this.shellInactive()) {
         if (this.refreshTimer !== undefined) window.clearTimeout(this.refreshTimer);
         this.refreshTimer = undefined;
@@ -4863,8 +5009,19 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
    * associated IPC/threads) for every run, which added up badly during idle
    * polling. The daemon already samples these values once a second.
    */
+  private monitorPathList(kind: "panel" | "full"): Promise<readonly string[]> {
+    if (this.monitorPaths !== null) return Promise.resolve(this.monitorPaths[kind]);
+    this.monitorPathsPromise ??= resolveMonitorUid((argv) => this.runText(argv)).then(
+      (uid) => monitorPathsForUid(uid),
+    );
+    return this.monitorPathsPromise.then((paths) => {
+      this.monitorPaths = paths;
+      return paths[kind];
+    });
+  }
+
   private async readMonitorPanel(): Promise<MonitorPanel | undefined> {
-    for (const path of MONITOR_PATHS) {
+    for (const path of await this.monitorPathList("panel")) {
       const raw = await this.readText(path);
       if (raw.trim() === "") continue;
       try {
@@ -6483,16 +6640,27 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.dockSignature = signature;
     replace(this.dockLayer);
     const pinnedKeys = new Set(pinned.map((app) => app.key.toLowerCase()));
-    for (const display of targets) {
+    let eqIndex = targets.findIndex(
+      (display) => display === equalizerDisplay || display?.name === equalizerDisplay?.name,
+    );
+    if (eqIndex < 0) eqIndex = 0;
+    targets.forEach((display, index) => {
+      const withEqualizer = index === eqIndex;
       const dock = this.dockElement(
         display,
         settings,
         all,
         pinned,
         pinnedKeys,
-        (display?.name ?? "") === (equalizerDisplay?.name ?? ""),
       );
-      if (settings.dockAutoHide || smartHidden) {
+      this.dockLayer.append(dock);
+      const autoHidden = settings.dockAutoHide || smartHidden;
+      // Measure the dock while it is at its shown position: auto-hide only
+      // translates it later, so the equalizer keeps the same anchor.
+      const eqWrapper = withEqualizer
+        ? this.mountDockEqualizer(dock, settings, autoHidden)
+        : null;
+      if (autoHidden) {
         dock.classList.add("dock-auto-hide");
         if (smartHidden) dock.classList.add("dock-smart-hide");
         const hidden =
@@ -6501,21 +6669,26 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         const show = (): void => {
           dock.style.transform = shown;
           dock.classList.add("dock-visible");
+          eqWrapper?.setAttribute("data-hidden", "false");
         };
         const hide = (): void => {
           dock.style.transform = hidden;
           dock.classList.remove("dock-visible");
+          eqWrapper?.setAttribute("data-hidden", "true");
         };
         dock.style.transform = hidden;
         dock.addEventListener("pointerenter", show);
         dock.addEventListener("pointerleave", hide);
+        // Moving from the dock up to the equalizer crosses a gap; keep the
+        // dock revealed while the pointer is over the meter itself.
+        eqWrapper?.addEventListener("pointerenter", show);
+        eqWrapper?.addEventListener("pointerleave", hide);
         const reveal = this.dockHotzone(display, settings);
         reveal.addEventListener("pointerenter", show);
         reveal.addEventListener("pointerleave", hide);
         this.dockLayer.append(reveal);
       }
-      this.dockLayer.append(dock);
-    }
+    });
     this.renderExtraDocks(settings, all, pinned, pinnedKeys);
     this.applyShaderSurfaces();
     this.updateDockUi();
@@ -6551,7 +6724,6 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           all,
           pinned,
           pinnedKeys,
-          false,
           extra.position,
           true,
         ),
@@ -6566,7 +6738,6 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     all: readonly ManagedWindow[],
     pinned: readonly AppRecord[],
     pinnedKeys: ReadonlySet<string>,
-    withEqualizer: boolean,
     position: "bottom" | "left" | "top" | "right" = settings.dock === "left" ? "left" : "bottom",
     force = false,
   ): HTMLElement {
@@ -6657,10 +6828,52 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         ),
       );
     }
-    const eqSlot = h("div", { class: "dock-eq-slot" });
-    if (withEqualizer) eqSlot.append(this.dockEqualizer.element());
-    dock.append(eqSlot);
     return dock;
+  }
+
+  /**
+   * The dock clips its own content horizontally, so the equalizer cannot live
+   * inside it (a `bottom: 100%` child was cut off and never appeared). Mount it
+   * in the dock layer on an anchor measured against the dock box. The wrapper
+   * keeps design-specific `.dock-eq-slot` styling intact while the anchor
+   * follows the dock's real position on every display.
+   */
+  private mountDockEqualizer(dock: HTMLElement, settings: Settings, hidden: boolean): HTMLElement {
+    // The main dock only supports bottom and left; top/right exist for extra
+    // docks, which never host the single live equalizer element.
+    const side = settings.dock === "left" ? "left" : "bottom";
+    const wrapper = h("div", {
+      class: "dock-eq-float",
+      dataset: { side, hidden: hidden ? "true" : "false" },
+    });
+    const slot = h("div", { class: "dock-eq-slot" });
+    slot.append(this.dockEqualizer.element());
+    wrapper.append(slot);
+    this.dockLayer.append(wrapper);
+    const place = (): void => {
+      const rect = dock.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      if (side === "bottom") {
+        // Keep the wrapper as wide as the dock so designs that draw a
+        // full-width strip still do; capsule designs centre their own pill.
+        wrapper.style.left = `${rect.left}px`;
+        wrapper.style.width = `${rect.width}px`;
+        wrapper.style.top = `${rect.top}px`;
+      } else {
+        wrapper.style.left = `${rect.right}px`;
+        wrapper.style.width = "0px";
+        wrapper.style.top = `${rect.top + rect.height / 2}px`;
+        slot.style.setProperty("left", "0");
+        slot.style.setProperty("top", "0");
+        slot.style.setProperty("right", "auto");
+        slot.style.setProperty("bottom", "auto");
+        slot.style.setProperty("width", "min(220px, 52vw)");
+        slot.style.setProperty("transform", "translateY(-50%)");
+      }
+    };
+    place();
+    window.requestAnimationFrame(place);
+    return wrapper;
   }
 
   /** The strip that reveals an auto-hidden dock at this display's edge. */
@@ -7316,7 +7529,46 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
   }
 
+  private readRecentApps(): string[] {
+    try {
+      const raw = localStorage.getItem(RECENT_APPS_KEY);
+      if (raw === null) return [];
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((item): item is string => typeof item === "string" && item !== "")
+        .slice(0, MAX_RECENT_APPS);
+    } catch {
+      return [];
+    }
+  }
+
+  private recordRecentApp(app: AppRecord): void {
+    try {
+      const key = app.key;
+      if (key === "") return;
+      const next = [key, ...this.readRecentApps().filter((item) => item !== key)]
+        .slice(0, MAX_RECENT_APPS);
+      localStorage.setItem(RECENT_APPS_KEY, JSON.stringify(next));
+    } catch {
+      // A read-only profile simply has no recent section.
+    }
+  }
+
+  private recentApps(all: readonly AppRecord[]): AppRecord[] {
+    const result: AppRecord[] = [];
+    for (const key of this.readRecentApps()) {
+      const app = all.find(
+        (candidate) => candidate.key === key || sameApp(candidate.key, key),
+      );
+      if (app !== undefined && this.ruleForApp(app)?.hidden !== true) result.push(app);
+      if (result.length >= MAX_RECENT_APPS) break;
+    }
+    return result;
+  }
+
   private launchApp(app: AppRecord): void {
+    this.recordRecentApp(app);
     this.companionDesktop.emit("app:launch", { name: app.name, id: app.id });
     const id = app.id.toLowerCase();
     const command = app.command.join(" ");
@@ -7524,6 +7776,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       },
       openWindows: (path) => void this.openWindowsFile(path),
       openFile: (path) => this.openLegacyFile(path),
+      openFiles: (paths) => {
+        if (this.openAudioSelection(paths)) return;
+        const first = paths[0];
+        if (first !== undefined) this.openLegacyFile(first);
+      },
       openWith: (app, path) => this.openAppWith(app, path),
       apps: () =>
         this.catalog.list().map((app) => ({
@@ -10096,6 +10353,19 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         );
       }
       const pinnedKeys = new Set(pinned.map((app) => app.key.toLowerCase()));
+      if (settings.launcherShowRecent) {
+        const recent = this.recentApps(all).filter(
+          (app) => !pinnedKeys.has(app.key.toLowerCase()),
+        );
+        if (recent.length > 0) {
+          sections.push(
+            this.launcherSection(
+              this.i18n.t("launcher.recent"),
+              recent.map((app) => ({ kind: "app" as const, app })),
+            ),
+          );
+        }
+      }
       const others = all.filter(
         (app) =>
           !pinnedKeys.has(app.key.toLowerCase()) &&
@@ -11226,9 +11496,15 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
   }
 
+  private companionDisplay(): DisplayLike | undefined {
+    // Companions live on the primary monitor by convention. The scene iframe
+    // is sized to this monitor, so pets cannot spawn in the inter-monitor gap.
+    return this.wm.primaryDisplay();
+  }
+
   private syncCompanionWindow(settings: Settings): void {
     try {
-      this.companionDesktop.sync(settings);
+      this.companionDesktop.sync(settings, this.companionDisplay());
     } catch (error) {
       // A missing or blocked companion frame must never take the settings
       // panel or the rest of the desktop down with it.
@@ -11253,7 +11529,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
             message,
             macroId: data.macroId ?? "",
           },
-          "*",
+          companionApiOrigin() || location.origin,
         );
       } catch {
         // The chat may have been closed while the command was running.
@@ -11361,6 +11637,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         label: this.i18n.t("companion.pet.pet"),
         icon: "pointer",
         action: () => this.companionDesktop.greet(pet.id),
+      },
+      {
+        label: this.i18n.t("companion.recenter"),
+        icon: "maximize",
+        action: () => this.companionDesktop.recenter(),
       },
       {
         label: this.i18n.t("companion.pet.settings"),
@@ -14242,10 +14523,25 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
   }
 
+  /**
+   * Queue one event for the next unlock while keeping the map bounded. A
+   * replacement for the same backend id keeps its latest payload; the oldest
+   * entry is dropped once the cap is reached.
+   */
+  private queuePendingNotification(item: NotificationLike): void {
+    this.pendingNotifications.delete(item.id);
+    this.pendingNotifications.set(item.id, item);
+    while (this.pendingNotifications.size > MAX_PENDING_NOTIFICATIONS) {
+      const oldest = this.pendingNotifications.keys().next().value;
+      if (oldest === undefined) break;
+      this.pendingNotifications.delete(oldest);
+    }
+  }
+
   private queueNotification(item: NotificationLike): void {
     if (this.shellInactive()) {
       // Do not burn the toast timeout behind a hidden or locked desk.
-      this.pendingNotifications.set(item.id, item);
+      this.queuePendingNotification(item);
       return;
     }
     this.showToast(item);
@@ -14292,7 +14588,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         if (previous === signature) {
           // Exact replay after a reconnect: keep the center, not a second toast.
           if (this.pendingNotifications.has(item.id)) {
-            this.pendingNotifications.set(item.id, item);
+            this.queuePendingNotification(item);
           }
           continue;
         }
@@ -14305,7 +14601,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           if (item.time >= this.shellStartedAt) deliver(item);
         } else if (this.shellInactive()) {
           // A replacement (progress, edited body) updates the queued entry.
-          this.pendingNotifications.set(item.id, item);
+          this.queuePendingNotification(item);
         } else {
           this.showToast(item);
         }
@@ -14330,6 +14626,29 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   private notificationUrgency(value: NotificationLike["urgency"]): number {
     if (typeof value === "number") return Math.max(0, Math.min(2, Math.round(value)));
     return value === "critical" ? 2 : value === "normal" ? 1 : 0;
+  }
+
+  private trackToastTimer(toast: HTMLElement, timer: number): void {
+    const timers = this.toastTimers.get(toast);
+    if (timers === undefined) this.toastTimers.set(toast, [timer]);
+    else timers.push(timer);
+  }
+
+  /** Remove a toast and cancel every timer that still references it. */
+  private removeToast(toast: HTMLElement): void {
+    const timers = this.toastTimers.get(toast);
+    if (timers !== undefined) {
+      for (const timer of timers) window.clearTimeout(timer);
+      this.toastTimers.delete(toast);
+    }
+    toast.remove();
+  }
+
+  private clearToastTimers(): void {
+    for (const timers of this.toastTimers.values()) {
+      for (const timer of timers) window.clearTimeout(timer);
+    }
+    this.toastTimers.clear();
   }
 
   private showToast(item: NotificationLike): void {
@@ -14377,7 +14696,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           on: {
             click: (event) => {
               event.stopPropagation();
-              toast.remove();
+              this.removeToast(toast);
               this.domicile.notifications.dismiss([item.id]);
             },
           },
@@ -14386,7 +14705,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     );
     toast.addEventListener("click", () => {
       if (item.clickable === true) this.domicile.notifications.invoke(item.id, "default");
-      toast.remove();
+      this.removeToast(toast);
     });
     this.toastLayer.append(toast);
     // The notification contract: 0 means "until dismissed" and urgency 2 is
@@ -14398,8 +14717,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         ? 0
         : Math.max(1000, requested ?? settings.notificationTimeout * 1000);
     if (timeout > 0) {
-      window.setTimeout(() => toast.classList.add("leaving"), timeout);
-      window.setTimeout(() => toast.remove(), timeout + 400);
+      const leave = window.setTimeout(() => {
+        if (toast.isConnected) toast.classList.add("leaving");
+      }, timeout);
+      this.trackToastTimer(toast, leave);
+      const remove = window.setTimeout(() => this.removeToast(toast), timeout + 400);
+      this.trackToastTimer(toast, remove);
     } else {
       toast.classList.add("persistent");
     }
@@ -14407,8 +14730,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       const victim = [...this.toastLayer.children].find(
         (element) => !element.classList.contains("persistent"),
       );
-      if (victim === undefined) break;
-      victim.remove();
+      if (!(victim instanceof HTMLElement)) break;
+      this.removeToast(victim);
     }
   }
 
@@ -14623,7 +14946,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     // System stats are a local file read and must not wait for notes/Qdrant.
     // Read them first so the lock screen's System widget appears at once even
     // when the notes backend is starting up or slow.
-    for (const path of MONITOR_PATHS) {
+    for (const path of await this.monitorPathList("panel")) {
       const raw = await this.readText(path);
       if (raw.trim() === "") continue;
       try {

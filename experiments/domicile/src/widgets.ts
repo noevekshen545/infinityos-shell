@@ -8,6 +8,7 @@ import type {
 import { clamp, resultOr } from "./core";
 import { h, icon, replace } from "./dom";
 import type { I18n } from "./i18n";
+import { monitorPathsForUid, resolveMonitorUid } from "./monitor-paths";
 
 type Options = {
   domicile: DomicileLike;
@@ -627,6 +628,8 @@ export class WidgetManager {
   private stopwatchStarted = 0;
   private stopwatchElapsed = 0;
   private monitorCache: { at: number; value: MonitorPanel | undefined } | null = null;
+  private monitorPaths: { panel: string[]; full: string[] } | null = null;
+  private monitorPathsPromise: Promise<{ panel: string[]; full: string[] }> | null = null;
 
   constructor(options: Options) {
     this.domicile = options.domicile;
@@ -1026,17 +1029,24 @@ export class WidgetManager {
    * Panel samples come from the long-lived Rust monitor. Reading its JSON via
    * the files API avoids spawning a subprocess for every widget refresh.
    */
+  private monitorPathList(kind: "panel" | "full"): Promise<string[]> {
+    if (this.monitorPaths !== null) return Promise.resolve(this.monitorPaths[kind]);
+    this.monitorPathsPromise ??= resolveMonitorUid((argv) => this.run(argv)).then(
+      (uid) => monitorPathsForUid(uid),
+    );
+    return this.monitorPathsPromise.then((paths) => {
+      this.monitorPaths = paths;
+      return paths[kind];
+    });
+  }
+
   private async monitorPanel(force = false): Promise<MonitorPanel | undefined> {
     const now = Date.now();
     if (!force && this.monitorCache !== null && now - this.monitorCache.at < 1200) {
       return this.monitorCache.value;
     }
     let value: MonitorPanel | undefined;
-    for (const path of [
-      "/run/user/1000/infinity-panel.json",
-      "/run/user/1000/infinity-monitor.json",
-      "/run/infinity-monitor.json",
-    ]) {
+    for (const path of await this.monitorPathList("panel")) {
       const raw = await this.read(path);
       if (raw.trim() === "") continue;
       try {
@@ -1061,10 +1071,7 @@ export class WidgetManager {
     if (panel?.cpu?.percent !== undefined && panel.memory?.percent !== undefined) {
       return panel;
     }
-    for (const path of [
-      "/run/user/1000/infinity-monitor.json",
-      "/run/infinity-monitor.json",
-    ]) {
+    for (const path of await this.monitorPathList("full")) {
       const raw = await this.read(path);
       if (raw.trim() === "") continue;
       try {

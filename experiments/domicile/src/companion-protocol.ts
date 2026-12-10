@@ -38,6 +38,64 @@ export const companionEmbedUrl = (
   }
 };
 
+/** Origin of the local Companion page, or "" when the base is unusable. */
+export const companionOrigin = (
+  base: string,
+  fallbackBase = "http://127.0.0.1:8787/",
+): string => {
+  try {
+    return new URL(base, fallbackBase).origin;
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * The shell accepts commands from itself and from the explicitly configured
+ * Companion API origin. Anything else is rejected, so a random frame cannot
+ * drive the launcher or run commands.
+ */
+export const isAllowedCompanionOrigin = (
+  origin: string,
+  shellOrigin: string,
+  apiOrigin: string,
+): boolean =>
+  origin === shellOrigin || (apiOrigin !== "" && origin === apiOrigin);
+
+export type CompanionFrameBox = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+/**
+ * Map a compositor display to the fixed frame rectangle. The Companion scene
+ * runs in a real iframe, so giving it only the selected display's viewport
+ * clamps creatures to that monitor and lets the page's own resize handler
+ * re-clamp saved positions after a hotplug or scale change.
+ */
+export const companionFrameBox = (
+  display: { x: number; y: number; width: number; height: number } | undefined,
+  viewport: { width: number; height: number },
+): CompanionFrameBox => {
+  if (
+    display === undefined ||
+    !Number.isFinite(display.width) ||
+    !Number.isFinite(display.height) ||
+    display.width < 1 ||
+    display.height < 1
+  ) {
+    return { left: 0, top: 0, width: viewport.width, height: viewport.height };
+  }
+  return {
+    left: display.x,
+    top: display.y,
+    width: display.width,
+    height: display.height,
+  };
+};
+
 /** Parse the pets array a cross-origin LUMEN scene sends over postMessage. */
 export const parseCompanionPetState = (value: unknown, limit = 32): CompanionPetState[] => {
   if (!Array.isArray(value)) return [];

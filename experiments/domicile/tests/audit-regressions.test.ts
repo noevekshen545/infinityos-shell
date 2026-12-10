@@ -15,6 +15,69 @@ const iso = (name: string): string =>
     "utf8",
   );
 
+test("monitor files follow the runtime UID and are resolved once", () => {
+  const shell = src("shell.ts");
+  assert.doesNotMatch(shell, /\/run\/user\/1000\//);
+  assert.match(shell, /monitorPathList\(kind: "panel" \| "full"\)/);
+  assert.match(shell, /resolveMonitorUid\(/);
+  assert.match(src("tasks-app.ts"), /monitorPathsForUid\(uid\)\.full/);
+  assert.match(src("widgets.ts"), /monitorPathsForUid\(uid\)/);
+});
+
+test("companions accept the local API origin but nothing else", () => {
+  const shell = src("shell.ts");
+  assert.match(shell, /isAllowedCompanionOrigin\(/);
+  assert.match(shell, /companionApiOrigin\(\)/);
+  assert.match(shell, /ownsSource\(event\.source\)/);
+  const desktop = src("companion-desktop.ts");
+  assert.match(desktop, /companionFrameBox\(this\.display/);
+  assert.match(desktop, /recenter\(\): void/);
+});
+
+test("companions are above normal windows but below shell chrome", () => {
+  const style = src("style.css");
+  assert.match(style, /\.companion-desktop-frame\s*\{[^}]*z-index:\s*2;/s);
+  assert.match(style, /\.companion-hits\s*\{[^}]*z-index:\s*2;/s);
+  assert.match(style, /\.companion-fallback\s*\{[^}]*z-index:\s*2;/s);
+  assert.match(style, /\.wm-host\s*\{\s*z-index:\s*var\(--layer-windows,\s*1\)/s);
+  assert.match(style, /\.panel-layer\s*\{[^}]*z-index:\s*var\(--layer-panel,\s*30\)/s);
+});
+
+test("sounds unlock on the first gesture, await resume and report failures", () => {
+  const sounds = src("sounds.ts");
+  assert.match(sounds, /async prepare\(\): Promise<boolean>/);
+  assert.match(sounds, /addEventListener\("pointerdown", unlock/);
+  assert.match(sounds, /await context\.resume\(\)/);
+  assert.match(sounds, /setErrorReporter/);
+  assert.match(sounds, /fallbackWav/);
+  assert.match(sounds, /destroy\(\): void/);
+  assert.match(src("shell.ts"), /this\.sounds\.destroy\(\)/);
+});
+
+test("the performance advisor cancels its retry chain on destroy", () => {
+  const advisor = src("performance-advisor.ts");
+  assert.match(advisor, /private readonly timers = new Set<number>\(\)/);
+  assert.match(advisor, /destroy\(\): void/);
+  assert.match(advisor, /this\.schedule\(\(\) => void this\.checkOnce\(\), 8000\)/);
+  assert.match(src("shell.ts"), /this\.performance\.destroy\(\)/);
+});
+
+test("pending notifications are capped and toast timers are cancelled", () => {
+  const shell = src("shell.ts");
+  assert.match(shell, /MAX_PENDING_NOTIFICATIONS = 128/);
+  assert.match(shell, /queuePendingNotification/);
+  assert.match(shell, /private removeToast\(toast: HTMLElement\)/);
+  assert.match(shell, /this\.clearToastTimers\(\)/);
+});
+
+test("the launcher renders a real recent-apps section", () => {
+  const shell = src("shell.ts");
+  assert.match(shell, /RECENT_APPS_KEY/);
+  assert.match(shell, /recordRecentApp\(app\)/);
+  assert.match(shell, /this\.i18n\.t\("launcher\.recent"\)/);
+  assert.match(src("customization.ts"), /key: "launcherShowRecent"/);
+});
+
 test("the shell never reloads after a clipboard denial", () => {
   const supervisor = src("shell-supervisor.ts");
   assert.match(supervisor, /NotAllowedError/);

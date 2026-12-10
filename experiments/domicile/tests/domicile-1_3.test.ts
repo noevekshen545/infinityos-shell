@@ -199,7 +199,7 @@ test("lock screen system stats do not wait for notes", () => {
   const start = shell.indexOf("private async refreshLockExtras");
   const end = shell.indexOf("private showLockError");
   const body = shell.slice(start, end);
-  const monitor = body.indexOf("for (const path of MONITOR_PATHS)");
+  const monitor = body.indexOf('for (const path of await this.monitorPathList("panel"))');
   const notes = body.indexOf("// Notes are comparatively expensive");
   assert.ok(monitor !== -1, "monitor read");
   assert.ok(notes !== -1, "notes block");
