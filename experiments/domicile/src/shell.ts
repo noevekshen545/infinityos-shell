@@ -61,6 +61,9 @@ import { WebAppsApp } from "./webapps-app";
 import { ToolsApp, type ToolsTab } from "./tools-app";
 import { TranslatorApp } from "./translator-app";
 import { CalculatorApp } from "./calculator-app";
+import { frameHasContent, looksLikeErrorDocument, probeFrameSource } from "./iframe-health";
+import { dataUrlBytes, planPigmentSave, unwrapFileResult } from "./pigment-file";
+import { isMetaRelease } from "./overview-chord";
 import { StopwatchApp } from "./stopwatch-app";
 import { TimerApp } from "./timer-app";
 import { SecurityApp } from "./security-app";
@@ -521,6 +524,12 @@ export class InfinityShell {
   private readonly dockPreviewCache = new Map<string, { at: number; url: string }>();
   private performanceMode = false;
   private workspaceOverviewOpen = false;
+  /**
+   * True when the window overview was last opened/cycled by Win+Tab or
+   * Win+Shift+Tab.  Releasing Win then activates the highlighted window, like
+   * Alt+Tab; a panel-button overview is not affected.
+   */
+  private overviewChordOpened = false;
   private workspaceOverviewEl: HTMLElement | null = null;
   private workspaceOverviewSelected = 1;
   private workspaceOverviewReturnKey: string | undefined;
@@ -1006,6 +1015,9 @@ export class InfinityShell {
       workspaceEffect: (from, to) => this.workspaceShaderEffect(from, to),
       onOverviewChange: (open) => {
         this.applyOverviewDepth(open);
+        // Closing by any route (activate, click, Escape, workspace switch) ends
+        // the Win+Tab hold gesture.  A later Meta keyup must not re-open it.
+        if (!open) this.overviewChordOpened = false;
         this.desktop.classList.toggle(
           "panel-force-visible",
           open || this.workspaceOverviewOpen,
@@ -1456,6 +1468,50 @@ export class InfinityShell {
     };
     document.addEventListener("keydown", overviewKeys, true);
     this.cleanups.push(() => document.removeEventListener("keydown", overviewKeys, true));
+    /**
+     * Win+Tab is a hold chord: releasing Win opens the highlighted window.
+     * Keyup arrives on the shell when it has focus, and as the engine's
+     * forwarded `domicile-guest-keyup` while a webview owns the keyboard.
+     */
+    const overviewRelease = (event: KeyboardEvent): void => {
+      if (!this.overviewChordOpened) return;
+      if (!isMetaRelease(event)) return;
+      if (document.body.classList.contains("constructor-active")) {
+        this.overviewChordOpened = false;
+        return;
+      }
+      if (this.domicile.session.locked === true) {
+        this.overviewChordOpened = false;
+        return;
+      }
+      if (this.customization.isOpen || this.systemSettings.isOpen) {
+        this.overviewChordOpened = false;
+        return;
+      }
+      if (!this.wm.overview) {
+        this.overviewChordOpened = false;
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      this.wm.activateOverview();
+      this.overviewChordOpened = false;
+      this.updateWorkspaceUi();
+    };
+    document.addEventListener("keyup", overviewRelease, true);
+    document.addEventListener(
+      "domicile-guest-keyup" as keyof DocumentEventMap,
+      overviewRelease as EventListener,
+      true,
+    );
+    this.cleanups.push(() => {
+      document.removeEventListener("keyup", overviewRelease, true);
+      document.removeEventListener(
+        "domicile-guest-keyup" as keyof DocumentEventMap,
+        overviewRelease as EventListener,
+        true,
+      );
+    });
     const pigmentMessage = (event: MessageEvent): void => {
       const frame = this.pigmentFrame;
       if (frame === null || event.source !== frame.contentWindow) return;
@@ -7337,7 +7393,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return;
     }
     if (id.includes("infinity-calculator") || command.includes("--app calculator")) {
-      this.openCalculatorApp();
+      void this.openCalculatorApp();
       return;
     }
     if (id.includes("infinity-pigment") || command.includes("--app pigment")) {
@@ -7695,6 +7751,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return;
     }
     await this.warmLocalBackend();
+    // A second launch can race the async warmup.
+    if (this.wm.windows.has(key)) {
+      this.wm.focus(key);
+      return;
+    }
     const settings = this.settings.get();
     const override = (window as unknown as { __INFINITY_PIGMENT_URL__?: string })
       .__INFINITY_PIGMENT_URL__;
@@ -7721,7 +7782,9 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         : "Pigment image editor",
       width: 1280,
       height: 820,
-      content: this.checkedIframe(frame, url.toString()),
+      content: this.checkedIframe(frame, url.toString(), {
+        retry: () => this.warmLocalBackend(),
+      }),
       onClose: () => {
         if (this.pigmentFrame === frame) this.pigmentFrame = null;
       },
@@ -7730,16 +7793,41 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   /**
    * Wrap a same-origin shell iframe with a visible failure state.  A 404,
-   * blocked frame or a renderer that never paints must not leave a plain
-   * dark window with no way to recover.
+   * blocked frame or a renderer that never paints must not leave a plain dark
+   * window with no way to recover.
+   *
+   * A heavy app may legitimately take longer than a network round trip before
+   * its `load` event fires, so the timer is backed by a direct HTTP probe: a
+   * served document is never reported as "offline", and a cached 404 document
+   * is not mistaken for a running app.  Retry keeps the panel visible while it
+   * reconnects, avoiding the old "UI flashes, then the error returns" loop.
    */
-  private checkedIframe(frame: HTMLIFrameElement, src: string): HTMLElement {
+  private checkedIframe(
+    frame: HTMLIFrameElement,
+    src: string,
+    options: {
+      retry?: () => void | Promise<void>;
+      timeoutMs?: number;
+    } = {},
+  ): HTMLElement {
     const ru = this.settings.get().language === "ru";
+    const timeoutMs = Math.max(20_000, options.timeoutMs ?? 30_000);
     const host = h("div", {
       attrs: {
         style: "position:relative;width:100%;height:100%;min-height:0;background:#0b0f18",
       },
     });
+    const panelTitle = h("b", {
+      text: ru ? "Приложение не загрузилось" : "The app did not load",
+    });
+    const panelMessage = h("p", {
+      attrs: { style: "max-width:420px;margin:8px auto 14px;color:#8d97ae;font-size:12px;line-height:1.5" },
+      text: "",
+    });
+    const retryLabel = ru ? "Повторить" : "Retry";
+    const retryButton = h("button", {
+      attrs: { type: "button", style: "padding:8px 14px;border:1px solid rgba(255,255,255,.16);border-radius:9px;background:rgba(255,255,255,.06);color:#eef4ff;cursor:pointer" },
+    }, h("span", { text: retryLabel })) as HTMLButtonElement;
     const panel = h("div", {
       attrs: {
         style: [
@@ -7749,65 +7837,203 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         ].join(";"),
       },
     },
-      h("div", {},
-        h("b", {
-          text: ru ? "Приложение не загрузилось" : "The app did not load",
-        }),
-        h("p", {
-          attrs: { style: "max-width:420px;margin:8px auto 14px;color:#8d97ae;font-size:12px;line-height:1.5" },
-          text: ru
-            ? "Локальный сервер не ответил или страница вернула ошибку. Проверьте, что InfinityOS-сервис запущен."
-            : "The local server did not answer or the page returned an error. Check that the InfinityOS service is running.",
-        }),
-        h("button", {
-          attrs: { type: "button", style: "padding:8px 14px;border:1px solid rgba(255,255,255,.16);border-radius:9px;background:rgba(255,255,255,.06);color:#eef4ff;cursor:pointer" },
-          on: { click: () => retry() },
-        }, h("span", { text: ru ? "Повторить" : "Retry" }))),
+      h("div", {}, panelTitle, panelMessage, retryButton),
     );
+
     let settled = false;
+    let frameLoaded = false;
+    let retrying = false;
+    let retryCount = 0;
+    let slowWindows = 0;
     let timer = 0;
-    const fail = (): void => {
+    let probeGeneration = 0;
+
+    const cancelTimer = (): void => {
+      if (timer === 0) return;
+      window.clearTimeout(timer);
+      timer = 0;
+    };
+    const setCopy = (title: string, message: string): void => {
+      panelTitle.textContent = title;
+      panelMessage.textContent = message;
+    };
+    const idleButton = (): void => {
+      retryButton.disabled = false;
+      retryButton.textContent = retryLabel;
+    };
+    const showFailure = (kind: "offline" | "http" | "timeout" | "load", status = 0): void => {
+      if (settled) return;
+      cancelTimer();
+      panelTitle.textContent = ru ? "Приложение не загрузилось" : "The app did not load";
+      if (kind === "offline") {
+        panelMessage.textContent = ru
+          ? "Служба InfinityOS ещё запускается или не отвечает. Повторите попытку через несколько секунд."
+          : "The InfinityOS service is starting or not responding. Try again in a few seconds.";
+      } else if (kind === "http") {
+        panelMessage.textContent = ru
+          ? `Страница приложения вернула ошибку HTTP ${status}. Проверьте, что файлы приложения установлены.`
+          : `The app page returned HTTP ${status}. Check that the app files are installed.`;
+      } else if (kind === "timeout") {
+        panelMessage.textContent = ru
+          ? "Страница не отрисовалась за отведённое время. Повторите попытку."
+          : "The page did not render in time. Try again.";
+      } else {
+        panelMessage.textContent = ru
+          ? "Не удалось открыть страницу приложения. Повторите попытку."
+          : "The app page could not be opened. Try again.";
+      }
+      panel.style.display = "grid";
+      retrying = false;
+      idleButton();
+    };
+    const settle = (): void => {
       if (settled) return;
       settled = true;
-      window.clearTimeout(timer);
-      panel.style.display = "grid";
+      retrying = false;
+      cancelTimer();
+      panel.style.display = "none";
+      idleButton();
+    };
+    const frameDocument = (): Document | null => {
+      try {
+        return frame.contentDocument;
+      } catch {
+        // Cross-origin override: the frame itself is the only signal we have.
+        return null;
+      }
+    };
+    const armTimer = (delay: number): void => {
+      cancelTimer();
+      timer = window.setTimeout(() => {
+        timer = 0;
+        void verify();
+      }, delay);
+    };
+    const verify = async (): Promise<void> => {
+      if (settled) return;
+      const doc = frameDocument();
+      if (doc !== null && !looksLikeErrorDocument(doc) && frameHasContent(doc)) {
+        settle();
+        return;
+      }
+      const probe = await probeFrameSource(src, { timeoutMs: 6_000 });
+      if (settled) return;
+      if (probe.state === "http") {
+        showFailure("http", probe.status);
+        return;
+      }
+      if (probe.state === "offline") {
+        showFailure("offline");
+        return;
+      }
+      if (probe.state === "ok") {
+        const current = frameDocument();
+        if (current !== null && frameHasContent(current)) {
+          settle();
+          return;
+        }
+        // The HTML was served but no document painted.  A heavy app gets a
+        // couple of extra windows; a permanently blank frame becomes a real
+        // failure instead of waiting forever.
+        if (frameLoaded || slowWindows >= 2) {
+          showFailure("timeout");
+        } else {
+          slowWindows += 1;
+          armTimer(15_000);
+        }
+        return;
+      }
+      // Cross-origin or non-HTTP override: trust a loaded document, otherwise
+      // report a generic load failure only after the long timeout.
+      if (doc !== null && !looksLikeErrorDocument(doc)) settle();
+      else showFailure("load");
+    };
+    const startProbe = (generation: number): void => {
+      void (async () => {
+        const first = await probeFrameSource(src, { timeoutMs: 5_000 });
+        if (settled || generation !== probeGeneration) return;
+        if (first.state === "http") {
+          showFailure("http", first.status);
+          return;
+        }
+        if (first.state !== "offline") return;
+        // warmLocalBackend() runs before the frame opens, but the Python
+        // service can still need a moment to bind.  Retry once before calling
+        // it offline so a normal cold start does not flash an error.
+        await new Promise((resolve) => window.setTimeout(resolve, 2_500));
+        if (settled || generation !== probeGeneration) return;
+        const second = await probeFrameSource(src, { timeoutMs: 4_000 });
+        if (settled || generation !== probeGeneration) return;
+        if (second.state === "offline") showFailure("offline");
+        else if (second.state === "http") showFailure("http", second.status);
+      })();
     };
     const ready = (): void => {
       if (settled) return;
-      try {
-        const doc = frame.contentDocument;
-        const title = doc?.title ?? "";
-        const body = (doc?.body?.textContent ?? "").trim();
-        if (doc === null || /404|500|not found|error response/i.test(title) ||
-            (body !== "" && /^(404|500|not found|error)/i.test(body))) {
-          fail();
-          return;
-        }
-      } catch {
-        // Cross-origin override: the frame itself is the only signal we have.
+      frameLoaded = true;
+      const doc = frameDocument();
+      // A browser network error page often fires `load`.  Confirm HTTP state
+      // before calling the app healthy; a real 200 app is trusted even if its
+      // own copy happens to contain the word "error".
+      if (doc !== null && looksLikeErrorDocument(doc)) {
+        void verify();
+        return;
       }
-      settled = true;
-      window.clearTimeout(timer);
-      panel.style.display = "none";
+      settle();
     };
     const retry = (): void => {
+      if (retrying) return;
+      retrying = true;
       settled = false;
-      panel.style.display = "none";
-      window.clearTimeout(timer);
-      timer = window.setTimeout(fail, 15_000);
+      frameLoaded = false;
+      slowWindows = 0;
+      cancelTimer();
+      probeGeneration += 1;
+      const generation = probeGeneration;
+      retryButton.disabled = true;
+      retryButton.textContent = ru ? "Подключение…" : "Connecting…";
+      setCopy(
+        ru ? "Подключение к приложению…" : "Connecting to the app…",
+        ru
+          ? "Служба InfinityOS перезапускается. Окно обновится автоматически."
+          : "The InfinityOS service is being started. This window will refresh automatically.",
+      );
+      panel.style.display = "grid";
+      try {
+        const task = options.retry?.();
+        if (task !== undefined && typeof (task as Promise<void>).then === "function") {
+          void (task as Promise<void>).catch(() => undefined);
+        }
+      } catch {
+        // The probe below is the source of truth.
+      }
+      startProbe(generation);
+      armTimer(timeoutMs);
       try {
         const next = new URL(src, location.href);
-        next.searchParams.set("_retry", String(Date.now()));
+        next.searchParams.set("_retry", `${Date.now()}-${++retryCount}`);
         frame.src = next.toString();
       } catch {
         frame.src = src;
       }
+      // A user may retry again after the warmup window; never leave the button
+      // dead if this attempt never produces a load/probe result.
+      window.setTimeout(() => {
+        if (settled || !retrying) return;
+        retrying = false;
+        idleButton();
+      }, 15_000);
     };
+    retryButton.addEventListener("click", retry);
     frame.addEventListener("load", ready);
-    frame.addEventListener("error", fail);
-    timer = window.setTimeout(fail, 15_000);
+    frame.addEventListener("error", () => {
+      if (settled) return;
+      void verify();
+    });
     frame.src = src;
     host.append(frame, panel);
+    startProbe(probeGeneration);
+    armTimer(timeoutMs);
     return host;
   }
 
@@ -7817,6 +8043,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     dataUrl: string,
   ): Promise<void> {
     const frame = this.pigmentFrame;
+    const ru = this.settings.get().language === "ru";
     const reply = (ok: boolean, path = "", error = ""): void => {
       try {
         frame?.contentWindow?.postMessage(
@@ -7828,48 +8055,46 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       }
     };
     try {
-      const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(dataUrl);
-      if (match === null) throw new Error("invalid data URL");
-      const isBase64 = match[2] === ";base64";
-      const body = match[3] ?? "";
-      let bytes: Uint8Array;
-      if (isBase64) {
-        const binary = atob(body);
-        bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-      } else {
-        bytes = new TextEncoder().encode(decodeURIComponent(body));
-      }
-      const safe = String(name || "pigment")
-        .replace(/[\\/:*?"<>|]+/g, "")
-        .trim()
-        .slice(0, 96) || "pigment";
-      const json = mime.includes("json") || safe.toLowerCase().endsWith(".json");
-      const folder = json ? "Documents/Pigment" : "Pictures/Pigment";
+      const plan = planPigmentSave(name, mime);
+      const bytes = dataUrlBytes(dataUrl);
       const home = (await this.runText(["sh", "-c", 'printf %s "$HOME"'])).trim()
         || "/home/infinity";
-      const directory = `${home}/${folder}`;
-      await this.runText(["sh", "-c", `mkdir -p ${shellQuote(directory)}`]);
-      const path = `${directory}/${safe}`;
-      await this.domicile.files.write(path, bytes);
+      const directory = `${home}/${plan.folder}`;
+      // createDir() refuses an existing folder, so use mkdir -p and verify the
+      // result.  runText() swallows stderr/exit codes, which is why the stat
+      // check below is the source of truth.
+      await this.runText(["sh", "-c", `mkdir -p -- ${shellQuote(directory)}`]);
+      const directoryStat = unwrapFileResult(await this.domicile.files.stat(directory));
+      if (!directoryStat.ok) {
+        throw new Error(directoryStat.error || (ru ? "папка недоступна" : "folder is unavailable"));
+      }
+      const path = `${directory}/${plan.name}`;
+      const written = unwrapFileResult(await this.domicile.files.write(path, bytes));
+      if (!written.ok) {
+        throw new Error(written.error || (ru ? "запись не удалась" : "write failed"));
+      }
       reply(true, path);
       this.showNotice(
-        this.settings.get().language === "ru"
-          ? `Пигмент: сохранено ${path}`
-          : `Pigment: saved ${path}`,
+        ru ? `Пигмент: сохранено ${path}` : `Pigment: saved ${path}`,
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       reply(false, "", message);
       this.showNotice(
-        this.settings.get().language === "ru"
+        ru
           ? `Пигмент: не удалось сохранить — ${message}`
           : `Pigment: save failed — ${message}`,
       );
     }
   }
 
-  private openCalculatorApp(): void {
+  private async openCalculatorApp(): Promise<void> {
     const key = "shell:calculator";
+    if (this.wm.windows.has(key)) {
+      this.wm.focus(key);
+      return;
+    }
+    await this.warmLocalBackend();
     if (this.wm.windows.has(key)) {
       this.wm.focus(key);
       return;
@@ -7877,15 +8102,26 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     const lang = this.settings.get().language;
     const override = (window as unknown as { __INFINITY_CALCULATOR_URL__?: string })
       .__INFINITY_CALCULATOR_URL__;
-    // Keep the standalone /calculator/ page available for embed/override
-    // testing, but the launcher uses the native app.  The old iframe-only path
-    // left the maintained CalculatorApp dead and could show a blank frame when
-    // the legacy document was blocked or failed to paint.
-    if (typeof override === "string" && override.trim() !== "") {
-      const url = new URL(override, location.href);
+    const appearance = this.decentralizationTheme();
+    // The launcher opens the full calculator page: engineering modes,
+    // converter, graphs, programmer, statistics, dates, percentages and
+    // equations all live there.  The native CalculatorApp is only a fallback
+    // for an environment where a DOM iframe cannot be created at all.
+    let frame: HTMLIFrameElement | null = null;
+    try {
+      frame = document.createElement("iframe");
+    } catch {
+      frame = null;
+    }
+    if (frame !== null) {
+      const base = typeof override === "string" && override.trim() !== ""
+        ? override
+        : `${SHELL_API_BASE_URL}/calculator/`;
+      const url = new URL(base, location.href);
       url.searchParams.set("lang", lang);
-      url.searchParams.set("theme", this.decentralizationTheme().theme);
-      const frame = document.createElement("iframe");
+      url.searchParams.set("theme", appearance.theme);
+      url.searchParams.set("accent", appearance.accent);
+      url.searchParams.set("font", appearance.font);
       frame.className = "calculator-frame";
       frame.title = lang === "ru" ? "Калькулятор" : "Calculator";
       frame.setAttribute("allow", "clipboard-write");
@@ -7894,7 +8130,9 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         title: lang === "ru" ? "Калькулятор" : "Calculator",
         width: 600,
         height: 740,
-        content: this.checkedIframe(frame, url.toString()),
+        content: this.checkedIframe(frame, url.toString(), {
+          retry: () => this.warmLocalBackend(),
+        }),
       });
       return;
     }
@@ -9366,11 +9604,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   /** Open the overview, or move its selection while it is already open. */
-  private cycleOverview(direction: 1 | -1 = 1): void {
+  private cycleOverview(direction: 1 | -1 = 1, viaChord = false): void {
     this.shortcutSheet.close();
     this.closeWorkspaceOverview();
     if (this.wm.overview) this.wm.cycleOverview(direction);
     else this.wm.setOverview(true);
+    if (viaChord) this.overviewChordOpened = true;
     this.updateWorkspaceUi();
   }
 
@@ -9420,18 +9659,18 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return;
     }
     if (action === "overviewPrev") {
-      this.cycleOverview(-1);
+      this.cycleOverview(-1, true);
       return;
     }
     // While the overview is open the focus chords move its highlight instead
     // of handing focus to the window behind it.
     if (this.wm.overview) {
       if (action === "focusPrev" || action === "focusUp") {
-        this.cycleOverview(-1);
+        this.cycleOverview(-1, true);
         return;
       }
       if (action === "focusNext" || action === "focusDown") {
-        this.cycleOverview(1);
+        this.cycleOverview(1, true);
         return;
       }
     }
@@ -9441,7 +9680,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         this.openLauncher();
         return;
       case "overview":
-        this.cycleOverview(1);
+        this.cycleOverview(1, true);
         return;
       case "lock":
         this.shortcutSheet.close();

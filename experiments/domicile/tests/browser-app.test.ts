@@ -58,6 +58,17 @@ test("the browser app builds, adopts tabs and closes cleanly", async () => {
   const closed: string[] = [];
   const pinned: string[] = [];
   const enabledExtensions: string[] = [];
+  const longDownloadName = `${"very-long-filename-".repeat(12)}archive.tar.gz`;
+  const downloadList = [
+    {
+      id: "download-1",
+      page: "https://example.com/a/very/long/path/that/should/not/widen/the/sidebar",
+      path: `/home/infinity/Downloads/${longDownloadName}`,
+      receivedBytes: 512,
+      totalBytes: 2048,
+      state: 0 as const,
+    },
+  ];
   const profiles = [
     {
       id: "default",
@@ -155,6 +166,17 @@ test("the browser app builds, adopts tabs and closes cleanly", async () => {
         activate() {},
         setProfile() {},
         uninstall: async () => {},
+        on() {
+          return () => {};
+        },
+      },
+      downloads: {
+        get list() {
+          return downloadList;
+        },
+        cancel() {},
+        remove() {},
+        clear() {},
         on() {
           return () => {};
         },
@@ -327,12 +349,59 @@ test("the browser app builds, adopts tabs and closes cleanly", async () => {
   // New tab from the new-tab search opens an engine window and activates it.
   (root.querySelector(".browser-sidebar-new") as HTMLButtonElement).click();
   assert.equal((root.querySelector(".browser-newtab") as HTMLElement).hidden, false);
+  // The new-tab page has no engine window id, but the strip must still show an
+  // active entry so the user can see where they are and return to it.
+  const newtabEntry = root.querySelector(".browser-newtab-tab.active");
+  assert.ok(newtabEntry, "a synthetic new-tab entry must be active");
+  assert.equal(newtabEntry?.querySelector("b")?.textContent, "New tab");
+  assert.equal(root.querySelector(".browser-tab.active:not(.browser-newtab-tab)"), null);
+  // Closing the synthetic entry returns to the last real tab instead of
+  // leaving the strip with no active row.
+  (newtabEntry?.querySelector(".browser-tab-close") as HTMLButtonElement).click();
+  assert.equal(root.querySelector(".browser-newtab-tab"), null);
+  assert.ok(root.querySelector(".browser-tab.active:not(.browser-newtab-tab)"));
+  (root.querySelector(".browser-sidebar-new") as HTMLButtonElement).click();
+  assert.ok(root.querySelector(".browser-newtab-tab.active"));
   const search = root.querySelector(".browser-newtab-search") as HTMLInputElement;
   search.value = "example.org";
   search.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   assert.deepEqual(opened, ["https://example.org"]);
   assert.equal(root.querySelectorAll(".browser-tab").length, 3);
   assert.equal(root.querySelector(".browser-tab.active b")?.textContent, "https://example.org");
+  assert.equal(root.querySelector(".browser-newtab-tab"), null);
+
+  // An extension action popup is a modal in front of a live page webview.
+  // While it is open the page surface is inert and hidden; outside clicks hit
+  // the backdrop and close it.
+  (app as unknown as {
+    openExtensionPopup: (request: { id: string; popup: string; profile: string }) => void;
+  }).openExtensionPopup({
+    id: "aeblfdkhhhdcdjpifhhbdiojplfjncoa",
+    popup: "popup.html",
+    profile: "",
+  });
+  const viewHost = root.querySelector(".browser-view-host") as HTMLElement;
+  assert.equal(root.classList.contains("extension-popup-open"), true);
+  assert.equal(viewHost.inert, true);
+  assert.equal(viewHost.getAttribute("aria-hidden"), "true");
+  assert.ok(root.querySelector(".browser-extension-popup-backdrop"));
+  assert.ok(root.querySelector(".browser-extension-popup"));
+  (root.querySelector(".browser-extension-popup-backdrop") as HTMLElement).click();
+  assert.equal(root.classList.contains("extension-popup-open"), false);
+  assert.equal(viewHost.inert, false);
+  assert.equal(viewHost.getAttribute("aria-hidden"), null);
+  assert.equal(root.querySelector(".browser-extension-popup"), null);
+
+  // Long download names stay inside the sidebar row and keep the full path in
+  // a tooltip; the copy ellipsises instead of widening the panel.
+  (root.querySelector(".browser-download-button") as HTMLButtonElement).click();
+  const downloadRow = root.querySelector(".browser-download-row") as HTMLElement;
+  assert.ok(downloadRow);
+  const downloadName = downloadRow.querySelector(".browser-download-copy b") as HTMLElement;
+  assert.equal(downloadName.textContent, longDownloadName);
+  assert.match(downloadName.getAttribute("title") ?? "", /Downloads/);
+  assert.ok(downloadRow.querySelector(".browser-download-actions"));
+  (root.querySelector(".browser-panel-back") as HTMLButtonElement).click();
 
   // The close button asks the engine to close the active tab.
   const activeClose = root.querySelector(".browser-tab.active .browser-tab-close") as HTMLButtonElement;

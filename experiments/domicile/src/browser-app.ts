@@ -1350,6 +1350,13 @@ export class BrowserApp {
     this.extensionPopup = view;
     this.extensionPopupBackdrop = backdrop;
     this.extensionPopupHost.append(backdrop, view);
+    // Engine webviews are live compositor surfaces.  A page view above the
+    // popup in paint order swallows pointer input even when the popup host has
+    // a higher z-index, so make the page inert and hide its surface while the
+    // popup is open.  Both are restored in closeExtensionPopup().
+    this.root.classList.add("extension-popup-open");
+    this.viewHost.inert = true;
+    this.viewHost.setAttribute("aria-hidden", "true");
     this.wm.focus(HOST_KEY);
     queueMicrotask(() => {
       try {
@@ -1369,6 +1376,9 @@ export class BrowserApp {
     this.extensionPopup = null;
     this.extensionPopupBackdrop = null;
     this.extensionPopupHost.replaceChildren();
+    this.root.classList.remove("extension-popup-open");
+    this.viewHost.inert = false;
+    this.viewHost.removeAttribute("aria-hidden");
     this.wm.focus(HOST_KEY);
     this.focusView();
   }
@@ -2146,7 +2156,19 @@ export class BrowserApp {
     this.renderAll();
     this.applyPageFullscreen();
     this.renderFailure();
+    this.focusNewtabSearch();
+  }
+
+  /** Put the caret in the new-tab search without rebuilding the page. */
+  private focusNewtabSearch(): void {
     this.newtab.querySelector<HTMLInputElement>(".browser-newtab-search")?.focus();
+  }
+
+  /** Close the synthetic new-tab entry by returning to the last real tab. */
+  private closeNewtab(): void {
+    if (!this.newtabActive) return;
+    const last = [...this.tabs.keys()].pop();
+    if (last !== undefined) this.activate(last);
   }
 
   private focusView(): void {
@@ -2938,6 +2960,51 @@ export class BrowserApp {
 
   private tabList(): HTMLElement {
     const list = h("div", { class: "browser-tab-list" });
+    // A new-tab page is not an engine window, so the strip has to draw its
+    // entry itself.  Without this row `showNewtab()` clears activeId and no
+    // tab is marked active, even though the new-tab page owns the viewport.
+    if (this.newtabActive) {
+      const close = this.tabs.size === 0
+        ? null
+        : h("button", {
+            class: "browser-tab-close",
+            attrs: { type: "button", "aria-label": this.text("Закрыть", "Close") },
+            html: icon("close", 13),
+            on: {
+              click: (event) => {
+                event.stopPropagation();
+                this.closeNewtab();
+              },
+            },
+          });
+      list.append(
+        h(
+          "div",
+          {
+            class: "browser-tab browser-newtab-tab active",
+            dataset: { newtab: "true" },
+            attrs: { role: "button", tabindex: "0" },
+            on: {
+              click: () => this.focusNewtabSearch(),
+              keydown: (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  this.focusNewtabSearch();
+                }
+              },
+            },
+          },
+          h("span", { class: "browser-tab-icon", html: icon("plus", 13) }),
+          h(
+            "span",
+            { class: "browser-tab-copy" },
+            h("b", { text: this.text("Новая вкладка", "New tab") }),
+            h("small", { text: "infinityos://newtab" }),
+          ),
+          close,
+        ),
+      );
+    }
     for (const tab of this.tabs.values()) {
       const row = h(
         "div",
