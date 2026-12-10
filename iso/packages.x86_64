@@ -401,17 +401,7 @@ uv
 # Python-биндинги libzim ставятся отдельно из vendor-колеса (см. build.sh).
 kiwix-tools
 
-# infinityos app store: browser editions + native apps
-infinityos-app-cadcraft
-infinityos-app-partcraft
-infinityos-app-modelcraft
-infinityos-app-bimcraft
-infinityos-app-civilcraft
-infinityos-app-markupcraft
-infinityos-app-takeoffcraft
-infinityos-app-detailcraft
-infinityos-app-jumpstart-3d
-infinityos-app-sculptforge
+# Browser CAD/creative editions (infinityos-app-*) removed: not part of any ISO.
 
 # craft apps
 ai.storyteller.photocraft
