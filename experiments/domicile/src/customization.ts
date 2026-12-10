@@ -9613,6 +9613,27 @@ Varyings main(const Attributes a) {
       },
       h("span", { class: "switch-knob" }),
     );
+    const iplay2 = this.settings.get().iplay2Enabled === true;
+    const iplay2Toggle = h(
+      "button",
+      {
+        class: `switch ${iplay2 ? "on" : ""}`,
+        attrs: { role: "switch", "aria-checked": String(iplay2) },
+        on: {
+          click: () => {
+            const next = !this.settings.get().iplay2Enabled;
+            this.settings.set({ iplay2Enabled: next });
+            this.onNotify?.(
+              next
+                ? this.bi("iPlay 2.0 включён", "iPlay 2.0 enabled")
+                : this.bi("iPlay 2.0 выключен", "iPlay 2.0 disabled"),
+            );
+            this.render();
+          },
+        },
+      },
+      h("span", { class: "switch-knob" }),
+    );
     section.append(
       h("h2", { text: this.t("custom.tab.advanced") }),
       h("p", { class: "settings-note", text: this.t("custom.advancedHint") }),
@@ -9622,6 +9643,17 @@ Varyings main(const Attributes a) {
         text: this.bi(
           "Показывает разделы «Код» и «Расширения», редакторы CSS- и JS-анимаций, шейдеров, кода виджетов и правил. Для обычной работы выключен.",
           "Reveals Code and Extensions, plus the custom CSS/JS motion, shader, widget-code and rule-code editors. Off for everyday use.",
+        ),
+      }),
+      this.settingRow(
+        this.bi("iPlay 2.0 (Infinity Play)", "iPlay 2.0 (Infinity Play)"),
+        iplay2Toggle,
+      ),
+      h("p", {
+        class: "settings-note",
+        text: this.bi(
+          "Добавляет в лаунчер экспериментальное веб-приложение Infinity Play. Классический IPlay и запуск .exe остаются по умолчанию. Также включается переменной INFINITY_IPLAY2=1.",
+          "Adds the experimental Infinity Play web app to the launcher. Classic IPlay and .exe launching stay the default. Can also be enabled with INFINITY_IPLAY2=1.",
         ),
       }),
     );

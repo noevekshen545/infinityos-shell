@@ -64,6 +64,7 @@ import { ToolsApp, type ToolsTab } from "./tools-app";
 import { TranslatorApp } from "./translator-app";
 import { CalculatorApp } from "./calculator-app";
 import { frameHasContent, looksLikeErrorDocument, probeFrameSource } from "./iframe-health";
+import { iplay2Url, isIplay2FlagValue } from "./iplay2";
 import { dataUrlBytes, planPigmentSave, unwrapFileResult } from "./pigment-file";
 import { isMetaRelease } from "./overview-chord";
 import { StopwatchApp } from "./stopwatch-app";
@@ -281,7 +282,7 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 /**
- * Application names accepted by `infinity-open --app`.  They are the 36
+ * Application names accepted by `infinity-open --app`.  They are the
  * `Exec=infinity-open --app …` desktop entries; launchApp() has a handler for
  * every one.  Keeping the list here prevents an unknown name from falling
  * through to `processes.launch(["infinity-open", …])` and re-entering the
@@ -290,7 +291,7 @@ const TEXT_EXTENSIONS = new Set([
 const OPEN_APP_NAMES = new Set([
   "agent", "ai", "books", "browser", "calculator", "calendar",
   "decentralization", "docker", "downloads", "education", "extensions",
-  "files", "fractalis", "htmlviewer", "iplay", "kb", "media", "monitor",
+  "files", "fractalis", "htmlviewer", "iplay", "iplay2", "kb", "media", "monitor",
   "notepad", "notes", "optimizer", "pigment", "screenshots", "security",
   "service", "settings", "snapshots", "stopwatch", "store", "timer", "tools",
   "torrent", "translator", "vault", "webapps", "zim",
@@ -611,6 +612,12 @@ export class InfinityShell {
   private readonly inspector: ShellInspector;
   private portProtonApp: PortProtonApp | null = null;
   private silentIplayApp: PortProtonApp | null = null;
+  private iplay2Frame: HTMLIFrameElement | null = null;
+  private iplay2Opening = false;
+  /** Cached result of INFINITY_IPLAY2, or null before the first probe. */
+  private iplay2EnvFlag: boolean | null = null;
+  private iplay2EnvProbe: Promise<boolean> | null = null;
+  private lastIplay2Setting = false;
   private miniAgent: MiniAgent | null = null;
   private quickNotesPalette: QuickNotesPalette | null = null;
   private notesApp: NotesApp | null = null;
@@ -661,7 +668,12 @@ export class InfinityShell {
     this.domicile = domicile;
     this.root = root;
     this.i18n = new I18n(this.settings.get().language);
-    this.catalog = new AppCatalog(domicile, (argv) => this.runText(argv));
+    this.catalog = new AppCatalog(
+      domicile,
+      (argv) => this.runText(argv),
+      () => this.iplay2Enabled(),
+    );
+    this.lastIplay2Setting = this.settings.get().iplay2Enabled;
     this.theme = domicile.theme.current ?? "dark";
     this.status.clipboardCount = domicile.clipboard.entries?.length ?? 0;
 
@@ -1215,7 +1227,14 @@ export class InfinityShell {
     });
 
     this.cleanups.push(
-      this.settings.subscribe(() => this.applySettingsWithThemeWipe()),
+      this.settings.subscribe((settings) => {
+        const iplay2Changed = settings.iplay2Enabled !== this.lastIplay2Setting;
+        this.lastIplay2Setting = settings.iplay2Enabled;
+        this.applySettingsWithThemeWipe();
+        // The launcher entry is conditional, so a flag change must rebuild
+        // the catalogue rather than leaving a stale (or missing) iPlay 2.0 row.
+        if (iplay2Changed) void this.catalog.load();
+      }),
       this.catalog.subscribe(() => {
         this.dockSignature = "";
         this.renderDock();
@@ -8157,6 +8176,15 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         return;
       }
     }
+    // The 2.0 key is checked first: its id also contains "infinity-iplay", but
+    // the classic entry and .exe associations must keep the old handler.
+    if (id.includes("infinity-iplay2") || command.includes("--app iplay2")) {
+      void this.iplay2Enabled().then((enabled) => {
+        if (enabled) this.openIplay2App();
+        else this.openPortProtonApp();
+      });
+      return;
+    }
     if (id.includes("infinity-iplay") || id.includes("infinity-portproton") || id.includes("infinity-istart") || command.includes("--app iplay") || command.includes("--app portproton")) {
       this.openPortProtonApp();
       return;
@@ -8524,6 +8552,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     options: {
       retry?: () => void | Promise<void>;
       timeoutMs?: number;
+      /** Called once per failed attempt, e.g. to fall back to another app. */
+      onFailure?: (kind: "offline" | "http" | "timeout" | "load", status: number) => void;
     } = {},
   ): HTMLElement {
     const ru = this.settings.get().language === "ru";
@@ -8601,6 +8631,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       panel.style.display = "grid";
       retrying = false;
       idleButton();
+      if (options.onFailure !== undefined) {
+        try {
+          options.onFailure(kind, status);
+        } catch (error) {
+          console.warn("infinity-domicile: app failure handler failed", error);
+        }
+      }
     };
     const settle = (): void => {
       if (settled) return;
@@ -9248,6 +9285,131 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     void app.open();
   }
 
+  /**
+   * iPlay 2.0 is off unless the user opts in through Settings or the session
+   * environment sets INFINITY_IPLAY2.  The environment is read once through
+   * the same process bridge the rest of the shell uses, then cached.
+   */
+  private async iplay2Enabled(): Promise<boolean> {
+    if (this.settings.get().iplay2Enabled === true) return true;
+    if (this.iplay2EnvFlag !== null) return this.iplay2EnvFlag;
+    if (this.iplay2EnvProbe !== null) return this.iplay2EnvProbe;
+    const probe = (async (): Promise<boolean> => {
+      const raw = await this.runText(
+        ["sh", "-c", 'printf %s "${INFINITY_IPLAY2:-}"'],
+        3,
+      );
+      const enabled = isIplay2FlagValue(raw);
+      this.iplay2EnvFlag = enabled;
+      return enabled;
+    })();
+    this.iplay2EnvProbe = probe.finally(() => {
+      this.iplay2EnvProbe = null;
+    });
+    return this.iplay2EnvProbe;
+  }
+
+  private iplay2PageUrl(path = ""): string {
+    const override = (window as unknown as { __INFINITY_IPLAY2_URL__?: string })
+      .__INFINITY_IPLAY2_URL__;
+    const base = typeof override === "string" && override.trim() !== ""
+      ? override
+      : `${SHELL_API_BASE_URL}/apps/iplay2.html`;
+    return iplay2Url(base, {
+      path: path.trim(),
+      lang: this.settings.get().language,
+    });
+  }
+
+  /**
+   * Open the new Infinity Play web app.  It has its own key/title/icon so the
+   * classic `shell:portproton` window and .exe associations keep working.  If
+   * the page is missing (404/offline/render failure), fall back to the classic
+   * IPlay window and tell the user instead of leaving a dead frame.
+   */
+  private openIplay2App(initialPath = ""): void {
+    const key = "shell:iplay2";
+    if (this.wm.windows.has(key)) {
+      this.wm.focus(key);
+      if (initialPath !== "" && this.iplay2Frame !== null) {
+        this.iplay2Frame.src = this.iplay2PageUrl(initialPath);
+      }
+      return;
+    }
+    if (this.iplay2Opening) return;
+    this.iplay2Opening = true;
+    void (async () => {
+      try {
+        // A failed warmup must not block the frame probe/fallback path.
+        try {
+          await this.warmLocalBackend();
+        } catch (error) {
+          console.warn("infinity-domicile: iPlay 2.0 backend warmup failed", error);
+        }
+        if (this.destroyed) return;
+        if (this.wm.windows.has(key)) {
+          this.wm.focus(key);
+          return;
+        }
+        if (!(await this.iplay2Enabled())) {
+          this.openPortProtonApp(initialPath);
+          return;
+        }
+        const ru = this.settings.get().language === "ru";
+        let frame: HTMLIFrameElement | null = null;
+        try {
+          frame = document.createElement("iframe");
+        } catch {
+          frame = null;
+        }
+        if (frame === null) {
+          this.openPortProtonApp(initialPath);
+          this.showNotice(
+            ru
+              ? "iPlay 2.0 недоступен — открываю классический IPlay."
+              : "iPlay 2.0 is unavailable — opening classic IPlay.",
+          );
+          return;
+        }
+        frame.className = "iplay2-frame";
+        frame.title = "Infinity Play";
+        frame.style.cssText = "width:100%;height:100%;border:0;background:#0b0f18";
+        frame.setAttribute("allow", "clipboard-write");
+        this.iplay2Frame = frame;
+        let fellBack = false;
+        const fallback = (kind: string, status: number): void => {
+          if (fellBack) return;
+          fellBack = true;
+          console.warn("infinity-domicile: iPlay 2.0 unavailable", kind, status);
+          if (this.destroyed) return;
+          if (this.wm.windows.has(key)) this.wm.close(key);
+          this.openPortProtonApp(initialPath);
+          this.showNotice(
+            ru
+              ? "iPlay 2.0 не загрузился — открываю классический IPlay."
+              : "iPlay 2.0 did not load — opening classic IPlay.",
+          );
+        };
+        const content = this.checkedIframe(frame, this.iplay2PageUrl(initialPath), {
+          retry: () => this.warmLocalBackend(),
+          onFailure: (kind, status) => fallback(kind, status),
+        });
+        this.wm.openShellWindow({
+          key,
+          title: "Infinity Play",
+          width: 1360,
+          height: 900,
+          content,
+          onClose: () => {
+            if (this.iplay2Frame === frame) this.iplay2Frame = null;
+          },
+        });
+      } finally {
+        this.iplay2Opening = false;
+      }
+    })();
+  }
+
   private createIplayApp(silent: boolean): PortProtonApp {
     const lang = this.settings.get().language;
     return new PortProtonApp({
@@ -9389,6 +9551,15 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         // "Open with IPlay" must actually hand the file to the launcher,
         // not just open an empty IPlay window.
         this.openPortProtonApp(path);
+        return true;
+      }
+      if (clean === "iplay2") {
+        // The new page receives ?path=…; a disabled flag still falls back to
+        // the classic launcher instead of losing the file argument.
+        void this.iplay2Enabled().then((enabled) => {
+          if (enabled) this.openIplay2App(path);
+          else this.openPortProtonApp(path);
+        });
         return true;
       }
       if (clean === "torrent") {

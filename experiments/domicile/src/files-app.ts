@@ -613,7 +613,7 @@ export class FilesApp {
   private operationBusy = false;
   private operationSeq = 0;
   private operationsOpen = false;
-  private previewOpen = true;
+  private previewOpen = false;
   private sidebarOpen = true;
   private sidebarCollapsed = false;
   private dual = false;
@@ -673,7 +673,8 @@ export class FilesApp {
     this.text = TEXT[options.lang];
     this.root = h("div", { class: "files-app" });
     try {
-      this.previewOpen = localStorage.getItem("infinityos.domicile.files.preview") !== "0";
+      // Hidden by default; only an explicit saved opt-in opens the panel.
+      this.previewOpen = localStorage.getItem("infinityos.domicile.files.preview") === "1";
       this.sidebarOpen = localStorage.getItem("infinityos.domicile.files.sidebar") !== "0";
       this.sidebarCollapsed = localStorage.getItem("infinityos.domicile.files.sidebarCollapsed") === "1";
       if (this.sidebarCollapsed) this.sidebarOpen = true;

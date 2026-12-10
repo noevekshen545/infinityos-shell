@@ -278,6 +278,33 @@ const SHELL_APPS: readonly DesktopEntry[] = [
   },
 ];
 
+/**
+ * iPlay 2.0 is opt-in.  It is appended to the catalogue at load time only when
+ * the flag is enabled, so an off flag does not leave a second launcher entry
+ * behind and the classic `infinity-iplay.desktop` keeps its handler.
+ */
+export const IPLAY2_APP_ID = "infinity-iplay2.desktop";
+
+const IPLAY2_APP: DesktopEntry = {
+  id: IPLAY2_APP_ID,
+  name: "Infinity Play",
+  comment: "iPlay 2.0 — experimental Windows games launcher",
+  command: ["infinity-open", "--app", "iplay2"],
+  exec: "infinity-open --app iplay2",
+  mimeTypes: [],
+  words: "iplay2 iplay infinity play games windows proton wine exe experimental",
+  icon: "infinity-iplay",
+  preview: undefined,
+  terminal: undefined,
+  windowClass: undefined,
+};
+
+export const isIplay2Entry = (
+  entry: Pick<DesktopEntry, "id" | "command">,
+): boolean =>
+  entry.id.toLowerCase() === IPLAY2_APP_ID ||
+  entry.command.join(" ").toLowerCase().includes("--app iplay2");
+
 const FALLBACKS: readonly DesktopEntry[] = [
   {
     id: "foot.desktop",
@@ -549,6 +576,7 @@ const RU_WORDS: Readonly<Record<string, string>> = {
   "infinity-translator": "переводчик перевод картинка текст",
   "infinity-pigment": "пигмент графика редактор рисование слои изображения",
   "infinity-iplay": "игры windows proton protondb конфиги запуск",
+  "infinity-iplay2": "infinity play iplay 2 игры windows proton конфиги запуск",
   "infinity-istart": "игры windows",
   "infinity-decentralization": "социальная сеть друзья чат",
 };
@@ -564,11 +592,20 @@ const withAliases = (entry: DesktopEntry): DesktopEntry => {
  * test can prove that Torrents and the other shell-only apps survive app
  * discovery instead of silently disappearing from the launcher.
  */
-export function mergeCatalogEntries(installed: readonly DesktopEntry[]): DesktopEntry[] {
-  const visible = installed.filter((entry) => !isHiddenApp(entry.id));
+export function mergeCatalogEntries(
+  installed: readonly DesktopEntry[],
+  options: { iplay2?: boolean } = {},
+): DesktopEntry[] {
+  const iplay2 = options.iplay2 === true;
+  // Installed entries are authoritative, but an iPlay 2.0 desktop file must
+  // not bypass the feature flag when it is off.
+  const visible = installed.filter(
+    (entry) => !isHiddenApp(entry.id) && (iplay2 || !isIplay2Entry(entry)),
+  );
   const found = visible.length > 0 ? visible : FALLBACKS;
   const withShellApps = [...found];
-  for (const shellApp of SHELL_APPS) {
+  const shellApps = iplay2 ? [...SHELL_APPS, IPLAY2_APP] : SHELL_APPS;
+  for (const shellApp of shellApps) {
     const id = shellApp.id.toLowerCase();
     const marker = shellApp.command.join(" ").toLowerCase();
     if (
@@ -597,12 +634,18 @@ export class AppCatalog {
   private dataDirs: string[] = [];
   private readonly domicile: DomicileLike;
   private readonly run: ((argv: string[]) => Promise<string>) | undefined;
+  private readonly iplay2: (() => boolean | Promise<boolean>) | undefined;
   private disposed = false;
   private iconRetryTimer: number | null = null;
 
-  constructor(domicile: DomicileLike, run?: (argv: string[]) => Promise<string>) {
+  constructor(
+    domicile: DomicileLike,
+    run?: (argv: string[]) => Promise<string>,
+    iplay2?: () => boolean | Promise<boolean>,
+  ) {
     this.domicile = domicile;
     this.run = run;
+    this.iplay2 = iplay2;
   }
 
   subscribe(listener: () => void): () => void {
@@ -702,7 +745,16 @@ export class AppCatalog {
     } catch (error) {
       console.warn("infinity-domicile: app discovery failed, using fallbacks", error);
     }
-    this.apps = mergeCatalogEntries(installed)
+    let iplay2 = false;
+    if (this.iplay2 !== undefined) {
+      try {
+        iplay2 = await this.iplay2();
+      } catch (error) {
+        console.warn("infinity-domicile: iPlay 2.0 flag check failed", error);
+      }
+    }
+    if (this.disposed) return;
+    this.apps = mergeCatalogEntries(installed, { iplay2 })
       .map((entry) => ({ ...entry, key: keyOf(entry.id) }))
       .sort((first, second) => first.name.localeCompare(second.name));
     this.byKey = new Map(this.apps.map((app) => [app.key.toLowerCase(), app]));

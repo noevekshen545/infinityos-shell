@@ -13401,6 +13401,7 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
 :where(html.no-input-focus-ring, .desktop.no-input-focus-ring) .browser-search-shell:focus-within,
 :where(html.no-input-focus-ring, .desktop.no-input-focus-ring) .mini-agent-input-shell:focus-within,
 :where(html.no-input-focus-ring, .desktop.no-input-focus-ring) .quick-notes-input-shell:focus-within,
+:where(html.no-input-focus-ring, .desktop.no-input-focus-ring) .db-search:focus-within,
 :where(html.no-input-focus-ring, .desktop.no-input-focus-ring) .lock-v2-field:focus-within,
 :where(html.no-input-focus-ring, .desktop.no-input-focus-ring) .store-app .search-box:focus-within {
   box-shadow: none !important;

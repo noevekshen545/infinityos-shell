@@ -123,3 +123,23 @@ test("a search-only app stays in the catalog so explicit search can find it", ()
   assert.equal(isSearchOnlyApp("qt6ct"), true);
 });
 
+test("iPlay 2.0 appears only when its feature flag is on and never duplicates", () => {
+  const off = ids(mergeCatalogEntries([]));
+  assert.ok(!off.includes("infinity-iplay2.desktop"));
+  assert.ok(off.includes("infinity-iplay.desktop"));
+
+  const on = ids(mergeCatalogEntries([], { iplay2: true }));
+  assert.equal(on.filter((id) => id === "infinity-iplay2.desktop").length, 1);
+
+  const installed = entry({
+    id: "infinity-iplay2.desktop",
+    name: "Infinity Play",
+    command: ["infinity-open", "--app", "iplay2"],
+  });
+  const hidden = ids(mergeCatalogEntries([installed]));
+  assert.ok(!hidden.includes("infinity-iplay2.desktop"));
+  const merged = mergeCatalogEntries([installed], { iplay2: true });
+  assert.equal(merged.filter((item) => item.id === "infinity-iplay2.desktop").length, 1);
+  assert.equal(merged.find((item) => item.id === "infinity-iplay2.desktop")?.name, "Infinity Play");
+});
+

@@ -563,6 +563,8 @@ export type Settings = {
   backupKeep: number;
   /** Reveals developer-only editors and coding tools in Settings. */
   developerMode: boolean;
+  /** Opt-in iPlay 2.0 (Infinity Play) web app; the classic IPlay stays default. */
+  iplay2Enabled: boolean;
   themeMode: ThemeMode;
   customTheme: CustomTheme;
   gradientOptions: Record<GradientSurface, GradientOptions>;
@@ -917,6 +919,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoBackup: true,
   backupKeep: 10,
   developerMode: false,
+  iplay2Enabled: false,
   themeMode: "dark",
   customTheme: {
     background: "#05070d",
@@ -1000,7 +1003,7 @@ export const DEFAULT_SETTINGS: Settings = {
   panelShowNetwork: true,
   panelShowVolume: true,
   panelShowBattery: true,
-  inputFocusRing: true,
+  inputFocusRing: false,
   showLayoutIndicator: true,
   controlCenterHidden: [],
   panelShowNotifications: true,
@@ -1754,6 +1757,7 @@ export const normaliseSettings = (raw: unknown): Settings => {
     autoBackup: bool(source, "autoBackup"),
     backupKeep: Math.round(num(source, "backupKeep", 1, 30)),
     developerMode: bool(source, "developerMode"),
+    iplay2Enabled: bool(source, "iplay2Enabled"),
     themeMode: choice(source, "themeMode", ["auto", "light", "dark", "custom"] as const),
     customTheme: normaliseTheme(source.customTheme),
     gradientOptions: normaliseGradientOptions(source.gradientOptions),
