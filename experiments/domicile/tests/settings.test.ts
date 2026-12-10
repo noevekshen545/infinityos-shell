@@ -40,9 +40,11 @@ test("new settings include the companion and keyboard additions", () => {
   assert.equal(values.dockScope, "all");
   assert.equal(values.win11MenuLeft, false);
   assert.equal(normaliseSettings({ win11MenuLeft: true }).win11MenuLeft, true);
-  assert.equal(values.iplay2Enabled, false);
+  assert.equal(values.iplay2Enabled, true);
   assert.equal(values.inputFocusRing, false);
+  assert.equal(normaliseSettings({ iplay2Enabled: false }).iplay2Enabled, false);
   assert.equal(normaliseSettings({ iplay2Enabled: true }).iplay2Enabled, true);
+  assert.equal(DEFAULT_SETTINGS.iplay2Enabled, true);
   assert.equal(normaliseSettings({ inputFocusRing: true }).inputFocusRing, true);
 });
 

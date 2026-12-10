@@ -9652,8 +9652,8 @@ Varyings main(const Attributes a) {
       h("p", {
         class: "settings-note",
         text: this.bi(
-          "Добавляет в лаунчер экспериментальное веб-приложение Infinity Play. Классический IPlay и запуск .exe остаются по умолчанию. Также включается переменной INFINITY_IPLAY2=1.",
-          "Adds the experimental Infinity Play web app to the launcher. Classic IPlay and .exe launching stay the default. Can also be enabled with INFINITY_IPLAY2=1.",
+          "Добавляет в лаунчер веб-приложение Infinity Play и открывает в нём .exe. Классический IPlay остаётся как fallback. INFINITY_IPLAY2=0 принудительно выключает функцию.",
+          "Adds the Infinity Play web app to the launcher and routes .exe files to it. Classic IPlay stays as fallback. INFINITY_IPLAY2=0 forces the feature off.",
         ),
       }),
     );

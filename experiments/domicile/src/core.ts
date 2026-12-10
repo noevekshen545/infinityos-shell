@@ -563,7 +563,7 @@ export type Settings = {
   backupKeep: number;
   /** Reveals developer-only editors and coding tools in Settings. */
   developerMode: boolean;
-  /** Opt-in iPlay 2.0 (Infinity Play) web app; the classic IPlay stays default. */
+  /** iPlay 2.0 (Infinity Play) web app; the classic IPlay stays available. */
   iplay2Enabled: boolean;
   themeMode: ThemeMode;
   customTheme: CustomTheme;
@@ -919,7 +919,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoBackup: true,
   backupKeep: 10,
   developerMode: false,
-  iplay2Enabled: false,
+  iplay2Enabled: true,
   themeMode: "dark",
   customTheme: {
     background: "#05070d",

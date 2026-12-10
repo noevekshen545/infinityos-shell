@@ -64,7 +64,7 @@ import { ToolsApp, type ToolsTab } from "./tools-app";
 import { TranslatorApp } from "./translator-app";
 import { CalculatorApp } from "./calculator-app";
 import { frameHasContent, looksLikeErrorDocument, probeFrameSource } from "./iframe-health";
-import { iplay2Url, isIplay2FlagValue } from "./iplay2";
+import { iplay2FlagOverride, iplay2Url, isWindowsLaunchFile } from "./iplay2";
 import { dataUrlBytes, planPigmentSave, unwrapFileResult } from "./pigment-file";
 import { isMetaRelease } from "./overview-chord";
 import { StopwatchApp } from "./stopwatch-app";
@@ -614,9 +614,10 @@ export class InfinityShell {
   private silentIplayApp: PortProtonApp | null = null;
   private iplay2Frame: HTMLIFrameElement | null = null;
   private iplay2Opening = false;
-  /** Cached result of INFINITY_IPLAY2, or null before the first probe. */
+  /** Explicit INFINITY_IPLAY2 override, or null when the variable is unset. */
   private iplay2EnvFlag: boolean | null = null;
-  private iplay2EnvProbe: Promise<boolean> | null = null;
+  private iplay2EnvChecked = false;
+  private iplay2EnvProbe: Promise<void> | null = null;
   private lastIplay2Setting = false;
   private miniAgent: MiniAgent | null = null;
   private quickNotesPalette: QuickNotesPalette | null = null;
@@ -9286,22 +9287,28 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   /**
-   * iPlay 2.0 is off unless the user opts in through Settings or the session
-   * environment sets INFINITY_IPLAY2.  The environment is read once through
-   * the same process bridge the rest of the shell uses, then cached.
+   * Minimal builds enable iPlay 2.0 by default.  INFINITY_IPLAY2 is an explicit
+   * override: `1/true/yes/on` forces it on, `0/false/no/off` forces it off;
+   * when the variable is unset the stored setting/default decides.  The
+   * environment is read once through the same process bridge as the rest of
+   * the shell, then cached.
    */
   private async iplay2Enabled(): Promise<boolean> {
-    if (this.settings.get().iplay2Enabled === true) return true;
+    if (!this.iplay2EnvChecked) await this.probeIplay2Env();
     if (this.iplay2EnvFlag !== null) return this.iplay2EnvFlag;
+    return this.settings.get().iplay2Enabled === true;
+  }
+
+  private async probeIplay2Env(): Promise<void> {
+    if (this.iplay2EnvChecked) return;
     if (this.iplay2EnvProbe !== null) return this.iplay2EnvProbe;
-    const probe = (async (): Promise<boolean> => {
+    const probe = (async (): Promise<void> => {
       const raw = await this.runText(
         ["sh", "-c", 'printf %s "${INFINITY_IPLAY2:-}"'],
         3,
       );
-      const enabled = isIplay2FlagValue(raw);
-      this.iplay2EnvFlag = enabled;
-      return enabled;
+      this.iplay2EnvFlag = iplay2FlagOverride(raw) ?? null;
+      this.iplay2EnvChecked = true;
     })();
     this.iplay2EnvProbe = probe.finally(() => {
       this.iplay2EnvProbe = null;
@@ -9327,7 +9334,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
    * the page is missing (404/offline/render failure), fall back to the classic
    * IPlay window and tell the user instead of leaving a dead frame.
    */
-  private openIplay2App(initialPath = ""): void {
+  private openIplay2App(initialPath = "", onUnavailable?: () => void): void {
     const key = "shell:iplay2";
     if (this.wm.windows.has(key)) {
       this.wm.focus(key);
@@ -9338,6 +9345,24 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
     if (this.iplay2Opening) return;
     this.iplay2Opening = true;
+    const ru = this.settings.get().language === "ru";
+    let fellBack = false;
+    const fallback = (kind: string, status: number): void => {
+      if (fellBack) return;
+      fellBack = true;
+      console.warn("infinity-domicile: iPlay 2.0 unavailable", kind, status);
+      if (this.destroyed) return;
+      if (this.wm.windows.has(key)) this.wm.close(key);
+      // A double-click keeps its old silent-launch fallback; a menu launch
+      // opens the classic IPlay window with the same file preselected.
+      if (onUnavailable !== undefined) onUnavailable();
+      else this.openPortProtonApp(initialPath);
+      this.showNotice(
+        ru
+          ? "iPlay 2.0 не загрузился — использую классический IPlay."
+          : "iPlay 2.0 did not load — using classic IPlay.",
+      );
+    };
     void (async () => {
       try {
         // A failed warmup must not block the frame probe/fallback path.
@@ -9352,10 +9377,9 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           return;
         }
         if (!(await this.iplay2Enabled())) {
-          this.openPortProtonApp(initialPath);
+          fallback("disabled", 0);
           return;
         }
-        const ru = this.settings.get().language === "ru";
         let frame: HTMLIFrameElement | null = null;
         try {
           frame = document.createElement("iframe");
@@ -9363,12 +9387,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           frame = null;
         }
         if (frame === null) {
-          this.openPortProtonApp(initialPath);
-          this.showNotice(
-            ru
-              ? "iPlay 2.0 недоступен — открываю классический IPlay."
-              : "iPlay 2.0 is unavailable — opening classic IPlay.",
-          );
+          fallback("iframe", 0);
           return;
         }
         frame.className = "iplay2-frame";
@@ -9376,20 +9395,6 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         frame.style.cssText = "width:100%;height:100%;border:0;background:#0b0f18";
         frame.setAttribute("allow", "clipboard-write");
         this.iplay2Frame = frame;
-        let fellBack = false;
-        const fallback = (kind: string, status: number): void => {
-          if (fellBack) return;
-          fellBack = true;
-          console.warn("infinity-domicile: iPlay 2.0 unavailable", kind, status);
-          if (this.destroyed) return;
-          if (this.wm.windows.has(key)) this.wm.close(key);
-          this.openPortProtonApp(initialPath);
-          this.showNotice(
-            ru
-              ? "iPlay 2.0 не загрузился — открываю классический IPlay."
-              : "iPlay 2.0 did not load — opening classic IPlay.",
-          );
-        };
         const content = this.checkedIframe(frame, this.iplay2PageUrl(initialPath), {
           retry: () => this.warmLocalBackend(),
           onFailure: (kind, status) => fallback(kind, status),
@@ -9449,13 +9454,44 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   /**
-   * Double-clicking a Windows executable starts it with the saved/default
-   * settings. No IPlay window and no dialogs are opened.
+   * Double-clicking a Windows executable opens Infinity Play with the file
+   * preselected when iPlay 2.0 is enabled.  With the feature off (or for a
+   * non-Windows path) the classic silent launch keeps its old behaviour.
    */
   private openWindowsFile(path: string, acknowledge = false): void {
+    if (!isWindowsLaunchFile(path)) {
+      this.openWindowsFileLegacy(path, acknowledge);
+      return;
+    }
+    void this.iplay2Enabled()
+      .then((enabled) => {
+        if (!enabled) {
+          this.openWindowsFileLegacy(path, acknowledge);
+          return;
+        }
+        // Tell the D-Bus wrapper the file is handled even though the user
+        // confirms the launch inside Infinity Play.
+        if (acknowledge) this.ackWindowsLaunch();
+        this.openIplay2App(path, () => this.openWindowsFileLegacy(path, false, false));
+      })
+      .catch((error) => {
+        console.warn("infinity-domicile: iPlay 2.0 routing failed", error);
+        this.openWindowsFileLegacy(path, acknowledge);
+      });
+  }
+
+  /**
+   * The pre-iPlay-2.0 path: start the file with saved/default settings and no
+   * launcher window.  Kept intact for the feature-off case and as fallback.
+   */
+  private openWindowsFileLegacy(
+    path: string,
+    acknowledge = false,
+    announce = true,
+  ): void {
     const app = this.portProtonApp ?? this.silentIplayApp ?? (this.silentIplayApp = this.createIplayApp(true));
     const ru = this.settings.get().language === "ru";
-    if (!acknowledge) {
+    if (announce && !acknowledge) {
       this.showNotice(ru ? "Подготовка к запуску…" : "Preparing to launch…");
     }
     void app.launchExternalSilent(path).then((ok) => {

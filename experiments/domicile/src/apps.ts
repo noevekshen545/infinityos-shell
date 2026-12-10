@@ -279,9 +279,10 @@ const SHELL_APPS: readonly DesktopEntry[] = [
 ];
 
 /**
- * iPlay 2.0 is opt-in.  It is appended to the catalogue at load time only when
- * the flag is enabled, so an off flag does not leave a second launcher entry
- * behind and the classic `infinity-iplay.desktop` keeps its handler.
+ * iPlay 2.0 is enabled by default in Minimal builds but still flag-controlled.
+ * It is appended to the catalogue at load time only when the flag is on, so an
+ * explicit off does not leave a second launcher entry behind and the classic
+ * `infinity-iplay.desktop` keeps its handler.
  */
 export const IPLAY2_APP_ID = "infinity-iplay2.desktop";
 
