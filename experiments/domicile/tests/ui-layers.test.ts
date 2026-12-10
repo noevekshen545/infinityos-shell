@@ -109,3 +109,16 @@ test("Notepad uses the in-shell picker before any zenity/yad fallback", () => {
   // The last-resort typed path prompt also prefers the shell dialog layer.
   assert.match(notepad, /document\.querySelector<HTMLElement>\("\.dialog-layer"\)/);
 });
+
+test("windows-over-bars is an opt-in shell setting, off by default", () => {
+  const core = src("core.ts");
+  const customization = src("customization.ts");
+  const i18n = src("i18n.ts");
+  assert.match(core, /windowsOverBars:\s*false/);
+  assert.match(
+    customization,
+    /key:\s*"windowsOverBars",[\s\S]*?section:\s*"windows",[\s\S]*?kind:\s*"toggle"/,
+  );
+  assert.match(i18n, /"custom\.windowsOverBars":\s*"Окна могут перекрывать панель и док"/);
+  assert.match(i18n, /"custom\.windowsOverBars":\s*"Windows may cover the panel and dock"/);
+});
