@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1A2A4A"/>
+      <stop offset=".55" stop-color="#0B1222"/>
+      <stop offset="1" stop-color="#060A14"/>
+    </linearGradient>
+    <linearGradient id="pad" x1="52" y1="78" x2="204" y2="186" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF7A66"/>
+      <stop offset=".52" stop-color="#FFB09F"/>
+      <stop offset="1" stop-color="#9ED6FF"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="8" x2="0" y2="248">
+      <stop offset="0" stop-color="#D7EBFF" stop-opacity=".55"/>
+      <stop offset=".7" stop-color="#D7EBFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="none" stroke="url(#rim)" stroke-width="2"/>
+  <path d="M74 84h108c18 0 31 13 34 30l9 48c3 17-16 29-30 18l-24-18c-5-4-11-6-17-6h-44c-6 0-12 2-17 6l-24 18c-14 11-33-1-30-18l9-48c3-17 16-30 34-30Z" fill="#FF7A66" opacity=".28" filter="url(#glow)"/>
+  <path d="M74 84h108c18 0 31 13 34 30l9 48c3 17-16 29-30 18l-24-18c-5-4-11-6-17-6h-44c-6 0-12 2-17 6l-24 18c-14 11-33-1-30-18l9-48c3-17 16-30 34-30Z" fill="url(#pad)" stroke="#FFFFFF" stroke-opacity=".32" stroke-width="2"/>
+  <path d="M103 132c-11 0-18 11-12 21 5 8 15 8 20 0l12-21c5-8 15-8 20 0l12 21c5 8 15 8 20 0 6-10-1-21-12-21" fill="none" stroke="#07101F" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M82 116v28M68 130h28" fill="none" stroke="#07101F" stroke-opacity=".9" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="170" cy="122" r="6" fill="#07101F" fill-opacity=".9"/>
+  <circle cx="186" cy="138" r="6" fill="#07101F" fill-opacity=".9"/>
+  <circle cx="154" cy="138" r="6" fill="#07101F" fill-opacity=".9"/>
+  <circle cx="170" cy="154" r="6" fill="#07101F" fill-opacity=".9"/>
+</svg>
