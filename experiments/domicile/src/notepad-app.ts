@@ -22,6 +22,20 @@ type PromptOptions = {
   cancelText: string;
 };
 
+export type PickFileRequest = {
+  title: string;
+  mode: "open" | "save";
+  /** Suggested absolute path, `~/` path or bare file name. */
+  value?: string;
+  confirmText?: string;
+  cancelText?: string;
+};
+
+export type PickFileResult =
+  | { status: "picked"; path: string }
+  | { status: "cancelled" }
+  | { status: "unavailable" };
+
 type Options = {
   api: ShellApi;
   lang: Lang;
@@ -29,6 +43,8 @@ type Options = {
   notify?: (message: string) => void;
   confirm?: (options: ConfirmOptions) => Promise<boolean>;
   prompt?: (options: PromptOptions) => Promise<string | null>;
+  /** In-shell file picker.  Optional so the app still works in tests/hosts. */
+  pickFile?: (request: PickFileRequest) => Promise<PickFileResult>;
   close?: () => void;
   initialPath?: string;
 };
@@ -463,6 +479,20 @@ export class NotepadApp {
   }
 
   /**
+   * Prefer the shell-owned picker.  It is parented to the always-on-top dialog
+   * layer, so it can never open behind the terminal or another app window.
+   * Only an unavailable picker falls back to zenity/yad.
+   */
+  private async pickInShell(request: PickFileRequest): Promise<PickFileResult> {
+    if (this.options.pickFile === undefined) return { status: "unavailable" };
+    try {
+      return await this.options.pickFile(request);
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+
+  /**
    * Ask for a path without depending on an external dialog.  If the shell
    * injects `prompt`, reuse its modal; otherwise render a small in-window
    * prompt.  This is the fallback that keeps Save/Save As/Open usable on an
@@ -485,6 +515,7 @@ export class NotepadApp {
           alignItems: "center",
           justifyContent: "center",
           padding: "24px",
+          pointerEvents: "auto",
         },
       });
       const input = h("input", {
@@ -586,7 +617,11 @@ export class NotepadApp {
           submit();
         }
       });
-      this.root.append(backdrop);
+      const host =
+        document.querySelector<HTMLElement>(".dialog-layer") ??
+        document.querySelector<HTMLElement>(".overlay-layer") ??
+        this.root;
+      host.append(backdrop);
       window.setTimeout(() => {
         input.focus();
         input.select();
@@ -597,6 +632,25 @@ export class NotepadApp {
   private async openDialog(): Promise<void> {
     if (this.busy || !(await this.mayDiscard())) return;
     const title = this.l("Открыть текстовый файл", "Open a text file");
+    const picked = await this.pickInShell({
+      title,
+      mode: "open",
+      value: "~/",
+      confirmText: this.l("Открыть", "Open"),
+      cancelText: this.l("Отмена", "Cancel"),
+    });
+    if (picked.status === "picked") {
+      await this.loadPath(picked.path);
+      return;
+    }
+    if (picked.status === "cancelled") {
+      this.status = this.l("Открытие отменено", "Open cancelled");
+      this.statusTone = "info";
+      this.updateLive();
+      return;
+    }
+
+    // Only an unavailable in-shell picker reaches this external fallback.
     const helper = await this.dialogHelper();
     const home = (await this.options.run(["sh", "-c", 'printf %s "$HOME"'])).trim();
     let path = "";
@@ -622,13 +676,13 @@ export class NotepadApp {
       const args =
         helper === "zenity"
           ? [
-              "zenity", "--file-selection",
+              "zenity", "--file-selection", "--modal", "--center",
               `--title=${title}`,
               `--file-filter=${this.l("Текст и Markdown", "Text and Markdown")} | *.txt *.md *.markdown *.mdown *.mkd`,
               `--file-filter=${this.l("Все файлы", "All files")} | *`,
             ]
           : [
-              "yad", "--file-selection",
+              "yad", "--file-selection", "--modal", "--center",
               `--title=${title}`,
               `--file-filter=${this.l("Текст и Markdown", "Text and Markdown")} | *.txt *.md *.markdown *.mdown *.mkd`,
               `--file-filter=${this.l("Все файлы", "All files")} | *`,
@@ -694,59 +748,77 @@ export class NotepadApp {
         ? `${this.l("Блокнот", "Notepad")}.${extension}`
         : basename(this.path);
       const suggested = home === "" ? name : `${home}/${name}`;
-      const helper = await this.dialogHelper();
-      if (helper === "") {
-        const typed = await this.askPath({
-          title: this.l("Сохранить файл", "Save file"),
-          message: this.l(
-            "Диалог выбора файла недоступен. Введите полный путь:",
-            "The file dialog is unavailable. Enter a full path:",
-          ),
-          value: suggested,
-          confirmText: this.l("Сохранить", "Save"),
-          cancelText: this.l("Отмена", "Cancel"),
-        });
-        if (typed === null) {
-          this.status = this.l("Сохранение отменено", "Save cancelled");
-          this.statusTone = "info";
-          this.updateLive();
-          return;
-        }
-        path = typed;
-        if (!path.startsWith("/") && !path.startsWith("~") && home !== "") {
-          path = `${home}/${path}`;
-        }
+      const saveTitle = this.l("Сохранить файл", "Save file");
+      const picked = await this.pickInShell({
+        title: saveTitle,
+        mode: "save",
+        value: suggested,
+        confirmText: this.l("Сохранить", "Save"),
+        cancelText: this.l("Отмена", "Cancel"),
+      });
+      if (picked.status === "picked") {
+        path = picked.path;
+      } else if (picked.status === "cancelled") {
+        this.status = this.l("Сохранение отменено", "Save cancelled");
+        this.statusTone = "info";
+        this.updateLive();
+        return;
       } else {
-        const args =
-          helper === "zenity"
-            ? [
-                "zenity", "--file-selection", "--save", "--confirm-overwrite",
-                `--title=${this.l("Сохранить файл", "Save file")}`,
-                `--filename=${suggested}`,
-                `--file-filter=${this.l("Markdown", "Markdown")} | *.md *.markdown`,
-                `--file-filter=${this.l("Текст", "Text")} | *.txt`,
-              ]
-            : [
-                "yad", "--file-selection", "--save", "--confirm-overwrite",
-                `--title=${this.l("Сохранить файл", "Save file")}`,
-                `--filename=${suggested}`,
-                `--file-filter=${this.l("Markdown", "Markdown")} | *.md *.markdown`,
-                `--file-filter=${this.l("Текст", "Text")} | *.txt`,
-              ];
-        try {
-          const output = await this.options.run(args);
-          path = output.trim().split("\n").pop()?.trim() ?? "";
-        } catch (error) {
-          this.status = error instanceof Error ? error.message : String(error);
-          this.statusTone = "bad";
-          this.updateLive();
-          return;
-        }
-        if (path === "") {
-          this.status = this.l("Сохранение отменено", "Save cancelled");
-          this.statusTone = "info";
-          this.updateLive();
-          return;
+        // Only an unavailable in-shell picker reaches this external fallback.
+        const helper = await this.dialogHelper();
+        if (helper === "") {
+          const typed = await this.askPath({
+            title: saveTitle,
+            message: this.l(
+              "Диалог выбора файла недоступен. Введите полный путь:",
+              "The file dialog is unavailable. Enter a full path:",
+            ),
+            value: suggested,
+            confirmText: this.l("Сохранить", "Save"),
+            cancelText: this.l("Отмена", "Cancel"),
+          });
+          if (typed === null) {
+            this.status = this.l("Сохранение отменено", "Save cancelled");
+            this.statusTone = "info";
+            this.updateLive();
+            return;
+          }
+          path = typed;
+          if (!path.startsWith("/") && !path.startsWith("~") && home !== "") {
+            path = `${home}/${path}`;
+          }
+        } else {
+          const args =
+            helper === "zenity"
+              ? [
+                  "zenity", "--file-selection", "--save", "--confirm-overwrite", "--modal", "--center",
+                  `--title=${saveTitle}`,
+                  `--filename=${suggested}`,
+                  `--file-filter=${this.l("Markdown", "Markdown")} | *.md *.markdown`,
+                  `--file-filter=${this.l("Текст", "Text")} | *.txt`,
+                ]
+              : [
+                  "yad", "--file-selection", "--save", "--confirm-overwrite", "--modal", "--center",
+                  `--title=${saveTitle}`,
+                  `--filename=${suggested}`,
+                  `--file-filter=${this.l("Markdown", "Markdown")} | *.md *.markdown`,
+                  `--file-filter=${this.l("Текст", "Text")} | *.txt`,
+                ];
+          try {
+            const output = await this.options.run(args);
+            path = output.trim().split("\n").pop()?.trim() ?? "";
+          } catch (error) {
+            this.status = error instanceof Error ? error.message : String(error);
+            this.statusTone = "bad";
+            this.updateLive();
+            return;
+          }
+          if (path === "") {
+            this.status = this.l("Сохранение отменено", "Save cancelled");
+            this.statusTone = "info";
+            this.updateLive();
+            return;
+          }
         }
       }
       if (!/\.[a-z0-9]+$/i.test(path)) path += this.previewVisible ? ".md" : ".txt";

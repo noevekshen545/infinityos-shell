@@ -43,14 +43,14 @@ import { LockScreen, type LockScreenConfig, type LockSnapshot, type LockWidgetId
 import { MediaPlayerService, type MediaState } from "./media-player";
 import { MiniPlayer, DockEqualizer, type MiniPlayerTrack, type MiniPlayerTrackInfo } from "./mini-player";
 import { wallpaperPalette, type WallpaperPalette } from "./wallpaper-theme";
-import { WallpaperFilePicker, WallpaperQuickPicker, urlForPath } from "./wallpaper-picker";
+import { FilePickerDialog, WallpaperFilePicker, WallpaperQuickPicker, urlForPath } from "./wallpaper-picker";
 import { FilesApp } from "./files-app";
 import { AiApp } from "./ai-app";
 import { BrowserApp } from "./browser-app";
 import { HermesClient } from "./hermes-client";
 import { MiniAgent } from "./mini-agent";
 import { NotesApp } from "./notes-app";
-import { NotepadApp } from "./notepad-app";
+import { NotepadApp, type PickFileRequest, type PickFileResult } from "./notepad-app";
 import { NotesClient } from "./notes-client";
 import { QuickNotesPalette } from "./quick-notes";
 import { TorrentApp } from "./torrent-app";
@@ -413,6 +413,8 @@ export class InfinityShell {
   private workAreaChromeRaf: number | undefined;
   private readonly popoverLayer: HTMLElement;
   private readonly overlayLayer: HTMLElement;
+  /** Always-on-top dialogs (modals, settings, file pickers, portals). */
+  private readonly dialogLayer: HTMLElement;
   private readonly launcherLayer: HTMLElement;
   private readonly wmLayer: HTMLElement;
   private readonly minimalRingLayer: HTMLElement;
@@ -570,6 +572,7 @@ export class InfinityShell {
   private quickNotesPalette: QuickNotesPalette | null = null;
   private notesApp: NotesApp | null = null;
   private notepadApp: NotepadApp | null = null;
+  private notepadFilePicker: FilePickerDialog | null = null;
   private torrentApp: TorrentApp | null = null;
   private storeApp: StoreApp | null = null;
   private snapshotsApp: SnapshotsApp | null = null;
@@ -676,9 +679,14 @@ export class InfinityShell {
     this.popoverLayer = h("div", { class: "popover-layer" });
     this.toastLayer = h("div", { class: "toast-layer" });
     this.overlayLayer = h("div", { class: "overlay-layer" });
+    this.dialogLayer = h("div", {
+      class: "dialog-layer",
+      attrs: { "data-shell-layer": "always-on-top" },
+    });
+    this.overlayLayer.append(this.dialogLayer);
     this.launcherLayer = h("div", { class: "launcher-layer" });
     this.minimalRingLayer = h("div", { class: "minimal-ring-layer" });
-    this.modal = new ModalHost(this.overlayLayer);
+    this.modal = new ModalHost(this.dialogLayer);
     // A modal is global, but it almost always belongs to the focused app.
     // Closing that window must cancel the pending confirm/prompt; otherwise
     // the modal stays over the desktop and its promise keeps the app alive.
@@ -706,7 +714,7 @@ export class InfinityShell {
         },
         onAnswered: () => this.renderPortals(),
       },
-      this.overlayLayer,
+      this.dialogLayer,
     );
     this.osdLayer = h("div", { class: "osd-layer" });
     this.mediaPlayer = new MediaPlayerService((argv) => this.runText(argv));
@@ -734,7 +742,7 @@ export class InfinityShell {
       lang: () => this.settings.get().language,
     });
     this.wallpaperQuick = new WallpaperQuickPicker({
-      host: this.overlayLayer,
+      host: this.dialogLayer,
       lang: this.settings.get().language,
       settings: this.settings,
       run: (argv) => this.runText(argv),
@@ -869,7 +877,7 @@ export class InfinityShell {
       i18n: this.i18n,
       catalog: this.catalog,
       domicile: this.domicile,
-      host: this.overlayLayer,
+      host: this.dialogLayer,
       run: (argv) => this.runText(argv),
       backups: this.backups,
       onNotify: (message) => this.showNotice(message),
@@ -925,7 +933,7 @@ export class InfinityShell {
       return output;
     };
     this.systemSettings = new SystemSettings({
-      host: this.overlayLayer,
+      host: this.dialogLayer,
       settings: this.settings,
       i18n: this.i18n,
       run: runSystem,
@@ -1699,6 +1707,9 @@ export class InfinityShell {
     this.dockEqualizer.destroy();
     this.wallpaperQuick.close();
     this.wallpaperFilePicker?.close();
+    this.notepadFilePicker?.close();
+    this.notepadFilePicker = null;
+    document.documentElement.classList.remove("no-input-focus-ring");
     this.backups.stop();
     this.animations.destroy();
     this.companionDesktop.destroy();
@@ -2996,7 +3007,12 @@ html.theme-wipe-running::view-transition-new(root) {
     root.classList.toggle("panel-popover-merge", settings.panelPopoverMerge);
     root.classList.toggle("popover-custom", settings.popoverCustom);
     root.classList.toggle("popover-no-animation", !settings.popoverAnimation);
-    root.classList.toggle("no-input-focus-ring", !settings.inputFocusRing);
+    const focusRingOff = !settings.inputFocusRing;
+    root.classList.toggle("no-input-focus-ring", focusRingOff);
+    // Dialogs and file pickers can be portaled outside .desktop, so keep the
+    // flag on <html> where the stylesheet expects it (and on the desktop for
+    // compatibility with older selectors).
+    document.documentElement.classList.toggle("no-input-focus-ring", focusRingOff);
     root.classList.toggle("panel-hover-popovers", settings.panelHoverPopovers);
     root.classList.toggle("window-no-shadow", !settings.windowShadow);
     root.classList.toggle("windows-over-bars", settings.windowsOverBars);
@@ -3663,7 +3679,7 @@ html.theme-wipe-running::view-transition-new(root) {
     const settings = this.settings.get();
     if (this.wallpaperFilePicker === null) {
       this.wallpaperFilePicker = new WallpaperFilePicker({
-        host: this.overlayLayer,
+        host: this.dialogLayer,
         lang: settings.language,
         run: (argv) => this.runText(argv),
       });
@@ -7616,6 +7632,21 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.translatorApp.open();
   }
 
+  /**
+   * Shell-owned file picker for Notepad.  It is mounted in .dialog-layer, the
+   * always-on-top layer, so Open/Save can never appear below another window.
+   */
+  private pickNotepadFile(request: PickFileRequest): Promise<PickFileResult> {
+    if (this.notepadFilePicker === null) {
+      this.notepadFilePicker = new FilePickerDialog({
+        host: this.dialogLayer,
+        lang: this.settings.get().language,
+        run: (argv) => this.runText(argv),
+      });
+    }
+    return this.notepadFilePicker.open(request);
+  }
+
   private openNotepadApp(initialPath = ""): void {
     const key = "shell:notepad";
     this.closePopover();
@@ -7633,6 +7664,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       notify: (message) => this.showNotice(message),
       confirm: (options) => this.modal.confirm(options),
       prompt: (options) => this.modal.prompt(options),
+      pickFile: (request) => this.pickNotepadFile(request),
       close: () => this.wm.close(key),
       ...(initialPath === "" ? {} : { initialPath }),
     });
@@ -7645,6 +7677,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       content: app.element(),
       onBeforeClose: () => app.confirmClose(),
       onClose: () => {
+        this.notepadFilePicker?.close();
+        this.notepadFilePicker = null;
         app.destroy();
         this.notepadApp = null;
       },
@@ -14210,6 +14244,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.shortcutSheet.close();
     this.minimalRing?.close();
     this.wallpaperQuick.close();
+    this.wallpaperFilePicker?.close();
+    this.notepadFilePicker?.close();
     this.constructorLayout?.closeOverlays();
     this.wm.setOverview(false);
     // The constructor, inspector, modal dialogs, context menus and desktop

@@ -1795,7 +1795,10 @@ export class DesktopIcons {
   private chooseIconImage(onPick: (path: string) => void): void {
     if (this.iconFilePicker === null) {
       this.iconFilePicker = new WallpaperFilePicker({
-        host: document.querySelector<HTMLElement>(".overlay-layer") ?? document.body,
+        host:
+          document.querySelector<HTMLElement>(".dialog-layer") ??
+          document.querySelector<HTMLElement>(".overlay-layer") ??
+          document.body,
         lang: this.settings().language,
         run: (argv) => this.options.run(argv),
       });

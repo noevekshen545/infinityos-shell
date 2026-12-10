@@ -134,6 +134,35 @@
   color: var(--accent);
 }
 
+.wallpaper-picker-row.is-file .wallpaper-picker-row-icon {
+  color: var(--text-dim);
+}
+
+.file-picker-name {
+  flex: 1 1 220px;
+  min-width: 140px;
+}
+
+.file-picker-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.file-picker-actions .secondary-button,
+.file-picker-actions .primary-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.file-picker-dialog .wallpaper-picker-foot {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
 .wallpaper-picker-row.is-image .wallpaper-picker-row-icon {
   color: var(--text-faint);
 }

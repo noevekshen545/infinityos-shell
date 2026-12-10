@@ -34,6 +34,8 @@ const TEXT = {
     useFolder: "Выбрать эту папку",
     loading: "Открываю папку…",
     failed: "Не удалось прочитать папку",
+    emptyFolder: "Пустая папка",
+    fileName: "Имя файла",
     hint: "Win+Shift+W — открыть · стрелки — выбор · Esc — закрыть",
   },
   en: {
@@ -57,6 +59,8 @@ const TEXT = {
     useFolder: "Use this folder",
     loading: "Opening folder…",
     failed: "Could not read the folder",
+    emptyFolder: "Empty folder",
+    fileName: "File name",
     hint: "Win+Shift+W opens · arrows select · Esc closes",
   },
 } as const;
@@ -473,6 +477,320 @@ export class WallpaperFilePicker {
       list.append(button);
     }
     status.textContent = `${visible.length} / ${path}`;
+  }
+}
+
+export type FilePickerResult =
+  | { status: "picked"; path: string }
+  | { status: "cancelled" }
+  | { status: "unavailable" };
+
+export type FilePickerRequest = {
+  title: string;
+  mode: "open" | "save";
+  /** Suggested absolute path, `~/` path or a bare file name. */
+  value?: string;
+  confirmText?: string;
+  cancelText?: string;
+};
+
+const splitSuggestedPath = (value: string): { directory: string; name: string } => {
+  const trimmed = value.trim();
+  if (trimmed.startsWith("~/")) {
+    return { directory: "~/", name: trimmed.slice(2) };
+  }
+  const slash = trimmed.lastIndexOf("/");
+  if (slash >= 0) {
+    const directory = trimmed.slice(0, slash);
+    return { directory: directory === "" ? "/" : directory, name: trimmed.slice(slash + 1) };
+  }
+  return { directory: "~/", name: trimmed };
+};
+
+/**
+ * Shell-owned path picker used by apps that must not hand focus to an
+ * external zenity/yad window.  The dialog is mounted in the caller's host
+ * (normally `.dialog-layer`, which lives above windows and other overlays),
+ * shows real directories/files and returns a path promise.
+ */
+export class FilePickerDialog {
+  private readonly host: HTMLElement;
+  private readonly run: (argv: string[]) => Promise<string>;
+  private readonly text: (typeof TEXT)[Lang];
+  private overlay: HTMLElement | null = null;
+  private path = "~/";
+  private home = "";
+  private generation = 0;
+  private title = "";
+  private save = false;
+  private name = "";
+  private confirmLabel = "Open";
+  private cancelLabel = "Cancel";
+  private resolvePick: ((result: FilePickerResult) => void) | null = null;
+
+  constructor(options: {
+    host: HTMLElement;
+    lang: Lang;
+    run: (argv: string[]) => Promise<string>;
+  }) {
+    this.host = options.host;
+    this.run = options.run;
+    this.text = TEXT[options.lang];
+  }
+
+  open(request: FilePickerRequest): Promise<FilePickerResult> {
+    this.close();
+    if (!this.host.isConnected) {
+      return Promise.resolve({ status: "unavailable" });
+    }
+    const suggested = splitSuggestedPath(request.value ?? "");
+    this.title = request.title;
+    this.save = request.mode === "save";
+    this.confirmLabel = request.confirmText ?? (this.save ? "Save" : "Open");
+    this.cancelLabel = request.cancelText ?? this.text.close;
+    this.path = suggested.directory;
+    this.name = suggested.name;
+    return new Promise<FilePickerResult>((resolve) => {
+      this.resolvePick = resolve;
+      this.render();
+      void this.load();
+    });
+  }
+
+  close(): void {
+    this.settle({ status: "cancelled" });
+  }
+
+  private settle(result: FilePickerResult): void {
+    const resolve = this.resolvePick;
+    this.resolvePick = null;
+    this.generation += 1;
+    this.overlay?.remove();
+    this.overlay = null;
+    resolve?.(result);
+  }
+
+  private finish(path: string): void {
+    this.settle({ status: "picked", path });
+  }
+
+  private async homeDir(): Promise<string> {
+    if (this.home !== "") return this.home;
+    try {
+      const value = (await this.run(["sh", "-c", 'printf %s "$HOME"'])).trim();
+      if (value !== "") this.home = value;
+    } catch {
+      // The path field still works with an absolute path.
+    }
+    return this.home;
+  }
+
+  private expand(value: string): string {
+    const trimmed = value.trim();
+    if (trimmed === "~") return this.home === "" ? trimmed : this.home;
+    if (trimmed.startsWith("~/") && this.home !== "") {
+      return `${this.home}${trimmed.slice(1)}`;
+    }
+    return trimmed;
+  }
+
+  private currentName(): string {
+    return this.overlay?.querySelector<HTMLInputElement>(".file-picker-name")?.value.trim()
+      ?? this.name;
+  }
+
+  private submit(): void {
+    const name = this.currentName();
+    if (name === "") {
+      this.overlay?.querySelector<HTMLInputElement>(".file-picker-name")?.focus();
+      return;
+    }
+    this.finish(name.startsWith("/") ? name : `${this.expand(this.path).replace(/\/+$/, "")}/${name}`);
+  }
+
+  private render(): void {
+    const pathInput = h("input", {
+      class: "wallpaper-picker-path",
+      attrs: { type: "text", value: this.path, spellcheck: "false" },
+    }) as HTMLInputElement;
+    const list = h("div", { class: "wallpaper-picker-list" });
+    const status = h("p", { class: "wallpaper-picker-status", text: this.text.loading });
+    const up = h("button", {
+      class: "secondary-button",
+      text: this.text.up,
+      attrs: { type: "button" },
+      on: { click: () => this.navigate("..") },
+    });
+    const go = h("button", {
+      class: "secondary-button",
+      text: this.text.go,
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          this.path = pathInput.value.trim() || this.path;
+          void this.load();
+        },
+      },
+    });
+    pathInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      this.path = pathInput.value.trim() || this.path;
+      void this.load();
+    });
+    const nameInput = this.save
+      ? (h("input", {
+          class: "wallpaper-picker-path file-picker-name",
+          attrs: {
+            type: "text",
+            value: this.name,
+            placeholder: this.text.fileName,
+            spellcheck: "false",
+            "aria-label": this.text.fileName,
+          },
+        }) as HTMLInputElement)
+      : null;
+    nameInput?.addEventListener("input", () => {
+      this.name = nameInput.value;
+    });
+    nameInput?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      this.submit();
+    });
+    const cancel = h("button", {
+      class: "secondary-button",
+      text: this.cancelLabel,
+      attrs: { type: "button" },
+      on: { click: () => this.close() },
+    });
+    const confirm = this.save
+      ? h("button", {
+          class: "primary-button",
+          text: this.confirmLabel,
+          attrs: { type: "button" },
+          on: { click: () => this.submit() },
+        })
+      : null;
+    const title = h("h2", { text: this.title });
+    const close = h("button", {
+      class: "icon-button",
+      attrs: { type: "button", "aria-label": this.cancelLabel },
+      on: { click: () => this.close() },
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    });
+    const dialog = h(
+      "section",
+      { class: "wallpaper-picker-dialog file-picker-dialog", attrs: { role: "dialog", "aria-modal": "true" } },
+      h("header", { class: "wallpaper-picker-head" }, h("div", {}, h("small", { text: "InfinityOS" }), title), close),
+      h("div", { class: "wallpaper-picker-bar" }, pathInput, go, up),
+      list,
+      h(
+        "footer",
+        { class: "wallpaper-picker-foot" },
+        status,
+        h("div", { class: "file-picker-actions" }, nameInput, cancel, confirm),
+      ),
+    );
+    this.overlay = h("div", { class: "wallpaper-picker-overlay file-picker-overlay" }, dialog);
+    this.overlay.addEventListener("pointerdown", (event) => {
+      if (event.target === this.overlay) this.close();
+    });
+    this.overlay.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.close();
+    });
+    this.host.append(this.overlay);
+    requestAnimationFrame(() => (nameInput ?? pathInput).focus());
+  }
+
+  private navigate(relative: string): void {
+    const base = this.expand(this.path).replace(/\/+$/, "");
+    this.path = relative === ".." ? base.replace(/\/[^/]*$/, "") || "/" : relative;
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    const overlay = this.overlay;
+    if (overlay === null) return;
+    const generation = ++this.generation;
+    const status = overlay.querySelector<HTMLElement>(".wallpaper-picker-status");
+    const list = overlay.querySelector<HTMLElement>(".wallpaper-picker-list");
+    if (status === null || list === null) return;
+    status.textContent = this.text.loading;
+    list.replaceChildren();
+    const home = await this.homeDir();
+    if (generation !== this.generation || this.overlay !== overlay) return;
+    if ((this.path === "~/" || this.path === "~") && home !== "") this.path = home;
+    const path = this.expand(this.path) || home || "/";
+    this.path = path;
+    const input = overlay.querySelector<HTMLInputElement>(".wallpaper-picker-path");
+    if (input !== null) input.value = path;
+    const marker = "__FILE_PICKER_OK__";
+    const script = `d=${shq(path)}; find "$d" -mindepth 1 -maxdepth 1 ! -name ".*" -printf "%f\\000%y\\000" 2>/dev/null && printf "${marker}\\000"`;
+    let raw = "";
+    try {
+      raw = await this.run(["sh", "-c", script]);
+    } catch {
+      raw = "";
+    }
+    if (generation !== this.generation || this.overlay !== overlay) return;
+    const end = raw.indexOf(marker);
+    if (end < 0) {
+      if (home !== "" && path !== home) {
+        this.path = home;
+        void this.load();
+        return;
+      }
+      status.textContent = this.text.failed;
+      return;
+    }
+    const parts = raw.slice(0, end).split("\0");
+    const entries: { name: string; directory: boolean }[] = [];
+    for (let index = 0; index + 1 < parts.length; index += 2) {
+      const name = parts[index] ?? "";
+      const kind = parts[index + 1] ?? "";
+      if (name !== "") entries.push({ name, directory: kind === "d" });
+    }
+    entries.sort((first, second) => {
+      if (first.directory !== second.directory) return first.directory ? -1 : 1;
+      return first.name.localeCompare(second.name, "ru");
+    });
+    for (const entry of entries) {
+      const fullPath = `${path.replace(/\/+$/, "")}/${entry.name}`;
+      const preview = h("span", { class: "wallpaper-picker-row-icon" });
+      preview.append(icon(entry.directory ? "folder" : "file", 16));
+      const button = h(
+        "button",
+        {
+          class: `wallpaper-picker-row ${entry.directory ? "is-folder" : "is-file"}`,
+          attrs: { type: "button", title: fullPath },
+          on: {
+            click: () => {
+              if (entry.directory) {
+                this.path = fullPath;
+                void this.load();
+              } else if (this.save) {
+                this.name = entry.name;
+                const nameInput = overlay.querySelector<HTMLInputElement>(".file-picker-name");
+                if (nameInput !== null) nameInput.value = entry.name;
+              } else {
+                this.finish(fullPath);
+              }
+            },
+          },
+        },
+        preview,
+        h("span", { text: entry.name }),
+      );
+      list.append(button);
+    }
+    if (entries.length === 0) {
+      list.append(h("p", { class: "wallpaper-picker-empty", text: this.text.emptyFolder }));
+    }
+    status.textContent = `${entries.length} / ${path}`;
   }
 }
 
