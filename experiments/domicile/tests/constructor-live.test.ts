@@ -50,10 +50,15 @@ const makeSnapshot = (
   dnd: false,
   nightLight: false,
   workspace: 1,
+  weather: "",
+  weatherIcon: "cloud",
   ...patch,
 });
 
-const makeHarness = (snapshot: ConstructorLiveSnapshot = makeSnapshot()) => {
+const makeHarness = (
+  snapshot: ConstructorLiveSnapshot = makeSnapshot(),
+  viewport?: { x: number; y: number; width: number; height: number },
+) => {
   const window = installDom();
   const host = window.document.createElement("div");
   const popovers = window.document.createElement("div");
@@ -65,6 +70,7 @@ const makeHarness = (snapshot: ConstructorLiveSnapshot = makeSnapshot()) => {
     host,
     popoverHost: popovers,
     launcherHost: launchers,
+    viewport,
     bridge: {
       action: (action, node) => {
         actions.push(action);
@@ -333,6 +339,93 @@ test("sliders drive live values and conditional popover content stays hidden", (
       { node: slider.id, value: 47 },
       { node: position.id, value: 27 },
     ]);
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test("the work area uses the live output, not the 1440x900 design canvas", () => {
+  const { host, runtime } = makeHarness();
+  const root = createNode("desktop", "Desktop");
+  const panel = createNode("panel", "Bottom panel", { position: "bottom" }, { height: 40 });
+  // A panel stored at y=700 is 800px from the bottom of a 900px design canvas
+  // but only 28px from the bottom of a 768px laptop after clamping. It must
+  // still reserve a bottom strip there.
+  panel.y = 700;
+  root.children.push(panel);
+  const doc = makeDoc(root);
+  doc.display = { width: 1440, height: 900, name: "Laptop" };
+  try {
+    runtime.mount(doc);
+    const area = runtime.workArea({ x: 0, y: 0, width: 1000, height: 700 });
+    assert.equal(area.y, 8);
+    assert.equal(area.height, 700 - 8 - 58);
+    void host;
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test("zones and popovers clamp to the runtime output rectangle", () => {
+  const { window, host, popovers, runtime } = makeHarness(makeSnapshot(), {
+    x: 100,
+    y: 50,
+    width: 800,
+    height: 600,
+  });
+  const root = createNode("desktop", "Desktop");
+  const floating = createNode("free", "Outside", {}, { width: 400, height: 60 });
+  floating.x = 1200;
+  floating.y = 800;
+  const wifiPopover = createNode("popover", "Wi-Fi");
+  const wifi = createNode("button", "Wi-Fi", { action: "openPopover" }, {}, [wifiPopover]);
+  wifi.kind = "wifi";
+  floating.children.push(wifi);
+  root.children.push(floating);
+  try {
+    runtime.mount(makeDoc(root));
+    const zone = host.querySelector<HTMLElement>(".cl-free");
+    assert.equal(zone?.style.left, `${800 - 400 - 8}px`);
+    assert.equal(zone?.style.top, `${600 - 60 - 8}px`);
+    host.querySelector<HTMLElement>(".cl-button[data-cl-kind='wifi']")?.click();
+    const popover = popovers.querySelector<HTMLElement>(".cl-popover");
+    assert.ok(popover !== null);
+    // The popover layer is global; its clamp starts at the output origin, not
+    // the browser viewport origin.
+    assert.ok(Number.parseFloat(popover?.style.left ?? "0") >= 108);
+    void window;
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test("weather shows a neutral placeholder until real data arrives", () => {
+  const { host, runtime } = makeHarness(makeSnapshot({ weather: "" }));
+  const root = createNode("desktop", "Desktop");
+  const weather = createNode("label", "Weather", { bind: "weather" });
+  root.children.push(weather);
+  try {
+    runtime.mount(makeDoc(root));
+    const label = host.querySelector<HTMLElement>(".cl-label-text");
+    assert.equal(label?.textContent, "—");
+    assert.notEqual(label?.textContent, "21°");
+  } finally {
+    runtime.unmount();
+  }
+});
+
+test("real weather and its icon are rendered in the live layout", () => {
+  const { host, runtime } = makeHarness(
+    makeSnapshot({ weather: "-3°", weatherIcon: "snow" }),
+  );
+  const root = createNode("desktop", "Desktop");
+  const weather = createNode("label", "Weather", { bind: "weather" });
+  root.children.push(weather);
+  try {
+    runtime.mount(makeDoc(root));
+    const label = host.querySelector<HTMLElement>(".cl-label-text");
+    assert.equal(label?.textContent, "-3°");
+    assert.ok(host.querySelector(".cl-label svg") !== null);
   } finally {
     runtime.unmount();
   }

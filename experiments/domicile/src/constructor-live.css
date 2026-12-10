@@ -15,11 +15,24 @@
   pointer-events: auto;
 }
 
-.desktop.constructor-layout-active .panel-layer,
+/* Native chrome is hidden only on outputs that have a constructor layout.
+   Other monitors keep their panel and dock. */
+.desktop.constructor-layout-active .panel-slot[data-constructor-managed="true"],
+.desktop.constructor-layout-active .dock[data-constructor-managed="true"] {
+  display: none !important;
+}
+
+/* Extra design layers are a whole-shell feature (not per output) and are
+   replaced by the constructor while any live layout is active. */
 .desktop.constructor-layout-active .panel-extra-layer,
-.desktop.constructor-layout-active .dock-layer,
 .desktop.constructor-layout-active .dock-extra-layer {
   display: none !important;
+}
+
+/* One runtime is mounted per connected output. The container spans the whole
+   desktop; each mount is moved to that output's global rectangle. */
+.constructor-layout-mount {
+  inset: auto;
 }
 
 .constructor-popover-layer {
@@ -221,7 +234,7 @@
 }
 
 .cl-launcher-overlay {
-  position: fixed;
+  position: absolute;
   inset: 0;
   display: grid;
   place-items: center;

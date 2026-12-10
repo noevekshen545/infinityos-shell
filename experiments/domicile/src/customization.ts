@@ -611,6 +611,18 @@ const DEFINITIONS: readonly Definition[] = [
     labelKey: "custom.wallpaperAnimated",
     kind: "toggle",
   },
+  {
+    key: "wallpaperPauseOnBattery",
+    section: "appearance",
+    labelKey: "custom.wallpaperPauseOnBattery",
+    kind: "toggle",
+  },
+  {
+    key: "wallpaperHtmlScripts",
+    section: "appearance",
+    labelKey: "custom.wallpaperHtmlScripts",
+    kind: "toggle",
+  },
   { key: "animations", section: "appearance", labelKey: "custom.animations", kind: "toggle" },
   {
     key: "inputFocusRing",
@@ -735,6 +747,12 @@ const DEFINITIONS: readonly Definition[] = [
   { key: "panelShowNetwork", section: "panel", labelKey: "custom.showNetwork", kind: "toggle" },
   { key: "panelShowVolume", section: "panel", labelKey: "custom.showVolume", kind: "toggle" },
   { key: "panelShowBattery", section: "panel", labelKey: "custom.showBattery", kind: "toggle" },
+  {
+    key: "showLayoutIndicator",
+    section: "panel",
+    labelKey: "custom.showLayoutIndicator",
+    kind: "toggle",
+  },
   {
     key: "panelShowNotifications",
     section: "panel",
@@ -1951,6 +1969,7 @@ export class CustomizationCenter {
           );
     const visibleDefinitions = definitions.filter(
       (definition) =>
+        (definition.key !== "wallpaperHtmlScripts" || this.developerEnabled()) &&
         (definition.key !== "panelShowMacMenus" || this.hasMacPanel()) &&
         (definition.key !== "win11MenuLeft" ||
           this.effectivePanelDesign() === "windows11") &&

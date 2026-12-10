@@ -259,7 +259,7 @@ const weatherCard = (): ScNode => {
     justifyContent: "center",
     alignItems: "center",
   });
-  const value = makeLabel("21°", "Температура", {
+  const value = makeLabel("—°", "Температура", {
     color: "#f2f6ff",
     fontSize: 24,
     fontWeight: 700,

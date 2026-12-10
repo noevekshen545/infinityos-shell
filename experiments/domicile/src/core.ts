@@ -4,6 +4,8 @@
  * shapes below are the small slice of the desktop API the shell uses.
  */
 
+import { normaliseConstructorLayouts } from "./constructor-layouts";
+
 export type Lang = "ru" | "en";
 export type ThemeName = "light" | "dark";
 export type ThemeMode = "auto" | "light" | "dark" | "custom";
@@ -546,8 +548,10 @@ export type Settings = {
   shellDesign: ShellDesignId;
   /** Opt-in live application of a constructor layout. */
   constructorLayoutEnabled: boolean;
-  /** Sanitised constructor document; only read when the flag is enabled. */
+  /** Last applied sanitised constructor document (legacy/global mirror). */
   constructorLayoutJson: string;
+  /** Live layouts keyed by display/output name; `*` means every output. */
+  constructorLayouts: Record<string, string>;
   panelDesign: DesignComponentChoice;
   dockDesign: DesignComponentChoice;
   launcherDesign: DesignComponentChoice;
@@ -902,6 +906,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shellDesign: "domicile",
   constructorLayoutEnabled: false,
   constructorLayoutJson: "",
+  constructorLayouts: {},
   panelDesign: "inherit",
   dockDesign: "inherit",
   launcherDesign: "inherit",
@@ -1726,6 +1731,9 @@ export const normaliseSettings = (raw: unknown): Settings => {
   // recoverable oversized import into a permanently broken one. An empty JSON
   // string also cannot be an active live layout.
   const layoutUsable = layoutJson.trim() !== "" && layoutJson.length <= 500_000;
+  const layoutMap = normaliseConstructorLayouts(source.constructorLayouts);
+  const hasLayoutMap = Object.keys(layoutMap).length > 0;
+  const layoutEnabled = (layoutUsable || hasLayoutMap) && bool(source, "constructorLayoutEnabled");
   return {
     language: choice(source, "language", ["ru", "en"] as const),
     pinned: Array.isArray(source.pinned)
@@ -1733,8 +1741,9 @@ export const normaliseSettings = (raw: unknown): Settings => {
       : [...DEFAULT_SETTINGS.pinned],
 
     shellDesign: choice(source, "shellDesign", SHELL_DESIGNS),
-    constructorLayoutEnabled: layoutUsable && bool(source, "constructorLayoutEnabled"),
+    constructorLayoutEnabled: layoutEnabled,
     constructorLayoutJson: layoutUsable ? layoutJson : "",
+    constructorLayouts: layoutMap,
     panelDesign: normaliseDesignChoice(source.panelDesign),
     dockDesign: normaliseDesignChoice(source.dockDesign),
     launcherDesign: normaliseDesignChoice(source.launcherDesign),
@@ -2255,6 +2264,7 @@ export class SettingsStore {
       // layout through the merge.
       if (!("constructorLayoutEnabled" in next)) next.constructorLayoutEnabled = false;
       if (!("constructorLayoutJson" in next)) next.constructorLayoutJson = "";
+      if (!("constructorLayouts" in next)) next.constructorLayouts = {};
       this.values = normaliseSettings({ ...this.values, ...next });
       this.save();
       for (const listener of this.listeners) listener(this.values);

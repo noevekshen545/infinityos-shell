@@ -415,7 +415,7 @@ const buildWorldClock = (): NodeOf<"column"> => nodeOf("column", "Мировые
 ]);
 
 const buildWeatherCurrent = (): NodeOf<"column"> => {
-  const temperature = label("☀ 21°", "Температура", {
+  const temperature = label("☀ —°", "Температура", {
     fontSize: 20,
     fontWeight: 800,
     padding: 0,
@@ -469,10 +469,10 @@ const buildWeatherForecast = (): NodeOf<"row"> => {
     borderWidth: 1,
   });
   const days: readonly [string, string, string][] = [
-    ["Пн", "☀ 22°", "12°"],
-    ["Вт", "☁ 19°", "11°"],
-    ["Ср", "☂ 16°", "9°"],
-    ["Чт", "☀ 20°", "10°"],
+    ["Пн", "☀ —°", "—°"],
+    ["Вт", "☁ —°", "—°"],
+    ["Ср", "☂ —°", "—°"],
+    ["Чт", "☀ —°", "—°"],
   ];
   for (const [day, high, low] of days) {
     value.children.push(nodeOf("column", day, { align: "center" }, {
@@ -1803,13 +1803,13 @@ const buildWeatherRow = (day: string, iconName: string, temp: string): NodeOf<"r
 
 const buildWeatherForecastPopover = (): NodeOf<"popover"> => popover("Прогноз погоды", [
   popoverTitle("Погода · Москва"),
-  label("☀ 21° · ясно", "Сейчас", { fontSize: 22, fontWeight: 800, padding: 0 }),
-  popoverHint("Ощущается как 20° · ветер 3 м/с"),
+  label("☀ —° · ясно", "Сейчас", { fontSize: 22, fontWeight: 800, padding: 0 }),
+  popoverHint("Ощущается как —° · ветер — м/с"),
   separator({ width: 240, height: 1 }),
-  buildWeatherRow("Сегодня", "sun", "21° / 12°"),
-  buildWeatherRow("Вторник", "cloud", "19° / 11°"),
-  buildWeatherRow("Среда", "rain", "16° / 9°"),
-  buildWeatherRow("Четверг", "sun", "20° / 10°"),
+  buildWeatherRow("Сегодня", "sun", "—° / —°"),
+  buildWeatherRow("Вторник", "cloud", "—° / —°"),
+  buildWeatherRow("Среда", "rain", "—° / —°"),
+  buildWeatherRow("Четверг", "sun", "—° / —°"),
   button("weather", "Открыть погоду", "cloud", "openApp", { app: "Weather", showLabel: true }, {
     width: 240,
     height: 30,

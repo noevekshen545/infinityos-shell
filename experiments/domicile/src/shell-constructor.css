@@ -3094,3 +3094,98 @@ body.constructor-active .shell-inspector {
 .shell-constructor.sc-light .sc-summary-actions .sc-icon-btn.is-run {
   color: #15764a;
 }
+
+/* ------------------------------------------------------------------ */
+/* Preview/live badge, output selector and named layouts              */
+/* ------------------------------------------------------------------ */
+
+.sc-stage-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sc-mode-badge {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--sc-line-strong);
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--sc-dim);
+  background: var(--sc-panel-2);
+}
+
+.sc-mode-badge.is-live {
+  color: #9be7b4;
+  border-color: rgba(83, 214, 128, 0.4);
+  background: rgba(45, 138, 80, 0.18);
+}
+
+.sc-mode-badge.is-preview {
+  color: #ffd79a;
+  border-color: rgba(255, 190, 92, 0.34);
+  background: rgba(163, 112, 31, 0.16);
+}
+
+.sc-output-select {
+  max-width: 190px;
+}
+
+.sc-layouts {
+  position: relative;
+  flex: none;
+}
+
+.sc-layouts > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sc-layouts > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sc-layouts-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--sc-line-strong);
+  background: var(--sc-panel-2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.sc-layouts-menu .sc-select {
+  width: 100%;
+}
+
+.sc-layout-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.sc-layout-actions .sc-mini-button {
+  padding: 0 5px;
+}
+
+.sc-layout-note {
+  margin: 0;
+}
+
+.shell-constructor.sc-light .sc-layouts-menu {
+  background: #ffffff;
+  border-color: rgba(24, 39, 70, 0.14);
+  box-shadow: 0 24px 60px rgba(30, 45, 80, 0.2);
+}

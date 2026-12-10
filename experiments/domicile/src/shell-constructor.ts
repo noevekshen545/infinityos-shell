@@ -18,7 +18,21 @@ import {
   saveConstructorTheme,
   type SavedConstructorTheme,
 } from "./constructor-themes";
-import type { ConstructorLiveBridge } from "./constructor-live";
+import type {
+  ConstructorLiveApp,
+  ConstructorLiveBridge,
+  ConstructorLiveDisplay,
+} from "./constructor-live";
+import {
+  MAX_CONSTRUCTOR_LAYOUTS,
+  MAX_CONSTRUCTOR_LAYOUT_BYTES,
+  layoutLibraryFileJson,
+  newLayoutId,
+  normaliseLayoutLibrary,
+  readLayoutLibraryCache,
+  writeLayoutLibraryCache,
+  type SavedConstructorLayout,
+} from "./constructor-layouts";
 import { STYLE_FIELDS, STYLE_GROUPS, type StyleField } from "./shell-constructor-css-fields";
 import {
   SCRIPT_PRESETS,
@@ -81,6 +95,7 @@ const BACKUP_KEY = "infinityos.domicile.shell-constructor.backup.v1";
 const LOCK_STORAGE_KEY = "infinityos.domicile.shell-constructor.lock.v1";
 const LOCK_BACKUP_KEY = "infinityos.domicile.shell-constructor.lock.backup.v1";
 const PREFS_KEY = "infinityos.domicile.shell-constructor.prefs.v1";
+const OUTPUTS_KEY = "infinityos.domicile.shell-constructor.outputs.v1";
 const MAX_LIVE_LAYOUT_BYTES = 500_000;
 const baseGroup = (key: string) => LIBRARY.find((group) => group.key === key);
 const extraGroup = (key: string) => EXTRA_LIBRARY.find((group) => group.key === key);
@@ -106,6 +121,7 @@ const SHELL_LIBRARY: readonly ScLibraryGroup[] = [
 
 const DISPLAY_PRESETS: readonly { key: string; name: string; width: number; height: number }[] = [
   { key: "laptop", name: "Laptop · 1440×900", width: 1440, height: 900 },
+  { key: "laptop-hd", name: "Laptop HD · 1366×768", width: 1366, height: 768 },
   { key: "fhd", name: "Full HD · 1920×1080", width: 1920, height: 1080 },
   { key: "ultrawide", name: "Ultrawide · 2560×1080", width: 2560, height: 1080 },
   { key: "compact", name: "Compact · 1280×800", width: 1280, height: 800 },
@@ -229,7 +245,7 @@ const freshSim = (): SimState => ({
   notifications: 3,
   ssid: "HomeNet",
   mediaTitle: "Infinity Dreams",
-  weather: "☀ 21°",
+  weather: "☀ —°",
 });
 
 const clampNumber = (value: number, min: number, max: number): number =>
@@ -294,6 +310,12 @@ export class ShellConstructor {
   private rightTabButtons = new Map<RightTab, HTMLButtonElement>();
   private templateSelect: HTMLSelectElement | null = null;
   private displaySelect: HTMLSelectElement | null = null;
+  private outputSelect: HTMLSelectElement | null = null;
+  private layoutSelect: HTMLSelectElement | null = null;
+  private layoutNote: HTMLElement | null = null;
+  private layoutsMenu: HTMLElement | null = null;
+  private previewBadge: HTMLElement | null = null;
+  private livePreviewBtn: HTMLButtonElement | null = null;
   private undoBtn: HTMLButtonElement | null = null;
   private redoBtn: HTMLButtonElement | null = null;
   private gridBtn: HTMLButtonElement | null = null;
@@ -370,6 +392,15 @@ export class ShellConstructor {
   private sessionToken = 0;
   private loadedFallback = false;
   private mutated = false;
+  private outputs: ConstructorLiveDisplay[] = [];
+  private outputKey = "";
+  private outputDocs = new Map<string, ScDoc>();
+  private savedLayouts: SavedConstructorLayout[] = [];
+  private layoutId = "";
+  private layoutsLoaded = false;
+  private layoutsDurable = false;
+  private layoutEdits = 0;
+  private livePreview = false;
 
   private readonly onDocPointerMove = (event: PointerEvent): void => this.handlePointerMove(event);
   private readonly onDocPointerUp = (event: PointerEvent): void => this.handlePointerUp(event);
@@ -416,6 +447,200 @@ export class ShellConstructor {
     return this.active;
   }
 
+  private constructorOutputs(): ConstructorLiveDisplay[] {
+    let list: readonly ConstructorLiveDisplay[] = [];
+    try {
+      list = this.layout?.displays?.() ?? [];
+    } catch {
+      list = [];
+    }
+    const seen = new Set<string>();
+    const outputs: ConstructorLiveDisplay[] = [];
+    for (const display of list) {
+      const name = typeof display.name === "string" ? display.name.trim().slice(0, 120) : "";
+      if (name === "" || seen.has(name)) continue;
+      if (
+        !Number.isFinite(display.width) ||
+        !Number.isFinite(display.height) ||
+        display.width <= 0 ||
+        display.height <= 0
+      ) {
+        continue;
+      }
+      seen.add(name);
+      outputs.push({ ...display, name });
+    }
+    return outputs;
+  }
+
+  private validOutput(name: string): boolean {
+    return name !== "" && this.outputs.some((display) => display.name === name);
+  }
+
+  private resolveOutput(): string {
+    if (this.outputs.length === 0) return "";
+    if (this.outputKey !== "" && this.validOutput(this.outputKey)) return this.outputKey;
+    let active = "";
+    try {
+      active = this.layout?.activeDisplay?.() ?? "";
+    } catch {
+      active = "";
+    }
+    if (this.validOutput(active)) return active;
+    return this.outputs.find((display) => display.primary === true)?.name ?? this.outputs[0]?.name ?? "";
+  }
+
+  private readOutputDocs(): void {
+    this.outputDocs.clear();
+    try {
+      const raw = localStorage.getItem(OUTPUTS_KEY);
+      if (raw === null) return;
+      const parsed = JSON.parse(raw) as unknown;
+      const docs =
+        parsed !== null &&
+        typeof parsed === "object" &&
+        typeof (parsed as { docs?: unknown }).docs === "object" &&
+        (parsed as { docs?: unknown }).docs !== null
+          ? ((parsed as { docs: Record<string, unknown> }).docs)
+          : (parsed as Record<string, unknown>);
+      if (docs === null || typeof docs !== "object") return;
+      for (const [name, value] of Object.entries(docs)) {
+        if (this.outputDocs.size >= 16) break;
+        const doc = sanitiseDoc(value);
+        if (doc === null || doc.screen === "lock") continue;
+        this.outputDocs.set(name.trim().slice(0, 120), doc);
+      }
+    } catch {
+      // A corrupt cache is ignored; the named library and legacy draft remain.
+    }
+  }
+
+  private writeOutputDocs(): boolean {
+    try {
+      localStorage.setItem(
+        OUTPUTS_KEY,
+        JSON.stringify({
+          version: 1,
+          docs: Object.fromEntries(this.outputDocs),
+        }),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private switchOutput(name: string): void {
+    const next = this.validOutput(name) ? name : "";
+    if (next === this.outputKey) return;
+    if (!this.flushSave()) {
+      this.toast(this.t("Не удалось сохранить текущий макет — переключение отменено", "Could not save the current layout — switch cancelled"));
+      return;
+    }
+    this.outputKey = next;
+    this.loadedFallback = false;
+    this.doc = this.readDoc();
+    this.undoStack = [];
+    this.redoStack = [];
+    this.selectedId = null;
+    this.openPopovers.clear();
+    this.openLaunchers.clear();
+    this.collapsedLayers.clear();
+    walkNodes(this.doc.root, (node) => {
+      if (node.type === "popover") this.collapsedLayers.add(node.id);
+    });
+    this.closeLauncherPreview();
+    this.fillTemplateSelect();
+    this.renderAll();
+    this.fit();
+    this.writePrefs();
+    this.syncPreviewBadge();
+    this.updateLayoutControls();
+    this.toast(
+      this.t(
+        `Макет вывода «${next === "" ? "по умолчанию" : next}» загружен`,
+        `Layout for output “${next === "" ? "default" : next}” loaded`,
+      ),
+    );
+  }
+
+  private readonly onDisplaysChanged = (): void => {
+    if (!this.active) return;
+    const next = this.constructorOutputs();
+    const signature = (list: readonly ConstructorLiveDisplay[]): string =>
+      list
+        .map((display) => `${display.name}:${display.x}:${display.y}:${display.width}:${display.height}`)
+        .join("|");
+    if (signature(next) === signature(this.outputs)) return;
+    const previous = this.outputKey;
+    if (previous !== "") this.flushSave();
+    this.outputs = next;
+    if (next.length === 0) {
+      this.outputKey = "";
+      if (this.doc.output !== undefined) delete this.doc.output;
+    } else if (!this.validOutput(previous)) {
+      this.outputKey = "";
+      this.outputKey = this.resolveOutput();
+      this.loadedFallback = false;
+      this.doc = this.readDoc();
+    }
+    if (this.outputSelect !== null) this.syncOutputSelect();
+    this.syncPreviewBadge();
+    this.updateLayoutControls();
+    this.renderAll();
+    this.fit();
+  };
+
+  private launcherApps(): readonly ConstructorLiveApp[] {
+    try {
+      const live = this.layout?.apps?.() ?? [];
+      if (live.length > 0) return live;
+    } catch {
+      // Fall through to the static preview catalog.
+    }
+    return LAUNCHER_APPS;
+  }
+
+  private syncPreviewBadge(): void {
+    const badge = this.previewBadge;
+    const live = this.layout !== undefined;
+    const active = live && this.livePreview;
+    if (badge !== null) {
+      badge.textContent = active
+        ? this.t("Живой мост · реальные действия", "Live bridge · real actions")
+        : live
+          ? this.t("Предпросмотр · данные симулированы", "Preview · simulated data")
+          : this.t("Только предпросмотр · действия симулированы", "Preview only · actions simulated");
+      badge.classList.toggle("is-live", active);
+      badge.classList.toggle("is-preview", !active);
+    }
+    if (this.livePreviewBtn !== null) {
+      this.livePreviewBtn.disabled = !live;
+      this.livePreviewBtn.classList.toggle("is-active", active);
+      this.livePreviewBtn.setAttribute("aria-pressed", String(active));
+      this.livePreviewBtn.title = live
+        ? active
+          ? this.t("Выключить живые действия в предпросмотре", "Use simulated preview actions")
+          : this.t("Выполнять действия через живую оболочку", "Run actions through the live shell")
+        : this.t("Живой мост недоступен — предпросмотр симулирован", "The live bridge is unavailable — preview is simulated");
+    }
+  }
+
+  private toggleLivePreview(): void {
+    if (this.layout === undefined) {
+      this.toast(this.t("Живой мост недоступен", "The live bridge is unavailable"));
+      return;
+    }
+    this.livePreview = !this.livePreview;
+    this.syncPreviewBadge();
+    this.syncSimulation();
+    this.toast(
+      this.livePreview
+        ? this.t("Предпросмотр использует живую оболочку", "Preview uses the live shell")
+        : this.t("Предпросмотр симулирован и не меняет оболочку", "Preview is simulated and does not change the shell"),
+    );
+  }
+
   private t(ru: string, en: string): string {
     return this.language() === "ru" ? ru : en;
   }
@@ -433,9 +658,14 @@ export class ShellConstructor {
     this.scriptTimers.clear();
     this.loadedFallback = false;
     this.mutated = false;
+    this.layoutEdits = 0;
     this.readPrefs();
     this.target = "shell";
     this.templateKey = this.shellTemplateKey;
+    this.outputs = this.constructorOutputs();
+    this.readOutputDocs();
+    this.outputKey = this.resolveOutput();
+    this.livePreview = this.layout !== undefined;
     this.syncSystemTheme();
     // Always open in Edit mode; Interact is a temporary preview state and
     // leaving it persisted makes widgets look undraggable on the next open.
@@ -475,6 +705,9 @@ export class ShellConstructor {
     document.body.classList.add("constructor-active");
     this.bind();
     this.renderAll();
+    this.syncPreviewBadge();
+    this.updateLayoutControls();
+    void this.loadLayoutLibrary();
     this.startClock();
     root.tabIndex = -1;
     root.focus({ preventScroll: true });
@@ -540,6 +773,12 @@ export class ShellConstructor {
     this.focusBtn = null;
     this.brandTitle = null;
     this.brandSubtitle = null;
+    this.outputSelect = null;
+    this.layoutSelect = null;
+    this.layoutNote = null;
+    this.layoutsMenu = null;
+    this.previewBadge = null;
+    this.livePreviewBtn = null;
     this.targetButtons.clear();
     this.codeOpen = false;
     this.codeOverlay?.remove();
@@ -672,6 +911,7 @@ export class ShellConstructor {
     template.addEventListener("change", () => this.applyTemplate(template.value));
     template.value = this.currentTemplateKey();
     this.templateSelect = template;
+    const layoutMenu = this.buildLayoutsMenu();
 
     const undo = this.iconButton("previous", this.t("Отменить (Ctrl+Z)", "Undo (Ctrl+Z)"), () => this.undo());
     const redo = this.iconButton("next", this.t("Повторить (Ctrl+Shift+Z)", "Redo (Ctrl+Shift+Z)"), () => this.redo());
@@ -744,6 +984,15 @@ export class ShellConstructor {
         this.writePrefs();
       },
     );
+    const livePreview = this.toggleButton(
+      "monitor",
+      this.t("Живой", "Live"),
+      this.t("Использовать живую оболочку для предпросмотра", "Use the live shell for preview actions"),
+      this.livePreview,
+      () => this.toggleLivePreview(),
+    );
+    livePreview.disabled = this.layout === undefined;
+    this.livePreviewBtn = livePreview;
     this.gridBtn = gridToggle;
     this.snapBtn = snapToggle;
     this.popoverBtn = popoverToggle;
@@ -824,6 +1073,7 @@ export class ShellConstructor {
         targetSwitch,
         h("span", { class: "sc-top-label", text: this.t("Шаблон", "Template") }),
         template,
+        layoutMenu,
         h("span", { class: "sc-top-sep" }),
         undo,
         redo,
@@ -835,6 +1085,7 @@ export class ShellConstructor {
         snapToggle,
         popoverToggle,
         interactToggle,
+        livePreview,
       ),
       h(
         "div",
@@ -864,9 +1115,12 @@ export class ShellConstructor {
     const details = h("details", { class: "sc-sim" }) as HTMLDetailsElement;
     const summary = h(
       "summary",
-      { class: "sc-sim-summary", attrs: { title: this.t("Симуляция состояния", "State simulation") } },
+      {
+        class: "sc-sim-summary",
+        attrs: { title: this.t("Данные предпросмотра", "Preview data") },
+      },
       icon("gauge", 15),
-      h("span", { class: "sc-sim-label", text: this.t("Состояние", "State") }),
+      h("span", { class: "sc-sim-label", text: this.t("Данные", "Preview data") }),
     );
     const menu = h("div", { class: "sc-sim-menu" });
     const check = (label: string, value: boolean, onChange: (next: boolean) => void): HTMLElement => {
@@ -892,6 +1146,13 @@ export class ShellConstructor {
       return h("label", { class: "sc-sim-row" }, h("span", { text: label }), output, input);
     };
     menu.append(
+      h("p", {
+        class: "sc-note",
+        text: this.t(
+          "Эти значения только для холста. Живая оболочка показывает реальное состояние системы.",
+          "These values belong to the canvas only. The live shell shows real system status.",
+        ),
+      }),
       h(
         "div",
         { class: "sc-sim-grid" },
@@ -938,6 +1199,299 @@ export class ShellConstructor {
     return details;
   }
 
+  private buildLayoutsMenu(): HTMLElement {
+    const details = h("details", { class: "sc-layouts" }) as HTMLDetailsElement;
+    const summary = h(
+      "summary",
+      {
+        class: "sc-mini-button sc-layouts-summary",
+        attrs: { title: this.t("Именованные макеты", "Named layouts") },
+      },
+      icon("layers", 14),
+      h("span", { text: this.t("Макеты", "Layouts") }),
+    );
+    const menu = h("div", { class: "sc-layouts-menu" });
+    const select = h("select", {
+      class: "sc-select",
+      attrs: { "aria-label": this.t("Сохранённый макет", "Saved layout") },
+    }) as HTMLSelectElement;
+    select.addEventListener("change", () => {
+      this.layoutId = select.value;
+      this.updateLayoutControls();
+    });
+    this.layoutSelect = select;
+    const button = (label: string, action: () => void): HTMLButtonElement =>
+      h("button", {
+        class: "sc-mini-button",
+        text: label,
+        attrs: { type: "button" },
+        on: { click: action },
+      }) as HTMLButtonElement;
+    const save = button(this.t("Сохранить", "Save"), () => this.saveSelectedLayout());
+    const saveAs = button(this.t("Сохранить как…", "Save as…"), () => this.saveLayoutAs());
+    const load = button(this.t("Загрузить", "Load"), () => this.loadSelectedLayout());
+    const rename = button(this.t("Переименовать", "Rename"), () => this.renameSelectedLayout());
+    const remove = button(this.t("Удалить", "Delete"), () => this.deleteSelectedLayout());
+    const note = h("p", { class: "sc-note sc-layout-note" });
+    this.layoutNote = note;
+    menu.append(
+      select,
+      h("div", { class: "sc-layout-actions" }, save, saveAs, load, rename, remove),
+      note,
+    );
+    details.append(summary, menu);
+    this.layoutsMenu = details;
+    return details;
+  }
+
+  private updateLayoutControls(): void {
+    const select = this.layoutSelect;
+    if (select !== null) {
+      const previous = this.layoutId;
+      select.replaceChildren();
+      if (this.savedLayouts.length === 0) {
+        select.append(
+          h("option", {
+            attrs: { value: "" },
+            text: this.t("Нет сохранённых макетов", "No saved layouts"),
+          }),
+        );
+      } else {
+        select.append(
+          h("option", {
+            attrs: { value: "" },
+            text: this.t("Выберите макет…", "Choose a layout…"),
+          }),
+        );
+        for (const layout of this.savedLayouts) {
+          select.append(
+            h("option", {
+              attrs: { value: layout.id },
+              text: `${layout.name}${layout.output !== "" ? ` · ${layout.output}` : ""}`,
+            }),
+          );
+        }
+      }
+      select.value = this.savedLayouts.some((layout) => layout.id === previous) ? previous : "";
+      this.layoutId = select.value;
+    }
+    if (this.layoutNote !== null) {
+      this.layoutNote.textContent = this.layoutsDurable
+        ? this.t(
+            "Хранятся в ~/.config/infinityos/domicile/layouts.json",
+            "Stored in ~/.config/infinityos/domicile/layouts.json",
+          )
+        : this.t(
+            "Локальный кэш; файл появится после сохранения",
+            "Local cache; the file is written on save",
+          );
+    }
+  }
+
+  private async loadLayoutLibrary(): Promise<void> {
+    const cached = readLayoutLibraryCache();
+    let layouts = cached;
+    let durable = false;
+    const bridge = this.layout;
+    if (bridge?.loadLayouts !== undefined) {
+      try {
+        const raw = await bridge.loadLayouts();
+        if (raw.trim() !== "") {
+          const parsed = normaliseLayoutLibrary(JSON.parse(raw) as unknown);
+          layouts = parsed;
+          durable = true;
+          writeLayoutLibraryCache(layouts);
+        }
+      } catch {
+        // The cache below remains usable when the backend/file is unavailable.
+      }
+    }
+    if (!this.active) return;
+    if (this.layoutEdits > 0) {
+      // A save/rename/delete landed while the file was loading; keep those
+      // edits and add only file entries with different ids.
+      const ids = new Set(this.savedLayouts.map((layout) => layout.id));
+      this.savedLayouts = [
+        ...this.savedLayouts,
+        ...layouts.filter((layout) => !ids.has(layout.id)),
+      ].sort((left, right) => right.updatedAt - left.updatedAt);
+    } else {
+      this.savedLayouts = layouts;
+    }
+    this.layoutsDurable = durable;
+    this.layoutsLoaded = true;
+    this.updateLayoutControls();
+  }
+
+  private persistLayoutLibrary(): void {
+    writeLayoutLibraryCache(this.savedLayouts);
+    const json = layoutLibraryFileJson(this.savedLayouts);
+    const bridge = this.layout;
+    if (bridge?.saveLayouts === undefined) {
+      this.layoutsDurable = false;
+      this.updateLayoutControls();
+      return;
+    }
+    void bridge
+      .saveLayouts(json)
+      .then((ok) => {
+        if (!this.active) return;
+        this.layoutsDurable = ok;
+        this.updateLayoutControls();
+        if (!ok) {
+          this.toast(
+            this.t(
+              "Макеты сохранены в локальном кэше — файл недоступен",
+              "Layouts were saved to the local cache — the file is unavailable",
+            ),
+          );
+        }
+      })
+      .catch(() => {
+        if (!this.active) return;
+        this.layoutsDurable = false;
+        this.updateLayoutControls();
+      });
+  }
+
+  private saveLayoutAs(): void {
+    if (this.target !== "shell") {
+      this.toast(this.t("Именованные макеты доступны в режиме «Оболочка»", "Named layouts are available in Shell mode"));
+      return;
+    }
+    const suggested =
+      this.savedLayouts.find((layout) => layout.id === this.layoutId)?.name ??
+      this.t("Мой макет", "My layout");
+    const entered = window.prompt(this.t("Название макета", "Layout name"), suggested);
+    if (entered === null) return;
+    const name = entered.trim().slice(0, 80);
+    if (name === "") {
+      this.toast(this.t("Введите название макета", "Enter a layout name"));
+      return;
+    }
+    if (this.savedLayouts.length >= MAX_CONSTRUCTOR_LAYOUTS) {
+      this.toast(this.t("Достигнут лимит сохранённых макетов", "The saved-layout limit was reached"));
+      return;
+    }
+    const doc = cloneNode(this.doc);
+    if (this.outputKey !== "") doc.output = this.outputKey;
+    else delete doc.output;
+    const serialised = serialiseDoc(doc);
+    if (serialised.length > MAX_CONSTRUCTOR_LAYOUT_BYTES) {
+      this.toast(this.t("Макет слишком большой для библиотеки", "The layout is too large for the library"));
+      return;
+    }
+    const entry: SavedConstructorLayout = {
+      id: newLayoutId(),
+      name,
+      updatedAt: Date.now(),
+      output: this.outputKey,
+      doc,
+    };
+    this.layoutEdits += 1;
+    this.savedLayouts = [entry, ...this.savedLayouts].slice(0, MAX_CONSTRUCTOR_LAYOUTS);
+    this.layoutId = entry.id;
+    this.persistLayoutLibrary();
+    this.updateLayoutControls();
+    this.toast(this.t(`Макет «${name}» сохранён`, `Layout “${name}” saved`));
+  }
+
+  private saveSelectedLayout(): void {
+    if (this.target !== "shell") return;
+    const entry = this.savedLayouts.find((layout) => layout.id === this.layoutId);
+    if (entry === undefined) {
+      this.saveLayoutAs();
+      return;
+    }
+    const doc = cloneNode(this.doc);
+    if (this.outputKey !== "") doc.output = this.outputKey;
+    else delete doc.output;
+    if (serialiseDoc(doc).length > MAX_CONSTRUCTOR_LAYOUT_BYTES) {
+      this.toast(this.t("Макет слишком большой для библиотеки", "The layout is too large for the library"));
+      return;
+    }
+    entry.doc = doc;
+    entry.output = this.outputKey;
+    entry.updatedAt = Date.now();
+    this.layoutEdits += 1;
+    this.savedLayouts = [
+      entry,
+      ...this.savedLayouts.filter((layout) => layout.id !== entry.id),
+    ];
+    this.persistLayoutLibrary();
+    this.updateLayoutControls();
+    this.toast(this.t(`Макет «${entry.name}» обновлён`, `Layout “${entry.name}” updated`));
+  }
+
+  private loadSelectedLayout(): void {
+    if (this.target !== "shell") return;
+    const entry = this.savedLayouts.find((layout) => layout.id === this.layoutId);
+    if (entry === undefined) {
+      this.toast(this.t("Выберите сохранённый макет", "Choose a saved layout"));
+      return;
+    }
+    if (!this.flushSave()) {
+      this.toast(this.t("Не удалось сохранить текущий макет", "Could not save the current layout"));
+      return;
+    }
+    if (entry.output !== "" && this.validOutput(entry.output)) {
+      this.outputKey = entry.output;
+    }
+    this.pushUndo();
+    this.doc = cloneNode(entry.doc);
+    if (this.outputKey !== "") this.doc.output = this.outputKey;
+    else delete this.doc.output;
+    this.loadedFallback = false;
+    this.mutated = true;
+    this.selectedId = null;
+    this.openPopovers.clear();
+    this.openLaunchers.clear();
+    this.collapsedLayers.clear();
+    walkNodes(this.doc.root, (node) => {
+      if (node.type === "popover") this.collapsedLayers.add(node.id);
+    });
+    this.closeLauncherPreview();
+    this.fillTemplateSelect();
+    this.renderAll();
+    this.fit();
+    this.saveNow();
+    if (this.outputSelect !== null) this.syncOutputSelect();
+    this.writePrefs();
+    this.toast(this.t(`Макет «${entry.name}» загружен`, `Layout “${entry.name}” loaded`));
+  }
+
+  private renameSelectedLayout(): void {
+    const entry = this.savedLayouts.find((layout) => layout.id === this.layoutId);
+    if (entry === undefined) {
+      this.toast(this.t("Выберите сохранённый макет", "Choose a saved layout"));
+      return;
+    }
+    const entered = window.prompt(this.t("Новое название макета", "New layout name"), entry.name);
+    if (entered === null) return;
+    const name = entered.trim().slice(0, 80);
+    if (name === "") return;
+    entry.name = name;
+    entry.updatedAt = Date.now();
+    this.layoutEdits += 1;
+    this.persistLayoutLibrary();
+    this.updateLayoutControls();
+    this.toast(this.t("Макет переименован", "Layout renamed"));
+  }
+
+  private deleteSelectedLayout(): void {
+    const entry = this.savedLayouts.find((layout) => layout.id === this.layoutId);
+    if (entry === undefined) return;
+    if (!window.confirm(this.t(`Удалить макет «${entry.name}»?`, `Delete layout “${entry.name}”?`))) {
+      return;
+    }
+    this.layoutEdits += 1;
+    this.savedLayouts = this.savedLayouts.filter((layout) => layout.id !== entry.id);
+    this.layoutId = "";
+    this.persistLayoutLibrary();
+    this.updateLayoutControls();
+    this.toast(this.t("Макет удалён", "Layout deleted"));
+  }
+
   private buildLeft(): HTMLElement {
     const tabs = h("div", { class: "sc-left-tabs" });
     const entries: readonly [LeftTab, string, string, string][] = [
@@ -980,6 +1534,15 @@ export class ShellConstructor {
       this.fit();
     });
     this.displaySelect = display;
+    const output = h("select", {
+      class: "sc-select sc-output-select",
+      attrs: { title: this.t("Целевой экран / вывод", "Target display / output") },
+    }) as HTMLSelectElement;
+    output.addEventListener("change", () => this.switchOutput(output.value));
+    output.style.display = this.outputs.length === 0 ? "none" : "";
+    this.outputSelect = output;
+    const modeBadge = h("span", { class: "sc-mode-badge is-preview" });
+    this.previewBadge = modeBadge;
     const focus = h("button", {
       class: "sc-mini-button sc-focus-button",
       attrs: { type: "button", title: this.t("Фокус на холсте (F)", "Focus canvas (F)") },
@@ -994,11 +1557,12 @@ export class ShellConstructor {
     const head = h(
       "div",
       { class: "sc-stage-head" },
-      crumb,
+      h("div", { class: "sc-stage-info" }, crumb, modeBadge),
       h(
         "div",
         { class: "sc-stage-head-right" },
         h("span", { class: "sc-hint", text: this.t("Ctrl+колесо — масштаб · Delete — удалить", "Ctrl+wheel — zoom · Delete — remove") }),
+        output,
         focus,
         display,
       ),
@@ -1111,6 +1675,7 @@ export class ShellConstructor {
     window.addEventListener("blur", this.onWindowBlur);
     window.addEventListener("resize", this.onWindowResize);
     window.addEventListener("infinity-live-layout-changed", this.onLiveLayoutChanged);
+    window.addEventListener("infinity-displays-changed", this.onDisplaysChanged);
     this.startSystemThemeWatch();
   }
 
@@ -1122,6 +1687,7 @@ export class ShellConstructor {
     window.removeEventListener("blur", this.onWindowBlur);
     window.removeEventListener("resize", this.onWindowResize);
     window.removeEventListener("infinity-live-layout-changed", this.onLiveLayoutChanged);
+    window.removeEventListener("infinity-displays-changed", this.onDisplaysChanged);
   }
 
   private iconButton(name: string, title: string, action: () => void): HTMLButtonElement {
@@ -1157,6 +1723,7 @@ export class ShellConstructor {
   private renderAll(): void {
     this.applyViewClasses();
     this.syncDisplaySelect();
+    this.syncOutputSelect();
     this.renderScene();
     this.renderLayers();
     this.renderSummary();
@@ -1294,6 +1861,16 @@ export class ShellConstructor {
       this.liveLayoutBtn.style.display = lock ? "none" : "";
       this.liveLayoutBtn.disabled = lock;
     }
+    if (this.livePreviewBtn !== null) {
+      this.livePreviewBtn.style.display = lock ? "none" : "";
+    }
+    if (this.layoutsMenu !== null) {
+      this.layoutsMenu.style.display = lock ? "none" : "";
+    }
+    if (this.outputSelect !== null) {
+      this.outputSelect.style.display = lock || this.outputs.length === 0 ? "none" : "";
+    }
+    this.syncPreviewBadge();
     this.syncLiveLayoutButton();
     if (this.root !== null) {
       this.root.classList.toggle("sc-target-lock", lock);
@@ -1309,7 +1886,7 @@ export class ShellConstructor {
   private syncLiveLayoutButton(): void {
     const button = this.liveLayoutBtn;
     if (button === null) return;
-    const applied = this.layout?.isEnabled() === true;
+    const applied = this.layout?.isEnabled(this.outputKey || undefined) === true;
     const title = applied
       ? this.t("Обновить макет в оболочке", "Update the live shell layout")
       : this.t("Применить макет к оболочке", "Apply layout to the shell");
@@ -1335,13 +1912,14 @@ export class ShellConstructor {
       this.toast(this.t("Применение к оболочке недоступно", "Live shell application is unavailable"));
       return;
     }
-    const alreadyApplied = bridge.isEnabled();
+    const alreadyApplied = bridge.isEnabled(this.outputKey || undefined);
+    const outputLabel = this.outputKey === "" ? this.t("основной экран", "the primary output") : this.outputKey;
     if (
       !alreadyApplied &&
       !window.confirm(
         this.t(
-          "Применить этот макет к живой оболочке? Панель и док будут заменены, но их можно вернуть кнопкой «Отменить макет».",
-          "Apply this layout to the live shell? The panel and dock will be replaced; use Revert layout to restore them.",
+          `Применить этот макет к выводу «${outputLabel}»? Панель и док на этом экране будут заменены, но их можно вернуть кнопкой «Отменить макет».`,
+          `Apply this layout to “${outputLabel}”? The panel and dock on that output will be replaced; use Revert layout to restore them.`,
         ),
       )
     ) {
@@ -1360,14 +1938,24 @@ export class ShellConstructor {
       );
       return;
     }
+    if (this.outputKey !== "") this.doc.output = this.outputKey;
+    else delete this.doc.output;
     const serialised = serialiseDoc(this.doc);
     if (serialised.length > MAX_LIVE_LAYOUT_BYTES) {
       this.toast(this.t("Макет слишком большой для живой оболочки", "The layout is too large for the live shell"));
       return;
     }
-    const applied = bridge.apply(serialised, true);
+    const applied = bridge.apply(serialised, true, this.outputKey || undefined);
     this.syncLiveLayoutButton();
-    if (!applied) return;
+    if (!applied) {
+      this.toast(
+        this.t(
+          `Макет сохранён для вывода «${outputLabel}» — он применится при подключении.`,
+          `The layout was saved for “${outputLabel}” — it will apply when the output connects.`,
+        ),
+      );
+      return;
+    }
     this.toast(
       alreadyApplied
         ? this.t(
@@ -1375,8 +1963,8 @@ export class ShellConstructor {
             "The live shell layout was updated.",
           )
         : this.t(
-            "Макет применён. Закройте конструктор, чтобы увидеть оболочку; кнопка «Отменить макет» вернёт стандарт.",
-            "Layout applied. Close the constructor to see it; Revert layout restores the native shell.",
+            `Макет применён к выводу «${outputLabel}». Кнопка «Отменить макет» вернёт стандарт.`,
+            `Layout applied to “${outputLabel}”. Revert layout restores the native shell.`,
           ),
     );
   }
@@ -1865,14 +2453,36 @@ export class ShellConstructor {
     });
     const close = (): void => this.closeLauncherPreview();
     const openApp = (name: string): void => {
-      this.toast(this.t(`«${name}» открыто (демо)`, `“${name}” opened (demo)`));
+      if (this.livePreview && this.layout !== undefined) {
+        const handled = this.layout.action("openApp", {
+          id: "launcher-preview",
+          type: "button",
+          name,
+          text: name,
+          style: {},
+          props: { app: name },
+          children: [],
+        });
+        this.toast(
+          handled
+            ? this.t(`Живое приложение «${name}»`, `Live application “${name}”`)
+            : this.t(
+                `Живая оболочка не нашла «${name}»`,
+                `The live shell did not find “${name}”`,
+              ),
+        );
+      } else {
+        this.toast(
+          this.t(`Предпросмотр: приложение «${name}»`, `Preview: application “${name}”`),
+        );
+      }
       close();
     };
     const renderApps = (): void => {
       grid.replaceChildren();
       const query = search.value.trim().toLowerCase();
       let found = 0;
-      for (const app of LAUNCHER_APPS) {
+      for (const app of this.launcherApps()) {
         if (query !== "" && !`${app.name} ${app.hint}`.toLowerCase().includes(query)) continue;
         found += 1;
         const button = h("button", {
@@ -1938,7 +2548,12 @@ export class ShellConstructor {
           "div",
           {},
           h("b", { text: this.t("Все приложения", "All applications") }),
-          h("small", { text: this.t("InfinityOS · демо-лаунчер", "InfinityOS · launcher demo") }),
+          h("small", {
+            text:
+              this.layout !== undefined
+                ? this.t("InfinityOS · каталог оболочки", "InfinityOS · shell catalog")
+                : this.t("InfinityOS · предпросмотр", "InfinityOS · preview"),
+          }),
         ),
       ),
       h("div", { class: "sc-launcher-actions" }, editButton, focusButton, closeButton),
@@ -2051,19 +2666,20 @@ export class ShellConstructor {
   }
 
   private conditionVisible(node: ScNode): boolean {
+    const state = this.previewData();
     switch (String(node.props.condition ?? "")) {
       case "wifi":
-        return this.sim.wifi;
+        return state.wifi;
       case "bluetooth":
-        return this.sim.bluetooth;
+        return state.bluetooth;
       case "media":
-        return this.sim.media;
+        return state.media;
       case "notifications":
-        return this.sim.notifications > 0;
+        return state.notifications > 0;
       case "battery-low":
-        return this.sim.battery < 20;
+        return state.battery < 20;
       case "charging":
-        return this.sim.charging;
+        return state.charging;
       default:
         return true;
     }
@@ -2091,11 +2707,12 @@ export class ShellConstructor {
       if (bind !== "") element.dataset.scBind = bind;
     } else if (node.type === "slider") {
       const bind = String(node.props.bind ?? "");
+      const state = this.previewData();
       const value =
         bind === "volume"
-          ? this.sim.volume
+          ? state.volume
           : bind === "brightness"
-            ? this.sim.brightness
+            ? state.brightness
             : clampNumber(Number(node.props.value ?? 0), 0, 100);
       element.append(
         h(
@@ -2162,14 +2779,15 @@ export class ShellConstructor {
       node.props.showLabel === true ||
       (text !== "" && node.icon === undefined) ||
       (node.kind === "battery" && text !== "");
+    const state = this.previewData();
     if (showLabel) content.append(h("span", { class: "sc-button-label", text }));
     if (node.kind === "battery") {
-      content.append(h("span", { class: "sc-button-label", text: `${Math.round(this.sim.battery)}%` }));
-      if (this.sim.battery < 20) element.classList.add("is-low");
-      if (this.sim.charging) element.classList.add("is-charging");
+      content.append(h("span", { class: "sc-button-label", text: `${Math.round(state.battery)}%` }));
+      if (state.battery < 20) element.classList.add("is-low");
+      if (state.charging) element.classList.add("is-charging");
     }
     element.append(content);
-    const count = node.kind === "notifications" ? this.sim.notifications : Number(node.props.count ?? 0);
+    const count = node.kind === "notifications" ? state.notifications : Number(node.props.count ?? 0);
     if (node.kind === "notifications" && count > 0) {
       element.append(h("span", { class: "sc-badge", text: String(count) }));
     }
@@ -2200,6 +2818,13 @@ export class ShellConstructor {
       case "media-title":
         return "play";
       case "weather":
+        if (this.livePreview && this.layout !== undefined) {
+          try {
+            return this.layout.snapshot().weatherIcon ?? "cloud";
+          } catch {
+            return "cloud";
+          }
+        }
         return "cloud";
       default:
         return "";
@@ -2207,53 +2832,55 @@ export class ShellConstructor {
   }
 
   private labelText(node: ScNode): string {
+    const state = this.previewData();
     switch (String(node.props.bind ?? "")) {
       case "clock":
         return this.clockText();
       case "date":
         return this.dateText();
       case "battery":
-        return `${Math.round(this.sim.battery)}%`;
+        return `${Math.round(state.battery)}%`;
       case "volume":
-        return `${Math.round(this.sim.volume)}%`;
+        return `${Math.round(state.volume)}%`;
       case "wifi-ssid":
-        return this.sim.wifi ? this.sim.ssid : this.t("Wi-Fi выключен", "Wi-Fi off");
+        return state.wifi ? state.ssid : this.t("Wi-Fi выключен", "Wi-Fi off");
       case "notifications":
-        return String(this.sim.notifications);
+        return String(state.notifications);
       case "media-title":
-        return this.sim.media ? this.sim.mediaTitle : this.t("Нет медиа", "No media");
+        return state.media ? state.mediaTitle : this.t("Нет медиа", "No media");
       case "weather":
-        return this.sim.weather;
+        return state.weather;
       default:
         return node.text ?? "";
     }
   }
 
   private isOn(node: ScNode): boolean {
+    const state = this.previewData();
     const action = String(node.props.action ?? "");
     switch (node.kind) {
       case "wifi":
-        return this.sim.wifi;
+        return state.wifi;
       case "bluetooth":
-        return this.sim.bluetooth;
+        return state.bluetooth;
       case "theme":
-        return this.sim.theme === "dark";
+        return state.theme === "dark";
       case "dnd":
-        return this.sim.dnd;
+        return state.dnd;
       case "night":
-        return this.sim.night;
+        return state.night;
       case "media": {
         const action = String(node.props.action ?? "");
-        return action !== "mediaPrev" && action !== "mediaNext" && this.sim.media;
+        return action !== "mediaPrev" && action !== "mediaNext" && state.media;
       }
       default:
         break;
     }
-    if (action === "toggleWifi") return this.sim.wifi;
-    if (action === "toggleBluetooth") return this.sim.bluetooth;
-    if (action === "toggleTheme") return this.sim.theme === "dark";
-    if (action === "toggleDnd") return this.sim.dnd;
-    if (action === "toggleNightLight") return this.sim.night;
+    if (action === "toggleWifi") return state.wifi;
+    if (action === "toggleBluetooth") return state.bluetooth;
+    if (action === "toggleTheme") return state.theme === "dark";
+    if (action === "toggleDnd") return state.dnd;
+    if (action === "toggleNightLight") return state.night;
     return node.props.on === true;
   }
 
@@ -2638,6 +3265,35 @@ export class ShellConstructor {
     this.updateStatus();
   }
 
+  /** Values used by the canvas; live preview reads the real shell bridge. */
+  private previewData(): SimState {
+    const base = this.sim;
+    if (!this.livePreview || this.layout === undefined) return base;
+    try {
+      const live = this.layout.snapshot();
+      return {
+        ...base,
+        wifi: live.wifi,
+        bluetooth: live.bluetooth,
+        dnd: live.dnd,
+        night: live.nightLight,
+        media: live.mediaPlaying,
+        charging: live.charging,
+        volume: live.volume,
+        brightness: live.brightness,
+        battery: live.battery ?? base.battery,
+        notifications: live.notifications,
+        ssid: live.network !== "" ? live.network : base.ssid,
+        mediaTitle: live.mediaTitle !== "" ? live.mediaTitle : base.mediaTitle,
+        weather:
+          live.weather !== undefined && live.weather !== "" ? live.weather : "—",
+        theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
+      };
+    } catch {
+      return base;
+    }
+  }
+
   private syncSimulation(): void {
     this.renderScene();
     this.renderSummary();
@@ -2651,6 +3307,23 @@ export class ShellConstructor {
       (entry) => entry.width === this.doc.display.width && entry.height === this.doc.display.height,
     );
     select.value = preset?.key ?? "custom";
+  }
+
+  private syncOutputSelect(): void {
+    const select = this.outputSelect;
+    if (select === null) return;
+    select.replaceChildren();
+    select.style.display = this.outputs.length === 0 ? "none" : "";
+    for (const output of this.outputs) {
+      const marker = output.primary === true ? ` · ${this.t("основной", "primary")}` : "";
+      select.append(
+        h("option", {
+          attrs: { value: output.name },
+          text: `${output.name} · ${output.width}×${output.height}${marker}`,
+        }),
+      );
+    }
+    select.value = this.validOutput(this.outputKey) ? this.outputKey : this.outputs[0]?.name ?? "";
   }
 
   private updateBreadcrumb(): void {
@@ -4930,6 +5603,7 @@ export class ShellConstructor {
     this.pushUndo();
     this.doc = template.create();
     if (this.target === "lock") this.doc.lock = { ...DEFAULT_LOCK_SETTINGS, ...(this.doc.lock ?? {}) };
+    else this.applyOutputToDoc(this.doc);
     this.templateKey = key;
     if (this.target === "lock") this.lockTemplateKey = key;
     else this.shellTemplateKey = key;
@@ -5015,12 +5689,17 @@ export class ShellConstructor {
         this.refreshPopovers();
       },
       openApp: (name: unknown): void => {
-        this.toast(this.t(`Приложение «${String(name ?? "App")}» (демо)`, `Application “${String(name ?? "App")}” (demo)`));
+        this.toast(
+          this.t(
+            `Предпросмотр: приложение «${String(name ?? "App")}»`,
+            `Preview: application “${String(name ?? "App")}”`,
+          ),
+        );
       },
-      openSettings: (): void => this.toast(this.t("Настройки открыты (демо)", "Settings opened (demo)")),
+      openSettings: (): void => this.toast(this.t("Предпросмотр: настройки", "Preview: settings")),
       openLauncher: (): void => this.openLauncherFor(node),
-      lock: (): void => this.toast(this.t("Сессия заблокирована (демо)", "Session locked (demo)")),
-      screenshot: (): void => this.toast(this.t("Снимок экрана создан (демо)", "Screenshot captured (demo)")),
+      lock: (): void => this.toast(this.t("Предпросмотр: блокировка", "Preview: lock")),
+      screenshot: (): void => this.toast(this.t("Предпросмотр: снимок экрана", "Preview: screenshot")),
       setVar: (name: unknown, value: unknown): void => {
         vars.set(String(name), value);
       },
@@ -5050,7 +5729,7 @@ export class ShellConstructor {
       currentNode: (): ScNode => cloneNode(node),
     });
     const state = Object.freeze({
-      ...this.sim,
+      ...this.previewData(),
       vars: Object.freeze(Object.fromEntries(vars)),
     });
     const nodeSnapshot = cloneNode(node);
@@ -5091,6 +5770,39 @@ export class ShellConstructor {
 
   private runAction(node: ScNode): void {
     const action = String(node.props.action ?? "none");
+    const liveActions = new Set([
+      "openSettings",
+      "openApp",
+      "lock",
+      "restart",
+      "power",
+      "screenshot",
+      "toggleTheme",
+      "toggleWifi",
+      "toggleBluetooth",
+      "toggleDnd",
+      "toggleNightLight",
+      "mediaPlay",
+      "mediaNext",
+      "mediaPrev",
+    ]);
+    if (this.livePreview && this.layout !== undefined && liveActions.has(action)) {
+      let handled = false;
+      try {
+        handled = this.layout.action(action, node);
+      } catch {
+        handled = false;
+      }
+      this.toast(
+        handled
+          ? this.t(`Живое действие «${action}» выполнено`, `Live action “${action}” executed`)
+          : this.t(
+              `Живая оболочка не поддерживает «${action}»`,
+              `The live shell does not support “${action}”`,
+            ),
+      );
+      return;
+    }
     const toggleAll = (kind: string, next: boolean): void => {
       walkNodes(this.doc.root, (entry) => {
         if (entry.kind === kind || entry.props.action === `toggle${kind.charAt(0).toUpperCase()}${kind.slice(1)}`) {
@@ -5169,26 +5881,31 @@ export class ShellConstructor {
         this.closeAllPopovers();
         return;
       case "openSettings":
-        this.toast(this.t("Настройки открыты (демо)", "Settings opened (demo)"));
+        this.toast(this.t("Предпросмотр: настройки", "Preview: settings"));
         break;
       case "openApp":
-        this.toast(this.t(`Приложение «${String(node.props.app ?? node.name)}» (демо)`, `Application “${String(node.props.app ?? node.name)}” (demo)`));
+        this.toast(
+          this.t(
+            `Предпросмотр: приложение «${String(node.props.app ?? node.name)}»`,
+            `Preview: application “${String(node.props.app ?? node.name)}”`,
+          ),
+        );
         if (this.openLaunchers.size > 0) {
           this.openLaunchers.clear();
           this.refreshPopovers();
         }
         break;
       case "screenshot":
-        this.toast(this.t("Снимок экрана создан (демо)", "Screenshot captured (demo)"));
+        this.toast(this.t("Предпросмотр: снимок экрана", "Preview: screenshot"));
         break;
       case "lock":
-        this.toast(this.t("Сессия заблокирована (демо)", "Session locked (demo)"));
+        this.toast(this.t("Предпросмотр: блокировка", "Preview: lock"));
         break;
       case "restart":
-        this.toast(this.t("Перезагрузка (демо)", "Restart (demo)"));
+        this.toast(this.t("Предпросмотр: перезагрузка", "Preview: restart"));
         break;
       case "power":
-        this.toast(this.t("Выключение (демо)", "Power off (demo)"));
+        this.toast(this.t("Предпросмотр: выключение", "Preview: power off"));
         break;
       default:
         this.toast(action);
@@ -6451,21 +7168,69 @@ export class ShellConstructor {
     if (this.redoBtn !== null) this.redoBtn.disabled = this.redoStack.length === 0;
   }
 
+  private applyOutputToDoc(doc: ScDoc): ScDoc {
+    if (this.target !== "shell" || this.outputKey === "") {
+      delete doc.output;
+      return doc;
+    }
+    doc.output = this.outputKey;
+    const display = this.outputs.find((entry) => entry.name === this.outputKey);
+    if (display !== undefined) {
+      doc.display = {
+        width: Math.max(320, Math.round(display.width)),
+        height: Math.max(240, Math.round(display.height)),
+        name: display.name,
+      };
+    }
+    return doc;
+  }
+
   private readDoc(): ScDoc {
-    const storageKey = this.target === "lock" ? LOCK_STORAGE_KEY : STORAGE_KEY;
-    const backupKey = this.target === "lock" ? LOCK_BACKUP_KEY : BACKUP_KEY;
+    if (this.target === "lock") {
+      const backupKey = LOCK_BACKUP_KEY;
+      try {
+        const raw = localStorage.getItem(LOCK_STORAGE_KEY);
+        if (raw !== null) {
+          const parsed = parseDoc(JSON.parse(raw) as unknown);
+          if (parsed !== null && parsed.screen === "lock") {
+            parsed.lock = { ...DEFAULT_LOCK_SETTINGS, ...parsed.lock };
+            return parsed;
+          }
+          try {
+            localStorage.setItem(backupKey, raw);
+          } catch {
+            // The backup is best effort; the builder still works.
+          }
+          this.loadedFallback = true;
+        }
+      } catch {
+        this.loadedFallback = true;
+      }
+      return createLockTemplateDoc(this.lockTemplateKey);
+    }
+    if (this.outputKey !== "") {
+      const saved = this.outputDocs.get(this.outputKey);
+      if (saved !== undefined) {
+        return this.applyOutputToDoc(cloneNode(saved));
+      }
+    }
     try {
-      const raw = localStorage.getItem(storageKey);
+      const raw = localStorage.getItem(STORAGE_KEY);
       if (raw !== null) {
         const parsed = parseDoc(JSON.parse(raw) as unknown);
-        if (parsed !== null && (this.target === "lock" ? parsed.screen === "lock" : parsed.screen !== "lock")) {
-          if (parsed.screen === "lock") parsed.lock = { ...DEFAULT_LOCK_SETTINGS, ...parsed.lock };
-          return parsed;
+        if (parsed !== null && parsed.screen !== "lock") {
+          if (
+            this.outputKey !== "" &&
+            parsed.output !== undefined &&
+            parsed.output !== this.outputKey
+          ) {
+            // A draft saved for another output must not leak onto this one.
+            return this.applyOutputToDoc(createDefaultDoc());
+          }
+          return this.applyOutputToDoc(parsed);
         }
-        // Keep the unreadable original so opening/closing does not silently
-        // replace a user draft with the default layout.
         try {
-          localStorage.setItem(backupKey, raw);
+          localStorage.setItem(BACKUP_KEY, raw);
         } catch {
           // The backup is best effort; the builder still works.
         }
@@ -6474,23 +7239,38 @@ export class ShellConstructor {
     } catch {
       this.loadedFallback = true;
       try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw !== null) localStorage.setItem(backupKey, raw);
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw !== null) localStorage.setItem(BACKUP_KEY, raw);
       } catch {
         // Ignore storage failures here; saveNow reports them.
       }
     }
-    return this.target === "lock" ? createLockTemplateDoc(this.lockTemplateKey) : createDefaultDoc();
+    return this.applyOutputToDoc(createDefaultDoc());
   }
 
   private saveNow(): boolean {
     if (this.loadedFallback && !this.mutated) return false;
     if (!this.mutated) return true;
     try {
-      localStorage.setItem(
-        this.target === "lock" ? LOCK_STORAGE_KEY : STORAGE_KEY,
-        JSON.stringify(this.doc),
-      );
+      if (this.target === "lock") {
+        localStorage.setItem(LOCK_STORAGE_KEY, JSON.stringify(this.doc));
+        return true;
+      }
+      if (this.outputKey !== "") {
+        this.doc.output = this.outputKey;
+        this.outputDocs.set(this.outputKey, cloneNode(this.doc));
+        if (this.outputDocs.size > 16) {
+          const oldest = this.outputDocs.keys().next().value;
+          if (oldest !== undefined) this.outputDocs.delete(oldest);
+        }
+        if (!this.writeOutputDocs()) {
+          this.toast(this.t("Не удалось сохранить макет экрана", "Could not save the display layout"));
+          return false;
+        }
+        return true;
+      }
+      delete this.doc.output;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.doc));
       return true;
     } catch {
       this.toast(this.t("Не удалось сохранить макет", "Could not save the layout"));
@@ -6541,6 +7321,8 @@ export class ShellConstructor {
       if (typeof parsed.templateKey === "string") this.templateKey = parsed.templateKey.slice(0, 40);
       if (typeof parsed.shellTemplateKey === "string") this.shellTemplateKey = parsed.shellTemplateKey.slice(0, 40);
       if (typeof parsed.lockTemplateKey === "string") this.lockTemplateKey = parsed.lockTemplateKey.slice(0, 40);
+      if (typeof parsed.output === "string") this.outputKey = parsed.output.slice(0, 120);
+      if (typeof parsed.layoutId === "string") this.layoutId = parsed.layoutId.slice(0, 80);
     } catch {
       // Preferences are optional.
     }
@@ -6557,6 +7339,8 @@ export class ShellConstructor {
           templateKey: this.templateKey,
           shellTemplateKey: this.shellTemplateKey,
           lockTemplateKey: this.lockTemplateKey,
+          output: this.outputKey,
+          layoutId: this.layoutId,
         }),
       );
     } catch {
@@ -6613,6 +7397,7 @@ export class ShellConstructor {
       this.pushUndo();
       this.doc = doc;
       if (this.doc.screen === "lock") this.doc.lock = { ...DEFAULT_LOCK_SETTINGS, ...(this.doc.lock ?? {}) };
+      else this.applyOutputToDoc(this.doc);
       this.loadedFallback = false;
       this.closeLauncherPreview();
       this.selectedId = null;

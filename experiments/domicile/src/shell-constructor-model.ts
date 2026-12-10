@@ -199,6 +199,12 @@ export type ScDoc = {
   root: ScNode;
   /** Which live surface this draft is designed for. */
   screen?: "shell" | "lock";
+  /**
+   * Output/display this shell layout targets. Empty or absent means the
+   * legacy single-screen draft. Layouts are stored per output so a monitor
+   * hotplug never overwrites another display's document.
+   */
+  output?: string;
   /** Presentation values saved with a lock-screen theme. */
   lock?: ScLockSettings;
 };
@@ -853,7 +859,7 @@ export const makeLibraryItemDoc = (key: string, x = 120, y = 150): ScNode | null
     case "date":
       return makeDate();
     case "weather": {
-      const weather = makeLabel("☀ 21°", "Погода", {
+      const weather = makeLabel("☀ —°", "Погода", {
         width: 62,
         height: 28,
         padding: 4,
@@ -1532,6 +1538,9 @@ export const sanitiseDoc = (raw: unknown): ScDoc | null => {
   const root = normaliseNode(value.root, 0);
   if (root === null || root.type !== "desktop") return null;
   const doc: ScDoc = { version: 1, display: normalisedDisplay, root };
+  if (typeof value.output === "string" && value.output.trim() !== "") {
+    doc.output = value.output.trim().slice(0, 120);
+  }
   if (value.screen === "lock") {
     doc.screen = "lock";
     doc.lock = normaliseLockSettings(value.lock);

@@ -72,8 +72,19 @@ import { SecurityApp } from "./security-app";
 import { OptimizerApp } from "./optimizer-app";
 import { ServiceApp } from "./service-app";
 import { ShellInspector } from "./inspector";
-import { ConstructorLiveLayout, type ConstructorLiveSnapshot } from "./constructor-live";
-import { nodeCount, sanitiseDoc, type ScDoc, type ScNode } from "./shell-constructor-model";
+import {
+  ConstructorLiveLayout,
+  type ConstructorLiveApp,
+  type ConstructorLiveBridge,
+  type ConstructorLiveDisplay,
+  type ConstructorLiveSnapshot,
+} from "./constructor-live";
+import {
+  CONSTRUCTOR_LAYOUTS_FILE,
+  effectiveConstructorLayouts,
+  resolveDisplayLayouts,
+} from "./constructor-layouts";
+import { nodeCount, sanitiseDoc, walkNodes, type ScDoc, type ScNode } from "./shell-constructor-model";
 import { PortProtonApp } from "./portproton-app";
 import "./mini-apps.css";
 import "./portproton-app.css";
@@ -285,6 +296,17 @@ const OPEN_APP_NAMES = new Set([
   "torrent", "translator", "vault", "webapps", "zim",
 ]);
 
+/** One live constructor runtime mounted on one output. */
+type ConstructorLayoutMount = {
+  key: string;
+  json: string;
+  display: ConstructorLiveDisplay | null;
+  host: HTMLElement;
+  popoverHost: HTMLElement;
+  launcherHost: HTMLElement;
+  runtime: ConstructorLiveLayout;
+};
+
 /** The subset of the Rust monitor JSON used by the panel and media widgets. */
 type MonitorPanel = {
   timestamp?: number;
@@ -408,9 +430,14 @@ export class InfinityShell {
   private readonly constructorLayoutLayer: HTMLElement;
   private readonly constructorPopoverLayer: HTMLElement;
   private readonly constructorLauncherLayer: HTMLElement;
-  private constructorLayout: ConstructorLiveLayout | null = null;
+  /** Live layouts currently mounted, one per connected output. */
+  private readonly constructorLayoutMounts = new Map<string, ConstructorLayoutMount>();
   private constructorLayoutInvalid = false;
   private constructorLayoutKey = "";
+  private constructorLayoutMapRef: Record<string, string> | null = null;
+  private constructorLayoutDisplaysKey = "";
+  private constructorWeather: { text: string; icon: string; at: number } | null = null;
+  private constructorWeatherPromise: Promise<void> | null = null;
   /** Rendered chrome rectangles, cached per display and invalidated on render. */
   private readonly workAreaChromeCache = new Map<string, WorkAreaChrome | null>();
   private workAreaChromeGeneration = 0;
@@ -816,13 +843,16 @@ export class InfinityShell {
         snapshot: () => this.constructorLiveSnapshot(),
         language: () => this.settings.get().language,
         notify: (message) => this.showNotice(message),
-        isEnabled: () =>
-          this.constructorLayout !== null &&
-          this.settings.get().constructorLayoutEnabled === true,
+        isEnabled: (output) => this.constructorLayoutEnabledFor(output),
         onLauncherOpened: () => this.onConstructorLauncherOpened(),
         onLauncherClosed: () => this.onConstructorLauncherClosed(),
         setValue: (node, value) => this.constructorLayoutSetValue(node, value),
-        apply: (json, enabled) => this.setLiveConstructorLayout(json, enabled),
+        apply: (json, enabled, output) => this.setLiveConstructorLayout(json, enabled, output),
+        displays: () => this.constructorDisplays(),
+        activeDisplay: () => this.constructorActiveDisplay(),
+        apps: () => this.constructorAppCatalog(),
+        loadLayouts: () => this.readConstructorLayoutFile(),
+        saveLayouts: (json) => this.writeConstructorLayoutFile(json),
       },
     });
     chrome.append(
@@ -902,13 +932,13 @@ export class InfinityShell {
       onNotify: (message) => this.showNotice(message),
       onOpenInspector: () => {
         this.customization.close();
-        this.constructorLayout?.closeOverlays();
+        this.closeConstructorOverlays();
         this.inspector.start();
       },
       onOpenConstructor: () => {
         if (this.domicile.session.locked === true) return;
         this.customization.close();
-        this.constructorLayout?.closeOverlays();
+        this.closeConstructorOverlays();
         this.inspector.openConstructor();
       },
       onOpenWallpaperPicker: () => this.wallpaperQuick.open(),
@@ -1053,6 +1083,10 @@ export class InfinityShell {
     });
     this.cleanups.push(
       this.domicile.displays.on("change", () => {
+        // Per-output constructor layouts are reconciled first: a disconnected
+        // output keeps its saved document, and a reconnected one mounts it
+        // again instead of inheriting another display's layout.
+        this.applyConstructorLayout(this.settings.get());
         // Panel slots and the dock are laid out per display, so monitor
         // hotplug/resolution changes must rebuild the chrome before the WM
         // re-fits maximized windows.
@@ -1061,6 +1095,7 @@ export class InfinityShell {
         // Re-anchor and re-clamp companions to the primary display; the scene
         // page re-clamps every saved pet position on its own resize event.
         this.syncCompanionWindow(this.settings.get());
+        window.dispatchEvent(new CustomEvent("infinity-displays-changed"));
       }),
     );
 
@@ -1798,8 +1833,7 @@ export class InfinityShell {
     this.animations.destroy();
     this.companionDesktop.destroy();
     this.sounds.destroy();
-    this.constructorLayout?.unmount();
-    this.constructorLayout = null;
+    this.unmountConstructorMounts();
     this.desktop.remove();
   }
 
@@ -2338,7 +2372,11 @@ html.theme-wipe-running::view-transition-new(root) {
     if (key !== undefined && this.wm.windows.has(key)) this.wm.focus(key);
   }
 
-  private setLiveConstructorLayout(json: string, enabled: boolean): boolean {
+  private setLiveConstructorLayout(
+    json: string,
+    enabled: boolean,
+    output?: string,
+  ): boolean {
     if (enabled) {
       if (json.length > 500_000) {
         this.showNotice(
@@ -2348,8 +2386,44 @@ html.theme-wipe-running::view-transition-new(root) {
         );
         return false;
       }
+      let doc: ScDoc | null = null;
+      try {
+        doc = sanitiseDoc(JSON.parse(json) as unknown);
+      } catch {
+        doc = null;
+      }
+      if (doc === null || doc.screen === "lock") {
+        this.showNotice(
+          this.settings.get().language === "ru"
+            ? "Макет конструктора повреждён"
+            : "The constructor layout is invalid",
+        );
+        return false;
+      }
+      const displays = this.constructorDisplays();
+      let target = (output ?? doc.output ?? "").trim().slice(0, 120);
+      if (target === "" && displays.length > 0) {
+        target = this.constructorActiveDisplay() || displays[0]?.name || "*";
+      }
+      if (target === "") target = "*";
+      doc.output = target === "*" ? undefined : target;
+      const serialised = JSON.stringify(doc);
+      const settings = this.settings.get();
+      const current = effectiveConstructorLayouts(
+        settings.constructorLayouts,
+        settings.constructorLayoutJson,
+        settings.constructorLayoutEnabled,
+      );
+      const nextMap =
+        target === "*"
+          ? { "*": serialised }
+          : { ...current, [target]: serialised };
       this.constructorLayoutInvalid = false;
-      this.settings.set({ constructorLayoutJson: json, constructorLayoutEnabled: true });
+      this.settings.set({
+        constructorLayoutJson: serialised,
+        constructorLayouts: nextMap,
+        constructorLayoutEnabled: true,
+      });
       try {
         const raw = localStorage.getItem("infinityos.domicile.settings.v2");
         const saved =
@@ -2357,12 +2431,17 @@ html.theme-wipe-running::view-transition-new(root) {
             ? null
             : (JSON.parse(raw) as {
                 constructorLayoutJson?: unknown;
+                constructorLayouts?: unknown;
                 constructorLayoutEnabled?: unknown;
               });
+        const savedMap =
+          saved !== null && saved.constructorLayouts !== null && typeof saved.constructorLayouts === "object"
+            ? (saved.constructorLayouts as Record<string, unknown>)
+            : {};
         if (
           saved === null ||
-          saved.constructorLayoutJson !== json ||
-          saved.constructorLayoutEnabled !== true
+          saved.constructorLayoutEnabled !== true ||
+          savedMap[target] !== serialised
         ) {
           this.showNotice(
             this.settings.get().language === "ru"
@@ -2374,10 +2453,204 @@ html.theme-wipe-running::view-transition-new(root) {
         // The in-memory layout still works; the notice above is best effort.
       }
       // The settings listener mounts or rejects the layout synchronously.
-      return this.constructorLayout !== null;
+      return this.constructorLayoutEnabledFor(target === "*" ? undefined : target);
     }
-    this.settings.set({ constructorLayoutEnabled: false });
-    return this.constructorLayout === null;
+    this.settings.set({
+      constructorLayoutEnabled: false,
+      constructorLayouts: {},
+      constructorLayoutJson: "",
+    });
+    return this.constructorLayoutMounts.size === 0;
+  }
+
+  private constructorDisplays(): ConstructorLiveDisplay[] {
+    const list = this.domicile.displays.list ?? [];
+    return list.map((display, index) => ({
+      name: display.name,
+      x: display.x,
+      y: display.y,
+      width: display.width,
+      height: display.height,
+      primary: index === 0,
+    }));
+  }
+
+  private constructorActiveDisplay(): string {
+    const active = this.wm.activeDisplay() ?? this.wm.primaryDisplay();
+    if (active !== undefined && active !== null) return active.name;
+    return this.constructorDisplays()[0]?.name ?? "";
+  }
+
+  private constructorLayoutEnabledFor(output?: string): boolean {
+    const settings = this.settings.get();
+    if (settings.constructorLayoutEnabled !== true) return false;
+    const map = effectiveConstructorLayouts(
+      settings.constructorLayouts,
+      settings.constructorLayoutJson,
+      settings.constructorLayoutEnabled,
+    );
+    if (output === undefined || output.trim() === "") {
+      return Object.keys(map).length > 0;
+    }
+    const key = output.trim();
+    return Object.hasOwn(map, key) || Object.hasOwn(map, "*");
+  }
+
+  private constructorLayoutMountFor(display?: DisplayLike): ConstructorLayoutMount | null {
+    const name = display?.name ?? this.constructorActiveDisplay();
+    if (name !== "") {
+      const match = this.constructorLayoutMounts.get(name);
+      if (match !== undefined) return match;
+    }
+    const primary = this.constructorLayoutMounts.get("__primary__");
+    if (primary !== undefined) return primary;
+    if (display !== undefined && display.name !== "") return null;
+    return this.constructorLayoutMounts.values().next().value ?? null;
+  }
+
+  private constructorLauncherOpenAny(): boolean {
+    for (const mount of this.constructorLayoutMounts.values()) {
+      if (mount.runtime.isLauncherOpen()) return true;
+    }
+    return false;
+  }
+
+  private closeConstructorOverlays(restoreFocus = false): boolean {
+    let closed = false;
+    for (const mount of this.constructorLayoutMounts.values()) {
+      closed = mount.runtime.closeOverlays(restoreFocus) || closed;
+    }
+    return closed;
+  }
+
+  private openConstructorPopover(kind: string): boolean {
+    const active = this.constructorLayoutMountFor();
+    if (active?.runtime.openPopoverByKind(kind) === true) return true;
+    for (const mount of this.constructorLayoutMounts.values()) {
+      if (mount !== active && mount.runtime.openPopoverByKind(kind) === true) return true;
+    }
+    return false;
+  }
+
+  private closeConstructorLauncher(restoreFocus = false): boolean {
+    let closed = false;
+    for (const mount of this.constructorLayoutMounts.values()) {
+      closed = mount.runtime.closeLauncher(restoreFocus) || closed;
+    }
+    return closed;
+  }
+
+  private constructorAppIcon(app: AppRecord): string {
+    const text = `${app.icon ?? ""} ${app.key} ${app.name}`.toLowerCase();
+    const icons: readonly [RegExp, string][] = [
+      [/terminal|foot|console/, "terminal"],
+      [/browser|chrome|firefox|web/, "globe"],
+      [/file|folder|nautilus/, "folder"],
+      [/setting|config/, "settings"],
+      [/note|text|editor/, "text"],
+      [/calcul|math/, "calculator"],
+      [/camera|photo|screenshot/, "camera"],
+      [/store|shop|app/, "apps"],
+      [/shield|security|vault/, "shield"],
+      [/gauge|optimiz|monitor|task/, "gauge"],
+      [/play|media|music|video/, "play"],
+      [/ai|agent|spark|assistant/, "spark"],
+      [/mail|message|chat/, "mail"],
+      [/calendar|clock/, "calendar"],
+    ];
+    for (const [pattern, name] of icons) {
+      if (pattern.test(text)) return name;
+    }
+    return "apps";
+  }
+
+  private constructorAppCatalog(): ConstructorLiveApp[] {
+    return this.catalog
+      .list()
+      .filter((app) => this.ruleForApp(app)?.hidden !== true)
+      .slice(0, 400)
+      .map((app) => ({
+        name: app.name,
+        icon: this.constructorAppIcon(app),
+        hint: app.comment !== "" ? app.comment : app.key,
+      }));
+  }
+
+  private async readConstructorLayoutFile(): Promise<string> {
+    try {
+      return await this.readText(CONSTRUCTOR_LAYOUTS_FILE);
+    } catch {
+      return "";
+    }
+  }
+
+  private async writeConstructorLayoutFile(json: string): Promise<boolean> {
+    try {
+      await this.domicile.files.createDir?.(".config/infinityos/domicile");
+    } catch {
+      // A missing createDir falls through to write(); some SDK builds create
+      // parent folders automatically.
+    }
+    try {
+      const result = (await this.domicile.files.write(
+        CONSTRUCTOR_LAYOUTS_FILE,
+        json,
+      )) as { isOk?: () => boolean };
+      return typeof result?.isOk === "function" ? result.isOk() : true;
+    } catch {
+      return false;
+    }
+  }
+
+  private constructorWeatherWanted(docs: readonly ScDoc[]): boolean {
+    for (const doc of docs) {
+      let wanted = false;
+      walkNodes(doc.root, (node) => {
+        if (String(node.props.bind ?? "") === "weather") wanted = true;
+      });
+      if (wanted) return true;
+    }
+    return false;
+  }
+
+  private ensureConstructorWeather(docs: readonly ScDoc[]): void {
+    if (!this.constructorWeatherWanted(docs)) return;
+    const cached = this.constructorWeather;
+    if (cached !== null && Date.now() - cached.at < 10 * 60_000) return;
+    if (this.constructorWeatherPromise !== null) return;
+    this.constructorWeatherPromise = (async () => {
+      let next = { text: "", icon: "cloud", at: Date.now() };
+      try {
+        const api = new ShellApi({ run: (argv) => this.runText(argv) });
+        const result = await api.get<Record<string, unknown>>("/api/widgets/weather");
+        const value = result.ok ? result.value : null;
+        const temperature = value === null ? Number.NaN : Number(value.temperature);
+        if (Number.isFinite(temperature)) {
+          const code = Number(value?.code ?? 0);
+          next = {
+            text: `${Math.round(temperature)}°`,
+            icon:
+              code === 0 || code === 1
+                ? value?.is_day === false
+                  ? "moon"
+                  : "sun"
+                : code <= 3 || code === 45 || code === 48
+                  ? "cloud"
+                  : code <= 67 || (code >= 80 && code <= 82)
+                    ? "rain"
+                    : code <= 77 || (code >= 85 && code <= 86)
+                      ? "snow"
+                      : "storm",
+            at: Date.now(),
+          };
+        }
+      } catch {
+        // A missing weather provider leaves the neutral placeholder in place.
+      }
+      this.constructorWeather = next;
+    })().finally(() => {
+      this.constructorWeatherPromise = null;
+    });
   }
 
   private constructorLayoutSetValue(node: ScNode, value: number): boolean {
@@ -2402,15 +2675,22 @@ html.theme-wipe-running::view-transition-new(root) {
   }
 
   private constructorLayoutWorkArea(display?: DisplayLike): Box | null {
-    if (this.settings.get().constructorLayoutEnabled !== true || this.constructorLayout === null) {
-      return null;
-    }
-    return this.constructorLayout.workArea({
-      x: display?.x ?? 0,
-      y: display?.y ?? 0,
-      width: display?.width ?? window.innerWidth,
-      height: display?.height ?? window.innerHeight,
+    if (this.settings.get().constructorLayoutEnabled !== true) return null;
+    const mount = this.constructorLayoutMountFor(display);
+    if (mount === null) return null;
+    const target = display ?? mount.display ?? undefined;
+    const local = mount.runtime.workArea({
+      x: 0,
+      y: 0,
+      width: target?.width ?? globalThis.innerWidth,
+      height: target?.height ?? globalThis.innerHeight,
     });
+    return {
+      x: (target?.x ?? 0) + local.x,
+      y: (target?.y ?? 0) + local.y,
+      width: local.width,
+      height: local.height,
+    };
   }
 
   private invalidateMeasuredWorkArea(): void {
@@ -2592,6 +2872,8 @@ html.theme-wipe-running::view-transition-new(root) {
       dnd: this.settings.get().notificationDoNotDisturb,
       nightLight: this.nightLight,
       workspace: this.wm.activeWorkspace,
+      weather: this.constructorWeather?.text ?? "",
+      weatherIcon: this.constructorWeather?.icon ?? "cloud",
     };
   }
 
@@ -2627,7 +2909,7 @@ html.theme-wipe-running::view-transition-new(root) {
           return true;
         }
         if (name === "музыка" || name === "music") {
-          if (this.constructorLayout?.openPopoverByKind("media") === true) return true;
+          if (this.openConstructorPopover("media")) return true;
           this.toggleNotch("media");
           return true;
         }
@@ -2744,42 +3026,89 @@ html.theme-wipe-running::view-transition-new(root) {
     }
   }
 
+  private constructorLiveBridge(): ConstructorLiveBridge {
+    return {
+      action: (action, node) => this.constructorLayoutAction(action, node),
+      snapshot: () => this.constructorLiveSnapshot(),
+      language: () => this.settings.get().language,
+      notify: (message) => this.showNotice(message),
+      isEnabled: (output) => this.constructorLayoutEnabledFor(output),
+      onLauncherOpened: () => this.onConstructorLauncherOpened(),
+      onLauncherClosed: () => this.onConstructorLauncherClosed(),
+      setValue: (node, value) => this.constructorLayoutSetValue(node, value),
+      apply: (json, enabled, output) => this.setLiveConstructorLayout(json, enabled, output),
+      displays: () => this.constructorDisplays(),
+      activeDisplay: () => this.constructorActiveDisplay(),
+      apps: () => this.constructorAppCatalog(),
+      loadLayouts: () => this.readConstructorLayoutFile(),
+      saveLayouts: (json) => this.writeConstructorLayoutFile(json),
+    };
+  }
+
   private applyConstructorLayout(settings: Settings): void {
-    const enabled = settings.constructorLayoutEnabled === true && settings.constructorLayoutJson.trim() !== "";
-    // Most settings changes leave the layout alone. Compare first so sliders
-    // and theme fields do not reparse and rebuild a 500 KB document on every
-    // input event.
+    const displays = this.constructorDisplays();
+    const displaysKey = displays
+      .map(
+        (display) =>
+          `${display.name}:${display.x}:${display.y}:${display.width}:${display.height}`,
+      )
+      .join("|");
+    const map = effectiveConstructorLayouts(
+      settings.constructorLayouts,
+      settings.constructorLayoutJson,
+      settings.constructorLayoutEnabled,
+    );
+    const enabled = settings.constructorLayoutEnabled === true && Object.keys(map).length > 0;
+    // Most settings changes leave the layout alone. Compare object references
+    // (SettingsStore.set preserves them) so sliders and theme edits do not
+    // reparse and rebuild every 500 KB document on each input event.
     if (
       enabled &&
-      settings.constructorLayoutJson === this.constructorLayoutKey &&
-      this.constructorLayout !== null
+      this.constructorLayoutMapRef === settings.constructorLayouts &&
+      this.constructorLayoutKey === settings.constructorLayoutJson &&
+      this.constructorLayoutDisplaysKey === displaysKey &&
+      this.constructorLayoutMounts.size > 0
     ) {
       this.desktop.classList.add("constructor-layout-active");
       return;
     }
-    let doc: ScDoc | null = null;
+    this.constructorLayoutDisplaysKey = displaysKey;
     let emptyLayout = false;
+    let invalidLayout = false;
+    const valid: Record<string, string> = {};
     if (enabled) {
-      try {
-        doc = sanitiseDoc(JSON.parse(settings.constructorLayoutJson) as unknown);
-      } catch {
-        doc = null;
+      for (const [key, json] of Object.entries(map)) {
+        let doc: ScDoc | null = null;
+        try {
+          doc = sanitiseDoc(JSON.parse(json) as unknown);
+        } catch {
+          doc = null;
+        }
+        if (doc !== null && doc.screen === "lock") doc = null;
+        if (
+          doc !== null &&
+          !doc.root.children.some((child) => child.hidden !== true && child.type !== "popover")
+        ) {
+          doc = null;
+          emptyLayout = true;
+        }
+        if (doc !== null && nodeCount(doc.root) > 3000) doc = null;
+        if (doc === null) {
+          invalidLayout = true;
+          continue;
+        }
+        valid[key] = json;
       }
-      if (doc !== null && doc.screen === "lock") doc = null;
-      if (
-        doc !== null &&
-        !doc.root.children.some((child) => child.hidden !== true && child.type !== "popover")
-      ) {
-        doc = null;
-        emptyLayout = true;
-      }
-      if (doc !== null && nodeCount(doc.root) > 3000) doc = null;
     }
-    const nextLayoutKey = enabled && doc !== null ? settings.constructorLayoutJson : "";
-    this.constructorLayoutKey = nextLayoutKey;
-    if (!enabled || doc === null) {
-      if (!enabled) this.constructorLayoutInvalid = false;
-      if (enabled && !this.constructorLayoutInvalid) {
+    const resolved = resolveDisplayLayouts(valid, displays);
+    if (!enabled || resolved.length === 0) {
+      const hadLayouts = this.constructorLayoutMounts.size > 0;
+      this.unmountConstructorMounts();
+      this.constructorLayoutKey = "";
+      this.constructorLayoutMapRef = settings.constructorLayouts;
+      if (!enabled) {
+        this.constructorLayoutInvalid = false;
+      } else if (!this.constructorLayoutInvalid && (emptyLayout || invalidLayout)) {
         this.constructorLayoutInvalid = true;
         this.showNotice(
           this.settings.get().language === "ru"
@@ -2791,62 +3120,160 @@ html.theme-wipe-running::view-transition-new(root) {
               : "The constructor layout is invalid — the native shell was restored",
         );
       }
-      this.constructorLayout?.unmount();
-      this.constructorLayout = null;
-      this.constructorLayoutKey = "";
       this.desktop.classList.remove("constructor-layout-active");
-      this.constructorLayoutLayer.replaceChildren();
-      this.constructorPopoverLayer.replaceChildren();
-      this.constructorLauncherLayer.replaceChildren();
-      window.dispatchEvent(new CustomEvent("infinity-live-layout-changed"));
+      this.syncConstructorNativeChrome();
+      if (hadLayouts) window.dispatchEvent(new CustomEvent("infinity-live-layout-changed"));
       return;
     }
     this.constructorLayoutInvalid = false;
-    this.desktop.classList.add("constructor-layout-active");
-    if (this.constructorLayout === null) {
-      this.constructorLayout = new ConstructorLiveLayout({
-        host: this.constructorLayoutLayer,
-        popoverHost: this.constructorPopoverLayer,
-        launcherHost: this.constructorLauncherLayer,
-        bridge: {
-          action: (action, node) => this.constructorLayoutAction(action, node),
-          snapshot: () => this.constructorLiveSnapshot(),
-          language: () => this.settings.get().language,
-          notify: (message) => this.showNotice(message),
-          isEnabled: () =>
-            this.constructorLayout !== null &&
-            this.settings.get().constructorLayoutEnabled === true,
-          onLauncherOpened: () => this.onConstructorLauncherOpened(),
-          onLauncherClosed: () => this.onConstructorLauncherClosed(),
-          setValue: (node, value) => this.constructorLayoutSetValue(node, value),
-          apply: (json, enabled) => this.setLiveConstructorLayout(json, enabled),
-        },
-      });
-    }
-    try {
-      this.constructorLayout.mount(doc);
-    } catch (error) {
-      console.error("infinity-domicile: live constructor layout failed", error);
-      this.constructorLayout?.unmount();
-      this.constructorLayout = null;
-      this.constructorLayoutKey = "";
-      const firstFailure = !this.constructorLayoutInvalid;
-      this.constructorLayoutInvalid = true;
-      this.desktop.classList.remove("constructor-layout-active");
-      this.constructorLayoutLayer.replaceChildren();
-      this.constructorPopoverLayer.replaceChildren();
-      this.constructorLauncherLayer.replaceChildren();
-      if (firstFailure) {
-        this.showNotice(
-          this.settings.get().language === "ru"
-            ? "Макет конструктора не удалось отрисовать — возвращена стандартная оболочка"
-            : "The constructor layout could not be rendered — the native shell was restored",
-        );
+    this.constructorLayoutKey = settings.constructorLayoutJson;
+    this.constructorLayoutMapRef = settings.constructorLayouts;
+    const wanted = new Set<string>();
+    for (const entry of resolved) {
+      const mountKey = entry.display?.name ?? "__primary__";
+      wanted.add(mountKey);
+      const existing = this.constructorLayoutMounts.get(mountKey);
+      if (
+        existing !== undefined &&
+        existing.key === entry.key &&
+        existing.json === entry.json &&
+        existing.display?.width === entry.display?.width &&
+        existing.display?.height === entry.display?.height &&
+        existing.display?.x === entry.display?.x &&
+        existing.display?.y === entry.display?.y
+      ) {
+        continue;
       }
-      window.dispatchEvent(new CustomEvent("infinity-live-layout-changed"));
-      return;
+      if (existing !== undefined) this.unmountConstructorMount(existing);
+      try {
+        this.constructorLayoutMounts.set(
+          mountKey,
+          this.mountConstructorLayout(entry.key, entry.json, entry.display, entry.doc),
+        );
+      } catch (error) {
+        console.error("infinity-domicile: live constructor layout failed", error);
+        this.unmountConstructorMounts();
+        this.constructorLayoutKey = "";
+        const firstFailure = !this.constructorLayoutInvalid;
+        this.constructorLayoutInvalid = true;
+        this.desktop.classList.remove("constructor-layout-active");
+        this.syncConstructorNativeChrome();
+        if (firstFailure) {
+          this.showNotice(
+            this.settings.get().language === "ru"
+              ? "Макет конструктора не удалось отрисовать — возвращена стандартная оболочка"
+              : "The constructor layout could not be rendered — the native shell was restored",
+          );
+        }
+        window.dispatchEvent(new CustomEvent("infinity-live-layout-changed"));
+        return;
+      }
     }
+    for (const [mountKey, mount] of [...this.constructorLayoutMounts.entries()]) {
+      if (wanted.has(mountKey)) continue;
+      this.unmountConstructorMount(mount);
+    }
+    this.desktop.classList.toggle("constructor-layout-active", this.constructorLayoutMounts.size > 0);
+    this.syncConstructorNativeChrome();
+    this.ensureConstructorWeather(resolved.map((entry) => entry.doc));
     window.dispatchEvent(new CustomEvent("infinity-live-layout-changed"));
+  }
+
+  private mountConstructorLayout(
+    key: string,
+    json: string,
+    display: ConstructorLiveDisplay | null,
+    doc: ScDoc,
+  ): ConstructorLayoutMount {
+    const host = h("div", {
+      class: `constructor-layout-layer${display === null ? "" : " constructor-layout-mount"} is-active`,
+      dataset: { display: display?.name ?? "" },
+    });
+    const popoverHost = h("div", {
+      class: `constructor-popover-layer${display === null ? "" : " constructor-layout-mount"}`,
+    });
+    const launcherHost = h("div", {
+      class: `constructor-launcher-layer${display === null ? "" : " constructor-layout-mount"}`,
+    });
+    if (display !== null) {
+      for (const element of [host, popoverHost, launcherHost]) {
+        element.style.left = `${display.x}px`;
+        element.style.top = `${display.y}px`;
+        element.style.width = `${display.width}px`;
+        element.style.height = `${display.height}px`;
+      }
+    }
+    this.constructorLayoutLayer.append(host);
+    this.constructorPopoverLayer.append(popoverHost);
+    this.constructorLauncherLayer.append(launcherHost);
+    const runtime = new ConstructorLiveLayout({
+      host,
+      popoverHost,
+      launcherHost,
+      bridge: this.constructorLiveBridge(),
+      viewport:
+        display === null
+          ? undefined
+          : {
+              x: display.x,
+              y: display.y,
+              width: display.width,
+              height: display.height,
+            },
+    });
+    runtime.mount(doc);
+    return { key, json, display, host, popoverHost, launcherHost, runtime };
+  }
+
+  private unmountConstructorMount(mount: ConstructorLayoutMount): void {
+    mount.runtime.unmount();
+    mount.host.remove();
+    mount.popoverHost.remove();
+    mount.launcherHost.remove();
+    for (const [key, value] of [...this.constructorLayoutMounts.entries()]) {
+      if (value === mount) this.constructorLayoutMounts.delete(key);
+    }
+  }
+
+  private unmountConstructorMounts(): void {
+    for (const mount of [...this.constructorLayoutMounts.values()]) {
+      mount.runtime.unmount();
+      mount.host.remove();
+      mount.popoverHost.remove();
+      mount.launcherHost.remove();
+    }
+    this.constructorLayoutMounts.clear();
+    this.constructorLayoutLayer.replaceChildren();
+    this.constructorPopoverLayer.replaceChildren();
+    this.constructorLauncherLayer.replaceChildren();
+  }
+
+  /**
+   * Hide the native panel/dock only on outputs that have a live constructor
+   * layout. A laptop display with a custom layout must not blank the panel on
+   * an external monitor that still uses the native shell.
+   */
+  private syncConstructorNativeChrome(): void {
+    const all = this.constructorDisplays().length === 0;
+    const names = new Set<string>();
+    for (const mount of this.constructorLayoutMounts.values()) {
+      if (mount.display === null) names.add("*");
+      else names.add(mount.display.name);
+    }
+    const managed = (name: string | undefined): boolean =>
+      names.has("*") || (name !== undefined && names.has(name)) || (all && names.size > 0);
+    for (const slot of this.panelLayer.querySelectorAll<HTMLElement>(".panel-slot")) {
+      if (managed(slot.dataset.display)) slot.dataset.constructorManaged = "true";
+      else delete slot.dataset.constructorManaged;
+    }
+    for (const dock of this.dockLayer.querySelectorAll<HTMLElement>(".dock")) {
+      if (managed(dock.dataset.display)) dock.dataset.constructorManaged = "true";
+      else delete dock.dataset.constructorManaged;
+    }
+    for (const dock of this.extraDockLayer.querySelectorAll<HTMLElement>(".dock")) {
+      if (managed(dock.dataset.display)) dock.dataset.constructorManaged = "true";
+      else delete dock.dataset.constructorManaged;
+    }
   }
 
   private applySettings(): void {
@@ -5444,6 +5871,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.bindPanelHoverPopovers();
     this.status.trayCount = this.domicile.tray.items?.length ?? 0;
     this.panelShape = `${this.status.battery !== undefined}|${this.status.trayCount}`;
+    this.syncConstructorNativeChrome();
     // Maximized and tiled windows are positioned from the rendered panel
     // geometry, so re-fit them as soon as the new panel exists.
     this.wm.applyLayout();
@@ -6721,6 +7149,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     });
     this.renderExtraDocks(settings, all, pinned, pinnedKeys);
     this.applyShaderSurfaces();
+    this.syncConstructorNativeChrome();
     this.updateDockUi();
     // Smart-hide moves the dock off-screen rather than just hiding it, so a
     // focus change can briefly leave the measured rectangle stale. Re-run the
@@ -10108,7 +10537,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return;
     }
     if (this.wm.focusedKey === undefined) return;
-    if (this.launcherOpen || this.constructorLayout?.isLauncherOpen() || this.wm.overview || this.workspaceOverviewOpen) {
+    if (this.launcherOpen || this.constructorLauncherOpenAny() || this.wm.overview || this.workspaceOverviewOpen) {
       // Overlays own the keyboard; do not close or move a window behind them.
       return;
     }
@@ -10144,7 +10573,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   private openLauncher(display?: DisplayLike): void {
     if (this.customization.isOpen || this.systemSettings.isOpen) return;
-    const runtime = this.constructorLayout;
+    const runtime = this.constructorLayoutMountFor(display)?.runtime ?? null;
     if (runtime !== null && runtime.openLauncher()) return;
     if (this.launcherOpen) {
       this.closeLauncher();
@@ -10323,7 +10752,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private closeLauncher(): void {
-    if (this.constructorLayout?.closeLauncher()) return;
+    if (this.closeConstructorLauncher()) return;
     this.launcherOpen = false;
     this.setLauncherBackgroundInert(false);
     this.desktop.classList.remove("launcher-open");
@@ -11305,8 +11734,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.openCustomization();
       return;
     }
-    if (this.constructorLayout?.openPopoverByKind(kind) === true) return;
-    this.constructorLayout?.closeLauncher(false);
+    if (this.openConstructorPopover(kind)) return;
+    this.closeConstructorLauncher(false);
     this.clearHoverTimers();
     if (this.popover === kind) {
       this.closePopover();
@@ -11322,8 +11751,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.openCustomization();
       return;
     }
-    if (this.constructorLayout?.openPopoverByKind(kind) === true) return;
-    this.constructorLayout?.closeLauncher(false);
+    if (this.openConstructorPopover(kind)) return;
+    this.closeConstructorLauncher(false);
     if (this.notchOpen) this.closeNotch();
     if (this.popover === kind && this.popoverEl !== null) {
       this.popoverHoverOpened = fromHover ? this.popoverHoverOpened : false;
@@ -11441,7 +11870,9 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private closePopover(): void {
-    this.constructorLayout?.closePopovers();
+    for (const mount of this.constructorLayoutMounts.values()) {
+      mount.runtime.closePopovers();
+    }
     this.clearHoverTimers();
     this.popoverHoverOpened = false;
     this.popover = "none";
@@ -11493,7 +11924,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.companionDesktop.emit("settings:open", { section: section ?? "" });
     this.shortcutSheet.close();
     this.closePopover();
-    this.constructorLayout?.closeOverlays();
+    this.closeConstructorOverlays();
     if (this.launcherOpen) this.closeLauncher();
     this.wm.setOverview(false);
     try {
@@ -11511,7 +11942,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   private openSystemSettings(): void {
     this.shortcutSheet.close();
     this.closePopover();
-    this.constructorLayout?.closeOverlays();
+    this.closeConstructorOverlays();
     if (this.launcherOpen) this.closeLauncher();
     this.wm.setOverview(false);
     try {
@@ -14838,7 +15269,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.wallpaperQuick.close();
     this.wallpaperFilePicker?.close();
     this.notepadFilePicker?.close();
-    this.constructorLayout?.closeOverlays();
+    this.closeConstructorOverlays();
     this.wm.setOverview(false);
     // The constructor, inspector, modal dialogs, context menus and desktop
     // properties all sit above the lock screen's z-index.  Leaving any of them

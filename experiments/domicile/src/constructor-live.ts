@@ -35,6 +35,25 @@ export type ConstructorLiveSnapshot = {
   dnd: boolean;
   nightLight: boolean;
   workspace: number;
+  /** Live weather text, or empty while the weather API is unavailable. */
+  weather?: string;
+  /** Icon name supplied with live weather (sun/cloud/rain/snow/storm). */
+  weatherIcon?: string;
+};
+
+export type ConstructorLiveDisplay = {
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  primary?: boolean;
+};
+
+export type ConstructorLiveApp = {
+  name: string;
+  icon: string;
+  hint: string;
 };
 
 export type ConstructorLiveBridge = {
@@ -43,11 +62,28 @@ export type ConstructorLiveBridge = {
   snapshot: () => ConstructorLiveSnapshot;
   language: () => "ru" | "en";
   notify: (message: string) => void;
-  isEnabled: () => boolean;
-  apply: (json: string, enabled: boolean) => boolean;
+  /** True when the live shell currently uses a layout for this output. */
+  isEnabled: (output?: string) => boolean;
+  apply: (json: string, enabled: boolean, output?: string) => boolean;
   setValue?: (node: ScNode, value: number) => boolean;
   onLauncherOpened?: () => void;
   onLauncherClosed?: () => void;
+  /** Connected outputs. Omitted on hosts without display information. */
+  displays?: () => readonly ConstructorLiveDisplay[];
+  /** Output the user is currently looking at (primary/active). */
+  activeDisplay?: () => string;
+  /** Real application catalog for the launcher preview. */
+  apps?: () => readonly ConstructorLiveApp[];
+  /** Durable named-layout file; localStorage remains the cache. */
+  loadLayouts?: () => Promise<string>;
+  saveLayouts?: (json: string) => Promise<boolean>;
+};
+
+type ViewportRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 };
 
 type MountOptions = {
@@ -55,6 +91,8 @@ type MountOptions = {
   popoverHost: HTMLElement;
   launcherHost: HTMLElement;
   bridge: ConstructorLiveBridge;
+  /** Global rectangle of the output this runtime is bound to. */
+  viewport?: ViewportRect;
 };
 
 const STRING_STYLE: readonly (keyof ScStyle)[] = [
@@ -289,6 +327,7 @@ export class ConstructorLiveLayout {
   private readonly popoverHost: HTMLElement;
   private readonly launcherHost: HTMLElement;
   private readonly bridge: ConstructorLiveBridge;
+  private readonly viewport: ViewportRect | null;
   private doc: ScDoc | null = null;
   private readonly nodes = new Map<string, ScNode>();
   private tick = 0;
@@ -311,6 +350,19 @@ export class ConstructorLiveLayout {
     this.popoverHost = options.popoverHost;
     this.launcherHost = options.launcherHost;
     this.bridge = options.bridge;
+    this.viewport = options.viewport ?? null;
+  }
+
+  /** The output-local size used to clamp zones, independent of the design canvas. */
+  private viewportRect(): ViewportRect {
+    return (
+      this.viewport ?? {
+        x: 0,
+        y: 0,
+        width: Math.max(1, window.innerWidth),
+        height: Math.max(1, window.innerHeight),
+      }
+    );
   }
 
   mount(doc: ScDoc): void {
@@ -836,7 +888,7 @@ export class ConstructorLiveLayout {
       case "media-title":
         return "play";
       case "weather":
-        return "cloud";
+        return this.bridge.snapshot().weatherIcon ?? "cloud";
       default:
         return node.icon !== undefined && node.icon !== "" ? node.icon : "";
     }
@@ -876,7 +928,11 @@ export class ConstructorLiveLayout {
       case "workspace":
         return String(snapshot.workspace);
       case "weather":
-        return "21°";
+        // Never pretend a preview value is live. Until the weather API returns
+        // a real reading the widget shows a neutral placeholder.
+        return snapshot.weather !== undefined && snapshot.weather !== ""
+          ? snapshot.weather
+          : "—";
       default:
         return node.text ?? "";
     }
@@ -957,17 +1013,20 @@ export class ConstructorLiveLayout {
           : "bottom";
       if (node.props.detached === true) continue;
       if (node.x !== undefined || node.y !== undefined) {
-        // Templates store absolute coordinates. Only reserve space when the
-        // zone still sits on an edge; a detached panel floats above windows.
-        const display = this.doc?.display ?? { width: window.innerWidth, height: window.innerHeight };
+        // Templates store absolute coordinates. Edge detection must use the
+        // actual output rectangle, not the design canvas: a bottom panel
+        // drawn at y=760 in a 1440x900 document is still a bottom panel on a
+        // 1366x768 laptop after `positionZone` clamps it.
         const width = node.style.width ?? 0;
         const height = node.style.height ?? 0;
         const x = node.x ?? 0;
         const y = node.y ?? 0;
-        if (y + height >= display.height - 80) position = "bottom";
-        else if (y <= 80) position = "top";
-        else if (x + width >= display.width - 80) position = "right";
-        else if (x <= 80) position = "left";
+        const left = Math.min(Math.max(0, x), Math.max(0, area.width - width - 8));
+        const top = Math.min(Math.max(0, y), Math.max(0, area.height - height - 8));
+        if (top + height >= area.height - 80) position = "bottom";
+        else if (top <= 80) position = "top";
+        else if (left + width >= area.width - 80) position = "right";
+        else if (left <= 80) position = "left";
         else continue;
       }
       if (position === "top" || position === "bottom") {
@@ -999,11 +1058,12 @@ export class ConstructorLiveLayout {
   }
 
   private positionZone(element: HTMLElement, node: ScNode): void {
-    // Templates store absolute positions for their 1440x900 canvas. The live
-    // viewport can be smaller, so cap zones and clamp free positions instead
-    // of letting a bottom panel land below the screen.
-    if (node.style.maxWidth === undefined) element.style.maxWidth = "calc(100vw - 20px)";
-    if (node.style.maxHeight === undefined) element.style.maxHeight = "calc(100vh - 20px)";
+    // Templates store absolute positions for their design canvas. Each live
+    // runtime is mounted on one output, so clamp against that output instead
+    // of the whole virtual desktop (which left gaps between monitors).
+    const viewport = this.viewportRect();
+    if (node.style.maxWidth === undefined) element.style.maxWidth = `calc(${viewport.width}px - 20px)`;
+    if (node.style.maxHeight === undefined) element.style.maxHeight = `calc(${viewport.height}px - 20px)`;
     if ((node.type === "panel" || node.type === "dock") && (node.x !== undefined || node.y !== undefined)) {
       const requested = String(
         node.props.position ?? (node.type === "panel" ? "top" : "bottom"),
@@ -1015,15 +1075,15 @@ export class ConstructorLiveLayout {
           : "bottom";
       element.classList.add(`cl-${node.type}`, `cl-${node.type}-${position}`);
       element.style.position = "absolute";
-      const width = Math.min(node.style.width ?? 0, window.innerWidth - 20);
-      const height = Math.min(node.style.height ?? 0, window.innerHeight - 20);
+      const width = Math.min(node.style.width ?? 0, viewport.width - 20);
+      const height = Math.min(node.style.height ?? 0, viewport.height - 20);
       const left = Math.min(
         Math.max(0, node.x ?? 10),
-        Math.max(0, window.innerWidth - width - 8),
+        Math.max(0, viewport.width - width - 8),
       );
       const top = Math.min(
         Math.max(0, node.y ?? 10),
-        Math.max(0, window.innerHeight - height - 8),
+        Math.max(0, viewport.height - height - 8),
       );
       element.style.left = `${left}px`;
       element.style.top = `${top}px`;
@@ -1078,15 +1138,15 @@ export class ConstructorLiveLayout {
       return;
     }
     element.style.position = "absolute";
-    const width = Math.min(node.style.width ?? 0, window.innerWidth - 20);
-    const height = Math.min(node.style.height ?? 0, window.innerHeight - 20);
+    const width = Math.min(node.style.width ?? 0, viewport.width - 20);
+    const height = Math.min(node.style.height ?? 0, viewport.height - 20);
     element.style.left = `${Math.min(
       Math.max(0, node.x ?? 40),
-      Math.max(0, window.innerWidth - width - 8),
+      Math.max(0, viewport.width - width - 8),
     )}px`;
     element.style.top = `${Math.min(
       Math.max(0, node.y ?? 60),
-      Math.max(0, window.innerHeight - height - 8),
+      Math.max(0, viewport.height - height - 8),
     )}px`;
   }
 
@@ -1180,6 +1240,7 @@ export class ConstructorLiveLayout {
   private positionPopover(): void {
     const element = this.popoverEl;
     if (element === null) return;
+    const viewport = this.viewportRect();
     const live =
       this.popoverTrigger?.isConnected === true
         ? this.popoverTrigger.getBoundingClientRect()
@@ -1205,13 +1266,19 @@ export class ConstructorLiveLayout {
       left = rect.right + offset;
       top = rect.top + rect.height / 2 - height / 2;
     } else if (placement === "center") {
-      left = (window.innerWidth - width) / 2;
-      top = (window.innerHeight - height) / 2;
-    } else if (top + height > window.innerHeight - 8) {
+      left = viewport.x + (viewport.width - width) / 2;
+      top = viewport.y + (viewport.height - height) / 2;
+    } else if (top + height > viewport.y + viewport.height - 8) {
       top = rect.top - height - offset;
     }
-    left = Math.max(8, Math.min(window.innerWidth - width - 8, left));
-    top = Math.max(8, Math.min(window.innerHeight - height - 8, top));
+    left = Math.max(
+      viewport.x + 8,
+      Math.min(viewport.x + viewport.width - width - 8, left),
+    );
+    top = Math.max(
+      viewport.y + 8,
+      Math.min(viewport.y + viewport.height - height - 8, top),
+    );
     element.style.left = `${Math.round(left)}px`;
     element.style.top = `${Math.round(top)}px`;
   }
