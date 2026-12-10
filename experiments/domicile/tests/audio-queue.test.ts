@@ -90,6 +90,14 @@ test("expanding the mini player hands the current position to Media", () => {
   assert.match(shell, /openPlayer: \(\) => \{/);
 });
 
+test("auto-hidden dock keeps a grace window while the pointer crosses to it", () => {
+  const shell = read("shell.ts");
+  assert.match(shell, /const DOCK_HIDE_DELAY_MS = 420;/);
+  assert.match(shell, /const scheduleHide = \(\): void => \{/);
+  assert.match(shell, /reveal\?\.matches\(":hover"\) === true/);
+  assert.match(shell, /dock\.addEventListener\("pointerenter", show\)/);
+});
+
 test("the dock equalizer is mounted outside the clipping dock box", () => {
   const shell = read("shell.ts");
   const dock = shell.slice(shell.indexOf("private dockElement("), shell.indexOf("private mountDockEqualizer("));

@@ -311,6 +311,8 @@ type MonitorPanel = {
 const RECENT_APPS_KEY = "infinityos.launcher.recent.v1";
 const MAX_RECENT_APPS = 8;
 const MAX_PENDING_NOTIFICATIONS = 128;
+/** Grace period for crossing the gap between the edge hotzone and the dock. */
+const DOCK_HIDE_DELAY_MS = 420;
 
 const PORTAL = {
   Access: 0,
@@ -6666,26 +6668,54 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         const hidden =
           settings.dock === "left" ? "translate(-88%, -50%)" : "translate(-50%, 82%)";
         const shown = dock.style.transform;
+        let hideTimer: number | null = null;
+        let reveal: HTMLElement | null = null;
+        const cancelHide = (): void => {
+          if (hideTimer === null) return;
+          window.clearTimeout(hideTimer);
+          hideTimer = null;
+        };
         const show = (): void => {
+          cancelHide();
           dock.style.transform = shown;
           dock.classList.add("dock-visible");
           eqWrapper?.setAttribute("data-hidden", "false");
         };
-        const hide = (): void => {
+        const hideNow = (): void => {
+          cancelHide();
           dock.style.transform = hidden;
           dock.classList.remove("dock-visible");
           eqWrapper?.setAttribute("data-hidden", "true");
         };
+        // The hidden dock sits below the 8 px edge strip, so leaving the strip
+        // toward the revealed dock used to hide it before the pointer arrived.
+        // Keep it open for a short grace period and cancel the hide whenever
+        // the pointer reaches any of the three hit areas.
+        const scheduleHide = (): void => {
+          cancelHide();
+          hideTimer = window.setTimeout(() => {
+            hideTimer = null;
+            if (
+              dock.matches(":hover") ||
+              eqWrapper?.matches(":hover") === true ||
+              reveal?.matches(":hover") === true
+            ) {
+              show();
+              return;
+            }
+            hideNow();
+          }, DOCK_HIDE_DELAY_MS);
+        };
         dock.style.transform = hidden;
         dock.addEventListener("pointerenter", show);
-        dock.addEventListener("pointerleave", hide);
+        dock.addEventListener("pointerleave", scheduleHide);
         // Moving from the dock up to the equalizer crosses a gap; keep the
         // dock revealed while the pointer is over the meter itself.
         eqWrapper?.addEventListener("pointerenter", show);
-        eqWrapper?.addEventListener("pointerleave", hide);
-        const reveal = this.dockHotzone(display, settings);
+        eqWrapper?.addEventListener("pointerleave", scheduleHide);
+        reveal = this.dockHotzone(display, settings);
         reveal.addEventListener("pointerenter", show);
-        reveal.addEventListener("pointerleave", hide);
+        reveal.addEventListener("pointerleave", scheduleHide);
         this.dockLayer.append(reveal);
       }
     });
