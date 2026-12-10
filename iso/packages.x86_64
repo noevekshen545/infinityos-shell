@@ -123,16 +123,14 @@ foot
 warpinator
 # Peer-to-peer virtual Ethernet for LAN games (Infinity Social -> LAN)
 n2n
-# браузер: Zen (Firefox-based). zen-browser-bin нет в official-репах:
-# build.sh кладёт pkg.tar.zst из кэша в локальный репозиторий [infinityos-local].
-zen-browser-bin
+# Zen Browser исключён во всех сборках. Остаётся встроенный браузер Domicile.
 lemon-studio
 
 # стандартный набор программ (полный набор для повседневной работы)
 # ВАЖНО: комментарии только отдельными строками. mkarchiso вырезает `#...`,
 # но оставляет пробелы перед ним, и pacman получает имя пакета с хвостом
 # пробелов → "target not found" (см. bugs.md, BUG-15).
-# браузер по умолчанию — Zen; Falkon удалён в build30 (см. BUILD30-CHANGES.md)
+# браузер по умолчанию — встроенный браузер Domicile (Zen исключён)
 # текстовый редактор
 # просмотр изображений
 eog
@@ -173,19 +171,12 @@ zstd
 # офис: Writer/Calc/Impress
 # N5: LibreOffice убран (тяжёлый, не нужен для повседневного сценария)
 # почта: mailcraft (нативный клиент)
-# видеоплеер (GUI к mpv)
-celluloid
-# музыкальный плеер
-audacious
-# торрент-клиент (RPC для раздела «Торренты» в медиа)
+# Медиа: mpv + Media; Celluloid и Audacious исключены.
+# Загрузки: aria2 + yt-dlp; Transmission исключён.
 aria2
 yt-dlp
-# GUI-клиент для тех же торрентов
-transmission-gtk
-gnome-system-monitor
-gnome-disk-utility
-# partition editor and a fast TUI resource monitor
-gparted
+# Диски/мониторинг: parted/gptfdisk/udisks2 + InfinityHub;
+# GParted, GNOME Disk Utility и GNOME System Monitor исключены.
 btop
 # firmware updates for UEFI, SSDs and peripherals (Drivers page)
 fwupd
