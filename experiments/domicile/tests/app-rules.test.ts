@@ -63,6 +63,14 @@ test("the shell binds and launches app-rule shortcuts", () => {
   assert.ok(shell.includes("Object.values(this.settings.get().appRules)"));
 });
 
+test("shell-owned windows apply the fullscreen application rule", () => {
+  const wm = read("wm.ts");
+  assert.match(
+    wm,
+    /openShellWindow[\s\S]*const desktopId = shellDesktopId[\s\S]*rule\?\.fullscreen === true[\s\S]*window\.el\.classList\.add\("fullscreen"\)/,
+  );
+});
+
 test("always-on-top windows stay above ordinary windows", () => {
   const wm = read("wm.ts");
   assert.ok(wm.includes("alwaysOnTop?: boolean"));

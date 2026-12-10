@@ -399,6 +399,17 @@ export type AppRule = {
   js?: string;
 };
 
+/**
+ * Launchers that should start fullscreen on a fresh Minimal profile.  Saved
+ * user rules are merged over these, so unticking Fullscreen in Application
+ * rules writes `fullscreen: false` and wins on the next launch.
+ */
+export const DEFAULT_APP_RULES: Readonly<Record<string, AppRule>> = {
+  infinityhub: { fullscreen: true },
+  infinity: { fullscreen: true },
+  "infinity-iplay2": { fullscreen: true },
+};
+
 export const SHELL_DESIGNS = [
   "domicile",
   "liquid-glass",
@@ -1133,7 +1144,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tilingLayout: "dwindle",
   tilingRatio: 0.6,
   tilingScrollWidth: 0.45,
-  appRules: {},
+  appRules: { ...DEFAULT_APP_RULES },
 
   shortcuts: { ...DEFAULT_SHORTCUTS },
   customCss: "",
@@ -1261,8 +1272,11 @@ const choice = <T extends string>(
 ): T => asString(source[key], allowed, DEFAULT_SETTINGS[key] as T);
 
 const normaliseRules = (raw: unknown): Record<string, AppRule> => {
-  if (raw === null || typeof raw !== "object") return {};
   const rules: Record<string, AppRule> = {};
+  for (const [key, rule] of Object.entries(DEFAULT_APP_RULES)) {
+    rules[key] = { ...rule };
+  }
+  if (raw === null || typeof raw !== "object") return rules;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (key.length > 200 || value === null || typeof value !== "object") continue;
     const rule = value as Record<string, unknown>;
@@ -1299,7 +1313,20 @@ const normaliseRules = (raw: unknown): Record<string, AppRule> => {
     if (typeof rule.workspace === "number" && Number.isFinite(rule.workspace)) {
       next.workspace = Math.round(Math.min(9, Math.max(1, rule.workspace)));
     }
-    if (Object.keys(next).length > 0) rules[key] = next;
+    if (Object.keys(next).length > 0) {
+      // Merge into an existing canonical key (including a default rule) so a
+      // saved `infinityhub.desktop` and the default `infinityhub` do not both
+      // exist and fight over which fullscreen value wins.
+      const canonical = key.replace(/\.desktop$/i, "").toLowerCase();
+      let target = key;
+      for (const existing of Object.keys(rules)) {
+        if (existing.replace(/\.desktop$/i, "").toLowerCase() === canonical) {
+          target = existing;
+          break;
+        }
+      }
+      rules[target] = { ...(rules[target] ?? {}), ...next };
+    }
   }
   return rules;
 };

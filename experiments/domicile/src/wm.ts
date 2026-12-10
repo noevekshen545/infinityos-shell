@@ -700,6 +700,8 @@ export class WindowManager {
     const height = clamp(options.height ?? 640, MIN_HEIGHT, Math.max(MIN_HEIGHT, area.height - 24));
     const x = Math.round(area.x + (area.width - width) / 2);
     const y = Math.round(area.y + (area.height - height) / 2);
+    const desktopId = shellDesktopId(options.key);
+    const rule = this.ruleFor(desktopId);
     const window = this.makeWindow({
       key: options.key,
       kind: "shell",
@@ -707,8 +709,8 @@ export class WindowManager {
       // Shell windows are first-party apps; the key names the desktop entry so
       // the titlebar can paint the same icon as the launcher instead of a
       // letter placeholder. Unknown keys fall back to the letter icon.
-      desktopId: shellDesktopId(options.key),
-      workspace: this.activeWorkspace,
+      desktopId,
+      workspace: rule?.workspace ?? this.activeWorkspace,
       display: this.displayAtPoint(this.lastPointerX, this.lastPointerY)?.name,
       x,
       y,
@@ -723,6 +725,21 @@ export class WindowManager {
       onClose: options.onClose,
     });
     window.surface.append(options.content);
+    // Shell-owned windows (Infinity Play is one) honour the window-state
+    // Application rules, so the default fullscreen and a user's
+    // fullscreen:false override both take effect.
+    const normal = { x, y, width, height };
+    if (rule?.floating === true) window.floating = true;
+    if (rule?.noTitlebar === true) window.el.classList.add("no-titlebar");
+    if (rule?.maximized === true) {
+      window.restore = normal;
+      window.maximized = true;
+    }
+    if (rule?.fullscreen === true) {
+      window.restore = normal;
+      window.fullscreen = true;
+      window.el.classList.add("fullscreen");
+    }
     const raise = (): void => {
       if (this.focusedKey !== options.key) this.focus(options.key);
     };

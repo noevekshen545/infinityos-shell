@@ -154,7 +154,7 @@ const SHELL_APPS: readonly DesktopEntry[] = [
     exec: "infinityhub-launch",
     mimeTypes: [],
     words: "infinityhub hub control centre center optimizer optimization security service snapshots store tools monitor drivers processes",
-    icon: "infinityhub",
+    icon: "infinity-gamepad",
     preview: undefined,
     terminal: undefined,
     windowClass: undefined,
@@ -294,7 +294,7 @@ const IPLAY2_APP: DesktopEntry = {
   exec: "infinity-open --app iplay2",
   mimeTypes: [],
   words: "iplay2 iplay infinity play games windows proton wine exe experimental",
-  icon: "infinity-iplay",
+  icon: "infinity-gamepad",
   preview: undefined,
   terminal: undefined,
   windowClass: undefined,
@@ -305,6 +305,16 @@ export const isIplay2Entry = (
 ): boolean =>
   entry.id.toLowerCase() === IPLAY2_APP_ID ||
   entry.command.join(" ").toLowerCase().includes("--app iplay2");
+
+/**
+ * Catalog-level icon overrides.  These two entries are also discovered from
+ * installed .desktop files, whose Icon= may lag behind the new gamepad icon;
+ * the launcher should still show the same artwork everywhere.
+ */
+const CATALOG_ICON_OVERRIDES: Readonly<Record<string, string>> = {
+  "infinityhub.desktop": "infinity-gamepad",
+  [IPLAY2_APP_ID]: "infinity-gamepad",
+};
 
 const FALLBACKS: readonly DesktopEntry[] = [
   {
@@ -445,7 +455,7 @@ const FALLBACKS: readonly DesktopEntry[] = [
     exec: "infinityhub-launch",
     mimeTypes: [],
     words: "infinityhub hub control centre center optimizer optimization security service snapshots store tools monitor drivers processes",
-    icon: "infinityhub",
+    icon: "infinity-gamepad",
     preview: undefined,
     terminal: undefined,
     windowClass: undefined,
@@ -606,20 +616,30 @@ export function mergeCatalogEntries(
   const found = visible.length > 0 ? visible : FALLBACKS;
   const withShellApps = [...found];
   const shellApps = iplay2 ? [...SHELL_APPS, IPLAY2_APP] : SHELL_APPS;
+  // Compare command tokens instead of substrings: `--app iplay` must not
+  // match an installed `--app iplay2` entry and hide the classic launcher.
+  const hasCommand = (app: DesktopEntry, marker: readonly string[]): boolean => {
+    const parts = app.command.map((part) => part.toLowerCase());
+    for (let offset = 0; offset <= parts.length - marker.length; offset += 1) {
+      if (marker.every((part, index) => parts[offset + index] === part)) return true;
+    }
+    return false;
+  };
   for (const shellApp of shellApps) {
     const id = shellApp.id.toLowerCase();
-    const marker = shellApp.command.join(" ").toLowerCase();
+    const marker = shellApp.command.map((part) => part.toLowerCase());
     if (
       !withShellApps.some(
-        (app) =>
-          app.id.toLowerCase() === id ||
-          app.command.join(" ").toLowerCase().includes(marker),
+        (app) => app.id.toLowerCase() === id || hasCommand(app, marker),
       )
     ) {
       withShellApps.push(shellApp);
     }
   }
-  return withShellApps.map(withAliases);
+  return withShellApps.map(withAliases).map((entry) => {
+    const icon = CATALOG_ICON_OVERRIDES[entry.id.toLowerCase()];
+    return icon === undefined ? entry : { ...entry, icon };
+  });
 }
 
 /** Installed applications plus icon resolution, shared by the launcher and dock. */

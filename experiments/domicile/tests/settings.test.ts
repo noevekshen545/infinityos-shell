@@ -48,6 +48,35 @@ test("new settings include the companion and keyboard additions", () => {
   assert.equal(normaliseSettings({ inputFocusRing: true }).inputFocusRing, true);
 });
 
+test("Minimal apps start fullscreen but saved application rules win", () => {
+  const defaults = normaliseSettings({}).appRules;
+  for (const key of ["infinityhub", "infinity", "infinity-iplay2"]) {
+    assert.equal(defaults[key]?.fullscreen, true, key);
+  }
+
+  const overridden = normaliseSettings({
+    appRules: {
+      infinityhub: { fullscreen: false },
+      "infinity.desktop": { fullscreen: false },
+      steam: { floating: true },
+    },
+  }).appRules;
+  assert.equal(overridden.infinityhub?.fullscreen, false);
+  assert.equal(overridden.infinity?.fullscreen, false);
+  assert.equal(overridden["infinity-iplay2"]?.fullscreen, true);
+  assert.equal(overridden.steam?.floating, true);
+  assert.equal(overridden["infinity.desktop"], undefined);
+});
+
+test("a saved desktop-id rule merges into the default canonical key", () => {
+  const rules = normaliseSettings({
+    appRules: { "infinityhub.desktop": { fullscreen: false, floating: true } },
+  }).appRules;
+  assert.equal(rules.infinityhub?.fullscreen, false);
+  assert.equal(rules.infinityhub?.floating, true);
+  assert.equal(rules["infinityhub.desktop"], undefined);
+});
+
 test("panel material settings allow a fully transparent glass bar", () => {
   const values = normaliseSettings({
     panelOpacity: 0,
