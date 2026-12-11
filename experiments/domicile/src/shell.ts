@@ -586,6 +586,7 @@ export class InfinityShell {
   private osdEl: HTMLElement | null = null;
   private osdTimer: number | undefined;
   private refreshTimer: number | undefined;
+  private catalogTimer: number | undefined;
   private wifiFillToken = 0;
   private clockTimer: number | undefined;
   /** Wake callbacks for polling loops; each checks whether the shell is active. */
@@ -1808,6 +1809,8 @@ export class InfinityShell {
     this.startShellCommands();
     this.setupIPlayBridge();
     this.setupOpenBridge();
+    this.setupAppCatalogBridge();
+    this.startAppCatalogWatch();
     this.syncBackendLock();
     this.wm.reconcile();
     this.performance.scheduleFirstRun();
@@ -1827,6 +1830,10 @@ export class InfinityShell {
       this.appearanceTimer = undefined;
     }
     if (this.refreshTimer !== undefined) window.clearTimeout(this.refreshTimer);
+    if (this.catalogTimer !== undefined) {
+      window.clearInterval(this.catalogTimer);
+      this.catalogTimer = undefined;
+    }
     if (this.clockTimer !== undefined) window.clearTimeout(this.clockTimer);
     if (this.osdTimer !== undefined) window.clearTimeout(this.osdTimer);
     // Run each app's onClose before the WM drops its window map, so timers and
@@ -9779,6 +9786,52 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
   }
 
+  /**
+   * Let the Hub/store backend ask for an immediate catalog refresh after a
+   * package install: `busctl --user emit /org/infinityos/Shell
+   * org.infinityos.Shell RefreshApps`.
+   */
+  private setupAppCatalogBridge(): void {
+    const dbus = this.domicile.dbus;
+    if (dbus === undefined) return;
+    try {
+      const listening = dbus.match({
+        bus: 0,
+        interface: "org.infinityos.Shell",
+        member: "RefreshApps",
+      });
+      const reader = listening.items.getReader();
+      const pump = async (): Promise<void> => {
+        try {
+          for (;;) {
+            const { done } = await reader.read();
+            if (done === true) break;
+            void this.catalog.load();
+          }
+        } catch {
+          // The compositor restarted; the match is gone.
+        }
+      };
+      void pump();
+      this.cleanups.push(() => listening.stop());
+    } catch (error) {
+      console.warn("infinity-domicile: org.infinityos.Shell.RefreshApps bridge unavailable", error);
+    }
+  }
+
+  /**
+   * The catalog is built from .desktop files.  pacman/AUR installs happen
+   * outside the shell, so poll it occasionally; AppCatalog.load() only
+   * notifies the UI when the app list actually changed.
+   */
+  private startAppCatalogWatch(): void {
+    if (this.catalogTimer !== undefined) return;
+    this.catalogTimer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void this.catalog.load();
+    }, 45000);
+  }
+
   private async captureRegionDataUrl(geometry: string): Promise<string | undefined> {
     const script = [
       "f=$(mktemp --suffix=.png) || exit 0",
@@ -10871,6 +10924,22 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       { class: "launcher-search" },
       icon("search", 22),
       input,
+      h(
+        "button",
+        {
+          class: "launcher-close launcher-refresh",
+          attrs: {
+            "aria-label": this.i18n.t("launcher.refreshApps"),
+            title: this.i18n.t("launcher.refreshApps"),
+          },
+          html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+          on: {
+            click: () => {
+              void this.catalog.load().then(() => this.renderLauncherPreservingScroll());
+            },
+          },
+        },
+      ),
       h(
         "button",
         {

@@ -642,6 +642,7 @@ export class AppCatalog {
   private readonly iconCacheLimit = 512;
   private listeners = new Set<() => void>();
   private loading: Promise<void> | null = null;
+  private lastSignature = "";
   private dataDirs: string[] = [];
   private readonly domicile: DomicileLike;
   private readonly run: ((argv: string[]) => Promise<string>) | undefined;
@@ -769,6 +770,14 @@ export class AppCatalog {
       .map((entry) => ({ ...entry, key: keyOf(entry.id) }))
       .sort((first, second) => first.name.localeCompare(second.name));
     this.byKey = new Map(this.apps.map((app) => [app.key.toLowerCase(), app]));
+    // A periodic catalog reload must not repaint the launcher/dock when nothing
+    // changed.  Package installs and removals change this signature; icon-only
+    // changes are handled by the icon retry path below.
+    const signature = this.apps
+      .map((app) => [app.id, app.name, app.icon ?? "", app.command.join(" ")].join("\u0000"))
+      .join("\u0001");
+    const changed = signature !== this.lastSignature;
+    this.lastSignature = signature;
     try {
       this.iconLookup = appIcons(
         this.domicile as never,
@@ -780,7 +789,7 @@ export class AppCatalog {
       console.warn("infinity-domicile: icon lookup failed", error);
       this.iconLookup = null;
     }
-    if (this.disposed) return;
+    if (this.disposed || !changed) return;
     for (const listener of this.listeners) {
       try {
         listener();

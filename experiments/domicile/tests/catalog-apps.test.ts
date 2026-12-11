@@ -126,7 +126,9 @@ test("a search-only app stays in the catalog so explicit search can find it", ()
 test("iPlay 2.0 appears only when its feature flag is on and never duplicates", () => {
   const off = ids(mergeCatalogEntries([]));
   assert.ok(!off.includes("infinity-iplay2.desktop"));
-  assert.ok(off.includes("infinity-iplay.desktop"));
+  // The old iPlay launcher stays hidden even when iPlay 2.0 is disabled; the
+  // feature flag controls iPlay 2.0, not a fallback to the legacy app.
+  assert.ok(!off.includes("infinity-iplay.desktop"));
 
   const on = ids(mergeCatalogEntries([], { iplay2: true }));
   assert.equal(on.filter((id) => id === "infinity-iplay2.desktop").length, 1);
@@ -156,6 +158,6 @@ test("InfinityHub and Infinity Play use the infinity-gamepad icon", () => {
   const merged = mergeCatalogEntries(installed, { iplay2: true });
   assert.equal(merged.find((item) => item.id === "infinityhub.desktop")?.icon, "infinity-gamepad");
   assert.equal(merged.find((item) => item.id === "infinity-iplay2.desktop")?.icon, "infinity-gamepad");
-  assert.equal(merged.find((item) => item.id === "infinity-iplay.desktop")?.icon, "infinity-iplay");
+  assert.equal(merged.find((item) => item.id === "infinity-iplay.desktop"), undefined);
 });
 
