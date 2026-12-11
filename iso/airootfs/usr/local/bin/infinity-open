@@ -45,7 +45,7 @@ valid_name() {
 
 known_app() {
     case "$1" in
-        agent|ai|books|browser|calculator|calendar|decentralization|docker|downloads|education|extensions|files|fractalis|htmlviewer|iplay|kb|media|monitor|notepad|notes|optimizer|pigment|screenshots|security|service|settings|snapshots|stopwatch|store|timer|tools|torrent|translator|vault|webapps|zim)
+        agent|ai|books|browser|calculator|calendar|decentralization|docker|downloads|education|extensions|files|fractalis|htmlviewer|infinityhub|iplay|iplay2|kb|media|monitor|notepad|notes|optimizer|pigment|screenshots|security|service|settings|snapshots|stopwatch|store|timer|tools|torrent|translator|vault|webapps|zim)
             return 0
             ;;
         *) return 1 ;;
@@ -137,7 +137,10 @@ case "${1:-}" in
         valid_name "$name" || die "invalid application name: $name" 64
         known_app "$name" || die "unknown application: $name" 64
         if [ "$#" -ge 1 ] && [ "${1#-}" = "$1" ]; then
-            path=$(absolute_path "$1")
+            case "$1" in
+                magnet:*|http://*|https://*|ftp://*) path=$1 ;;
+                *) path=$(absolute_path "$1") ;;
+            esac
             emit_signal OpenAppFile "$name" "$path"
         else
             emit_signal OpenApp "$name"
