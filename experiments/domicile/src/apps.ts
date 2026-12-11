@@ -251,19 +251,6 @@ const SHELL_APPS: readonly DesktopEntry[] = [
     windowClass: undefined,
   },
   {
-    id: "infinity-iplay.desktop",
-    name: "IPlay",
-    comment: "Windows games, Proton and DB compatibility",
-    command: ["infinity-open", "--app", "iplay"],
-    exec: "infinity-open",
-    mimeTypes: [],
-    words: "iplay istart games portproton proton wine steam windows exe db protondb configs",
-    icon: "infinity-iplay",
-    preview: undefined,
-    terminal: undefined,
-    windowClass: undefined,
-  },
-  {
     id: "infinity-decentralization.desktop",
     name: "Infinity Social",
     comment: "P2P friends, chat, feed and games",
@@ -279,17 +266,17 @@ const SHELL_APPS: readonly DesktopEntry[] = [
 ];
 
 /**
- * iPlay 2.0 is enabled by default in Minimal builds but still flag-controlled.
- * It is appended to the catalogue at load time only when the flag is on, so an
- * explicit off does not leave a second launcher entry behind and the classic
- * `infinity-iplay.desktop` keeps its handler.
+ * iPlay 2.0 is the default Windows-game launcher and still flag-controlled.
+ * It is appended to the catalogue at load time only when the flag is on.  The
+ * classic iPlay no longer has a launcher entry; its window/runtime code stays
+ * only as an internal fallback for an explicit INFINITY_IPLAY2=0.
  */
 export const IPLAY2_APP_ID = "infinity-iplay2.desktop";
 
 const IPLAY2_APP: DesktopEntry = {
   id: IPLAY2_APP_ID,
-  name: "Infinity Play",
-  comment: "iPlay 2.0 — experimental Windows games launcher",
+  name: "iPlay 2.0",
+  comment: "Windows games and programs with Proton-GE",
   command: ["infinity-open", "--app", "iplay2"],
   exec: "infinity-open --app iplay2",
   mimeTypes: [],
@@ -514,6 +501,9 @@ export const HIDDEN_APP_IDS: ReadonlySet<string> = new Set([
   "infinity-service.desktop",
   "infinity-tools.desktop",
   "infinity-snapshots.desktop",
+  // The classic iPlay is kept only as an internal fallback.  iPlay 2.0 owns
+  // the menu entry and the .exe handler now.
+  "infinity-iplay.desktop",
 ]);
 
 export const isHiddenApp = (id: string): boolean =>
