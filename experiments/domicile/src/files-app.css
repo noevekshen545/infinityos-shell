@@ -601,9 +601,11 @@
   flex-direction: column;
   gap: 6px;
   width: min(340px, calc(100vw - 28px));
+  max-height: calc(100vh - 80px);
   padding: 8px;
   border: 1px solid var(--border-strong);
   border-radius: 14px;
+  overflow-y: auto;
   background: var(--glass-strong);
   box-shadow: var(--shadow);
   backdrop-filter: blur(24px);
@@ -925,6 +927,7 @@
   flex-direction: column;
   gap: 1px;
   min-width: 190px;
+  max-height: calc(100vh - 24px);
   padding: 6px;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
@@ -932,6 +935,7 @@
   box-shadow: var(--shadow);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
+  overflow-y: auto;
 }
 
 .files-sort-flyout.open {
