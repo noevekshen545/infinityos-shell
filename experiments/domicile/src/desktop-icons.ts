@@ -1,6 +1,14 @@
 import type { Settings } from "./core";
 import { h, icon, replace } from "./dom";
 import type { ModalOptions, PromptOptions } from "./modal";
+import {
+  appendHistory,
+  loadHistory,
+  makeHistoryEntry,
+  saveHistory,
+  type FileHistoryKind,
+} from "./files-history";
+import { planTrashEntry, trashPaths as xdgTrashPaths } from "./files-trash";
 import { WallpaperFilePicker, urlForPath } from "./wallpaper-picker";
 import "./desktop-icons.css";
 
@@ -72,6 +80,8 @@ export type DesktopIconsOptions = {
   /** The desktop root used for empty-area clicks, drops and focus checks. */
   surface: HTMLElement;
   run: (argv: string[]) => Promise<string>;
+  /** Write a small text file (used for `.trashinfo`). */
+  writeText?: (path: string, text: string) => Promise<unknown>;
   notify: (message: string) => void;
   confirm: (options: ModalOptions) => Promise<boolean>;
   prompt: (options: PromptOptions) => Promise<string | null>;
@@ -87,6 +97,8 @@ export type DesktopIconsOptions = {
   /** Visible desktop rectangle, already inset by the panel and dock. */
   workArea?: () => { x: number; y: number; width: number; height: number };
   contextMenu: (event: MouseEvent, items: readonly DesktopMenuItem[]) => void;
+  /** Let other surfaces (the Files window) refresh after a desktop mutation. */
+  onChanged?: () => void;
 };
 
 const POSITIONS_KEY = "infinityos.domicile.desktop.positions.v1";
@@ -1241,12 +1253,18 @@ export class DesktopIcons {
       },
     });
     items.push({
-      label: this.text("Удалить…", "Delete…"),
+      label: this.text("Переместить в корзину", "Move to Trash"),
       icon: "trash",
       shortcut: "Delete",
+      disabled: !modify,
+      action: () => void this.removeEntries(targets, false),
+    });
+    items.push({
+      label: this.text("Удалить навсегда…", "Delete permanently…"),
+      icon: "warning",
       danger: true,
       disabled: !modify,
-      action: () => void this.removeEntries(targets),
+      action: () => void this.removeEntries(targets, true),
     });
 
     const sendTargets = [
@@ -1485,8 +1503,14 @@ export class DesktopIcons {
       if (output.trim() === "") done += 1;
       else failed += 1;
     }
+    this.recordHistory(clipboard.cut ? "move" : "copy", clipboard.paths, {
+      target: this.desktopPath,
+      ok: failed === 0,
+      detail: failed > 0 ? `${failed}` : undefined,
+    });
     if (clipboard.cut) this.clipboard = null;
     await this.refresh();
+    this.options.onChanged?.();
     if (done > 0) this.options.notify(this.text(`Вставлено: ${done}`, `Pasted: ${done}`));
     if (failed > 0) {
       this.options.notify(this.text(`Не удалось вставить: ${failed}`, `Could not paste: ${failed}`));
@@ -1521,7 +1545,13 @@ export class DesktopIcons {
       if (output.trim() === "") done += 1;
       else failed += 1;
     }
+    this.recordHistory("copy", unique, {
+      target: this.desktopPath,
+      ok: failed === 0,
+      detail: failed > 0 ? `${failed}` : undefined,
+    });
     await this.refresh();
+    this.options.onChanged?.();
     if (done > 0) {
       this.options.notify(
         this.text(`Скопировано на рабочий стол: ${done}`, `Copied to Desktop: ${done}`),
@@ -1555,7 +1585,13 @@ export class DesktopIcons {
       if (output.trim() === "") done += 1;
       else failed += 1;
     }
+    this.recordHistory("copy", sources, {
+      target: destination,
+      ok: failed === 0,
+      detail: failed > 0 ? `${failed}` : undefined,
+    });
     if (destination === this.desktopPath) await this.refresh();
+    this.options.onChanged?.();
     if (done > 0) {
       this.options.notify(this.text(`Скопировано: ${done}`, `Copied: ${done}`));
     }
@@ -1582,8 +1618,10 @@ export class DesktopIcons {
     } else {
       this.selected = new Set([target]);
       this.anchorPath = target;
+      this.recordHistory("create", [target], { ok: true });
     }
     await this.refresh();
+    this.options.onChanged?.();
   }
 
   private async createFile(): Promise<void> {
@@ -1604,8 +1642,10 @@ export class DesktopIcons {
     } else {
       this.selected = new Set([target]);
       this.anchorPath = target;
+      this.recordHistory("create", [target], { ok: true });
     }
     await this.refresh();
+    this.options.onChanged?.();
   }
 
   private async rename(entry: DesktopEntry): Promise<void> {
@@ -1644,10 +1684,26 @@ export class DesktopIcons {
     this.selected.delete(entry.path);
     this.selected.add(target);
     this.anchorPath = target;
+    this.recordHistory("rename", [entry.path], { target, ok: true });
     await this.refresh();
+    this.options.onChanged?.();
   }
 
-  private async removeEntries(entries: readonly DesktopEntry[]): Promise<void> {
+  /** Mirror desktop mutations into the shared Files operation history. */
+  private recordHistory(
+    kind: FileHistoryKind,
+    sources: readonly string[],
+    options: { target?: string; ok?: boolean; detail?: string } = {},
+  ): void {
+    if (sources.length === 0) return;
+    const entries = loadHistory(localStorage);
+    saveHistory(localStorage, appendHistory(entries, makeHistoryEntry(kind, sources, options)));
+  }
+
+  private async removeEntries(
+    entries: readonly DesktopEntry[],
+    permanent = false,
+  ): Promise<void> {
     if (entries.length === 0) return;
     if (!this.settings().desktopAllowModify) {
       this.blocked();
@@ -1656,16 +1712,29 @@ export class DesktopIcons {
     const first = entries[0];
     const name = entries.length === 1 && first !== undefined ? first.name : String(entries.length);
     const confirmed = await this.options.confirm({
-      title: this.text("Удалить?", "Delete?"),
+      title: permanent
+        ? this.text("Удалить навсегда?", "Delete permanently?")
+        : this.text("Переместить в корзину?", "Move to Trash?"),
       message:
         entries.length === 1
-          ? this.text(`Удалить «${name}»?`, `Delete “${name}”?`)
-          : this.text(`Удалить элементов: ${name}?`, `Delete ${name} items?`),
-      detail: this.text(
-        "Элементы будут перемещены в корзину, если она доступна, иначе удалены безвозвратно.",
-        "Items will be moved to Trash when available, otherwise deleted permanently.",
-      ),
-      confirmText: this.text("Удалить", "Delete"),
+          ? permanent
+            ? this.text(`Удалить «${name}» навсегда?`, `Permanently delete “${name}”?`)
+            : this.text(`Переместить «${name}» в корзину?`, `Move “${name}” to Trash?`)
+          : permanent
+            ? this.text(`Удалить элементов навсегда: ${name}?`, `Permanently delete ${name} items?`)
+            : this.text(`Переместить элементов в корзину: ${name}?`, `Move ${name} items to Trash?`),
+      detail: permanent
+        ? this.text(
+            "Файлы будут удалены без возможности восстановления.",
+            "The files will be permanently deleted.",
+          )
+        : this.text(
+            "Файлы можно восстановить из корзины.",
+            "The files can be restored from Trash.",
+          ),
+      confirmText: permanent
+        ? this.text("Удалить навсегда", "Delete permanently")
+        : this.text("Переместить в корзину", "Move to Trash"),
       cancelText: this.text("Отмена", "Cancel"),
       danger: true,
     });
@@ -1676,14 +1745,24 @@ export class DesktopIcons {
       "-c",
       "command -v gio >/dev/null 2>&1 && printf yes || printf no",
     ])).trim() === "yes";
-    // Trash each path on its own.  `gio trash` can succeed for some paths and
-    // fail for others; running `rm -rf` over the whole selection after a
-    // partial failure permanently deletes files the user expected in Trash.
+    // Handle each path on its own.  A partial `gio trash` failure must not
+    // turn into a permanent delete: fall back to the XDG Trash layout.
     const failures: string[] = [];
     let deleted = 0;
     for (const path of paths) {
+      if (permanent) {
+        const removeError = (await this.options.run([
+          "sh",
+          "-c",
+          `rm -rf -- ${shq(path)} 2>&1`,
+        ])).trim();
+        if (removeError === "") deleted += 1;
+        else failures.push(`${path}: ${removeError}`);
+        continue;
+      }
+      let trashError = "gio unavailable";
       if (gio) {
-        const trashError = (await this.options.run([
+        trashError = (await this.options.run([
           "sh",
           "-c",
           `gio trash -- ${shq(path)} 2>&1`,
@@ -1693,13 +1772,12 @@ export class DesktopIcons {
           continue;
         }
       }
-      const removeError = (await this.options.run([
-        "sh",
-        "-c",
-        `rm -rf -- ${shq(path)} 2>&1`,
-      ])).trim();
-      if (removeError === "") deleted += 1;
-      else failures.push(`${path}: ${removeError}`);
+      const fallback = await this.trashPathXdg(path);
+      if (fallback === "") {
+        deleted += 1;
+      } else {
+        failures.push(`${path}: ${trashError || fallback}`);
+      }
     }
     if (failures.length > 0) {
       this.options.notify(
@@ -1710,12 +1788,72 @@ export class DesktopIcons {
       );
     } else {
       this.options.notify(
-        this.text(`Удалено: ${deleted}`, `Deleted: ${deleted}`),
+        permanent
+          ? this.text(`Удалено: ${deleted}`, `Deleted: ${deleted}`)
+          : this.text(`Перемещено в корзину: ${deleted}`, `Moved to Trash: ${deleted}`),
       );
     }
+    this.recordHistory(permanent ? "delete" : "trash", paths, {
+      target: permanent ? undefined : xdgTrashPaths(this.home).files,
+      ok: failures.length === 0,
+      detail: failures.length === 0 ? undefined : failures.join("; "),
+    });
     for (const path of paths) this.selected.delete(path);
     this.anchorPath = null;
     await this.refresh();
+    this.options.onChanged?.();
+  }
+
+  /**
+   * Desktop fallback for hosts without gio.  It writes the same
+   * `Trash/files` + `Trash/info/*.trashinfo` pair that the freedesktop spec
+   * (and the Files app) use, so restores keep working.
+   */
+  private async trashPathXdg(path: string): Promise<string> {
+    const locations = xdgTrashPaths(this.home);
+    const prepared = (await this.options.run([
+      "sh",
+      "-c",
+      `mkdir -p ${shq(locations.files)} ${shq(locations.info)} 2>&1`,
+    ])).trim();
+    if (prepared !== "") return prepared;
+    const taken = new Set<string>();
+    let plan = planTrashEntry(path, locations, taken);
+    let guard = 0;
+    while (
+      (await this.pathExists(plan.filesPath)) ||
+      (await this.pathExists(plan.infoPath))
+    ) {
+      taken.add(plan.name);
+      plan = planTrashEntry(path, locations, taken);
+      guard += 1;
+      if (guard > 200) break;
+    }
+    let writeError = "";
+    if (this.options.writeText !== undefined) {
+      try {
+        await this.options.writeText(plan.infoPath, plan.info);
+      } catch (error) {
+        writeError = error instanceof Error ? error.message : String(error);
+      }
+    } else {
+      writeError = (await this.options.run([
+        "sh",
+        "-c",
+        `printf %s ${shq(plan.info)} > ${shq(plan.infoPath)} 2>&1`,
+      ])).trim();
+    }
+    if (writeError !== "") return writeError;
+    const moved = (await this.options.run([
+      "sh",
+      "-c",
+      `mv -- ${shq(path)} ${shq(plan.filesPath)} 2>&1`,
+    ])).trim();
+    if (moved !== "") {
+      await this.options.run(["sh", "-c", `rm -f -- ${shq(plan.infoPath)} 2>/dev/null`]);
+      return moved;
+    }
+    return "";
   }
 
   private loadCustomIcons(): void {

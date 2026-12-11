@@ -1165,6 +1165,7 @@ export class InfinityShell {
       host: this.desktopIconsLayer,
       surface: this.desktop,
       run: (argv) => this.runText(argv),
+      writeText: (path, text) => this.domicile.files.write(path, text),
       notify: (message) => this.showNotice(message),
       confirm: (options) => this.modal.confirm(options),
       prompt: (options) => this.modal.prompt(options),
@@ -1192,6 +1193,7 @@ export class InfinityShell {
       setSettings: (patch) => this.settings.set(patch),
       openSettings: () => this.openSystemSettings(),
       openDesktopSettings: () => this.openCustomization("desktop"),
+      onChanged: () => this.filesApp?.refresh(),
       apps: () =>
         this.catalog.list().map((app) => ({
           key: app.key,

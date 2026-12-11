@@ -1,6 +1,45 @@
 import { copyText } from "./clipboard";
 import { resultOr, type DomicileLike } from "./core";
 import { h, icon, replace } from "./dom";
+import {
+  archiveExtractCandidates,
+  archiveListCandidates,
+  archiveListingPreview,
+  archiveLooksEncrypted,
+  archiveManagerArgv,
+  archiveStem,
+  isArchiveName as isArchiveFile,
+  type ArchiveTools,
+} from "./files-archive";
+import {
+  appendHistory,
+  loadHistory,
+  makeHistoryEntry,
+  saveHistory,
+  timestampLabel,
+  type FileHistoryEntry,
+  type FileHistoryKind,
+} from "./files-history";
+import {
+  contentSearchArgs,
+  filenameSearchArgs,
+  parseNullList,
+  parseRipgrepJson,
+  pdfMatch,
+  pdfSearchArgs,
+  pdfTextArgs,
+  relativeSearchLabel,
+  searchScopeRoot,
+  SEARCH_SCOPES,
+  type SearchScope,
+  type SearchTools,
+} from "./files-search";
+import { planTrashEntry, trashPaths as xdgTrashPaths, type TrashPaths } from "./files-trash";
+import {
+  dropDefaultAction,
+  filterTransferSources,
+  type TransferAction,
+} from "./files-transfer";
 import "./files-app.css";
 
 type Lang = "ru" | "en";
@@ -14,6 +53,9 @@ type Entry = {
   directory: boolean;
   size: number;
   modifiedMs: number | undefined;
+  /** First matching line from a content search, shown below the file name. */
+  snippet?: string;
+  line?: number;
 };
 
 type AppOption = {
@@ -81,9 +123,29 @@ type FileOperation = {
   speedLimit: number;
   rate: number;
   conflictAll: "" | ConflictAction;
+  finishedAt?: number;
 };
 
 type ConflictAction = "replace" | "skip" | "rename" | "cancel";
+type QuickActionKey =
+  | "open"
+  | "copy"
+  | "cut"
+  | "paste"
+  | "delete"
+  | "rename"
+  | "extract"
+  | "compress"
+  | "properties";
+
+type QuickMenuItem = {
+  key: QuickActionKey;
+  label: string;
+  iconName: string;
+  danger?: boolean;
+  disabled?: boolean;
+  action: () => void;
+};
 
 type ServerEntry = {
   id: string;
@@ -242,6 +304,59 @@ const TEXT: Record<Lang, Record<string, string>> = {
     moveMessage: "Файлы будут перемещены в «{target}».",
     dropCopyHint: "Ctrl — копировать",
     operationEmpty: "Нет активных операций",
+    operationHistory: "История операций",
+    operationHistoryEmpty: "История операций пока пуста.",
+    clearHistory: "Очистить историю",
+    historyCleared: "История операций очищена",
+    keepOpen: "Оставить окно операций открытым",
+    autoClose: "Закрывать окно после завершения",
+    pin: "Закрепить",
+    unpin: "Открепить",
+    firstPane: "Первая панель",
+    actions: "Действия",
+    transferTitle: "Копировать или переместить?",
+    transferMessage: "Элементов: {count}. Куда: {target}",
+    transferCopy: "Копировать",
+    transferMove: "Переместить",
+    transferHint: "Ctrl при перетаскивании выбирает копирование.",
+    searchScope: "Область поиска",
+    searchScopeFolder: "Текущая папка",
+    searchScopeFolderHint: "Включая все вложенные папки",
+    searchScopeHome: "Домашняя папка",
+    searchScopeDesktop: "Рабочий стол",
+    searchScopeDownloads: "Загрузки",
+    searchScopePc: "Весь компьютер",
+    searchScopePcHint: "Корень файловой системы без /proc, /sys, /dev и /run",
+    searchInside: "Искать в содержимом файлов",
+    searchIncludePdf: "Включая PDF (pdftotext)",
+    searchRunning: "Поиск…",
+    searchCancel: "Отменить поиск",
+    searchNoMatches: "Совпадений не найдено",
+    searchResults: "Найдено файлов: {count}",
+    searchToolUnavailable: "{tool} не найден: этот режим поиска недоступен.",
+    searchContentHintShort: "Текст, код и PDF",
+    searchPdfProgress: "Проверка PDF: {done} / {total}",
+    openArchive: "Открыть архив",
+    archiveContents: "Содержимое архива",
+    archiveListFailed: "Не удалось прочитать список файлов архива",
+    archivePasswordRequired: "Архив зашифрован. Введите пароль.",
+    archiveExtracted: "Извлечено в «{target}»",
+    archivePreviewHint: "Показан список файлов. Извлеките архив в текущую папку.",
+    historyKindCopy: "Копирование",
+    historyKindMove: "Перемещение",
+    historyKindTrash: "В корзину",
+    historyKindDelete: "Удаление",
+    historyKindEmptyTrash: "Очистка корзины",
+    historyKindExtract: "Извлечение",
+    historyKindCompress: "Архивация",
+    historyKindRestore: "Восстановление",
+    historyKindRename: "Переименование",
+    historyKindCreate: "Создание",
+    historyKindSendToDesktop: "На рабочий стол",
+    historyResultOk: "Успешно",
+    historyResultFailed: "Ошибка",
+    historySources: "Источники",
+    historyTarget: "Назначение",
     pasteQueued: "Добавлено в очередь: {count}",
     permissions: "Права и владелец",
     sendToDesktop: "Отправить на рабочий стол",
@@ -430,6 +545,59 @@ const TEXT: Record<Lang, Record<string, string>> = {
     moveMessage: "The files will be moved to “{target}”.",
     dropCopyHint: "Hold Ctrl to copy",
     operationEmpty: "No active operations",
+    operationHistory: "Operation history",
+    operationHistoryEmpty: "No file operations yet.",
+    clearHistory: "Clear history",
+    historyCleared: "Operation history cleared",
+    keepOpen: "Keep the operations window open",
+    autoClose: "Close when operations finish",
+    pin: "Pin",
+    unpin: "Unpin",
+    firstPane: "First pane",
+    actions: "Actions",
+    transferTitle: "Copy or move?",
+    transferMessage: "{count} item(s). Destination: {target}",
+    transferCopy: "Copy",
+    transferMove: "Move",
+    transferHint: "Hold Ctrl while dragging to preselect copy.",
+    searchScope: "Search scope",
+    searchScopeFolder: "Current folder",
+    searchScopeFolderHint: "Including every subfolder",
+    searchScopeHome: "Home folder",
+    searchScopeDesktop: "Desktop",
+    searchScopeDownloads: "Downloads",
+    searchScopePc: "Whole PC",
+    searchScopePcHint: "Filesystem root without /proc, /sys, /dev and /run",
+    searchInside: "Search inside file contents",
+    searchIncludePdf: "Include PDFs (pdftotext)",
+    searchRunning: "Searching…",
+    searchCancel: "Cancel search",
+    searchNoMatches: "No matches found",
+    searchResults: "Files found: {count}",
+    searchToolUnavailable: "{tool} is not installed: this search mode is unavailable.",
+    searchContentHintShort: "Text, code and PDF",
+    searchPdfProgress: "Checking PDFs: {done} / {total}",
+    openArchive: "Open archive",
+    archiveContents: "Archive contents",
+    archiveListFailed: "Could not read the archive listing",
+    archivePasswordRequired: "This archive is encrypted. Enter the password.",
+    archiveExtracted: "Extracted to “{target}”",
+    archivePreviewHint: "The archive listing is shown below. Extract it into the current folder.",
+    historyKindCopy: "Copy",
+    historyKindMove: "Move",
+    historyKindTrash: "Moved to Trash",
+    historyKindDelete: "Permanent delete",
+    historyKindEmptyTrash: "Emptied Trash",
+    historyKindExtract: "Extract",
+    historyKindCompress: "Create archive",
+    historyKindRestore: "Restore",
+    historyKindRename: "Rename",
+    historyKindCreate: "Create",
+    historyKindSendToDesktop: "Send to desktop",
+    historyResultOk: "OK",
+    historyResultFailed: "Failed",
+    historySources: "Sources",
+    historyTarget: "Target",
     pasteQueued: "Queued {count} item(s)",
     permissions: "Permissions and owner",
     sendToDesktop: "Send to desktop",
@@ -548,16 +716,14 @@ const isTextName = (name: string): boolean =>
 const isImageName = (name: string): boolean => /\.(png|jpe?g|gif|webp|bmp|ico)$/i.test(name);
 const isPdfName = (name: string): boolean => /\.pdf$/i.test(name);
 
-const isArchiveName = (name: string): boolean =>
-  /\.(zip|7z|rar|tar|tar\.gz|tgz|tar\.xz|txz|tar\.zst|tar\.bz2|tbz2|gz|xz|zst|bz2)$/i.test(name);
+const isArchiveName = (name: string): boolean => isArchiveFile(name);
 
 const extensionOf = (name: string): string => {
   const dot = name.lastIndexOf(".");
   return dot <= 0 ? "" : name.slice(dot).toLowerCase();
 };
 
-const archiveName = (name: string): string =>
-  name.replace(/\.(zip|7z|rar|tar\.gz|tgz|tar\.xz|txz|tar\.zst|tar\.bz2|tbz2|tar|gz|xz|zst|bz2)$/i, "") || name;
+const archiveName = (name: string): string => archiveStem(name);
 
 export class FilesApp {
   private readonly options: Options;
@@ -575,6 +741,9 @@ export class FilesApp {
   private readonly operationsPanel: HTMLElement;
   private readonly operationsList: HTMLElement;
   private readonly speedSelect: HTMLSelectElement;
+  private searchWrap!: HTMLElement;
+  private searchPanel!: HTMLElement;
+  private searchProgress!: HTMLElement;
   private readonly text: any;
   private home = "/home/infinity";
   private current = "";
@@ -604,8 +773,20 @@ export class FilesApp {
   private searchToken = 0;
   private searchTimer: number | null = null;
   private searchContent = false;
+  private searchScope: SearchScope = "folder";
+  private searchPdf = true;
+  private searchState: "idle" | "running" | "done" = "idle";
+  private searchPdfDone = 0;
+  private searchPdfTotal = 0;
+  private searchScopeError = "";
+  private searchCloser: ((event: PointerEvent) => void) | null = null;
+  private readonly searchTools: SearchTools = { find: true, rg: false, pdftotext: false };
+  private archiveTools: ArchiveTools = {};
+  private toolsChecked = false;
+  private toolCheckPromise: Promise<void> | null = null;
   private hasGio = true;
   private trashDir = "/home/infinity/.local/share/Trash/files";
+  private trashInfoDir = "/home/infinity/.local/share/Trash/info";
   private favorites: string[] = [];
   private recent: string[] = [];
   private mounts: MountInfo[] = [];
@@ -613,6 +794,10 @@ export class FilesApp {
   private operationBusy = false;
   private operationSeq = 0;
   private operationsOpen = false;
+  private operationsPinned = false;
+  private operationsCloseTimer: number | null = null;
+  private operationHistory: FileHistoryEntry[] = [];
+  private actionCounts: Record<string, number> = {};
   private previewOpen = false;
   private sidebarOpen = true;
   private sidebarCollapsed = false;
@@ -628,6 +813,9 @@ export class FilesApp {
   private dualCrumbs!: HTMLElement;
   private dualStatus!: HTMLElement;
   private dualPathInput!: HTMLInputElement;
+  private primaryCrumbs!: HTMLElement;
+  private primaryStatus!: HTMLElement;
+  private primaryPathInput!: HTMLInputElement;
   private dualPane!: HTMLElement;
   private activePane: 1 | 2 = 1;
   private menuCloser: ((event: PointerEvent) => void) | null = null;
@@ -650,6 +838,10 @@ export class FilesApp {
       window.clearTimeout(this.zoomNoticeTimer);
       this.zoomNoticeTimer = null;
     }
+    if (this.operationsCloseTimer !== null) {
+      window.clearTimeout(this.operationsCloseTimer);
+      this.operationsCloseTimer = null;
+    }
     this.searchToken += 1;
     this.navToken += 1;
     this.dualNavToken += 1;
@@ -660,6 +852,7 @@ export class FilesApp {
       }
     }
     this.closeMenus();
+    this.closeSearchPanel();
     document.querySelectorAll(".files-modal").forEach((node) => node.remove());
     if (this.previewUrl !== null) {
       URL.revokeObjectURL(this.previewUrl);
@@ -693,6 +886,25 @@ export class FilesApp {
           if (typeof key === "string" && ext.startsWith(".")) this.defaultApps[ext] = key;
         }
       }
+      const savedScope = localStorage.getItem("infinityos.domicile.files.searchScope");
+      if (SEARCH_SCOPES.includes(savedScope as SearchScope)) {
+        this.searchScope = savedScope as SearchScope;
+      }
+      this.searchContent = localStorage.getItem("infinityos.domicile.files.searchContent") === "1";
+      this.searchPdf = localStorage.getItem("infinityos.domicile.files.searchPdf") !== "0";
+      this.operationsPinned =
+        localStorage.getItem("infinityos.domicile.files.operationsPinned") === "1";
+      const counts = JSON.parse(
+        localStorage.getItem("infinityos.domicile.files.actionCounts") ?? "{}",
+      ) as unknown;
+      if (counts !== null && typeof counts === "object") {
+        for (const [key, value] of Object.entries(counts as Record<string, unknown>)) {
+          if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+            this.actionCounts[key] = Math.round(value);
+          }
+        }
+      }
+      this.operationHistory = loadHistory(localStorage);
     } catch {
       // Storage is optional.
     }
@@ -738,26 +950,66 @@ export class FilesApp {
         if (operation.state === "queued") operation.speedLimit = this.speedLimit;
       }
     });
-    this.operationsPanel = h("section", { class: "files-operations" });
-    this.operationsPanel.append(
+    const pinOperation = h(
+      "button",
+      {
+        class: "files-op-close files-op-pin",
+        attrs: {
+          type: "button",
+          "aria-label": this.text.keepOpen,
+          title: this.text.keepOpen,
+        },
+        on: { click: () => this.toggleOperationsPinned() },
+      },
+      icon("pin", 12),
+    );
+    const historyButton = h(
+      "button",
+      {
+        class: "files-op-close",
+        attrs: {
+          type: "button",
+          "aria-label": this.text.operationHistory,
+          title: this.text.operationHistory,
+        },
+        on: { click: () => this.showHistory() },
+      },
+      icon("clock", 12),
+    );
+    this.operationsPanel = h(
+      "section",
+      {
+        class: "files-operations",
+        attrs: { "aria-label": this.text.operations },
+      },
       h(
         "div",
         { class: "files-operations-head" },
-        h("b", { text: this.text.operations }),
-        h("span", { class: "files-op-speed-wrap" }, h("span", { text: this.text.speed }), this.speedSelect),
         h(
-          "button",
-          {
-            class: "files-op-close",
-            attrs: { type: "button", "aria-label": this.text.cancel, title: this.text.cancel },
-            on: {
-              click: () => {
-                this.operationsOpen = false;
-                this.renderOperations();
+          "div",
+          { class: "files-operations-title" },
+          h("b", { text: this.text.operations }),
+          h("span", { class: "files-op-speed-wrap" }, h("span", { text: this.text.speed }), this.speedSelect),
+        ),
+        h(
+          "div",
+          { class: "files-operations-actions" },
+          pinOperation,
+          historyButton,
+          h(
+            "button",
+            {
+              class: "files-op-close",
+              attrs: { type: "button", "aria-label": this.text.cancel, title: this.text.cancel },
+              on: {
+                click: () => {
+                  this.operationsOpen = false;
+                  this.renderOperations();
+                },
               },
             },
-          },
-          icon("close", 12),
+            icon("close", 12),
+          ),
         ),
       ),
       this.operationsList,
@@ -773,16 +1025,45 @@ export class FilesApp {
     this.speedSelect.value = String(this.speedLimit);
     this.search = h("input", {
       class: "files-search",
-      attrs: { type: "search", placeholder: this.text.search, spellcheck: "false" },
+      attrs: {
+        type: "search",
+        placeholder: this.text.search,
+        spellcheck: "false",
+        "aria-haspopup": "dialog",
+        "aria-expanded": "false",
+      },
     }) as HTMLInputElement;
     this.pathInput = h("input", {
       class: "files-path-input",
       attrs: { type: "text", spellcheck: "false" },
     }) as HTMLInputElement;
+    this.searchWrap = h("div", { class: "files-search-wrap" }, this.search);
+    this.searchPanel = this.buildSearchPanel();
+    this.searchWrap.append(this.searchPanel);
+    this.search.addEventListener("focus", () => this.openSearchPanel());
+    this.search.addEventListener("click", () => this.openSearchPanel());
     this.search.addEventListener("input", () => {
       this.query = this.search.value.trim().toLowerCase();
       if (this.searchTimer !== null) window.clearTimeout(this.searchTimer);
-      this.searchTimer = window.setTimeout(() => void this.runSearch(), 220);
+      this.searchTimer = window.setTimeout(() => void this.runSearch(), 360);
+    });
+    this.search.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.closeSearchPanel();
+        this.search.blur();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (this.searchTimer !== null) {
+          window.clearTimeout(this.searchTimer);
+          this.searchTimer = null;
+        }
+        void this.runSearch();
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        this.openSearchPanel();
+        this.searchPanel.querySelector<HTMLElement>(".files-search-scope")?.focus();
+      }
     });
     this.pathInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -800,15 +1081,19 @@ export class FilesApp {
 
   async open(path?: string): Promise<void> {
     this.home = (await this.options.run(["sh", "-c", 'printf %s "$HOME"'])).trim() || this.home;
-    this.trashDir = join(this.home, ".local/share/Trash/files");
+    const trash = xdgTrashPaths(this.home);
+    this.trashDir = trash.files;
+    this.trashInfoDir = trash.info;
     this.hasGio = (await this.options.run(["sh", "-c", "command -v gio >/dev/null 2>&1 && echo yes || echo no"])).trim() === "yes";
     const start = path ?? this.home;
     this.tabs = [{ path: start, history: [], index: -1 }];
     this.activeTab = 0;
+    this.searchState = "idle";
     await this.go(start);
     if (this.dual && this.dualPath === "") await this.goDual(start);
     this.renderTabs();
     void this.loadMounts();
+    void this.checkTools();
   }
 
   private loadStoredLists(): void {
@@ -844,15 +1129,20 @@ export class FilesApp {
     const paste = this.toolButton("paste", this.text.paste, () => this.paste());
     const more = this.toolButton("more", this.text.more, () => this.showOverflowMenu(more));
     more.classList.add("files-more-toggle");
-    const toolbar = h(
-      "header",
-      { class: "files-toolbar" },
+    const toolbarNav = h(
+      "div",
+      { class: "files-toolbar-nav" },
       back,
       forward,
       up,
       home,
       this.pathInput,
-      this.search,
+    );
+    const toolbar = h(
+      "header",
+      { class: "files-toolbar" },
+      toolbarNav,
+      this.searchWrap,
       newFolder,
       paste,
       more,
@@ -943,6 +1233,8 @@ export class FilesApp {
         void this.goDual(this.dualPathInput.value.trim() || this.home);
       }
     });
+    const dualBack = this.toolButton("chevronLeft", this.text.back, () => this.dualBack());
+    const dualForward = this.toolButton("chevronRight", this.text.forward, () => this.dualForward());
     const dualUp = this.toolButton("arrowUp", this.text.up, () => void this.goDual(parent(this.dualPath)));
     const dualRefresh = this.toolButton("refresh", this.text.refresh, () => void this.goDual(this.dualPath || this.home));
     this.dualPane = h(
@@ -952,6 +1244,8 @@ export class FilesApp {
         "div",
         { class: "files-dual-bar" },
         h("span", { class: "files-dual-title", text: this.text.secondPane }),
+        dualBack,
+        dualForward,
         dualUp,
         dualRefresh,
         this.dualPathInput,
@@ -971,9 +1265,37 @@ export class FilesApp {
       ),
       this.dualStatus,
     );
+    this.primaryCrumbs = h("div", { class: "files-crumbs files-primary-crumbs" });
+    this.primaryStatus = h("footer", { class: "files-status files-primary-status" });
+    this.primaryPathInput = h("input", {
+      class: "files-path-input files-dual-path",
+      attrs: { type: "text", spellcheck: "false", placeholder: this.text.firstPane },
+    }) as HTMLInputElement;
+    this.primaryPathInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void this.go(this.primaryPathInput.value.trim() || this.home);
+      }
+    });
+    const primaryBack = this.toolButton("chevronLeft", this.text.back, () => this.back());
+    const primaryForward = this.toolButton("chevronRight", this.text.forward, () => this.forward());
+    const primaryUp = this.toolButton("arrowUp", this.text.up, () => void this.go(parent(this.current)));
+    const primaryRefresh = this.toolButton("refresh", this.text.refresh, () => void this.go(this.current));
+    const primaryBar = h(
+      "div",
+      { class: "files-dual-bar files-primary-bar" },
+      h("span", { class: "files-dual-title", text: this.text.firstPane }),
+      primaryBack,
+      primaryForward,
+      primaryUp,
+      primaryRefresh,
+      this.primaryPathInput,
+    );
     const primaryPane = h(
       "div",
       { class: "files-pane files-pane-primary" },
+      primaryBar,
+      this.primaryCrumbs,
       h(
         "section",
         { class: "files-main" },
@@ -986,6 +1308,7 @@ export class FilesApp {
         ),
         this.list,
       ),
+      this.primaryStatus,
     );
     const body = h(
       "div",
@@ -1023,7 +1346,7 @@ export class FilesApp {
         if (paths.length === 0) return;
         event.preventDefault();
         event.stopPropagation();
-        void this.transfer(paths, target(), event.ctrlKey);
+        void this.transfer(paths, target(), event.ctrlKey, true);
       });
     };
     dropZone(this.list, () => this.current);
@@ -1196,6 +1519,325 @@ export class FilesApp {
     });
     this.root.setAttribute("tabindex", "0");
     this.root.setAttribute("data-window-autofocus", "");
+  }
+
+  private buildSearchPanel(): HTMLElement {
+    this.searchPanel = h("div", {
+      class: "files-search-panel",
+      attrs: { role: "dialog", "aria-label": this.text.searchScope },
+    });
+    this.searchPanel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeSearchPanel();
+        this.search.focus();
+        return;
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      const focusable = [
+        ...this.searchPanel.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), input:not([disabled])",
+        ),
+      ];
+      if (focusable.length === 0) return;
+      event.preventDefault();
+      const index = focusable.indexOf(document.activeElement as HTMLElement);
+      const next =
+        event.key === "ArrowDown"
+          ? (index + 1 + focusable.length) % focusable.length
+          : (index - 1 + focusable.length) % focusable.length;
+      focusable[next]?.focus();
+    });
+    this.renderSearchPanel();
+    return this.searchPanel;
+  }
+
+  private scopeLabel(scope: SearchScope): string {
+    switch (scope) {
+      case "folder":
+        return this.text.searchScopeFolder;
+      case "desktop":
+        return this.text.searchScopeDesktop;
+      case "downloads":
+        return this.text.searchScopeDownloads;
+      case "pc":
+        return this.text.searchScopePc;
+      default:
+        return this.text.searchScopeHome;
+    }
+  }
+
+  private scopeHint(scope: SearchScope): string {
+    switch (scope) {
+      case "folder":
+        return this.text.searchScopeFolderHint;
+      case "pc":
+        return this.text.searchScopePcHint;
+      case "home":
+        return this.home;
+      case "desktop":
+        return join(this.home, "Desktop");
+      default:
+        return join(this.home, "Downloads");
+    }
+  }
+
+  private setSearchScope(scope: SearchScope): void {
+    this.searchScope = scope;
+    try {
+      localStorage.setItem("infinityos.domicile.files.searchScope", scope);
+    } catch {
+      // Storage is optional.
+    }
+    this.renderSearchPanel();
+    if (this.query !== "") void this.runSearch();
+  }
+
+  private renderSearchPanel(): void {
+    const scopeRows = SEARCH_SCOPES.map((scope) => {
+      const active = scope === this.searchScope;
+      return h(
+        "button",
+        {
+          class: `files-search-scope ${active ? "active" : ""}`.trim(),
+          attrs: {
+            type: "button",
+            role: "menuitemradio",
+            "aria-checked": active ? "true" : "false",
+          },
+          on: { click: () => this.setSearchScope(scope) },
+        },
+        h("span", { class: "files-search-scope-dot" }, active ? icon("check", 11) : null),
+        h(
+          "span",
+          { class: "files-search-scope-copy" },
+          h("b", { text: this.scopeLabel(scope) }),
+          h("span", { text: this.scopeHint(scope) }),
+        ),
+      );
+    });
+    const contentBox = h("input", {
+      class: "checkbox",
+      attrs: { type: "checkbox" },
+    }) as HTMLInputElement;
+    contentBox.checked = this.searchContent;
+    contentBox.addEventListener("change", () => {
+      this.searchContent = contentBox.checked;
+      try {
+        localStorage.setItem(
+          "infinityos.domicile.files.searchContent",
+          this.searchContent ? "1" : "0",
+        );
+      } catch {
+        // Storage is optional.
+      }
+      this.renderSearchPanel();
+      if (this.query !== "") void this.runSearch();
+    });
+    const pdfBox = h("input", {
+      class: "checkbox",
+      attrs: { type: "checkbox" },
+    }) as HTMLInputElement;
+    pdfBox.checked = this.searchPdf;
+    pdfBox.disabled = !this.searchContent || !this.searchTools.pdftotext;
+    pdfBox.addEventListener("change", () => {
+      this.searchPdf = pdfBox.checked;
+      try {
+        localStorage.setItem(
+          "infinityos.domicile.files.searchPdf",
+          this.searchPdf ? "1" : "0",
+        );
+      } catch {
+        // Storage is optional.
+      }
+      this.renderSearchPanel();
+      if (this.query !== "") void this.runSearch();
+    });
+    const hints: string[] = [];
+    if (!this.searchTools.find) {
+      hints.push(this.text.searchToolUnavailable.replace("{tool}", "find"));
+    }
+    if (this.searchContent && !this.searchTools.rg) {
+      hints.push(this.text.searchToolUnavailable.replace("{tool}", "rg"));
+    }
+    if (this.searchContent && this.searchPdf && !this.searchTools.pdftotext) {
+      hints.push(this.text.searchToolUnavailable.replace("{tool}", "pdftotext"));
+    }
+    this.searchProgress = h("div", {
+      class: "files-search-status",
+      attrs: { role: "status", "aria-live": "polite" },
+    });
+    replace(
+      this.searchPanel,
+      h(
+        "div",
+        { class: "files-search-panel-head" },
+        h("b", { text: this.text.searchScope }),
+        h(
+          "button",
+          {
+            class: "files-search-panel-close",
+            attrs: { type: "button", "aria-label": this.text.cancel, title: this.text.cancel },
+            on: { click: () => this.closeSearchPanel() },
+          },
+          icon("close", 12),
+        ),
+      ),
+      h("div", { class: "files-search-scopes", attrs: { role: "menu" } }, ...scopeRows),
+      h(
+        "div",
+        { class: "files-search-options" },
+        h("label", { class: "files-search-option" }, contentBox, h("span", { text: this.text.searchInside })),
+        h(
+          "label",
+          { class: `files-search-option ${this.searchContent ? "" : "disabled"}`.trim() },
+          pdfBox,
+          h("span", { text: this.text.searchIncludePdf }),
+        ),
+      ),
+      hints.length > 0
+        ? h(
+            "div",
+            { class: "files-search-hints" },
+            ...hints.map((hint) => h("p", { text: hint })),
+          )
+        : null,
+      this.searchProgress,
+    );
+    this.updateSearchProgress();
+  }
+
+  private updateSearchProgress(): void {
+    if (this.searchProgress === undefined) return;
+    const scope = this.scopeLabel(this.searchScope);
+    let text = "";
+    if (this.searchState === "running") {
+      text = `${this.text.searchRunning} · ${scope}`;
+      if (this.searchPdfTotal > 0) {
+        text += ` · ${this.text.searchPdfProgress
+          .replace("{done}", String(this.searchPdfDone))
+          .replace("{total}", String(this.searchPdfTotal))}`;
+      }
+    } else if (this.searchState === "done" && this.query !== "") {
+      text =
+        this.searchMatched > 0
+          ? this.text.searchResults.replace("{count}", String(this.searchMatched))
+          : this.text.searchNoMatches;
+    } else if (this.searchContent) {
+      text = this.text.searchContentHintShort;
+    }
+    const cancel =
+      this.searchState === "running"
+        ? h(
+            "button",
+            {
+              class: "files-search-cancel",
+              attrs: { type: "button" },
+              text: this.text.searchCancel,
+              on: { click: () => this.cancelSearch() },
+            },
+          )
+        : null;
+    replace(
+      this.searchProgress,
+      text !== "" ? h("span", { class: "files-search-status-text", text }) : null,
+      cancel,
+    );
+  }
+
+  private openSearchPanel(): void {
+    if (!this.searchPanel.classList.contains("open")) {
+      this.searchPanel.classList.add("open");
+      this.search.setAttribute("aria-expanded", "true");
+    }
+    if (this.searchCloser === null) {
+      this.searchCloser = (event: PointerEvent) => {
+        const target = event.target;
+        if (target instanceof Node && this.searchWrap.contains(target)) return;
+        this.closeSearchPanel();
+      };
+      document.addEventListener("pointerdown", this.searchCloser, true);
+    }
+    void this.checkTools();
+  }
+
+  private closeSearchPanel(): void {
+    this.searchPanel.classList.remove("open");
+    this.search.setAttribute("aria-expanded", "false");
+    if (this.searchCloser !== null) {
+      document.removeEventListener("pointerdown", this.searchCloser, true);
+      this.searchCloser = null;
+    }
+  }
+
+  private cancelSearch(): void {
+    this.searchToken += 1;
+    this.searchState = "done";
+    this.searchPdfTotal = 0;
+    this.searchPdfDone = 0;
+    if (this.searchResults === null) this.searchResults = [];
+    this.searchMatched = this.searchResults.length;
+    this.updateSearchProgress();
+    this.renderList();
+  }
+
+  private async checkTools(): Promise<void> {
+    if (this.toolsChecked) return;
+    if (this.toolCheckPromise !== null) return this.toolCheckPromise;
+    this.toolCheckPromise = (async () => {
+      try {
+        const names = [
+          "find",
+          "rg",
+          "pdftotext",
+          "7z",
+          "bsdtar",
+          "unzip",
+          "tar",
+          "unrar",
+          "file-roller",
+          "ark",
+        ];
+        const entries = await Promise.all(
+          names.map(async (name) => [name, await this.hasTool(name)] as const),
+        );
+        const available = new Map(entries);
+        this.searchTools.find = available.get("find") === true;
+        this.searchTools.rg = available.get("rg") === true;
+        this.searchTools.pdftotext = available.get("pdftotext") === true;
+        this.archiveTools = {
+          "7z": available.get("7z") === true,
+          bsdtar: available.get("bsdtar") === true,
+          unzip: available.get("unzip") === true,
+          tar: available.get("tar") === true,
+          unrar: available.get("unrar") === true,
+          "file-roller": available.get("file-roller") === true,
+          ark: available.get("ark") === true,
+        };
+        this.toolsChecked = true;
+      } catch {
+        // Keep the conservative defaults: filename search works, optional
+        // tools stay marked unavailable until the next probe.
+        this.searchTools.find = false;
+        this.searchTools.rg = false;
+        this.searchTools.pdftotext = false;
+      }
+      this.renderSearchPanel();
+    })().finally(() => {
+      this.toolCheckPromise = null;
+    });
+    return this.toolCheckPromise;
+  }
+
+  private async hasTool(name: string): Promise<boolean> {
+    if (!/^[a-z0-9.+-]+$/i.test(name)) return false;
+    const output = await this.options.run([
+      "sh",
+      "-c",
+      `command -v ${shq(name)} >/dev/null 2>&1 && printf yes || printf no`,
+    ]);
+    return output.trim() === "yes";
   }
 
   private toolButton(iconName: string, label: string, action: () => void): HTMLElement {
@@ -1426,7 +2068,7 @@ export class FilesApp {
       if (paths.length === 0) return;
       event.preventDefault();
       event.stopPropagation();
-      void this.transfer(paths, target(), event.ctrlKey);
+      void this.transfer(paths, target(), event.ctrlKey, true);
     });
   }
 
@@ -1445,7 +2087,12 @@ export class FilesApp {
     }
   }
 
-  private async transfer(paths: readonly string[], target: string, copy: boolean): Promise<void> {
+  private async transfer(
+    paths: readonly string[],
+    target: string,
+    copyIntent: boolean,
+    ask = false,
+  ): Promise<void> {
     if (target === this.trashDir) {
       const entries: Entry[] = paths.map((path) => ({
         name: baseName(path),
@@ -1457,11 +2104,15 @@ export class FilesApp {
       await this.removeEntries(entries, false);
       return;
     }
-    const sources = [...new Set(paths)].filter(
-      (path) => path !== target && !target.startsWith(`${path}/`) && parent(path) !== target,
-    );
+    const sources = filterTransferSources(paths, target, parent);
     if (sources.length === 0) return;
-    if (!copy) {
+    let copy = copyIntent;
+    if (ask) {
+      const choice = await this.chooseTransfer(sources, target, dropDefaultAction(copyIntent));
+      if (choice === "cancel") return;
+      copy = choice === "copy";
+      this.bumpAction(copy ? "copy" : "move");
+    } else if (!copy) {
       const confirmed = await this.options.confirm({
         title: this.text.moveTitle,
         message: this.text.moveConfirm.replace("{count}", String(sources.length)),
@@ -1470,8 +2121,90 @@ export class FilesApp {
         cancelText: this.text.cancel,
       });
       if (!confirmed) return;
+      this.bumpAction("move");
     }
     this.enqueueTransfer(sources, target, copy);
+  }
+
+  /** Copy / Move / Cancel chooser used for every drag-and-drop transfer. */
+  private chooseTransfer(
+    sources: readonly string[],
+    target: string,
+    defaultAction: TransferAction,
+  ): Promise<"copy" | "move" | "cancel"> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const close = (choice: "copy" | "move" | "cancel"): void => {
+        if (settled) return;
+        settled = true;
+        backdrop.remove();
+        resolve(choice);
+      };
+      const actionButton = (
+        label: string,
+        iconName: string,
+        choice: TransferAction,
+        primary = false,
+      ): HTMLElement =>
+        h(
+          "button",
+          {
+            class: `${primary ? "primary-button" : "secondary-button"} files-transfer-choice ${defaultAction === choice ? "suggested" : ""}`.trim(),
+            attrs: { type: "button" },
+            on: { click: () => close(choice) },
+          },
+          icon(iconName, 15),
+          h("span", { text: label }),
+        );
+      const backdrop = h(
+        "div",
+        { class: "modal-backdrop files-modal files-transfer-backdrop" },
+        h(
+          "div",
+          { class: "modal-card files-transfer" },
+          h(
+            "div",
+            { class: "modal-copy" },
+            h("h2", { text: this.text.transferTitle }),
+          ),
+          h("p", {
+            text: this.text.transferMessage
+              .replace("{count}", String(sources.length))
+              .replace("{target}", target),
+          }),
+          sources.length === 1 && sources[0] !== undefined
+            ? h("div", { class: "files-transfer-source", text: baseName(sources[0]) })
+            : h(
+                "div",
+                { class: "files-transfer-source" },
+                ...sources.slice(0, 6).map((source) => h("span", { text: baseName(source) })),
+              ),
+          h("p", { class: "files-transfer-hint", text: this.text.transferHint }),
+          h(
+            "div",
+            { class: "modal-actions files-transfer-actions" },
+            actionButton(this.text.transferCopy, "clipboard", "copy", defaultAction === "copy"),
+            actionButton(this.text.transferMove, "restore", "move", defaultAction === "move"),
+            h("button", {
+              class: "secondary-button",
+              text: this.text.cancel,
+              attrs: { type: "button" },
+              on: { click: () => close("cancel") },
+            }),
+          ),
+        ),
+      );
+      backdrop.addEventListener("pointerdown", (event) => {
+        if (event.target === backdrop) close("cancel");
+      });
+      backdrop.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") close("cancel");
+      });
+      const host = document.querySelector(".desktop") ?? document.body;
+      host.append(backdrop);
+      const suggested = backdrop.querySelector<HTMLElement>(".files-transfer-choice.suggested");
+      queueMicrotask(() => suggested?.focus());
+    });
   }
 
   private enqueueTransfer(paths: readonly string[], target: string, copy: boolean): void {
@@ -1498,6 +2231,10 @@ export class FilesApp {
       rate: 0,
       conflictAll: "",
     });
+    if (this.operationsCloseTimer !== null) {
+      window.clearTimeout(this.operationsCloseTimer);
+      this.operationsCloseTimer = null;
+    }
     this.operationsOpen = true;
     this.renderOperations();
     this.options.notify(this.text.pasteQueued.replace("{count}", String(paths.length)));
@@ -1626,6 +2363,8 @@ export class FilesApp {
           operation.doneBytes = Math.max(operation.doneBytes, operation.totalBytes);
           operation.rate = 0;
         }
+        operation.finishedAt = Date.now();
+        this.recordOperationHistory(operation);
         this.renderOperations();
       }
     } finally {
@@ -1643,13 +2382,18 @@ export class FilesApp {
         item.state === "done" &&
         item.done > 0 &&
         item.startedAt >= runStartedAt &&
-        (item.target === this.current || item.target === this.dualPath),
+        (item.target === this.current ||
+          item.target === this.dualPath ||
+          item.sources.some(
+            (source) => parent(source) === this.current || parent(source) === this.dualPath,
+          )),
     );
     if (touched) {
       await this.go(this.current);
       if (this.dual) await this.goDual(this.dualPath);
     }
     if (succeeded) this.changed();
+    this.scheduleOperationsClose();
   }
 
   private async copyTransfer(
@@ -1862,6 +2606,13 @@ export class FilesApp {
       toggle.classList.toggle("has-work", active > 0);
       toggle.dataset.count = String(active);
     }
+    const pin = this.operationsPanel.querySelector<HTMLElement>(".files-op-pin");
+    if (pin !== null) {
+      replace(pin, icon(this.operationsPinned ? "pinOff" : "pin", 12));
+      pin.classList.toggle("active", this.operationsPinned);
+      pin.title = this.operationsPinned ? this.text.autoClose : this.text.keepOpen;
+      pin.setAttribute("aria-label", pin.title);
+    }
     this.operationsPanel.classList.toggle(
       "open",
       this.operationsOpen && (this.operations.length > 0 || active > 0),
@@ -1980,6 +2731,167 @@ export class FilesApp {
           })
         : null,
     );
+  }
+
+  private recordOperationHistory(operation: FileOperation): void {
+    const cancelled = operation.state === "cancelled";
+    const ok = operation.state === "done" && operation.failed === 0;
+    const detail = [
+      ok ? this.text.operationDone : cancelled ? this.text.operationCancelled : this.text.operationFailed.replace("{name}", String(operation.failed)),
+      operation.done > 0 ? `${this.text.operationDone}: ${operation.done}` : "",
+      operation.skipped > 0 ? `${this.text.skip}: ${operation.skipped}` : "",
+    ]
+      .filter((part) => part !== "")
+      .join(" · ");
+    this.recordHistory(operation.kind, operation.sources, {
+      target: operation.target,
+      ok,
+      detail,
+    });
+  }
+
+  private recordHistory(
+    kind: FileHistoryKind,
+    sources: readonly string[],
+    options: { target?: string; ok?: boolean; detail?: string } = {},
+  ): void {
+    this.operationHistory = appendHistory(
+      this.operationHistory,
+      makeHistoryEntry(kind, sources, options),
+    );
+    saveHistory(localStorage, this.operationHistory);
+  }
+
+  private historyKindLabel(kind: FileHistoryKind): string {
+    switch (kind) {
+      case "copy":
+        return this.text.historyKindCopy;
+      case "move":
+        return this.text.historyKindMove;
+      case "trash":
+        return this.text.historyKindTrash;
+      case "delete":
+        return this.text.historyKindDelete;
+      case "emptyTrash":
+        return this.text.historyKindEmptyTrash;
+      case "extract":
+        return this.text.historyKindExtract;
+      case "compress":
+        return this.text.historyKindCompress;
+      case "restore":
+        return this.text.historyKindRestore;
+      case "rename":
+        return this.text.historyKindRename;
+      case "create":
+        return this.text.historyKindCreate;
+      default:
+        return this.text.historyKindSendToDesktop;
+    }
+  }
+
+  private showHistory(): void {
+    const list = h("div", { class: "files-history-list" });
+    if (this.operationHistory.length === 0) {
+      list.append(h("p", { class: "files-history-empty", text: this.text.operationHistoryEmpty }));
+    } else {
+      for (const entry of this.operationHistory.slice(0, 100)) {
+        list.append(
+          h(
+            "div",
+            { class: `files-history-row ${entry.ok ? "ok" : "failed"}`.trim() },
+            h(
+              "div",
+              { class: "files-history-top" },
+              h("b", { text: this.historyKindLabel(entry.kind) }),
+              h("span", { class: "files-history-time", text: timestampLabel(entry.at) }),
+              h(
+                "span",
+                {
+                  class: `files-history-result ${entry.ok ? "ok" : "failed"}`.trim(),
+                  text: entry.ok ? this.text.historyResultOk : this.text.historyResultFailed,
+                },
+              ),
+            ),
+            h("div", {
+              class: "files-history-paths",
+              text: entry.sources.slice(0, 8).join("\n") + (entry.sources.length > 8 ? "\n…" : ""),
+            }),
+            entry.target !== undefined
+              ? h("div", { class: "files-history-target", text: `${this.text.historyTarget}: ${entry.target}` })
+              : null,
+            entry.detail !== undefined
+              ? h("div", { class: "files-history-detail", text: entry.detail })
+              : null,
+          ),
+        );
+      }
+    }
+    const content = h(
+      "div",
+      { class: "files-history" },
+      h("p", { class: "files-history-hint", text: `${this.text.historySources}: ${this.operationHistory.length}` }),
+      list,
+    );
+    this.modal(this.text.operationHistory, content, this.text.clearHistory, () => {
+      this.operationHistory = [];
+      saveHistory(localStorage, this.operationHistory);
+      this.options.notify(this.text.historyCleared);
+    });
+  }
+
+  private scheduleOperationsClose(): void {
+    if (this.operationsCloseTimer !== null) {
+      window.clearTimeout(this.operationsCloseTimer);
+      this.operationsCloseTimer = null;
+    }
+    const active = this.operations.some(
+      (item) => item.state === "running" || item.state === "queued",
+    );
+    if (!this.operationsOpen || this.operationsPinned || active || this.operations.length === 0) {
+      return;
+    }
+    this.operationsCloseTimer = window.setTimeout(() => {
+      this.operationsCloseTimer = null;
+      const stillActive = this.operations.some(
+        (item) => item.state === "running" || item.state === "queued",
+      );
+      if (!this.operationsOpen || this.operationsPinned || stillActive) return;
+      this.operationsOpen = false;
+      this.renderOperations();
+    }, 2600);
+  }
+
+  private toggleOperationsPinned(): void {
+    this.operationsPinned = !this.operationsPinned;
+    try {
+      localStorage.setItem(
+        "infinityos.domicile.files.operationsPinned",
+        this.operationsPinned ? "1" : "0",
+      );
+    } catch {
+      // Storage is optional.
+    }
+    if (this.operationsPinned) {
+      if (this.operationsCloseTimer !== null) {
+        window.clearTimeout(this.operationsCloseTimer);
+        this.operationsCloseTimer = null;
+      }
+    } else {
+      this.scheduleOperationsClose();
+    }
+    this.renderOperations();
+  }
+
+  private bumpAction(key: string): void {
+    this.actionCounts[key] = Math.min(1_000_000, (this.actionCounts[key] ?? 0) + 1);
+    try {
+      localStorage.setItem(
+        "infinityos.domicile.files.actionCounts",
+        JSON.stringify(this.actionCounts),
+      );
+    } catch {
+      // Storage is optional.
+    }
   }
 
   private async loadMounts(): Promise<void> {
@@ -2502,6 +3414,7 @@ export class FilesApp {
     const token = ++this.navToken;
     const dir = this.current;
     this.pathInput.value = this.current;
+    if (this.primaryPathInput !== undefined) this.primaryPathInput.value = this.current;
     if (recordHistory && this.history[this.historyIndex] !== this.current) {
       this.history = this.history.slice(0, this.historyIndex + 1);
       this.history.push(this.current);
@@ -2515,7 +3428,11 @@ export class FilesApp {
     this.query = "";
     this.searchResults = null;
     this.searchMatched = 0;
+    this.searchState = "idle";
+    this.searchPdfDone = 0;
+    this.searchPdfTotal = 0;
     this.search.value = "";
+    this.updateSearchProgress();
     replace(this.list, h("div", { class: "files-empty", text: this.text.loading }));
     this.renderCrumbs();
     try {
@@ -2551,7 +3468,7 @@ export class FilesApp {
     }
   }
 
-  private renderCrumbs(): void {
+  private crumbNodes(): HTMLElement[] {
     const parts = this.current.split("/").filter(Boolean);
     const nodes: HTMLElement[] = [
       h("button", {
@@ -2577,7 +3494,14 @@ export class FilesApp {
         }),
       );
     }
-    replace(this.crumbs, ...nodes);
+    return nodes;
+  }
+
+  private renderCrumbs(): void {
+    replace(this.crumbs, ...this.crumbNodes());
+    if (this.primaryCrumbs !== undefined) {
+      replace(this.primaryCrumbs, ...this.crumbNodes());
+    }
   }
 
   private toggleSort(sort: "name" | "size" | "modified"): void {
@@ -2767,8 +3691,16 @@ export class FilesApp {
       this.checkItem(this.text.gridView, this.view === "grid", () => this.toggleView()),
       this.checkItem(this.text.operations, this.operationsOpen, () => {
         this.operationsOpen = !this.operationsOpen;
+        if (this.operationsOpen && this.operationsCloseTimer !== null) {
+          window.clearTimeout(this.operationsCloseTimer);
+          this.operationsCloseTimer = null;
+        }
         this.renderOperations();
       }),
+      this.checkItem(this.text.keepOpen, this.operationsPinned, () => {
+        this.toggleOperationsPinned();
+      }),
+      this.menuItem(this.text.operationHistory, () => this.showHistory()),
       h("div", { class: "context-sep" }),
       this.menuItem(this.text.newTab, () => void this.newTab()),
       this.menuItem(this.text.selectAll, () => {
@@ -2793,13 +3725,13 @@ export class FilesApp {
     this.showMenu(menu);
   }
 
-  private async goDual(path: string): Promise<void> {
+  private async goDual(path: string, recordHistory = true): Promise<void> {
     const target = path.startsWith("/") ? path : join(this.home, path);
     this.dualPath = target.replace(/\/+$/, "") || "/";
     const token = ++this.dualNavToken;
     const dir = this.dualPath;
     this.dualPathInput.value = this.dualPath;
-    if (this.dualHistory[this.dualHistoryIndex] !== this.dualPath) {
+    if (recordHistory && this.dualHistory[this.dualHistoryIndex] !== this.dualPath) {
       this.dualHistory = this.dualHistory.slice(0, this.dualHistoryIndex + 1);
       this.dualHistory.push(this.dualPath);
       this.dualHistoryIndex = this.dualHistory.length - 1;
@@ -2866,6 +3798,20 @@ export class FilesApp {
       );
     }
     replace(this.dualCrumbs, ...nodes);
+  }
+
+  private dualBack(): void {
+    if (this.dualHistoryIndex <= 0) return;
+    this.dualHistoryIndex -= 1;
+    const target = this.dualHistory[this.dualHistoryIndex];
+    if (target !== undefined) void this.goDual(target, false);
+  }
+
+  private dualForward(): void {
+    if (this.dualHistoryIndex >= this.dualHistory.length - 1) return;
+    this.dualHistoryIndex += 1;
+    const target = this.dualHistory[this.dualHistoryIndex];
+    if (target !== undefined) void this.goDual(target, false);
   }
 
   private toggleDualSort(sort: "name" | "size" | "modified"): void {
@@ -3142,6 +4088,7 @@ export class FilesApp {
 
   private dualPaste(): void {
     if (this.clipboard === null || this.clipboard.paths.length === 0) return;
+    this.bumpAction("paste");
     const clipboard = this.clipboard;
     this.enqueueTransfer(clipboard.paths, this.dualPath, !clipboard.cut);
     if (clipboard.cut) this.clipboard = null;
@@ -3150,6 +4097,10 @@ export class FilesApp {
   private async openDualEntry(entry: Entry): Promise<void> {
     if (entry.directory) {
       await this.goDual(entry.path);
+      return;
+    }
+    if (isArchiveName(entry.name)) {
+      await this.openArchive(entry, this.dualPath);
       return;
     }
     if (WINDOWS_FILE.test(entry.name) && this.options.openWindows !== undefined) {
@@ -3179,10 +4130,59 @@ export class FilesApp {
       return;
     }
     const single = entries.length === 1 ? entries[0] : undefined;
+    const quick: QuickMenuItem[] = [
+      {
+        key: "copy",
+        label: this.text.copy,
+        iconName: "clipboard",
+        action: () => this.dualCopySelection(false),
+      },
+      {
+        key: "paste",
+        label: this.text.paste,
+        iconName: "paste",
+        disabled: this.clipboard === null,
+        action: () => this.dualPaste(),
+      },
+      {
+        key: "cut",
+        label: this.text.cut,
+        iconName: "scissors",
+        action: () => this.dualCopySelection(true),
+      },
+      {
+        key: "delete",
+        label: this.text.moveToTrash,
+        iconName: "trash",
+        danger: true,
+        action: () => void this.dualRemove(entries, false),
+      },
+      {
+        key: "rename",
+        label: entries.length > 1 ? this.text.batchRename : this.text.rename,
+        iconName: "pointer",
+        action: () => {
+          if (entries.length > 1) void this.dualRenameMany(entries);
+          else if (single !== undefined) void this.dualRename(single);
+        },
+      },
+      {
+        key: "properties",
+        label: this.text.properties,
+        iconName: "info",
+        action: () => this.dualProperties(entries),
+      },
+    ];
     this.closeMenus();
     const menu = h(
       "div",
-      { class: "context-menu files-menu", style: { left: `${event.clientX}px`, top: `${event.clientY}px` } },
+      {
+        class: "context-menu files-menu",
+        attrs: { role: "menu" },
+        style: { left: `${event.clientX}px`, top: `${event.clientY}px` },
+      },
+      this.quickTiles(entries, false, quick),
+      h("div", { class: "context-sep" }),
       single === undefined
         ? entries.every((entry) => !entry.directory)
           ? this.menuItem(this.text.openAll, () => this.openEntries(entries))
@@ -3197,6 +4197,8 @@ export class FilesApp {
       this.menuItem(this.text.cut, () => this.dualCopySelection(true)),
       this.menuItem(this.text.copyPath, () => void copyText(entries.map((entry) => entry.path).join("\n"))),
       h("div", { class: "context-sep" }),
+      this.sortSubmenu((sort) => this.toggleDualSort(sort), () => this.renderDualList()),
+      h("div", { class: "context-sep" }),
       this.menuItem(this.text.properties, () => this.dualProperties(entries)),
     );
     this.showMenu(menu);
@@ -3206,7 +4208,11 @@ export class FilesApp {
     this.closeMenus();
     const menu = h(
       "div",
-      { class: "context-menu files-menu", style: { left: `${event.clientX}px`, top: `${event.clientY}px` } },
+      {
+        class: "context-menu files-menu",
+        attrs: { role: "menu" },
+        style: { left: `${event.clientX}px`, top: `${event.clientY}px` },
+      },
       this.menuItem(this.text.newFolder, () => void this.dualCreateFolder()),
       this.menuItem(this.text.newFile, () => void this.dualCreateFile()),
       this.menuItem(this.text.pasteHere, () => this.dualPaste(), false, this.clipboard === null),
@@ -3219,7 +4225,7 @@ export class FilesApp {
       this.menuItem(this.text.refresh, () => void this.goDual(this.dualPath)),
       this.menuItem(this.text.openTerminal, () => void this.options.run(["foot", "--working-directory", this.dualPath])),
       h("div", { class: "context-sep" }),
-      ...this.sortMenuItems((sort) => this.toggleDualSort(sort), () => this.renderDualList()),
+      this.sortSubmenu((sort) => this.toggleDualSort(sort), () => this.renderDualList()),
     );
     this.showMenu(menu);
   }
@@ -3323,7 +4329,12 @@ export class FilesApp {
     const paths = entries.map((entry) => entry.path);
     const result = permanent
       ? await this.runChecked(["rm", "-rf", "--", ...paths])
-      : await this.runChecked(["gio", "trash", "--", ...paths]);
+      : await this.trashWithFallback(paths);
+    this.recordHistory(permanent ? "delete" : "trash", paths, {
+      target: permanent ? undefined : this.trashDir,
+      ok: result.ok,
+      detail: result.ok ? undefined : result.output,
+    });
     if (!result.ok) {
       this.options.notify(
         `${permanent ? this.text.deleteFailed : this.text.trashFailed}: ${result.output || this.text.error}`,
@@ -3380,73 +4391,105 @@ export class FilesApp {
   private async runSearch(): Promise<void> {
     const query = this.query;
     if (query === "") {
+      this.searchToken += 1;
       this.searchResults = null;
       this.searchMatched = 0;
+      this.searchState = "idle";
+      this.searchPdfDone = 0;
+      this.searchPdfTotal = 0;
       this.renderList();
+      this.updateSearchProgress();
       return;
     }
-    if (this.searchContent) {
-      const token = ++this.searchToken;
-      this.searchResults = null;
+    if (!this.toolsChecked) await this.checkTools();
+    const token = ++this.searchToken;
+    const scope = this.searchScope;
+    const root = searchScopeRoot(scope, { current: this.current, home: this.home });
+    this.searchResults = null;
+    this.searchMatched = 0;
+    this.searchState = "running";
+    this.searchPdfDone = 0;
+    this.searchPdfTotal = 0;
+    this.renderList();
+    this.updateSearchProgress();
+    const finish = (entries: Entry[]): void => {
+      if (token !== this.searchToken) return;
+      this.searchResults = entries;
+      this.searchMatched = entries.length;
+      this.searchState = "done";
       this.renderList();
-      try {
-        const output = await this.options.run([
-          "sh",
-          "-c",
-          `cd ${shq(this.current)} && timeout 20 grep -rIil -m 1 --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.cache -e ${shq(query)} . 2>/dev/null | head -200`,
-        ]);
+      this.updateSearchProgress();
+    };
+    try {
+      if (!this.searchContent) {
+        if (!this.searchTools.find) {
+          finish([]);
+          return;
+        }
+        const output = await this.options.run(filenameSearchArgs(root, scope));
         if (token !== this.searchToken) return;
-        const paths = output
-          .split("\n")
-          .map((line) => line.trim().replace(/^\.\//, ""))
-          .filter((line) => line !== "");
-        this.searchResults = paths.map((path) => ({
-          name: baseName(path),
-          path: join(this.current, path),
+        const paths = parseNullList(output, 800).filter((path) => path.startsWith("/"));
+        finish(
+          paths.map((path) => ({
+            name: relativeSearchLabel(path, root),
+            path,
+            directory: false,
+            size: 0,
+            modifiedMs: undefined,
+          })),
+        );
+        return;
+      }
+      if (!this.searchTools.rg) {
+        finish([]);
+        return;
+      }
+      const output = await this.options.run(contentSearchArgs(query, root, scope));
+      if (token !== this.searchToken) return;
+      const results = new Map<string, Entry>();
+      for (const hit of parseRipgrepJson(output, 500)) {
+        if (!hit.path.startsWith("/")) continue;
+        results.set(hit.path, {
+          name: relativeSearchLabel(hit.path, root),
+          path: hit.path,
           directory: false,
           size: 0,
           modifiedMs: undefined,
-        }));
-        this.searchMatched = paths.length;
-      } catch {
-        if (token === this.searchToken) {
-          this.searchResults = [];
-          this.searchMatched = 0;
+          snippet: hit.snippet,
+          line: hit.line,
+        });
+      }
+      if (this.searchPdf && this.searchTools.pdftotext) {
+        const pdfOutput = await this.options.run(pdfSearchArgs(root, scope));
+        if (token !== this.searchToken) return;
+        const pdfs = parseNullList(pdfOutput, 200).filter((path) => path.startsWith("/"));
+        this.searchPdfTotal = pdfs.length;
+        this.updateSearchProgress();
+        for (const [index, pdf] of pdfs.entries()) {
+          if (token !== this.searchToken) return;
+          const text = await this.options.run(pdfTextArgs(pdf));
+          if (token !== this.searchToken) return;
+          const match = pdfMatch(text, query);
+          if (match !== null) {
+            results.set(pdf, {
+              name: relativeSearchLabel(pdf, root),
+              path: pdf,
+              directory: false,
+              size: 0,
+              modifiedMs: undefined,
+              snippet: match.snippet,
+              line: match.line,
+            });
+          }
+          this.searchPdfDone = index + 1;
+          if (index % 4 === 0 || index === pdfs.length - 1) this.updateSearchProgress();
         }
       }
-      if (token === this.searchToken) this.renderList();
-      return;
-    }
-    const search = this.options.domicile.files.search;
-    if (search === undefined) {
-      this.searchResults = null;
-      this.renderList();
-      return;
-    }
-    const token = ++this.searchToken;
-    this.searchResults = null;
-    this.renderList();
-    try {
-      const result = await search(query);
       if (token !== this.searchToken) return;
-      const data = resultOr<{ files?: readonly string[]; matched?: number }>(result, {});
-      const files = Array.isArray(data.files) ? data.files : [];
-      this.searchResults = files.map((path) => {
-        const directory = path.endsWith("/");
-        const clean = directory ? path.replace(/\/+$/, "") : path;
-        return {
-          name: baseName(clean),
-          path: join(this.home, clean),
-          directory,
-          size: 0,
-          modifiedMs: undefined,
-        };
-      });
-      this.searchMatched = typeof data.matched === "number" ? data.matched : this.searchResults.length;
+      finish([...results.values()]);
     } catch {
-      if (token === this.searchToken) this.searchResults = null;
+      if (token === this.searchToken) finish([]);
     }
-    if (token === this.searchToken) this.renderList();
   }
 
   /** Move the file selection with the keyboard. */
@@ -3523,6 +4566,13 @@ export class FilesApp {
     this.root.focus({ preventScroll: true });
   }
 
+  /** Refresh from another shell surface (e.g. after a desktop delete). */
+  refresh(): void {
+    this.operationHistory = loadHistory(localStorage);
+    void this.go(this.current);
+    if (this.dual) void this.goDual(this.dualPath);
+  }
+
   private visibleEntries(): Entry[] {
     if (this.query !== "" && this.searchResults !== null) {
       return this.searchResults.filter(
@@ -3550,7 +4600,13 @@ export class FilesApp {
     this.list.classList.toggle("grid", grid);
     this.root.querySelector<HTMLElement>(".files-head")?.classList.toggle("grid-hidden", grid);
     if (entries.length === 0) {
-      replace(this.list, h("div", { class: "files-empty", text: this.text.empty }));
+      const searching = this.query !== "" && this.searchState === "running";
+      const text = searching
+        ? this.text.searchRunning
+        : this.query !== ""
+          ? this.text.searchNoMatches
+          : this.text.empty;
+      replace(this.list, h("div", { class: "files-empty", text }));
       this.renderStatus();
       this.renderPreview();
       return;
@@ -3581,9 +4637,15 @@ export class FilesApp {
             "div",
             { class: "files-row" },
             h("span", { class: "files-icon" }, icon(entry.directory ? "folder" : "file", 17)),
-            h("span", { class: "files-name", text: entry.name }),
+            h("span", { class: "files-name", text: entry.name, attrs: { title: entry.path } }),
             h("span", { class: "files-size", text: entry.directory ? "—" : formatSize(entry.size) }),
             h("span", { class: "files-modified", text: formatDate(entry.modifiedMs) }),
+            entry.snippet !== undefined
+              ? h("span", {
+                  class: "files-search-match",
+                  text: `${entry.line !== undefined && entry.line > 0 ? `${entry.line}: ` : ""}${entry.snippet}`,
+                })
+              : null,
           );
           this.bindEntry(row, entry, entries);
           return row;
@@ -3716,9 +4778,17 @@ export class FilesApp {
   private renderStatus(): void {
     const count = this.visibleEntries().length;
     const shown = this.query !== "" && this.searchResults !== null ? this.searchMatched : count;
+    const setStatus = (text: string): void => {
+      this.status.textContent = text;
+      if (this.primaryStatus !== undefined) this.primaryStatus.textContent = text;
+    };
+    if (this.query !== "" && this.searchState === "running") {
+      setStatus(this.text.searchRunning);
+      return;
+    }
     if (this.selection.size > 1) {
       const total = this.selectedEntries().reduce((sum, entry) => sum + (entry.directory ? 0 : entry.size), 0);
-      this.status.textContent = `${this.text.selected.replace("{count}", String(this.selection.size))} · ${formatSize(total)}`;
+      setStatus(`${this.text.selected.replace("{count}", String(this.selection.size))} · ${formatSize(total)}`);
       return;
     }
     const selected = this.selected;
@@ -3726,7 +4796,11 @@ export class FilesApp {
       selected === null
         ? ""
         : ` · ${selected.directory ? this.text.folder : this.text.file}${selected.directory ? "" : ` · ${formatSize(selected.size)}`}`;
-    this.status.textContent = this.text.items.replace("{count}", String(shown)) + suffix;
+    const prefix =
+      this.query !== ""
+        ? `${this.text.searchResults.replace("{count}", String(shown))} · `
+        : this.text.items.replace("{count}", String(shown));
+    setStatus(prefix + suffix);
   }
 
   private async renderPreview(): Promise<void> {
@@ -3865,6 +4939,10 @@ export class FilesApp {
   private async openEntry(entry: Entry): Promise<void> {
     if (entry.directory) {
       await this.go(entry.path);
+      return;
+    }
+    if (isArchiveName(entry.name)) {
+      await this.openArchive(entry, this.current);
       return;
     }
     if (WINDOWS_FILE.test(entry.name) && this.options.openWindows !== undefined) {
@@ -4011,34 +5089,155 @@ export class FilesApp {
     else void this.options.run(command);
   }
 
-  private async extract(entry: Entry): Promise<void> {
-    const dir = this.current;
-    const target = join(dir, archiveName(entry.name));
-    const script = [
-      `mkdir -p ${shq(target)}`,
-      `(7z x -y -o${shq(target)} ${shq(entry.path)} >/dev/null` +
-        ` || bsdtar -xf ${shq(entry.path)} -C ${shq(target)} >/dev/null` +
-        ` || unzip -o ${shq(entry.path)} -d ${shq(target)} >/dev/null` +
-        ` || tar -xf ${shq(entry.path)} -C ${shq(target)} >/dev/null)`,
-    ].join(" ");
-    let result = await this.runChecked(["sh", "-c", script]);
-    if (!result.ok) {
-      const password = await this.prompt(this.text.archivePassword, this.text.archivePasswordPrompt);
-      if (password !== null && password !== "") {
-        result = await this.runChecked([
-          "sh",
-          "-c",
-          `7z x -y -p${shq(password)} -o${shq(target)} ${shq(entry.path)} >/dev/null`,
-        ]);
-      }
-    }
-    if (!result.ok) {
-      const detail = result.output.split(/\r?\n/).filter(Boolean).slice(-2).join(" ");
-      this.options.notify(`${this.text.extractFailed}${detail !== "" ? `: ${detail}` : ""}`);
+  private async openArchive(entry: Entry, dir = this.current): Promise<void> {
+    const tools = await this.ensureArchiveTools();
+    const manager = archiveManagerArgv(entry.path, tools);
+    if (manager !== null) {
+      if (this.options.launch !== undefined) this.options.launch(manager);
+      else await this.options.run(manager);
       return;
     }
+    let listing = "";
+    let lastOutput = "";
+    let password: string | undefined;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const candidates = archiveListCandidates(entry.path, tools, password);
+      for (const candidate of candidates) {
+        const result = await this.runChecked(candidate.argv);
+        if (result.ok && result.output.trim() !== "") {
+          listing = result.output;
+          break;
+        }
+        lastOutput = result.output || lastOutput;
+      }
+      if (listing !== "") break;
+      if (attempt === 0 && password === undefined && archiveLooksEncrypted(lastOutput)) {
+        const entered = await this.prompt(
+          this.text.archivePassword,
+          this.text.archivePasswordRequired,
+          "",
+          this.text.openArchive,
+          true,
+        );
+        if (entered === null || entered === "") break;
+        password = entered;
+        continue;
+      }
+      break;
+    }
+    if (listing === "") {
+      const detail = lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" ");
+      this.options.notify(`${this.text.archiveListFailed}${detail !== "" ? `: ${detail}` : ""}`);
+      return;
+    }
+    const preview = archiveListingPreview(listing, 240);
+    const content = h(
+      "div",
+      { class: "files-archive-preview" },
+      h("p", { class: "files-archive-hint", text: this.text.archivePreviewHint }),
+      h("pre", { class: "files-archive-list", text: preview.join("\n") }),
+    );
+    this.modal(this.text.archiveContents, content, this.text.extractHere, () => {
+      void this.extract(entry, dir);
+    });
+  }
+
+  private async ensureArchiveTools(): Promise<ArchiveTools> {
+    if (!this.toolsChecked || this.toolCheckPromise !== null) await this.checkTools();
+    return this.archiveTools;
+  }
+
+  private async archiveNeedsPassword(entry: Entry, tools: ArchiveTools): Promise<boolean> {
+    if (tools["7z"] !== true) return false;
+    const result = await this.runChecked([
+      "timeout",
+      "8",
+      "7z",
+      "l",
+      "-slt",
+      "-p",
+      "--",
+      entry.path,
+    ]);
+    return archiveLooksEncrypted(result.output);
+  }
+
+  private async extract(entry: Entry, dir = this.current): Promise<boolean> {
+    const tools = await this.ensureArchiveTools();
+    const target = await this.uniqueTransferTarget(dir, archiveName(entry.name), true);
+    const prepared = await this.runChecked(["mkdir", "-p", "--", target]);
+    if (!prepared.ok) {
+      this.options.notify(`${this.text.extractFailed}: ${prepared.output || this.text.error}`);
+      this.recordHistory("extract", [entry.path], {
+        target,
+        ok: false,
+        detail: prepared.output || this.text.error,
+      });
+      return false;
+    }
+    let password: string | undefined;
+    if (await this.archiveNeedsPassword(entry, tools)) {
+      const entered = await this.prompt(
+        this.text.archivePassword,
+        this.text.archivePasswordRequired,
+        "",
+        this.text.extractHere,
+        true,
+      );
+      if (entered === null || entered === "") {
+        await this.runChecked(["rm", "-rf", "--", target]);
+        return false;
+      }
+      password = entered;
+    }
+    let extracted = false;
+    let lastOutput = "";
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const candidates = archiveExtractCandidates(entry.path, target, tools, password);
+      if (candidates.length === 0) {
+        lastOutput = this.text.searchToolUnavailable.replace("{tool}", "7z / bsdtar / unzip / tar");
+        break;
+      }
+      for (const candidate of candidates) {
+        const result = await this.runChecked(candidate.argv);
+        if (result.ok) {
+          extracted = true;
+          break;
+        }
+        lastOutput = result.output || lastOutput;
+      }
+      if (extracted) break;
+      if (attempt === 0 && password === undefined && archiveLooksEncrypted(lastOutput)) {
+        const entered = await this.prompt(
+          this.text.archivePassword,
+          this.text.archivePasswordRequired,
+          "",
+          this.text.extractHere,
+          true,
+        );
+        if (entered === null || entered === "") break;
+        password = entered;
+        continue;
+      }
+      break;
+    }
+    if (!extracted) {
+      await this.runChecked(["rm", "-rf", "--", target]);
+      const detail = lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" ");
+      this.options.notify(`${this.text.extractFailed}${detail !== "" ? `: ${detail}` : ""}`);
+      this.recordHistory("extract", [entry.path], {
+        target,
+        ok: false,
+        detail: detail || this.text.extractFailed,
+      });
+      return false;
+    }
     this.changed();
+    this.recordHistory("extract", [entry.path], { target });
+    this.options.notify(this.text.archiveExtracted.replace("{target}", target));
     if (this.current === dir) await this.go(dir);
+    if (this.dual && this.dualPath === dir) await this.goDual(dir);
+    return true;
   }
 
   private async checksum(entry: Entry): Promise<void> {
@@ -4062,12 +5261,28 @@ export class FilesApp {
   private async restoreEntries(entries: readonly Entry[]): Promise<void> {
     const dir = this.current;
     const errors: string[] = [];
+    const sources = entries.map((entry) => entry.path);
     let restored = 0;
     for (const entry of entries) {
-      const result = await this.runChecked(["gio", "trash", "--restore", entry.path]);
-      if (result.ok) restored += 1;
-      else errors.push(result.output || entry.name);
+      let ok = false;
+      let output = "";
+      if (this.hasGio) {
+        const result = await this.runChecked(["gio", "trash", "--restore", entry.path]);
+        ok = result.ok;
+        output = result.output;
+      }
+      if (!ok) {
+        const fallback = await this.restoreFromTrashInfo(entry);
+        ok = fallback.ok;
+        output = fallback.output || output;
+      }
+      if (ok) restored += 1;
+      else errors.push(`${entry.name}: ${output || this.text.error}`);
     }
+    this.recordHistory("restore", sources, {
+      ok: errors.length === 0,
+      detail: errors.length === 0 ? undefined : errors.join("; "),
+    });
     if (errors.length > 0) this.options.notify(`${this.text.restoreFailed}: ${errors.join("; ")}`);
     if (restored === 0) return;
     this.changed();
@@ -4075,6 +5290,41 @@ export class FilesApp {
       this.selection.clear();
       this.selected = null;
       await this.go(dir);
+    }
+  }
+
+  /** Restore without gio by reading the `.trashinfo` written by trashPaths(). */
+  private async restoreFromTrashInfo(entry: Entry): Promise<{ ok: boolean; output: string }> {
+    try {
+      const info = resultOr<string>(
+        await this.options.domicile.files.readText(`${this.trashInfoDir}/${entry.name}.trashinfo`),
+        "",
+      );
+      const encoded = /^Path=(.+)$/m.exec(info)?.[1]?.trim() ?? "";
+      if (encoded === "") return { ok: false, output: this.text.restoreFailed };
+      const original = encoded
+        .split("/")
+        .map((segment) => decodeURIComponent(segment))
+        .join("/");
+      const destinationParent = parent(original);
+      await this.runChecked(["mkdir", "-p", "--", destinationParent]);
+      let destination = original;
+      if (await this.pathExists(destination)) {
+        destination = await this.uniqueTransferTarget(
+          destinationParent,
+          baseName(original),
+          await this.isDirectory(entry.path),
+        );
+      }
+      const moved = await this.runChecked(["mv", "--", entry.path, destination]);
+      if (!moved.ok) return moved;
+      await this.runChecked(["rm", "-f", "--", `${this.trashInfoDir}/${entry.name}.trashinfo`]);
+      return moved;
+    } catch (error) {
+      return {
+        ok: false,
+        output: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 
@@ -4110,12 +5360,212 @@ export class FilesApp {
       this.options.notify(this.text.compressFormatFallback.replace("{name}", name));
     }
     const result = await this.runChecked(["sh", "-c", command]);
+    this.recordHistory(
+      "compress",
+      entries.map((entry) => entry.path),
+      {
+        target,
+        ok: result.ok,
+        detail: result.ok ? undefined : result.output || this.text.compressFailed,
+      },
+    );
     if (!result.ok) {
       this.options.notify(`${this.text.compressFailed}: ${result.output || this.text.error}`);
       return;
     }
     this.changed();
     if (this.current === dir) await this.go(dir);
+  }
+
+  private quickActionList(entries: readonly Entry[], inTrash: boolean): QuickMenuItem[] {
+    const single = entries.length === 1 ? entries[0] : undefined;
+    const actions: QuickMenuItem[] = [
+      {
+        key: "copy",
+        label: this.text.copy,
+        iconName: "clipboard",
+        action: () => this.copySelection(false),
+      },
+      {
+        key: "paste",
+        label: this.text.paste,
+        iconName: "paste",
+        disabled: this.clipboard === null,
+        action: () => void this.paste(),
+      },
+      {
+        key: "cut",
+        label: this.text.cut,
+        iconName: "scissors",
+        action: () => this.copySelection(true),
+      },
+      {
+        key: "delete",
+        label: inTrash ? this.text.deletePermanent : this.text.moveToTrash,
+        iconName: "trash",
+        danger: true,
+        action: () => void this.removeEntries(entries, inTrash),
+      },
+    ];
+    if (single !== undefined || entries.length > 1) {
+      actions.push({
+        key: "rename",
+        label: entries.length > 1 ? this.text.batchRename : this.text.rename,
+        iconName: "pointer",
+        action: () => {
+          if (entries.length > 1) void this.renameMany(entries);
+          else if (single !== undefined) void this.rename(single);
+        },
+      });
+    }
+    if (single !== undefined && !single.directory && isArchiveName(single.name)) {
+      actions.push({
+        key: "extract",
+        label: this.text.extractHere,
+        iconName: "download",
+        action: () => void this.extract(single),
+      });
+    }
+    if (!inTrash) {
+      actions.push({
+        key: "compress",
+        label: this.text.compress,
+        iconName: "layers",
+        action: () => void this.compress(entries),
+      });
+    }
+    actions.push({
+      key: "properties",
+      label: this.text.properties,
+      iconName: "info",
+      action: () => this.showProperties(),
+    });
+    return actions;
+  }
+
+  private quickTiles(
+    entries: readonly Entry[],
+    inTrash: boolean,
+    actions: QuickMenuItem[] = this.quickActionList(entries, inTrash),
+  ): HTMLElement | null {
+    if (actions.length === 0) return null;
+    const ordered = [...actions].sort(
+      (first, second) =>
+        (this.actionCounts[second.key] ?? 0) - (this.actionCounts[first.key] ?? 0),
+    );
+    return h(
+      "div",
+      {
+        class: "files-quick-row",
+        attrs: { role: "group", "aria-label": this.text.actions },
+      },
+      ...ordered.slice(0, 6).map((action) =>
+        h(
+          "button",
+          {
+            class: `files-quick-tile ${action.danger ? "danger" : ""} ${action.disabled ? "disabled" : ""}`.trim(),
+            attrs: {
+              type: "button",
+              role: "menuitem",
+              title: action.label,
+              "aria-label": action.label,
+              ...(action.disabled ? { disabled: true } : {}),
+            },
+            on: {
+              click: () => {
+                if (action.disabled === true) return;
+                this.bumpAction(action.key);
+                this.closeMenus();
+                action.action();
+              },
+            },
+          },
+          icon(action.iconName, 15),
+          h("span", { text: action.label }),
+        ),
+      ),
+    );
+  }
+
+  private sortSubmenu(
+    applySort: (sort: "name" | "size" | "modified") => void,
+    render: () => void,
+  ): HTMLElement {
+    const flyout = h("div", {
+      class: "files-sort-flyout",
+      attrs: { role: "menu", "aria-label": this.text.sortBy },
+    });
+    let open = false;
+    const setOpen = (value: boolean): void => {
+      open = value;
+      flyout.classList.toggle("open", value);
+      trigger.setAttribute("aria-expanded", value ? "true" : "false");
+      if (value) {
+        flyout.classList.toggle(
+          "flip",
+          trigger.getBoundingClientRect().right + 200 > window.innerWidth,
+        );
+        const first = flyout.querySelector<HTMLElement>(".context-item");
+        queueMicrotask(() => first?.focus());
+      }
+    };
+    const trigger = h(
+      "button",
+      {
+        class: "context-item files-sort-trigger",
+        attrs: {
+          type: "button",
+          role: "menuitem",
+          "aria-haspopup": "menu",
+          "aria-expanded": "false",
+        },
+        on: {
+          click: (event) => {
+            event.stopPropagation();
+            setOpen(!open);
+          },
+        },
+      },
+      icon("list", 14),
+      h("span", { class: "files-menu-label", text: this.text.sortBy }),
+      icon("chevronRight", 13),
+    );
+    trigger.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(true);
+      } else if (event.key === "Escape" && open) {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        trigger.focus();
+      }
+    });
+    flyout.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        trigger.focus();
+      }
+    });
+    flyout.append(
+      h("div", { class: "context-label", text: this.text.sortBy }),
+      this.checkItem(this.text.sortName, this.sort === "name", () => applySort("name")),
+      this.checkItem(this.text.sortSize, this.sort === "size", () => applySort("size")),
+      this.checkItem(this.text.sortModified, this.sort === "modified", () => applySort("modified")),
+      h("div", { class: "context-sep" }),
+      this.checkItem(this.text.sortAsc, this.sortAsc, () => {
+        this.sortAsc = true;
+        render();
+      }),
+      this.checkItem(this.text.sortDesc, !this.sortAsc, () => {
+        this.sortAsc = false;
+        render();
+      }),
+    );
+    return h("div", { class: "files-sort-entry" }, trigger, flyout);
   }
 
   private menu(event: MouseEvent): void {
@@ -4129,7 +5579,13 @@ export class FilesApp {
     this.closeMenus();
     const menu = h(
       "div",
-      { class: "context-menu files-menu", style: { left: `${event.clientX}px`, top: `${event.clientY}px` } },
+      {
+        class: "context-menu files-menu",
+        attrs: { role: "menu" },
+        style: { left: `${event.clientX}px`, top: `${event.clientY}px` },
+      },
+      this.quickTiles(entries, inTrash),
+      h("div", { class: "context-sep" }),
       single === undefined
         ? entries.every((entry) => !entry.directory)
           ? this.menuItem(this.text.openAll, () => this.openEntries(entries))
@@ -4138,6 +5594,9 @@ export class FilesApp {
       single === undefined || single.directory
         ? null
         : this.menuItem(this.text.openWith, () => this.openWith(single)),
+      single === undefined || single.directory || !isArchiveName(single.name)
+        ? null
+        : this.menuItem(this.text.openArchive, () => void this.openArchive(single)),
       single === undefined || single.directory || !isArchiveName(single.name)
         ? null
         : this.menuItem(this.text.extractHere, () => void this.extract(single)),
@@ -4159,15 +5618,30 @@ export class FilesApp {
             () => this.toggleFavorite(single.path),
           ),
       entries.length > 1
-        ? this.menuItem(this.text.batchRename, () => void this.renameMany(entries))
+        ? this.menuItem(this.text.batchRename, () => {
+            this.bumpAction("rename");
+            void this.renameMany(entries);
+          })
         : single === undefined
           ? null
-          : this.menuItem(this.text.rename, () => void this.rename(single)),
+          : this.menuItem(this.text.rename, () => {
+              this.bumpAction("rename");
+              void this.rename(single);
+            }),
       this.menuItem(
         inTrash ? this.text.deletePermanent : this.text.moveToTrash,
-        () => void this.removeEntries(entries, inTrash),
+        () => {
+          this.bumpAction("delete");
+          void this.removeEntries(entries, inTrash);
+        },
         true,
       ),
+      inTrash
+        ? null
+        : this.menuItem(this.text.deletePermanent, () => {
+            this.bumpAction("delete");
+            void this.removeEntries(entries, true);
+          }, true),
       h("div", { class: "context-sep" }),
       this.menuItem(this.text.copy, () => this.copySelection(false)),
       this.menuItem(this.text.cut, () => this.copySelection(true)),
@@ -4188,27 +5662,11 @@ export class FilesApp {
             () => void this.options.run(["foot", "--working-directory", single.directory ? single.path : this.current]),
           ),
       h("div", { class: "context-sep" }),
-      ...this.sortMenuItems((sort) => this.toggleSort(sort), () => this.renderList()),
+      this.sortSubmenu((sort) => this.toggleSort(sort), () => this.renderList()),
       h("div", { class: "context-sep" }),
       this.menuItem(this.text.properties, () => this.showProperties()),
     );
     this.showMenu(menu);
-  }
-
-  private sortMenuItems(
-    applySort: (sort: "name" | "size" | "modified") => void,
-    render: () => void,
-  ): HTMLElement[] {
-    return [
-      h("div", { class: "context-label", text: this.text.sortBy }),
-      this.checkItem(this.text.sortName, this.sort === "name", () => applySort("name")),
-      this.checkItem(this.text.sortSize, this.sort === "size", () => applySort("size")),
-      this.checkItem(this.text.sortModified, this.sort === "modified", () => applySort("modified")),
-      this.menuItem(this.sortAsc ? this.text.sortDesc : this.text.sortAsc, () => {
-        this.sortAsc = !this.sortAsc;
-        render();
-      }),
-    ];
   }
 
   private emptyMenu(event: MouseEvent): void {
@@ -4216,10 +5674,14 @@ export class FilesApp {
     const inTrash = this.isTrash();
     const menu = h(
       "div",
-      { class: "context-menu files-menu", style: { left: `${event.clientX}px`, top: `${event.clientY}px` } },
+      {
+        class: "context-menu files-menu",
+        attrs: { role: "menu" },
+        style: { left: `${event.clientX}px`, top: `${event.clientY}px` },
+      },
       inTrash ? null : this.menuItem(this.text.newFolder, () => void this.createFolder()),
       inTrash ? null : this.menuItem(this.text.newFile, () => void this.createFile()),
-      inTrash ? null : this.menuItem(this.text.pasteHere, () => void this.paste(), false, this.clipboard === null),
+      inTrash ? null : this.menuItem(this.text.pasteHere, () => this.paste(), false, this.clipboard === null),
       inTrash ? null : h("div", { class: "context-sep" }),
       inTrash
         ? null
@@ -4235,7 +5697,7 @@ export class FilesApp {
       this.menuItem(this.text.refresh, () => void this.go(this.current)),
       this.menuItem(this.text.openTerminal, () => void this.options.run(["foot", "--working-directory", this.current])),
       h("div", { class: "context-sep" }),
-      ...this.sortMenuItems((sort) => this.toggleSort(sort), () => this.renderList()),
+      this.sortSubmenu((sort) => this.toggleSort(sort), () => this.renderList()),
       inTrash ? h("div", { class: "context-sep" }) : null,
       inTrash ? this.menuItem(this.text.emptyTrash, () => void this.emptyTrash(), true) : null,
     );
@@ -4256,6 +5718,34 @@ export class FilesApp {
     if (rect.bottom > window.innerHeight - 8) {
       menu.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`;
     }
+    menu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.closeMenus();
+        return;
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+        return;
+      }
+      const items = [...menu.querySelectorAll<HTMLElement>(
+        "button:not([disabled]):not(.files-quick-tile), .files-quick-tile:not([disabled])",
+      )].filter((item) => {
+        const flyout = item.closest(".files-sort-flyout");
+        return flyout === null || flyout.classList.contains("open");
+      });
+      if (items.length === 0) return;
+      event.preventDefault();
+      const active = items.indexOf(document.activeElement as HTMLElement);
+      const index =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : event.key === "ArrowDown"
+              ? (active + 1 + items.length) % items.length
+              : (active - 1 + items.length) % items.length;
+      items[index]?.focus();
+    });
     const close = (event: PointerEvent): void => {
       if (event.target instanceof Node && menu.contains(event.target)) return;
       this.closeMenus();
@@ -4263,6 +5753,11 @@ export class FilesApp {
     this.menuCloser = close;
     document.addEventListener("pointerdown", close, true);
     menu.dataset.closer = "true";
+    queueMicrotask(() => {
+      menu.querySelector<HTMLElement>(
+        ".files-quick-tile:not([disabled]), .context-item:not([disabled])",
+      )?.focus();
+    });
   }
 
   private closeMenus(): void {
@@ -4277,7 +5772,12 @@ export class FilesApp {
     return h("button", {
       class: `context-item ${danger ? "danger" : ""} ${disabled ? "disabled" : ""}`.trim(),
       text: label,
-      attrs: { type: "button", ...(disabled ? { disabled: true } : {}) },
+      attrs: {
+        type: "button",
+        role: "menuitem",
+        "aria-disabled": disabled ? "true" : "false",
+        ...(disabled ? { disabled: true } : {}),
+      },
       on: {
         click: () => {
           if (disabled) return;
@@ -4475,28 +5975,30 @@ export class FilesApp {
     if (!confirmed) return;
 
     const paths = entries.map((entry) => entry.path);
-    let result: { ok: boolean; output: string };
+    let ok = false;
+    let output = "";
+    let removed = 0;
     if (forever) {
-      result = await this.runChecked(["rm", "-rf", "--", ...paths]);
-    } else if (this.hasGio) {
-      result = await this.runChecked(["gio", "trash", "--", ...paths]);
+      const result = await this.runChecked(["rm", "-rf", "--", ...paths]);
+      ok = result.ok;
+      output = result.output;
+      removed = ok ? paths.length : 0;
     } else {
-      const stamp = Date.now();
-      const commands = paths.map(
-        (path, index) =>
-          `mv -- ${shq(path)} ${shq(join(this.trashDir, `${stamp}-${index}-${baseName(path)}`))}`,
-      );
-      result = await this.runChecked([
-        "sh",
-        "-c",
-        `mkdir -p ${shq(this.trashDir)} && ${commands.join(" && ")}`,
-      ]);
+      const result = await this.trashWithFallback(paths);
+      ok = result.ok;
+      output = result.output;
+      removed = result.done;
     }
-    if (!result.ok) {
+    this.recordHistory(forever ? "delete" : "trash", paths, {
+      target: forever ? undefined : this.trashDir,
+      ok,
+      detail: ok ? undefined : output || this.text.error,
+    });
+    if (!ok) {
       this.options.notify(
-        `${forever ? this.text.deleteFailed : this.text.trashFailed}: ${result.output || this.text.error}`,
+        `${forever ? this.text.deleteFailed : this.text.trashFailed}: ${output || this.text.error}`,
       );
-      return;
+      if (removed === 0) return;
     }
     this.changed();
     if (this.current === dir) {
@@ -4504,6 +6006,88 @@ export class FilesApp {
       this.selected = null;
       await this.go(dir);
     }
+  }
+
+  /**
+   * Move files to Trash one at a time. `gio trash` is preferred because it
+   * integrates with the portal; each failure falls back to the freedesktop
+   * Trash layout instead of permanently deleting the file.
+   */
+  private async trashWithFallback(paths: readonly string[]): Promise<{ ok: boolean; output: string; done: number }> {
+    let done = 0;
+    const pending: string[] = [];
+    const errors: string[] = [];
+    for (const path of paths) {
+      if (!this.hasGio) {
+        pending.push(path);
+        continue;
+      }
+      const result = await this.runChecked(["gio", "trash", "--", path]);
+      if (result.ok) done += 1;
+      else {
+        pending.push(path);
+        if (result.output !== "") errors.push(result.output);
+      }
+    }
+    if (pending.length === 0) {
+      return { ok: errors.length === 0, output: errors.join("; "), done };
+    }
+    const fallback = await this.trashPaths(pending);
+    return {
+      ok: fallback.ok,
+      output: fallback.ok
+        ? ""
+        : [...errors, fallback.output].filter(Boolean).join("; "),
+      done: done + fallback.done,
+    };
+  }
+
+  /** Freedesktop Trash fallback: Trash/files/<name> + Trash/info/<name>.trashinfo. */
+  private async trashPaths(paths: readonly string[]): Promise<{ ok: boolean; output: string; done: number }> {
+    const locations: TrashPaths = xdgTrashPaths(this.home);
+    this.trashDir = locations.files;
+    this.trashInfoDir = locations.info;
+    const prepared = await this.runChecked([
+      "mkdir",
+      "-p",
+      "--",
+      locations.files,
+      locations.info,
+    ]);
+    if (!prepared.ok) return { ok: false, output: prepared.output, done: 0 };
+    const failures: string[] = [];
+    const taken = new Set<string>();
+    let done = 0;
+    for (const path of paths) {
+      let plan = planTrashEntry(path, locations, taken);
+      let guard = 0;
+      while (
+        (await this.pathExists(plan.filesPath)) ||
+        (await this.pathExists(plan.infoPath))
+      ) {
+        taken.add(plan.name);
+        plan = planTrashEntry(path, locations, taken);
+        guard += 1;
+        if (guard > 200) break;
+      }
+      taken.add(plan.name);
+      try {
+        await this.options.domicile.files.write(plan.infoPath, plan.info);
+      } catch (error) {
+        failures.push(
+          `${baseName(path)}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        continue;
+      }
+      const moved = await this.runChecked(["mv", "--", path, plan.filesPath]);
+      if (!moved.ok) {
+        await this.runChecked(["rm", "-f", "--", plan.infoPath]);
+        failures.push(`${baseName(path)}: ${moved.output || this.text.error}`);
+        continue;
+      }
+      done += 1;
+    }
+    return { ok: failures.length === 0, output: failures.join("; "), done };
   }
 
   private async emptyTrash(): Promise<void> {
@@ -4517,15 +6101,30 @@ export class FilesApp {
       danger: true,
     });
     if (!confirmed) return;
-    const result = await this.runChecked([
+    await this.runChecked(["mkdir", "-p", "--", this.trashDir, this.trashInfoDir]);
+    const files = await this.runChecked([
       "find",
       this.trashDir,
       "-mindepth",
       "1",
       "-delete",
     ]);
-    if (!result.ok) {
-      this.options.notify(`${this.text.deleteFailed}: ${result.output || this.text.error}`);
+    const info = await this.runChecked([
+      "find",
+      this.trashInfoDir,
+      "-mindepth",
+      "1",
+      "-delete",
+    ]);
+    const ok = files.ok && info.ok;
+    this.recordHistory("emptyTrash", [this.trashDir], {
+      ok,
+      detail: ok ? undefined : [files.output, info.output].filter(Boolean).join("; "),
+    });
+    if (!ok) {
+      this.options.notify(
+        `${this.text.deleteFailed}: ${[files.output, info.output].filter(Boolean).join("; ") || this.text.error}`,
+      );
       return;
     }
     this.changed();
@@ -4538,6 +6137,7 @@ export class FilesApp {
 
   private async paste(): Promise<void> {
     if (this.clipboard === null || this.clipboard.paths.length === 0) return;
+    this.bumpAction("paste");
     const clipboard = this.clipboard;
     this.enqueueTransfer(clipboard.paths, this.current, !clipboard.cut);
     if (clipboard.cut) this.clipboard = null;
@@ -4575,6 +6175,11 @@ export class FilesApp {
     }
     if (done > 0) {
       this.options.notify(this.text.sentToDesktop.replace("{count}", String(done)));
+      this.recordHistory(
+        "sendToDesktop",
+        entries.map((entry) => entry.path),
+        { target: desktop, ok: failed === 0, detail: failed > 0 ? errors.join("; ") : undefined },
+      );
     }
     if (failed > 0) {
       this.options.notify(`${this.text.pasteFailed}: ${errors.join("; ") || failed}`);
@@ -4640,16 +6245,28 @@ export class FilesApp {
     this.options.onChanged?.();
   }
 
-  private prompt(title: string, placeholder: string, value = ""): Promise<string | null> {
+  private prompt(
+    title: string,
+    placeholder: string,
+    value = "",
+    confirmText: string = this.text.create,
+    password = false,
+  ): Promise<string | null> {
     return new Promise((resolve) => {
       const input = h("input", {
         class: "custom-app-search files-prompt-input",
-        attrs: { type: "text", value, placeholder, spellcheck: "false" },
+        attrs: {
+          type: password ? "password" : "text",
+          value,
+          placeholder,
+          spellcheck: "false",
+          autocomplete: password ? "off" : "on",
+        },
       }) as HTMLInputElement;
       this.modal(
         title,
         input,
-        this.text.create,
+        confirmText,
         () => resolve(input.value.trim() === "" ? null : input.value.trim()),
         false,
         () => resolve(null),
