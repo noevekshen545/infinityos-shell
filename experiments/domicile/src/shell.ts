@@ -291,7 +291,7 @@ const TEXT_EXTENSIONS = new Set([
 const OPEN_APP_NAMES = new Set([
   "agent", "ai", "books", "browser", "calculator", "calendar",
   "decentralization", "docker", "downloads", "education", "extensions",
-  "files", "fractalis", "htmlviewer", "iplay", "iplay2", "kb", "media", "monitor",
+  "files", "fractalis", "htmlviewer", "infinityhub", "iplay", "iplay2", "kb", "media", "monitor",
   "notepad", "notes", "optimizer", "pigment", "screenshots", "security",
   "service", "settings", "snapshots", "stopwatch", "store", "timer", "tools",
   "torrent", "translator", "vault", "webapps", "zim",
@@ -8177,6 +8177,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         return;
       }
     }
+    // InfinityHub is started by its launcher script; the launcher then calls
+    // `infinity-open --app infinityhub`, which lands here.  Host it in a shell
+    // window so the fullscreen application rule can apply.
+    if (command.includes("--app infinityhub")) {
+      this.openHubApp();
+      return;
+    }
     // The 2.0 key is checked first: its id also contains "infinity-iplay", but
     // the classic entry and .exe associations must keep the old handler.
     if (id.includes("infinity-iplay2") || command.includes("--app iplay2")) {
@@ -9325,6 +9332,43 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     return iplay2Url(base, {
       path: path.trim(),
       lang: this.settings.get().language,
+    });
+  }
+
+  /**
+   * Host InfinityHub in a Domicile webview.  The launcher script owns the
+   * Python bridge on 127.0.0.1:8099; keeping the page in a shell window lets
+   * the `infinityhub` application rule start it fullscreen.
+   */
+  private openHubApp(): void {
+    const key = "shell:hub";
+    if (this.wm.windows.has(key)) {
+      this.wm.focus(key);
+      return;
+    }
+    let view: HTMLElement;
+    try {
+      view = document.createElement("webview") as HTMLElement;
+    } catch {
+      this.showNotice(
+        this.settings.get().language === "ru"
+          ? "InfinityHub: webview недоступен"
+          : "InfinityHub: webview is unavailable",
+      );
+      return;
+    }
+    view.className = "native-page-webview";
+    view.style.cssText = "width:100%;height:100%;border:0;background:#0b0f18";
+    view.setAttribute("partition", "persist:infinityhub");
+    view.setAttribute("allowpopups", "");
+    view.setAttribute("src", "http://127.0.0.1:8099/");
+    view.addEventListener("domicile-close", () => this.wm.close(key));
+    this.wm.openShellWindow({
+      key,
+      title: "InfinityHub",
+      width: 1360,
+      height: 900,
+      content: view,
     });
   }
 

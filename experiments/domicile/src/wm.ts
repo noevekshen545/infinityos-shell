@@ -236,6 +236,7 @@ const shellDesktopId = (key: string): string => {
   if (!key.startsWith("shell:")) return "";
   const name = key.slice("shell:".length);
   if (name === "tasks") return "infinity-monitor";
+  if (name === "hub") return "infinityhub";
   if (name === "portproton") return "infinity-iplay";
   if (name.startsWith("native:")) return `infinity-${name.slice("native:".length)}`;
   return `infinity-${name}`;
