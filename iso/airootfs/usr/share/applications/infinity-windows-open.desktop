@@ -1,10 +1,14 @@
 [Desktop Entry]
 Type=Application
-Name=Открыть в IPlay
-Comment=Запустить Windows-приложение через IPlay (Proton/Wine)
+Name=Открыть в iPlay 2.0
+Name[ru]=Открыть в iPlay 2.0
+Name[en]=Open in iPlay 2.0
+Comment=Запустить Windows-программу в iPlay 2.0 (Proton-GE)
+Comment[ru]=Запустить Windows-программу в iPlay 2.0 (Proton-GE)
+Comment[en]=Run a Windows program in iPlay 2.0 (Proton-GE)
 Exec=infinityos-open-windows %f
-Icon=infinity-iplay
+Icon=infinity-gamepad
 Terminal=false
 NoDisplay=true
 MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/x-ms-shortcut;text/win-bat;
-StartupWMClass=infinity-iplay
+StartupWMClass=infinity-iplay2
