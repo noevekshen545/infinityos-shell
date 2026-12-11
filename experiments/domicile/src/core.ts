@@ -408,7 +408,6 @@ export const DEFAULT_APP_RULES: Readonly<Record<string, AppRule>> = {
   infinityhub: { fullscreen: true },
   infinity: { fullscreen: true },
   "infinity-iplay2": { fullscreen: true },
-  "infinity-books": { fullscreen: true },
 };
 
 export const SHELL_DESIGNS = [
