@@ -25,6 +25,19 @@ test("iPlay 2.0 page can open its library without a path", () => {
   assert.equal(game.searchParams.get("game"), "portal-2");
 });
 
+test("only a double-click asks iPlay 2.0 to launch the file", () => {
+  const page = "http://127.0.0.1:8787/apps/iplay2.html";
+  assert.equal(new URL(iplay2Url(page, { path: "/games/Game.exe" })).searchParams.get("launch"), null);
+  assert.equal(
+    new URL(iplay2Url(page, { path: "/games/Game.exe", launch: true })).searchParams.get("launch"),
+    "1",
+  );
+  assert.equal(
+    new URL(iplay2Url(page, { path: "/games/Game.exe", launch: false })).searchParams.get("launch"),
+    null,
+  );
+});
+
 test("the environment flag accepts common truthy values only", () => {
   for (const value of ["1", "true", "TRUE", "yes", "on", " on "]) {
     assert.equal(isIplay2FlagValue(value), true, value);
@@ -68,7 +81,7 @@ test("Windows double-click routes to iPlay 2.0 and keeps a legacy fallback", () 
   assert.match(shell, /isWindowsLaunchFile\(path\)/);
   assert.match(
     shell,
-    /openIplay2App\(\s*path,\s*\(\) => this\.openWindowsFileLegacy\(path, false, false\)/s,
+    /openIplay2App\(\s*path,\s*\(\) => this\.openWindowsFileLegacy\(path, false, false\),\s*true,?\s*\)/s,
   );
   assert.match(shell, /launchExternalSilent\(path\)/);
 });

@@ -9424,7 +9424,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     return this.iplay2EnvProbe;
   }
 
-  private iplay2PageUrl(path = ""): string {
+  private iplay2PageUrl(path = "", launch = false): string {
     const override = (window as unknown as { __INFINITY_IPLAY2_URL__?: string })
       .__INFINITY_IPLAY2_URL__;
     const base = typeof override === "string" && override.trim() !== ""
@@ -9433,6 +9433,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     return iplay2Url(base, {
       path: path.trim(),
       lang: this.settings.get().language,
+      launch,
     });
   }
 
@@ -9509,12 +9510,16 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
    * the page is missing (404/offline/render failure), fall back to the classic
    * IPlay window and tell the user instead of leaving a dead frame.
    */
-  private openIplay2App(initialPath = "", onUnavailable?: () => void): void {
+  private openIplay2App(
+    initialPath = "",
+    onUnavailable?: () => void,
+    launch = false,
+  ): void {
     const key = "shell:iplay2";
     if (this.wm.windows.has(key)) {
       this.wm.focus(key);
       if (initialPath !== "" && this.iplay2Frame !== null) {
-        this.iplay2Frame.src = this.iplay2PageUrl(initialPath);
+        this.iplay2Frame.src = this.iplay2PageUrl(initialPath, launch);
       }
       return;
     }
@@ -9577,7 +9582,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           }
         };
         window.addEventListener("message", onFrameMessage);
-        const content = this.checkedIframe(frame, this.iplay2PageUrl(initialPath), {
+        const content = this.checkedIframe(frame, this.iplay2PageUrl(initialPath, launch), {
           retry: () => this.warmLocalBackend(),
           onFailure: (kind, status) => fallback(kind, status),
         });
@@ -9655,7 +9660,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         // Tell the D-Bus wrapper the file is handled even though the user
         // confirms the launch inside Infinity Play.
         if (acknowledge) this.ackWindowsLaunch();
-        this.openIplay2App(path, () => this.openWindowsFileLegacy(path, false, false));
+        // A Files double-click starts the file: the page imports it, prepares
+        // the prefix and launches with progress.  A menu launch still only
+        // opens the item.
+        this.openIplay2App(path, () => this.openWindowsFileLegacy(path, false, false), true);
       })
       .catch((error) => {
         console.warn("infinity-domicile: iPlay 2.0 routing failed", error);

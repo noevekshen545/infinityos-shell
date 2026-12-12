@@ -4,9 +4,11 @@
  * PortProtonApp remains available as the classic `iplay` implementation.
  *
  * Contract with the page:
- *   GET /apps/iplay2.html?path=<absolute .exe path>&lang=<ru|en>
- * `game` is reserved for a future library identifier.  Both values are
- * optional: without either the page opens its own library.
+ *   GET /apps/iplay2.html?path=<absolute .exe path>&lang=<ru|en>&launch=1
+ * `game` is reserved for a future library identifier.  `launch` asks the page
+ * to start the file once it has imported and prepared it; a plain menu launch
+ * omits it, so the page only opens the item.  Both values are optional:
+ * without either the page opens its own library.
  */
 
 export type Iplay2Query = {
@@ -15,6 +17,8 @@ export type Iplay2Query = {
   /** Optional game identifier from a future library hand-off. */
   game?: string;
   lang?: string;
+  /** Start the file after importing it (a Files double-click). */
+  launch?: boolean;
 };
 
 /**
@@ -55,6 +59,9 @@ export const iplay2Url = (page: string, query: Iplay2Query = {}): string => {
   }
   if (query.lang !== undefined && query.lang !== "") {
     url.searchParams.set("lang", query.lang);
+  }
+  if (query.launch === true) {
+    url.searchParams.set("launch", "1");
   }
   return url.toString();
 };
