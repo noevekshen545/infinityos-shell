@@ -1406,11 +1406,22 @@ export class BrowserApp {
       view.setAttribute("window", tab.id);
       view.className = "browser-extension-window-view";
       view.addEventListener("domicile-focus-request", () => this.wm.focus(HOST_KEY));
+      view.addEventListener("domicile-close", () => {
+        this.options.domicile.browser.close(tab.id);
+        window.setTimeout(() => this.syncTabs(), 250);
+      });
       const close = h("button", {
         class: "browser-extension-window-close",
         attrs: { type: "button", title: this.text("Закрыть", "Close") },
         html: icon("close", 13),
-        on: { click: () => this.options.domicile.browser.close(tab.id) },
+        on: {
+          click: () => {
+            this.options.domicile.browser.close(tab.id);
+            // If the engine does not publish a windows-change event for a
+            // chrome.windows popup, release the hidden page ourselves.
+            window.setTimeout(() => this.syncTabs(), 250);
+          },
+        },
       });
       wrap = h(
         "div",
