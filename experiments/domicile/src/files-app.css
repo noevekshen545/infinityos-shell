@@ -81,6 +81,18 @@
   display: none;
 }
 
+/* In dual-pane mode the search field owns the free toolbar space instead of
+   staying at its fixed single-pane width. */
+.files-app.dual-pane .files-search {
+  flex: 1 1 280px;
+  width: auto;
+  min-width: 180px;
+}
+
+.files-app.dual-pane .files-path-input {
+  flex: 1 1 300px;
+}
+
 .files-dual-bar {
   display: flex;
   align-items: center;

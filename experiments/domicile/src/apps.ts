@@ -154,7 +154,7 @@ const SHELL_APPS: readonly DesktopEntry[] = [
     exec: "infinityhub-launch",
     mimeTypes: [],
     words: "infinityhub hub control centre center optimizer optimization security service snapshots store tools monitor drivers processes",
-    icon: "infinity-gamepad",
+    icon: "infinityhub",
     preview: undefined,
     terminal: undefined,
     windowClass: undefined,
@@ -294,12 +294,12 @@ export const isIplay2Entry = (
   entry.command.join(" ").toLowerCase().includes("--app iplay2");
 
 /**
- * Catalog-level icon overrides.  These two entries are also discovered from
- * installed .desktop files, whose Icon= may lag behind the new gamepad icon;
- * the launcher should still show the same artwork everywhere.
+ * Catalog-level icon overrides.  InfinityHub keeps its own control-centre
+ * mark; only iPlay 2.0 uses the gamepad artwork.  Installed .desktop files
+ * may lag behind, so the launcher normalises both here.
  */
 const CATALOG_ICON_OVERRIDES: Readonly<Record<string, string>> = {
-  "infinityhub.desktop": "infinity-gamepad",
+  "infinityhub.desktop": "infinityhub",
   [IPLAY2_APP_ID]: "infinity-gamepad",
 };
 
@@ -442,7 +442,7 @@ const FALLBACKS: readonly DesktopEntry[] = [
     exec: "infinityhub-launch",
     mimeTypes: [],
     words: "infinityhub hub control centre center optimizer optimization security service snapshots store tools monitor drivers processes",
-    icon: "infinity-gamepad",
+    icon: "infinityhub",
     preview: undefined,
     terminal: undefined,
     windowClass: undefined,
