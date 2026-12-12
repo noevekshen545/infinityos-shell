@@ -1201,6 +1201,7 @@ export class BrowserApp {
     const popupIds = new Set<string>();
     const before = this.pendingBefore;
     const previousCount = this.tabs.size;
+    const beforeIds = new Set(this.tabs.keys());
     let newest = "";
     let removed = false;
     for (const source of windows) {
@@ -1235,7 +1236,11 @@ export class BrowserApp {
         tab.isPrivate = (source as Tab).isPrivate === true;
       }
       if (!this.views.has(id)) this.addView(id);
-      if (before !== null && !before.has(id)) newest = id;
+      // A tab opened by the page itself (target=_blank, window.open or an
+      // extension) does not pass through openTab(), so it has no
+      // pendingBefore marker.  Any id that was not in the tab strip before
+      // this sync is a new tab and should become active immediately.
+      if (!beforeIds.has(id)) newest = id;
     }
     for (const [id, view] of [...this.views]) {
       if (seen.has(id)) continue;
@@ -1268,6 +1273,8 @@ export class BrowserApp {
         this.pendingTranslate = null;
         if (pending.originalId !== "") this.translatedTabs.set(newest, pending);
       }
+      this.activate(newest);
+    } else if (!this.opening && newest !== "") {
       this.activate(newest);
     } else if (!this.opening && this.newtabActive && this.tabs.size > previousCount) {
       const last = [...this.tabs.keys()].pop();
