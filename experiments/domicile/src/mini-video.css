@@ -1,0 +1,127 @@
+/* Floating mini video player. The actual <video> and its controls live in the
+   same-origin mini_video.html page so local files stream without file:// or
+   cross-origin token problems. */
+
+.mini-video {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  z-index: 6;
+  display: flex;
+  width: min(760px, calc(100vw - 32px));
+  height: min(500px, calc(100vh - 140px));
+  min-width: 420px;
+  min-height: 300px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
+  border-radius: 18px;
+  background: var(--glass-strong, rgba(20, 25, 39, 0.96));
+  box-shadow:
+    var(--shadow, 0 24px 70px rgba(0, 0, 0, 0.52), 0 2px 10px rgba(0, 0, 0, 0.3)),
+    0 0 0 1px color-mix(in srgb, var(--accent, #7aa2ff) 7%, transparent);
+  color: var(--text, #e9edf8);
+  font-family: var(--font, "Inter", "Noto Sans", "DejaVu Sans", system-ui, sans-serif);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  user-select: none;
+  animation: mini-video-in 200ms var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.mini-video[hidden] {
+  display: none;
+}
+
+.mini-video-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  flex: 0 0 40px;
+  padding: 0 7px 0 13px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  background: color-mix(in srgb, var(--surface-strong, #171c2a) 82%, transparent);
+  cursor: grab;
+}
+
+.mini-video-head:active {
+  cursor: grabbing;
+}
+
+.mini-video-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.mini-video-sub {
+  flex: none;
+  color: var(--text-dim, #9aa6be);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.mini-video-head button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim, #9aa6be);
+  cursor: pointer;
+}
+
+.mini-video-head button:hover {
+  color: var(--text, #e9edf8);
+  background: var(--raise2, rgba(255, 255, 255, 0.08));
+}
+
+.mini-video-head button.close:hover {
+  color: var(--status-danger, #ff9a9e);
+  background: color-mix(in srgb, var(--status-danger, #ff9a9e) 14%, transparent);
+}
+
+.mini-video-head svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mini-video-frame {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #05070d;
+}
+
+@keyframes mini-video-in {
+  from { opacity: 0; transform: translate(-50%, 10px) scale(0.985); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@media (max-width: 620px) {
+  .mini-video {
+    width: calc(100vw - 16px);
+    left: 8px;
+    bottom: 84px;
+    transform: none;
+  }
+  @keyframes mini-video-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.985); }
+    to { opacity: 1; transform: none; }
+  }
+}

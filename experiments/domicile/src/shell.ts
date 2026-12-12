@@ -44,6 +44,7 @@ import { DictationOverlay, SpeechController } from "./dictation";
 import { LockScreen, type LockScreenConfig, type LockSnapshot, type LockWidgetId } from "./lock-screen";
 import { MediaPlayerService, type MediaState } from "./media-player";
 import { MiniPlayer, DockEqualizer, type MiniPlayerTrack, type MiniPlayerTrackInfo } from "./mini-player";
+import { MiniVideoPlayer } from "./mini-video";
 import { wallpaperPalette, type WallpaperPalette } from "./wallpaper-theme";
 import { FilePickerDialog, WallpaperFilePicker, WallpaperQuickPicker, urlForPath } from "./wallpaper-picker";
 import { FilesApp } from "./files-app";
@@ -654,6 +655,7 @@ export class InfinityShell {
   private readonly agentSeats: AgentSeatsOverlay;
   private readonly dockEqualizer: DockEqualizer;
   private miniPlayer: MiniPlayer | null = null;
+  private miniVideo: MiniVideoPlayer | null = null;
   private mediaTrack: MiniPlayerTrack | undefined;
   private mediaTimer: number | undefined;
   private readonly dictation: DictationOverlay;
@@ -1851,6 +1853,8 @@ export class InfinityShell {
     this.lockScreen = null;
     this.miniPlayer?.destroy();
     this.miniPlayer = null;
+    this.miniVideo?.destroy();
+    this.miniVideo = null;
     this.dictation.destroy();
     this.dockEqualizer.destroy();
     this.wallpaperQuick.close();
@@ -5204,6 +5208,30 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         duration: 0,
       },
     );
+  }
+
+  /** Open one local video in the floating mini player. */
+  private openMiniVideo(path: string): void {
+    if (path.trim() === "") return;
+    if (this.miniVideo === null) {
+      this.miniVideo = new MiniVideoPlayer({
+        host: this.overlayLayer,
+        lang: this.settings.get().language,
+        onOpenMedia: (target) => {
+          this.openMediaPath(target);
+          this.miniVideo?.close();
+        },
+        onClose: () => this.miniVideo?.close(),
+      });
+    }
+    this.miniVideo.open(path);
+  }
+
+  /** Hand a concrete file to the full Media page (mpv backend). */
+  private openMediaPath(path: string): void {
+    const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "media");
+    if (page === undefined || path.trim() === "") return;
+    this.openLegacyPage(page, `?play=${encodeURIComponent(path)}`);
   }
 
   /**
@@ -9189,7 +9217,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return true;
     }
     if (VIDEO_EXTENSIONS.has(ext)) {
-      this.openBrowserFile(target);
+      // A video double-click gets the floating player, not a browser tab:
+      // it starts immediately, keeps the desktop visible and has a one-click
+      // hand-off to the full Media application for formats the engine cannot
+      // decode (MKV/HEVC and similar).
+      this.openMiniVideo(target);
       return true;
     }
     if (ext === ".html" || ext === ".htm" || ext === ".xhtml") {
@@ -9231,7 +9263,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
     const media = identity.includes("infinity-media") || identity.includes("--app media");
     if (media && (AUDIO_EXTENSIONS.has(ext) || VIDEO_EXTENSIONS.has(ext))) {
-      this.openLegacyFile(path);
+      if (VIDEO_EXTENSIONS.has(ext)) this.openMediaPath(path);
+      else this.openLegacyFile(path);
       return true;
     }
     const books = identity.includes("infinity-books") || identity.includes("--app books");
