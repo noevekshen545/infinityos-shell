@@ -13,7 +13,7 @@
 :root {
 --bg: #fafbfc; --bg2: #ffffff; --bg3: #f3f4f6; --bg4: #e5e7eb;
 --border: rgba(0, 0, 0, 0.06); --border2: rgba(0, 0, 0, 0.1);
---text: #111827; --text2: #4b5563; --text3: #9ca3af;
+--text: #111827; --text2: #4b5563; --text3: #6b7280;
 --accent: #4f46e5; --accent2: #4338ca;
 --accent-glow: rgba(79, 70, 229, 0.15); --accent-light: rgba(79, 70, 229, 0.1);
 --link: #4338ca; --card: rgba(255, 255, 255, 0.8); --hover: rgba(0, 0, 0, 0.03);
@@ -37,7 +37,7 @@
 body.dark, body.midnight {
 --bg: #0a0e14; --bg2: #111820; --bg3: #1a222e; --bg4: #252f3d;
 --border: rgba(255, 255, 255, 0.06); --border2: rgba(255, 255, 255, 0.1);
---text: #e8ecf4; --text2: #a0aec0; --text3: #64748b;
+--text: #e8ecf4; --text2: #a0aec0; --text3: #94a3b8;
 --accent: #818cf8; --accent2: #6366f1;
 --accent-glow: rgba(129, 140, 248, 0.2); --accent-light: rgba(129, 140, 248, 0.12);
 --link: #a5b4fc; --card: rgba(17, 24, 32, 0.7); --hover: rgba(255, 255, 255, 0.04);
@@ -2603,6 +2603,14 @@ function esc(s){return s?s.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&
 function fmt(s){if(!s||isNaN(s))return'0:00';const m=Math.floor(s/60);return m+':'+(Math.floor(s%60)+'').padStart(2,'0');}
 function encodePath(path){
 return btoa(unescape(encodeURIComponent(path))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+// Prefer the raw path stream (Range-capable) for every video.  The older
+// /api/media/video-stream/<id> route only knows indexed ids and fails for
+// files opened from Files, whose synthetic id is the full path.
+function videoStreamUrl(v){
+const path = v && (v.filepath || v.path || '');
+if(path) return `/api/media/stream/${encodePath(path)}`;
+return v && v.id ? `/api/media/video-stream/${v.id}` : '';
 }
 function debounce(fn, ms=300){let t;return(...args)=>{clearTimeout(t);t=setTimeout(()=>fn(...args),ms);}}
 // ===== НЕЧЁТКИЙ ПОИСК: зеркало app/media_fuzzy.py =====
@@ -5184,7 +5192,7 @@ const ext = (v.filepath || '').toLowerCase().split('.').pop();
 const videoTypes = {'mp4':'video/mp4','mkv':'video/x-matroska','webm':'video/webm','avi':'video/x-msvideo','mov':'video/quicktime','wmv':'video/x-ms-wmv','flv':'video/x-flv'};
 const videoType = videoTypes[ext] || 'video/mp4';
 const _vlcMode = hlsNeededForFile(ext);
-const videoSrc = _vlcMode ? '' : `/api/media/video-stream/${v.id}`;
+const videoSrc = _vlcMode ? '' : videoStreamUrl(v);
 const playerHtml = `
 <div class="video-player-page">
 <button class="video-back-btn" onclick="goBackFromVideo()"><i class="fa-solid fa-arrow-left"></i> Назад к фильмам</button>
@@ -5420,7 +5428,8 @@ const errorMsg = document.querySelector('.video-player-wrapper [style*="position
 if(errorMsg) errorMsg.remove();
 showNotification('Перекодирование завершено!', 'success');
 const vp = videojs.getPlayer('videoPlayer');
-if(vp) { vp.src({src: '/api/media/video-stream/' + videoId, type: 'video/mp4'}); vp.play().catch(()=>{}); }
+const transcoded = videoIndex.videos.find(x=>x.id===videoId);
+if(vp) { vp.src({src: transcoded ? videoStreamUrl(transcoded) : '/api/media/video-stream/' + videoId, type: 'video/mp4'}); vp.play().catch(()=>{}); }
 }
 }
 }).catch(()=>{});
@@ -5818,7 +5827,7 @@ const v = videoIndex.videos.find(x=>x.id===episodeId);
 if(!v) return;
 currentEpisodeIndex = index;
 const episodes = currentSeries.seasons[season]||[];
-let epVideoSrc = `/api/media/video-stream/${v.id}`;
+let epVideoSrc = videoStreamUrl(v);
 const epExt = (v.filepath || '').toLowerCase().split('.').pop();
 const epVideoTypes = {'mp4':'video/mp4','mkv':'video/x-matroska','webm':'video/webm','avi':'video/x-msvideo','mov':'video/quicktime','wmv':'video/x-ms-wmv','flv':'video/x-flv'};
 const epVideoType = epVideoTypes[epExt] || 'video/mp4';
@@ -8384,7 +8393,8 @@ else showNotification('Ошибка: '+(d.error||'неизвестная'), 'err
 }
 
 function findDuplicates(){
-showNotification('🔍 Поиск дубликатов...', 'info');
+showNotification('Поиск дубликатов ещё не реализован в этой сборке', 'warning');
+return;
 fetch('/api/media/duplicates').then(r=>r.json()).then(d=>{
 if(!d.duplicate_groups || d.duplicate_groups.length === 0){
 showNotification('✅ Дубликатов не найдено', 'success');
