@@ -8258,7 +8258,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
     if (id.includes("infinity-photos") || command.includes("infinity-photos")) {
       try {
-        this.domicile.processes.launch(["infinity-photos"]);
+        // Use the absolute path: the Domicile process launcher does not always
+        // inherit /usr/bin from the live session's PATH, and its fallback error
+        // ("not on the desktop's path") left Photos unlaunchable.
+        this.domicile.processes.launch(["/usr/bin/infinity-photos"]);
       } catch (error) {
         console.error("infinity-domicile: photo viewer failed", error);
       }
