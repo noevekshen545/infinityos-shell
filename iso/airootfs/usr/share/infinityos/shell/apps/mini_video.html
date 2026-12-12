@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Видео — InfinityOS</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#05070d;color:#e8edf8}
+body{font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none}
+#stage{position:fixed;inset:0;background:#05070d;display:flex;align-items:center;justify-content:center}
+video{width:100%;height:100%;object-fit:contain;background:#05070d}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:#9aa6be;font-size:12px;letter-spacing:.04em;pointer-events:none;transition:opacity .2s}
+#loading.done{opacity:0}
+#title{position:absolute;left:14px;right:56px;top:12px;z-index:3;color:#fff;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px rgba(0,0,0,.8);opacity:0;transition:opacity .2s;pointer-events:none}
+#stage.show #title{opacity:1}
+#controls{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:center;gap:9px;padding:28px 14px 12px;background:linear-gradient(transparent,rgba(3,6,12,.82));opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s;pointer-events:none}
+#stage.show #controls{opacity:1;transform:none;pointer-events:auto}
+button{border:0;background:transparent;color:#e8edf8;display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:8px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.12)}
+button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#play{width:36px;height:36px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08)}
+#seek{flex:1;min-width:40px;accent-color:#8b9cff;height:4px;cursor:pointer}
+#volume{width:72px;accent-color:#8b9cff;height:4px;cursor:pointer}
+.time{font:11px/1 ui-monospace,monospace;color:#cbd4e7;white-space:nowrap;font-variant-numeric:tabular-nums}
+#error{position:absolute;inset:0;display:none;place-items:center;padding:30px;background:rgba(4,7,13,.9);text-align:center;z-index:5}
+#error.on{display:grid}
+#error b{display:block;font-size:15px;margin-bottom:7px}
+#error p{max-width:440px;margin:0 0 16px;color:#9aa6be;font-size:12px;line-height:1.55}
+#error button{width:auto;height:34px;padding:0 15px;border-radius:9px;background:#7c8cff;color:#fff;font-weight:600;display:inline-flex;gap:7px}
+@media (max-width:520px){#volume{display:none}#controls{gap:6px;padding-inline:9px}}
+</style>
+</head>
+<body>
+<div id="stage" class="show">
+  <video id="video" playsinline preload="metadata"></video>
+  <div id="loading">Загрузка видео…</div>
+  <div id="title"></div>
+  <div id="controls">
+    <button id="play" type="button" aria-label="Воспроизвести" title="Воспроизвести">
+      <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg>
+    </button>
+    <span class="time" id="current">0:00</span>
+    <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Позиция">
+    <span class="time" id="duration">0:00</span>
+    <button id="mute" type="button" aria-label="Звук" title="Звук">
+      <svg viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+    </button>
+    <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Громкость">
+    <button id="fullscreen" type="button" aria-label="Полный экран" title="Полный экран">
+      <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg>
+    </button>
+  </div>
+  <div id="error">
+    <div>
+      <b>Этот формат не открылся</b>
+      <p>Мини-плеер поддерживает то, что умеет движок. Для MKV, HEVC и других сложных файлов откройте видео в Media — там используется полноценный mpv.</p>
+      <button id="open-media" type="button">Открыть в Media</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var stage = document.getElementById("stage");
+  var video = document.getElementById("video");
+  var loading = document.getElementById("loading");
+  var titleEl = document.getElementById("title");
+  var playBtn = document.getElementById("play");
+  var seek = document.getElementById("seek");
+  var current = document.getElementById("current");
+  var duration = document.getElementById("duration");
+  var muteBtn = document.getElementById("mute");
+  var volume = document.getElementById("volume");
+  var fullscreen = document.getElementById("fullscreen");
+  var error = document.getElementById("error");
+  var openMedia = document.getElementById("open-media");
+  var query = new URLSearchParams(location.search);
+  var encoded = query.get("path") || "";
+  var shownTitle = query.get("title") || "";
+  var meta = document.querySelector('meta[name="infinity-api-token"]');
+  var token = meta ? (meta.getAttribute("content") || "") : "";
+  var stream = "/api/media/stream/" + encoded + (token ? "?token=" + encodeURIComponent(token) : "");
+  var hideTimer = 0;
+  var seeking = false;
+  var lastVolume = 1;
+
+  function decodePath(value){
+    if (!value) return "";
+    try {
+      var b64 = value.replace(/-/g, "+").replace(/_/g, "/");
+      b64 += "=".repeat((4 - b64.length % 4) % 4);
+      return decodeURIComponent(escape(atob(b64)));
+    } catch (e) { return ""; }
+  }
+  function baseName(path){
+    var parts = String(path || "").split(/[\\/]/);
+    return parts[parts.length - 1] || "Видео";
+  }
+  function timeText(seconds){
+    var s = Math.max(0, isFinite(seconds) ? Math.floor(seconds) : 0);
+    var m = Math.floor(s / 60);
+    s %= 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function mediaPath(){ return decodePath(encoded); }
+  function openInMedia(){
+    var path = mediaPath();
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: "infinityos:open-media", path: path }, "*");
+    } else if (path) {
+      location.href = "/apps/media?play=" + encodeURIComponent(path);
+    }
+  }
+  function icon(name){
+    var paths = {
+      play: '<path d="M8 5.5v13l11-6.5Z"/>',
+      pause: '<path d="M8 5h3v14H8zM13 5h3v14h-3z"/>',
+      mute: '<path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="m16 9 5 6m0-6-5 6"/>',
+      sound: '<path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'
+    };
+    return '<svg viewBox="0 0 24 24">' + (paths[name] || "") + '</svg>';
+  }
+  function setPlayIcon(){
+    playBtn.innerHTML = icon(video.paused ? "play" : "pause");
+    playBtn.setAttribute("aria-label", video.paused ? "Воспроизвести" : "Пауза");
+  }
+  function show(){
+    stage.classList.add("show");
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(function(){
+      if (!video.paused) stage.classList.remove("show");
+    }, 2600);
+  }
+  function sync(){
+    var d = video.duration;
+    var p = video.currentTime;
+    duration.textContent = timeText(d);
+    current.textContent = timeText(p);
+    if (!seeking) seek.value = d > 0 ? String(Math.round(p / d * 1000)) : "0";
+    setPlayIcon();
+  }
+  function fail(){
+    loading.classList.add("done");
+    error.classList.add("on");
+  }
+  titleEl.textContent = shownTitle || baseName(mediaPath());
+  document.title = titleEl.textContent + " — InfinityOS";
+  video.src = stream;
+  video.volume = 1;
+  video.addEventListener("loadedmetadata", function(){ loading.classList.add("done"); sync(); });
+  video.addEventListener("durationchange", sync);
+  video.addEventListener("timeupdate", sync);
+  video.addEventListener("play", function(){ setPlayIcon(); show(); });
+  video.addEventListener("pause", function(){ setPlayIcon(); show(); });
+  video.addEventListener("ended", function(){ setPlayIcon(); show(); });
+  video.addEventListener("error", fail);
+  video.addEventListener("click", function(){ if (video.paused) video.play().catch(function(){}); else video.pause(); });
+  playBtn.addEventListener("click", function(){ if (video.paused) video.play().catch(function(){}); else video.pause(); });
+  seek.addEventListener("pointerdown", function(){ seeking = true; });
+  seek.addEventListener("input", function(){ if (video.duration) video.currentTime = (Number(seek.value) / 1000) * video.duration; });
+  seek.addEventListener("change", function(){ seeking = false; sync(); });
+  seek.addEventListener("pointerup", function(){ seeking = false; });
+  volume.addEventListener("input", function(){
+    var v = Math.min(1, Math.max(0, Number(volume.value) / 100));
+    video.volume = v;
+    if (v > 0) lastVolume = v;
+    video.muted = v === 0;
+    muteBtn.innerHTML = icon(video.muted ? "mute" : "sound");
+  });
+  muteBtn.addEventListener("click", function(){
+    video.muted = !video.muted;
+    if (!video.muted && video.volume === 0) video.volume = lastVolume || 1;
+    volume.value = String(Math.round((video.muted ? 0 : video.volume) * 100));
+    muteBtn.innerHTML = icon(video.muted ? "mute" : "sound");
+  });
+  function toggleFullscreen(){
+    var doc = document;
+    if (doc.fullscreenElement) {
+      if (doc.exitFullscreen) doc.exitFullscreen().catch(function(){});
+      return;
+    }
+    var target = stage;
+    if (target.requestFullscreen) target.requestFullscreen().catch(function(){});
+    else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+  }
+  fullscreen.addEventListener("click", toggleFullscreen);
+  openMedia.addEventListener("click", openInMedia);
+  stage.addEventListener("pointermove", show);
+  stage.addEventListener("pointerdown", show);
+  document.addEventListener("keydown", function(e){
+    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.code === "Space" || e.key === " ") { e.preventDefault(); if (video.paused) video.play().catch(function(){}); else video.pause(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 5); show(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); show(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); video.volume = Math.min(1, video.volume + 0.05); volume.value = String(Math.round(video.volume * 100)); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); video.volume = Math.max(0, video.volume - 0.05); volume.value = String(Math.round(video.volume * 100)); }
+    else if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFullscreen(); }
+    else if (e.key === "m" || e.key === "M") { e.preventDefault(); muteBtn.click(); }
+  });
+  setPlayIcon();
+  show();
+})();
+</script>
+</body>
+</html>

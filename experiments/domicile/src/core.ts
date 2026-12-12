@@ -2367,6 +2367,8 @@ export type BrowserWindowLike = {
   id: string;
   title: string;
   url: string;
+  /** False for a background tab (chrome.tabs.create({active:false})). */
+  active?: boolean;
   loading?: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;

@@ -513,6 +513,8 @@ export class BrowserApp {
   }>();
   private panel: Panel = "tabs";
   private pendingBefore: Set<string> | null = null;
+  /** A tab first seen while the host was still opening; activated after open(). */
+  private deferredActivation = "";
   private pendingAddress = "";
   private bookmarks: Bookmark[] = readList<Bookmark>(BOOKMARKS_KEY);
   private history: HistoryEntry[] = readList<HistoryEntry>(HISTORY_KEY);
@@ -843,7 +845,14 @@ export class BrowserApp {
     this.syncTabs();
     this.opening = false;
     if (this.tabs.size > 0) {
-      const first = this.tabs.keys().next().value;
+      // A tab opened by the page/extension during the host startup is more
+      // important than the oldest adopted tab.  syncTabs() records it here
+      // because activation is deferred while this.opening is true.
+      const deferred = this.deferredActivation !== "" && this.tabs.has(this.deferredActivation)
+        ? this.deferredActivation
+        : "";
+      this.deferredActivation = "";
+      const first = deferred !== "" ? deferred : this.tabs.keys().next().value;
       if (first !== undefined && this.activeId === "") this.activate(first);
     } else {
       this.showNewtab();
@@ -1203,6 +1212,7 @@ export class BrowserApp {
     const previousCount = this.tabs.size;
     const beforeIds = new Set(this.tabs.keys());
     let newest = "";
+    let activeNewest = "";
     let removed = false;
     for (const source of windows) {
       const id = asText(source.id);
@@ -1239,8 +1249,12 @@ export class BrowserApp {
       // A tab opened by the page itself (target=_blank, window.open or an
       // extension) does not pass through openTab(), so it has no
       // pendingBefore marker.  Any id that was not in the tab strip before
-      // this sync is a new tab and should become active immediately.
-      if (!beforeIds.has(id)) newest = id;
+      // this sync is a new tab and should become active immediately, unless
+      // the engine explicitly reports it as a background tab.
+      if (!beforeIds.has(id) && (source as Tab).active !== false) {
+        newest = id;
+        if ((source as Tab).active === true) activeNewest = id;
+      }
     }
     for (const [id, view] of [...this.views]) {
       if (seen.has(id)) continue;
@@ -1275,13 +1289,20 @@ export class BrowserApp {
       }
       this.activate(newest);
     } else if (!this.opening && newest !== "") {
-      this.activate(newest);
+      this.activate(activeNewest !== "" ? activeNewest : newest);
+    } else if (this.opening && newest !== "") {
+      // Do not override the initial adoption with the last pre-existing tab:
+      // only defer a tab the engine marks active, or one that appeared after
+      // the host already owned a tab strip.
+      if (activeNewest !== "" || beforeIds.size > 0) {
+        this.deferredActivation = activeNewest !== "" ? activeNewest : newest;
+      }
     } else if (!this.opening && this.newtabActive && this.tabs.size > previousCount) {
       const last = [...this.tabs.keys()].pop();
       if (last !== undefined) this.activate(last);
     }
     if (this.activeId !== "" && !seen.has(this.activeId)) this.activeId = "";
-    if (this.activeId === "" && this.tabs.size > 0 && !this.newtabActive) {
+    if (this.activeId === "" && this.tabs.size > 0 && !this.newtabActive && !this.opening) {
       const last = [...this.tabs.keys()].pop();
       if (last !== undefined) this.activate(last);
     }
@@ -3327,20 +3348,22 @@ export class BrowserApp {
 
   private async openDownloadsFolder(): Promise<void> {
     const list = this.options.domicile.downloads?.list ?? [];
-    const first = list[0];
-    let folder = first !== undefined && first.path !== ""
-      ? this.downloadFolder(first)
-      : "";
+    // Always prefer the configured Downloads folder.  The old code used
+    // list[0], but the panel renders the list newest-first by reversing it,
+    // so list[0] is the *oldest* download and opened the wrong folder.
+    let folder = "";
+    try {
+      folder = (await this.options.run([
+        "sh",
+        "-c",
+        'xdg-user-dir DOWNLOAD 2>/dev/null || printf "%s/Downloads" "$HOME"',
+      ])).trim();
+    } catch {
+      folder = "";
+    }
     if (folder === "") {
-      try {
-        folder = (await this.options.run([
-          "sh",
-          "-c",
-          'xdg-user-dir DOWNLOAD 2>/dev/null || printf "%s/Downloads" "$HOME"',
-        ])).trim();
-      } catch {
-        folder = "";
-      }
+      const recent = list[list.length - 1];
+      if (recent !== undefined && recent.path !== "") folder = this.downloadFolder(recent);
     }
     await this.openFolderInFiles(folder);
   }

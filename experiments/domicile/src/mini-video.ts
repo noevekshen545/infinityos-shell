@@ -90,6 +90,7 @@ export class MiniVideoPlayer {
     this.frame = document.createElement("iframe");
     this.frame.className = "mini-video-frame";
     this.frame.setAttribute("allow", "autoplay; fullscreen; picture-in-picture; clipboard-write");
+    this.frame.setAttribute("allowfullscreen", "");
     this.frame.setAttribute("title", copy.title);
     this.root = h("section", {
       class: "mini-video",
