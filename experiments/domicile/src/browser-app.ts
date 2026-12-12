@@ -280,6 +280,10 @@ type Options = {
   openVault: () => void;
   openAi: () => void;
   installWebApp?: (url: string, title: string) => void;
+  /** Open the native Files app at a folder, without the D-Bus launcher. */
+  openFiles?: (path: string) => void;
+  /** Open a downloaded file with the same router as desktop files. */
+  openFile?: (path: string) => void;
 };
 
 const HOST_KEY = "shell:browser";
@@ -1250,6 +1254,13 @@ export class BrowserApp {
       view.remove();
       this.extensionWindows.delete(id);
     }
+    if (this.extensionWindows.size === 0) {
+      this.root.classList.remove("extension-window-open");
+      if (this.extensionPopup === null) {
+        this.viewHost.inert = false;
+        this.viewHost.removeAttribute("aria-hidden");
+      }
+    }
     if (before !== null && newest !== "") {
       this.pendingBefore = null;
       if (this.pendingTranslate !== null) {
@@ -1377,8 +1388,10 @@ export class BrowserApp {
     this.extensionPopupBackdrop = null;
     this.extensionPopupHost.replaceChildren();
     this.root.classList.remove("extension-popup-open");
-    this.viewHost.inert = false;
-    this.viewHost.removeAttribute("aria-hidden");
+    if (this.extensionWindows.size === 0) {
+      this.viewHost.inert = false;
+      this.viewHost.removeAttribute("aria-hidden");
+    }
     this.wm.focus(HOST_KEY);
     this.focusView();
   }
@@ -1386,7 +1399,9 @@ export class BrowserApp {
   /** An extension's chrome.windows popup: floating, no address bar. */
   private showExtensionWindow(tab: Tab): void {
     let wrap = this.extensionWindows.get(tab.id);
+    let created = false;
     if (wrap === undefined) {
+      created = true;
       const view = document.createElement("webview") as BrowserView;
       view.setAttribute("window", tab.id);
       view.className = "browser-extension-window-view";
@@ -1408,6 +1423,7 @@ export class BrowserApp {
         ),
         view,
       );
+      wrap.addEventListener("pointerdown", () => this.wm.focus(HOST_KEY));
       this.extensionWindowHost.append(wrap);
       this.extensionWindows.set(tab.id, wrap);
     }
@@ -1420,6 +1436,24 @@ export class BrowserApp {
     wrap.style.height = `${Math.min(height, window.innerHeight - 24)}px`;
     wrap.style.left = `${Math.max(12, window.innerWidth - width - 24 - (index % 5) * 22)}px`;
     wrap.style.top = `${Math.max(12, 60 + (index % 5) * 22)}px`;
+
+    // A live page webview is painted by the compositor above shell DOM even
+    // when this host has a higher z-index.  Hide and disable the page while a
+    // popup window is on screen; otherwise the window looks open but every
+    // click lands on the page behind it.  The same rule as action popups.
+    this.root.classList.add("extension-window-open");
+    this.viewHost.inert = true;
+    this.viewHost.setAttribute("aria-hidden", "true");
+    if (created) {
+      this.wm.focus(HOST_KEY);
+      window.requestAnimationFrame(() => {
+        try {
+          wrap?.querySelector<HTMLElement>("webview")?.focus();
+        } catch {
+          // The engine may still be attaching the view.
+        }
+      });
+    }
   }
 
   private extensionDashboardUrl(extension: InstalledExtensionLike): string {
@@ -3251,6 +3285,17 @@ export class BrowserApp {
 
   private async openFolderInFiles(path: string): Promise<void> {
     if (path === "") return;
+    // The browser already lives in the shell; call the Files window directly.
+    // Going through infinity-open adds a D-Bus round-trip that can silently
+    // time out (the folder icon then did nothing at all).
+    if (this.options.openFiles !== undefined) {
+      try {
+        this.options.openFiles(path);
+        return;
+      } catch {
+        // Fall through to the external launcher.
+      }
+    }
     try {
       await this.options.run(["infinity-open", "--app", "files", path]);
     } catch {
@@ -3284,6 +3329,14 @@ export class BrowserApp {
 
   private async openDownloadedFile(path: string): Promise<void> {
     if (path === "") return;
+    if (this.options.openFile !== undefined) {
+      try {
+        this.options.openFile(path);
+        return;
+      } catch {
+        // Fall through to the external launcher.
+      }
+    }
     try {
       await this.options.run(["infinity-open", "--open-file", path]);
     } catch {

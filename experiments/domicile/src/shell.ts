@@ -4907,26 +4907,62 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     resume();
   }
 
+  /**
+   * Infinity's own mpv does not always publish MPRIS, so playerctl (and the
+   * Rust monitor that samples it) can say "no player" while the Media app is
+   * audibly playing.  Read the backend status as the primary source for our
+   * player, then keep playerctl as the fallback for third-party players.
+   */
+  private async infinityMediaState(): Promise<MediaState | undefined> {
+    const result = await this.legacyClient().get<Record<string, unknown>>("/api/media/status");
+    if (!result.ok || result.value === null || typeof result.value !== "object") {
+      return undefined;
+    }
+    const value = result.value as Record<string, unknown>;
+    const path = typeof value.path === "string" ? value.path : "";
+    const running = value.running === true || path !== "";
+    if (!running) return undefined;
+    const title =
+      typeof value.title === "string" && value.title.trim() !== ""
+        ? value.title
+        : (path.split(/[\\/]/).pop() ?? "");
+    const cover = typeof value.cover === "string" ? value.cover : "";
+    const position = Number(value.position);
+    const duration = Number(value.duration);
+    return {
+      active: true,
+      playing: value.playing === true,
+      title,
+      artist: "",
+      album: "",
+      player: "mpv",
+      ...(cover === ""
+        ? {}
+        : { artUrl: cover.startsWith("http") ? cover : `${SHELL_API_BASE_URL}${cover}` }),
+      position: Number.isFinite(position) ? position : 0,
+      duration: Number.isFinite(duration) ? duration : 0,
+    };
+  }
+
   private async refreshMedia(): Promise<void> {
     const panel = await this.readMonitorPanel();
     let state: MediaState | undefined;
-    if (panel !== undefined && panel.media !== undefined) {
+    if (panel !== undefined && panel.media !== undefined && panel.media.active === true) {
       const media = panel.media;
-      if (media.active === true) {
-        state = {
-          active: true,
-          playing: media.playing === true,
-          title: media.title ?? "",
-          artist: media.artist ?? "",
-          album: media.album ?? "",
-          ...(media.player === undefined || media.player === "" ? {} : { player: media.player }),
-          ...(media.art === undefined || media.art === "" ? {} : { artUrl: media.art }),
-          position: media.position ?? 0,
-          duration: media.duration ?? 0,
-        };
-      }
+      state = {
+        active: true,
+        playing: media.playing === true,
+        title: media.title ?? "",
+        artist: media.artist ?? "",
+        album: media.album ?? "",
+        ...(media.player === undefined || media.player === "" ? {} : { player: media.player }),
+        ...(media.art === undefined || media.art === "" ? {} : { artUrl: media.art }),
+        position: media.position ?? 0,
+        duration: media.duration ?? 0,
+      };
     } else {
-      state = await this.mediaPlayer.poll();
+      state = await this.infinityMediaState();
+      if (state === undefined) state = await this.mediaPlayer.poll();
     }
     const playing = state?.playing === true;
     const mediaTitle = state?.title ?? "";
@@ -8186,10 +8222,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         return;
       }
     }
-    // InfinityHub is started by its launcher script; the launcher then calls
-    // `infinity-open --app infinityhub`, which lands here.  Host it in a shell
-    // window so the fullscreen application rule can apply.
-    if (command.includes("--app infinityhub")) {
+    // InfinityHub: open the shell window directly.  The menu entry points at
+    // `infinityhub-launch`, which used to start the server and then ask the
+    // shell through D-Bus; if that hand-off failed it fell back to xdg-open,
+    // so a browser (or the chat page) appeared instead of Hub.  openHubApp
+    // now starts/warms the bridge itself and only then loads the page.
+    if (id.includes("infinityhub") || command.includes("infinityhub-launch")
+        || command.includes("--app infinityhub")) {
       this.openHubApp();
       return;
     }
@@ -8355,6 +8394,8 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         openVault: () => this.openVaultApp(),
         openAi: () => this.openAiApp(),
         installWebApp: (url, title) => this.openWebAppsApp({ url, title }),
+        openFiles: (path) => this.openFilesApp(path),
+        openFile: (path) => { this.openLegacyFile(path); },
       });
     }
     this.browserApp.open();
@@ -8983,13 +9024,28 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
    * URL, backend APIs and Qdrant/llama.cpp integration are unchanged; only the
    * window host moves from WebKit to the Domicile engine.
    */
+  /**
+   * Legacy pages are served from 127.0.0.1:8787, a different origin from the
+   * shell.  Pass the current theme in the URL so their own theme bootstrap is
+   * correct on the first paint; the backend also injects a polling bootstrap
+   * for pages opened without this query.
+   */
+  private legacyPageQuery(params: string): string {
+    const pair = `theme=${encodeURIComponent(this.decentralizationTheme().theme)}`;
+    const query = params === "" ? "" : params.startsWith("?") ? params : `?${params}`;
+    if (query === "") return `?${pair}`;
+    if (/(?:^|[?&])theme=/.test(query)) return query;
+    return `${query}${query.endsWith("?") || query.endsWith("&") ? "" : "&"}${pair}`;
+  }
+
   private openLegacyPage(page: (typeof LEGACY_PAGE_APPS)[number], params = ""): void {
     const key = `shell:native:${page.name}`;
     const base = SHELL_API_BASE_URL.replace(/\/$/, "");
+    const query = this.legacyPageQuery(params);
     const existingView = this.legacyViews.get(key);
     if (existingView !== undefined && this.wm.windows.has(key)) {
       if (params !== "") {
-        existingView.setAttribute("src", `${base}${page.path}${params}`);
+        existingView.setAttribute("src", `${base}${page.path}${query}`);
       }
       this.wm.focus(key);
       return;
@@ -9008,7 +9064,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     view.style.cssText = "width:100%;height:100%;border:0;background:#111";
     view.setAttribute("partition", "persist:infinityos-native");
     view.setAttribute("allowpopups", "");
-    view.setAttribute("src", `${base}${page.path}${params}`);
+    view.setAttribute("src", `${base}${page.path}${query}`);
     // The page's own close button calls window.close(); Domicile reports it as
     // domicile-close on the webview and waits for the shell to remove the view.
     view.addEventListener("domicile-close", () => this.wm.close(key));
@@ -9345,9 +9401,9 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   /**
-   * Host InfinityHub in a Domicile webview.  The launcher script owns the
-   * Python bridge on 127.0.0.1:8099; keeping the page in a shell window lets
-   * the `infinityhub` application rule start it fullscreen.
+   * Host InfinityHub in a Domicile iframe.  The launcher script owns the
+   * Python bridge on 127.0.0.1:8099; an iframe keeps the same-origin close
+   * bridge and avoids the webview load failures seen on software renderers.
    */
   private openHubApp(): void {
     const key = "shell:hub";
@@ -9355,30 +9411,60 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.wm.focus(key);
       return;
     }
-    let view: HTMLElement;
+    let view: HTMLIFrameElement;
     try {
-      view = document.createElement("webview") as HTMLElement;
+      view = document.createElement("iframe");
     } catch {
       this.showNotice(
         this.settings.get().language === "ru"
-          ? "InfinityHub: webview недоступен"
-          : "InfinityHub: webview is unavailable",
+          ? "InfinityHub: iframe недоступен"
+          : "InfinityHub: iframe is unavailable",
       );
       return;
     }
+    const url = "http://127.0.0.1:8099/";
     view.className = "native-page-webview";
     view.style.cssText = "width:100%;height:100%;border:0;background:#0b0f18";
-    view.setAttribute("partition", "persist:infinityhub");
-    view.setAttribute("allowpopups", "");
-    view.setAttribute("src", "http://127.0.0.1:8099/");
-    view.addEventListener("domicile-close", () => this.wm.close(key));
+    view.setAttribute("allow", "clipboard-write; fullscreen");
+    const onMessage = (event: MessageEvent): void => {
+      if (event.source === view.contentWindow
+          && event.data?.type === "infinityos:close") {
+        this.wm.close(key);
+      }
+    };
+    window.addEventListener("message", onMessage);
     this.wm.openShellWindow({
       key,
       title: "InfinityHub",
       width: 1360,
       height: 900,
       content: view,
+      onClose: () => window.removeEventListener("message", onMessage),
     });
+    // Start the local bridge before the frame navigates, then poll /health.
+    // The old route depended on launcher -> D-Bus -> infinity-open; when that
+    // chain failed the launcher fell back to xdg-open and the user saw a
+    // browser/chat page instead of InfinityHub.  The shell can own the whole
+    // path: spawn the same serve.py, wait until it answers and only then load
+    // the page.  When the launcher already started it, /health is immediate.
+    const script = [
+      "set -u",
+      "url=http://127.0.0.1:8099/",
+      "if ! curl -fsS --max-time 1 \"${url}health\" >/dev/null 2>&1; then",
+      "  rt=\"${XDG_RUNTIME_DIR:-/tmp}\"",
+      "  nohup python3 /usr/share/infinityos/infinityhub/serve.py --bind 127.0.0.1 --port 8099 >\"${rt}/infinityhub.log\" 2>&1 &",
+      "fi",
+      "i=0",
+      "while [ \"$i\" -lt 60 ]; do",
+      "  if curl -fsS --max-time 1 \"${url}health\" >/dev/null 2>&1; then exit 0; fi",
+      "  sleep 0.15",
+      "  i=$((i + 1))",
+      "done",
+      "exit 1",
+    ].join("\n");
+    void this.runText(["sh", "-lc", script])
+      .then(() => { view.src = url; })
+      .catch(() => { view.src = url; });
   }
 
   /**
@@ -9448,6 +9534,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         frame.style.cssText = "width:100%;height:100%;border:0;background:#0b0f18";
         frame.setAttribute("allow", "clipboard-write");
         this.iplay2Frame = frame;
+        const onFrameMessage = (event: MessageEvent): void => {
+          if (event.source === frame?.contentWindow
+              && event.data?.type === "infinityos:close") {
+            this.wm.close(key);
+          }
+        };
+        window.addEventListener("message", onFrameMessage);
         const content = this.checkedIframe(frame, this.iplay2PageUrl(initialPath), {
           retry: () => this.warmLocalBackend(),
           onFailure: (kind, status) => fallback(kind, status),
@@ -9459,6 +9552,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           height: 900,
           content,
           onClose: () => {
+            window.removeEventListener("message", onFrameMessage);
             if (this.iplay2Frame === frame) this.iplay2Frame = null;
           },
         });

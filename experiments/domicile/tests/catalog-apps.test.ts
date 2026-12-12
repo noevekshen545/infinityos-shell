@@ -145,7 +145,7 @@ test("iPlay 2.0 appears only when its feature flag is on and never duplicates", 
   assert.equal(merged.find((item) => item.id === "infinity-iplay2.desktop")?.name, "Infinity Play");
 });
 
-test("InfinityHub and Infinity Play use the infinity-gamepad icon", () => {
+test("InfinityHub and Infinity Play use their own brand icons", () => {
   const installed = [
     entry({ id: "infinityhub.desktop", name: "InfinityHub", icon: "infinityhub" }),
     entry({
@@ -156,8 +156,8 @@ test("InfinityHub and Infinity Play use the infinity-gamepad icon", () => {
     }),
   ];
   const merged = mergeCatalogEntries(installed, { iplay2: true });
-  assert.equal(merged.find((item) => item.id === "infinityhub.desktop")?.icon, "infinity-gamepad");
-  assert.equal(merged.find((item) => item.id === "infinity-iplay2.desktop")?.icon, "infinity-gamepad");
+  assert.equal(merged.find((item) => item.id === "infinityhub.desktop")?.icon, "infinityhub");
+  assert.equal(merged.find((item) => item.id === "infinity-iplay2.desktop")?.icon, "infinity-iplay");
   assert.equal(merged.find((item) => item.id === "infinity-iplay.desktop"), undefined);
 });
 

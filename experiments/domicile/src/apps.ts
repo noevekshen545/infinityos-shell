@@ -281,7 +281,7 @@ const IPLAY2_APP: DesktopEntry = {
   exec: "infinity-open --app iplay2",
   mimeTypes: [],
   words: "iplay2 iplay infinity play games windows proton wine exe experimental",
-  icon: "infinity-gamepad",
+  icon: "infinity-iplay",
   preview: undefined,
   terminal: undefined,
   windowClass: undefined,
@@ -294,13 +294,14 @@ export const isIplay2Entry = (
   entry.command.join(" ").toLowerCase().includes("--app iplay2");
 
 /**
- * Catalog-level icon overrides.  InfinityHub keeps its own control-centre
- * mark; only iPlay 2.0 uses the gamepad artwork.  Installed .desktop files
- * may lag behind, so the launcher normalises both here.
+ * Catalog-level icon overrides.  InfinityHub and iPlay keep their own brand
+ * marks; the gamepad is only the icon of a game *item* inside iPlay, not of
+ * the launcher itself.  Installed .desktop files may lag behind, so the
+ * launcher normalises both here.
  */
 const CATALOG_ICON_OVERRIDES: Readonly<Record<string, string>> = {
   "infinityhub.desktop": "infinityhub",
-  [IPLAY2_APP_ID]: "infinity-gamepad",
+  [IPLAY2_APP_ID]: "infinity-iplay",
 };
 
 const FALLBACKS: readonly DesktopEntry[] = [
@@ -504,6 +505,8 @@ export const HIDDEN_APP_IDS: ReadonlySet<string> = new Set([
   // The classic iPlay is kept only as an internal fallback.  iPlay 2.0 owns
   // the menu entry and the .exe handler now.
   "infinity-iplay.desktop",
+  // Removed from the image; keep a guard for stale desktop caches.
+  "infinity-lemon-studio.desktop",
 ]);
 
 export const isHiddenApp = (id: string): boolean =>
@@ -548,6 +551,24 @@ export const SEARCH_ONLY_APP_IDS: ReadonlySet<string> = new Set([
   "avahi-discover.desktop",
   "bssh.desktop",
   "bvnc.desktop",
+  // Compatibility and game-runner tools stay searchable but do not clutter
+  // the browse grid.  Steam is still installed and launchable; it is only a
+  // search result, as are the Wine/Proton helpers it depends on.
+  "winetricks.desktop",
+  "protontricks.desktop",
+  "wine.desktop",
+  "winecfg.desktop",
+  "winefile.desktop",
+  "wineboot.desktop",
+  "regedit.desktop",
+  "steam.desktop",
+  "steam-native.desktop",
+  "steam-jupiter.desktop",
+  "portproton.desktop",
+  "protonup-qt.desktop",
+  "protonplus.desktop",
+  "umu-launcher.desktop",
+  "umu-run.desktop",
 ]);
 
 export const isSearchOnlyApp = (id: string): boolean =>

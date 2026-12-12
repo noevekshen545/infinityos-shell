@@ -104,9 +104,29 @@ type FrameBox = {
   height: number;
 };
 
+/**
+ * The shell runs on the `domicile://shell` origin.  A cross-origin localhost
+ * iframe is transparent and, on the software renderer used by the CPU
+ * boot entry, WebKit can skip painting it completely while its postMessage
+ * state keeps working (pets hit-test but are invisible).  When the shell is
+ * served by Domicile, load the same page from the shell origin so the
+ * renderer composites it like the rest of the shell.  The build copies
+ * `/usr/share/infinityos/companion` into the shell root for this URL.
+ */
+const defaultCompanionUrl = (): string => {
+  try {
+    if (typeof location !== "undefined" && location.protocol === "domicile:") {
+      return new URL("/companion/companions.html", location.href).toString();
+    }
+  } catch {
+    // fall through to the local HTTP mirror
+  }
+  return "http://127.0.0.1:8787/companion/companions.html";
+};
+
 export const COMPANION_URL =
   (globalThis as { __INFINITY_COMPANION_URL__?: string }).__INFINITY_COMPANION_URL__ ??
-  "http://127.0.0.1:8787/companion/companions.html";
+  defaultCompanionUrl();
 
 /** Origin allowed to send Companion commands to the shell. */
 export const companionApiOrigin = (): string =>

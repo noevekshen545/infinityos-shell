@@ -1642,6 +1642,20 @@
   visibility: hidden;
 }
 
+/* A chrome.windows popup (an extension sign-in window, a page's window.open)
+   is a DOM panel over a live webview.  The compositor paints the page surface
+   above DOM, so hide it while a floating window exists or the window is
+   visible but every click goes to the page behind it. */
+.browser-app.extension-window-open .browser-view-host {
+  pointer-events: none;
+}
+
+.browser-app.extension-window-open .browser-view,
+.browser-app.extension-window-open .browser-newtab,
+.browser-app.extension-window-open .browser-failure {
+  visibility: hidden;
+}
+
 .browser-extension-popup {
   position: absolute;
   z-index: 1;

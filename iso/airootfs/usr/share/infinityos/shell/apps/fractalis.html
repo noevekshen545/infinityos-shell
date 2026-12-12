@@ -116,6 +116,22 @@ button:hover, a.btn:hover { background: rgba(255, 255, 255, .09); }
   var timer = 0;
 
   function setStatus(text) { status.textContent = text; }
+  function webglAvailable() {
+    try {
+      var canvas = document.createElement("canvas");
+      return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    } catch (error) {
+      return false;
+    }
+  }
+  function classicFallback() {
+    setStatus("Переключаюсь на классический режим…");
+    try {
+      window.location.replace("/apps/fractalis_classic.html");
+    } catch (error) {
+      window.location.href = "/apps/fractalis_classic.html";
+    }
+  }
   function clearTimer() {
     if (timer) { clearTimeout(timer); timer = 0; }
   }
@@ -187,6 +203,10 @@ button:hover, a.btn:hover { background: rgba(255, 255, 255, .09); }
 
   function start() {
     if (starting || loaded) return;
+    if (!webglAvailable()) {
+      classicFallback();
+      return;
+    }
     starting = true;
     spinner.style.display = "block";
     error.style.display = "none";
@@ -202,8 +222,8 @@ button:hover, a.btn:hover { background: rgba(255, 255, 255, .09); }
     // reused while the user retries.
     frame.src = WEB + "?v=" + Date.now();
     timer = setTimeout(function () {
-      if (!loaded) fail("Интерфейс не загрузился за 30 секунд");
-    }, 30000);
+      if (!loaded) classicFallback();
+    }, 12000);
   }
 
   retry.addEventListener("click", start);
