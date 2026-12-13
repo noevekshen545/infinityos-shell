@@ -159,4 +159,3 @@ test("drag and drop documentation states the WebKit window limitation", () => {
   assert.match(docs, /unindexed and recursive/);
   assert.match(docs, /no custom network stack/);
 });
-
