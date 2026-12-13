@@ -6614,6 +6614,15 @@ export class FilesApp {
     if (name === null) return;
     const trimmed = name.trim();
     if (trimmed === "") return;
+    if (
+      trimmed.includes("/") ||
+      trimmed.includes("\\") ||
+      trimmed === "." ||
+      trimmed === ".."
+    ) {
+      this.options.notify(this.text.nameRequired);
+      return;
+    }
     const archiveNameValue = normaliseArchiveName(trimmed);
     if (archiveNameValue !== trimmed) {
       this.options.notify(
