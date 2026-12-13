@@ -58,6 +58,11 @@ import {
   type PreviewTools,
 } from "./files-preview";
 import {
+  parseStatInfo,
+  statInfoArgv,
+  type FileStatInfo,
+} from "./files-props";
+import {
   dropDefaultAction,
   filterTransferSources,
   type TransferAction,
@@ -4959,6 +4964,11 @@ export class FilesApp {
       row(this.text.type, entry.directory ? this.text.folder : this.text.file);
       row(this.text.size, entry.directory ? "—" : formatSize(entry.size));
       row(this.text.modified, formatDate(entry.modifiedMs));
+      const permissions = h("div", { class: "files-props-perms" });
+      content.append(permissions);
+      void this.statInfo(entry.path).then((info) => {
+        this.renderStatInfo(permissions, info);
+      });
     } else {
       const total = entries.reduce((sum, entry) => sum + (entry.directory ? 0 : entry.size), 0);
       row(this.text.items.replace("{count}", String(entries.length)), "");
@@ -6968,6 +6978,31 @@ export class FilesApp {
     return this.current === this.trashDir || this.current.startsWith(`${this.trashDir}/`);
   }
 
+  private async statInfo(path: string): Promise<FileStatInfo | null> {
+    const result = await this.runChecked(statInfoArgv(path));
+    if (!result.ok) return null;
+    return parseStatInfo(result.output);
+  }
+
+  /** Append the read-only mode/owner/kind rows to a Properties dialog. */
+  private renderStatInfo(container: HTMLElement, info: FileStatInfo | null): void {
+    const row = (label: string, value: string): void => {
+      container.append(h("div", { text: `${label}: ${value}` }));
+    };
+    if (info === null) {
+      row(this.text.permissions, this.text.error);
+      return;
+    }
+    row(this.text.permissions, `${info.symbolic} (${info.octal})`);
+    row(this.text.owner, `${info.user} (${info.uid})`);
+    row(this.text.group, `${info.group} (${info.gid})`);
+    row(this.text.fileKind, info.kind);
+    if (info.linkTarget !== undefined) row(this.text.linkTarget, info.linkTarget);
+    container.append(
+      h("div", { class: "files-props-note", text: this.text.readOnlyNote }),
+    );
+  }
+
   private showProperties(): void {
     const entries = this.selectedEntries();
     if (entries.length === 0) return;
@@ -6982,15 +7017,11 @@ export class FilesApp {
       row(this.text.type, entry.directory ? this.text.folder : this.text.file);
       row(this.text.size, entry.directory ? "—" : formatSize(entry.size));
       row(this.text.modified, formatDate(entry.modifiedMs));
-      const permissions = h("div", { text: `${this.text.permissions}: …` });
+      const permissions = h("div", { class: "files-props-perms" });
       content.append(permissions);
-      void this.options
-        .run(["sh", "-c", `stat -c '%A %U:%G' ${shq(entry.path)} 2>/dev/null`])
-        .then((text) => {
-          if (text.trim() !== "") {
-            permissions.textContent = `${this.text.permissions}: ${text.trim()}`;
-          }
-        });
+      void this.statInfo(entry.path).then((info) => {
+        this.renderStatInfo(permissions, info);
+      });
     } else {
       const total = entries.reduce((sum, entry) => sum + (entry.directory ? 0 : entry.size), 0);
       row(this.text.items.replace("{count}", String(entries.length)), "");

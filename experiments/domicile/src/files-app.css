@@ -1279,6 +1279,21 @@
   line-height: 1.45;
 }
 
+.files-props-perms {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 5px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+}
+
+.files-props-note {
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
 @keyframes files-archive-progress {
   0% {
     transform: translateX(-100%);
