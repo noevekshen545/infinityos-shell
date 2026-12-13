@@ -1208,3 +1208,36 @@ select.form-input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .gc-emoji-pop{position:absolute;top:-38px;right:0;z-index:20;display:flex;gap:2px;padding:5px;border-radius:10px;background:var(--card);border:1px solid var(--border);box-shadow:0 6px 20px rgba(0,0,0,.3)}
 .gc-emoji-pop button{border:none;background:transparent;font-size:17px;cursor:pointer;padding:2px 4px;border-radius:6px;line-height:1}
 .gc-emoji-pop button:hover{background:var(--hover);transform:scale(1.2)}
+
+/* ===== Theme readability pass =====
+   Muted text and borders stay legible on light-family themes; native
+   controls follow the active theme instead of always rendering dark. */
+body.light, body.sepia, body.paper { color-scheme: light; }
+body.warm, body.ocean, body.forest, body.midnight, body.rose { color-scheme: dark; }
+body.light {
+  --text3: #4b5563;
+  --border: rgba(17, 24, 39, 0.09);
+  --border2: rgba(17, 24, 39, 0.15);
+  --glass-border: rgba(17, 24, 39, 0.10);
+  --hover: rgba(15, 23, 42, 0.045);
+}
+body.sepia {
+  --text3: #6f5a45;
+  --border: rgba(91, 70, 54, 0.14);
+  --border2: rgba(91, 70, 54, 0.20);
+}
+body.paper {
+  --text3: #6f5d4a;
+  --border: rgba(80, 60, 40, 0.12);
+  --border2: rgba(80, 60, 40, 0.18);
+}
+body.light .modal,
+body.sepia .modal,
+body.paper .modal {
+  box-shadow: 0 24px 64px rgba(60, 44, 28, 0.14), 0 8px 20px rgba(60, 44, 28, 0.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .btn:hover, .btn:active,
+  .post-actions button:hover, .post-actions button:active { transform: none; }
+}

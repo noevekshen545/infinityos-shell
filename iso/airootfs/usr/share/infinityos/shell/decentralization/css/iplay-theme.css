@@ -1,0 +1,1217 @@
+﻿/* Infinity Social — optional New / Infinity Hub prototype.
+   Visual language shared by Infinity Reader and Convert.
+   Scope: body.ui-iplay. The default Infinity design is untouched.
+
+   Reader and Convert are read-only references; this file only reuses their
+   design tokens, fonts and component proportions. */
+
+@font-face {
+  font-family: "New Onest";
+  src: url("../fonts/onest-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "New Onest";
+  src: url("../fonts/onest-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "New Onest";
+  src: url("../fonts/onest-cyrillic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "New Unbounded";
+  src: url("../fonts/unbounded-latin.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "New Unbounded";
+  src: url("../fonts/unbounded-latin-ext.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "New Unbounded";
+  src: url("../fonts/unbounded-cyrillic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+/* Design picker in Settings (works in both designs). */
+.dc-design-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 8px;
+}
+.dc-design-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg3);
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease;
+}
+.dc-design-option:hover { border-color: var(--border2); }
+.dc-design-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+.dc-design-option input {
+  width: auto;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.dc-design-option b { display: block; font-size: 12px; }
+.dc-design-option small { display: block; margin-top: 2px; color: var(--text3); font-size: 10px; line-height: 1.45; }
+@media (max-width: 720px) {
+  .dc-design-options { grid-template-columns: 1fr; }
+}
+
+/* New theme: theme and accent controls in Settings. */
+body.ui-iplay .dc-new-appearance {
+  display: grid;
+  gap: 16px;
+  margin: 14px 0 4px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+body.ui-iplay .dc-new-appearance[hidden] { display: none; }
+body.ui-iplay .dc-new-appearance-row { display: grid; gap: 8px; }
+body.ui-iplay .dc-new-appearance-label {
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+body.ui-iplay .dc-new-theme-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  width: max-content;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--raise);
+}
+body.ui-iplay .dc-new-theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--mute);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+body.ui-iplay .dc-new-theme-option i { font-size: 12px; }
+body.ui-iplay .dc-new-theme-option:hover { background: var(--raise2); color: var(--ink); }
+body.ui-iplay .dc-new-theme-option.active {
+  border-color: var(--line2);
+  background: var(--sheen), var(--raise2);
+  color: var(--ink);
+  box-shadow: var(--rim);
+}
+body.ui-iplay .dc-new-theme-option.active i { color: var(--accent); }
+body.ui-iplay .dc-new-accent-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+body.ui-iplay .dc-new-accent-option {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--sw1) 0 50%, var(--sw2) 50% 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .22),
+    0 3px 9px color-mix(in oklab, var(--shade, #000) 28%, transparent);
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+body.ui-iplay .dc-new-accent-option:hover { transform: scale(1.08); }
+body.ui-iplay .dc-new-accent-option:active { transform: scale(.96); }
+body.ui-iplay .dc-new-accent-option i {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #fff;
+  font-size: 11px;
+  opacity: 0;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+}
+body.ui-iplay .dc-new-accent-option.active {
+  border-color: var(--ink);
+  box-shadow:
+    0 0 0 3px var(--acc-soft),
+    0 0 0 4px var(--acc-line),
+    inset 0 0 0 1px rgba(255, 255, 255, .24);
+}
+body.ui-iplay .dc-new-accent-option.active i { opacity: 1; }
+body.ui-iplay .dc-new-accent-option:focus-visible,
+body.ui-iplay .dc-new-theme-option:focus-visible {
+  outline: 2px solid var(--accent2);
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------------ */
+/* New tokens                                                          */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay {
+  --void: #060A14;
+  --deep: #0B1222;
+  --raise: rgba(158, 190, 240, .045);
+  --raise2: rgba(158, 190, 240, .085);
+  --raise3: rgba(158, 190, 240, .13);
+  --line: rgba(170, 200, 245, .105);
+  --line2: rgba(170, 200, 245, .2);
+  --ink: #E9EEF7;
+  --mute: #97A3BA;
+  --faint: #7683A0;
+  --new-accent: #FF7A66;
+  --new-accent-2: #9ED6FF;
+  --accent: #FF7A66;
+  --accent2: #9ED6FF;
+  --on-accent: #1C0A06;
+  --ok: #7FE0B4;
+  --warn: #F4C26B;
+  --bad: #FF6B7A;
+  --acc-soft: color-mix(in oklab, var(--accent) 12%, transparent);
+  --acc-line: color-mix(in oklab, var(--accent) 42%, transparent);
+  --ice-soft: color-mix(in oklab, var(--accent2) 10%, transparent);
+  --ice-line: color-mix(in oklab, var(--accent2) 34%, transparent);
+  --rim: inset 0 1px 0 rgba(214, 232, 255, .08);
+  --sheen: linear-gradient(180deg, color-mix(in oklab, var(--accent2) 6%, transparent), transparent 150px);
+  --lift: 0 24px 48px -28px rgba(0, 0, 0, .85), 0 2px 8px -3px rgba(0, 0, 0, .4);
+  --lift-hi: 0 44px 100px -34px rgba(0, 0, 0, .92), 0 10px 26px -14px rgba(0, 0, 0, .55);
+  --r-l: 22px;
+  --r-m: 14px;
+  --r-s: 9px;
+  --r-xs: 5px;
+  --r-pill: 999px;
+  --f: 1;
+  --top: 62px;
+  --sidew: clamp(272px, 18vw, 320px);
+  --dc-font: "New Onest", "Microsoft YaHei UI", system-ui, sans-serif;
+  --new-display: "New Unbounded", "Microsoft YaHei UI", system-ui, sans-serif;
+  --bg: var(--void);
+  --bg2: var(--deep);
+  --bg3: var(--raise);
+  --bg4: var(--raise2);
+  --border: var(--line);
+  --border2: var(--line2);
+  --text: var(--ink);
+  --text2: var(--mute);
+  --text3: var(--faint);
+  --accent-glow: rgba(255, 122, 102, .22);
+  --accent-light: rgba(255, 122, 102, .12);
+  --link: var(--accent2);
+  --red: var(--bad);
+  --green: var(--ok);
+  --yellow: var(--warn);
+  --glass: color-mix(in oklab, var(--deep) 72%, transparent);
+  --glass-border: var(--line);
+  --shadow: var(--lift);
+  --shadow-sm: 0 2px 8px -3px rgba(0, 0, 0, .4);
+  --dc-radius: var(--r-m);
+  --dc-radius-sm: var(--r-s);
+  --dc-online: var(--ok);
+  --dc-offline: var(--faint);
+  --dc-warning: var(--warn);
+  --dc-danger: var(--bad);
+  color-scheme: dark;
+  background: var(--void);
+  font-family: var(--dc-font);
+}
+
+body.ui-iplay.light {
+  --void: #F3F0E8;
+  --deep: #FFFFFF;
+  --raise: rgba(38, 48, 78, .045);
+  --raise2: rgba(38, 48, 78, .08);
+  --raise3: rgba(38, 48, 78, .12);
+  --line: rgba(38, 48, 78, .13);
+  --line2: rgba(38, 48, 78, .23);
+  --ink: #141A2A;
+  --mute: #454C5E;
+  --faint: #5A6072;
+  --new-accent: #D95742;
+  --new-accent-2: #2F6F9E;
+  --accent: #D95742;
+  --accent2: #2F6F9E;
+  --on-accent: #FFFFFF;
+  --ok: #18794E;
+  --warn: #8F5C00;
+  --bad: #BE2D3A;
+  --rim: inset 0 1px 0 rgba(255, 255, 255, .95);
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0));
+  --lift: 0 1px 1px rgba(46, 40, 30, .05), 0 4px 10px -4px rgba(46, 40, 30, .09), 0 26px 48px -26px rgba(40, 42, 62, .30);
+  --lift-hi: 0 2px 4px rgba(46, 40, 30, .06), 0 14px 30px -14px rgba(40, 42, 62, .22), 0 44px 90px -36px rgba(40, 42, 62, .36);
+  --accent-glow: rgba(217, 87, 66, .16);
+  --accent-light: rgba(217, 87, 66, .09);
+  --glass: rgba(255, 255, 255, .86);
+  --glass-border: var(--line);
+  color-scheme: light;
+}
+
+body.ui-iplay::before {
+  opacity: 1;
+  background:
+    radial-gradient(900px 520px at 8% 112%, color-mix(in oklab, var(--accent) 15%, transparent), transparent 70%),
+    radial-gradient(420px 260px at 4% 104%, color-mix(in oklab, var(--accent) 9%, transparent), transparent 70%),
+    radial-gradient(760px 480px at 96% -12%, color-mix(in oklab, var(--accent2) 12%, transparent), transparent 70%),
+    radial-gradient(1400px 340px at 50% 118%, color-mix(in oklab, var(--accent2) 6%, transparent), transparent 72%);
+}
+body.ui-iplay::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .72;
+  background-image:
+    radial-gradient(1.2px 1.2px at 22px 34px, rgba(255, 255, 255, .95), transparent 1.6px),
+    radial-gradient(1px 1px at 132px 84px, rgba(180, 205, 240, .8), transparent 1.4px),
+    radial-gradient(.8px .8px at 68px 148px, rgba(207, 230, 255, .7), transparent 1.2px),
+    radial-gradient(1px 1px at 196px 24px, rgba(255, 255, 255, .65), transparent 1.4px),
+    radial-gradient(1.4px 1.4px at 300px 120px, color-mix(in oklab, var(--accent2) 55%, #fff), transparent 1.9px),
+    radial-gradient(.9px .9px at 420px 210px, rgba(255, 255, 255, .8), transparent 1.3px),
+    radial-gradient(.7px .7px at 500px 90px, rgba(207, 230, 255, .6), transparent 1.1px),
+    radial-gradient(1px 1px at 560px 300px, rgba(255, 255, 255, .7), transparent 1.4px);
+  background-size:
+    320px 240px,
+    520px 360px,
+    240px 180px,
+    640px 420px,
+    760px 520px,
+    480px 320px,
+    360px 260px,
+    600px 400px;
+  animation: newStarTwinkle 7s ease-in-out infinite;
+}
+@keyframes newStarTwinkle {
+  0%, 100% { opacity: .55; }
+  50% { opacity: .88; }
+}
+body.ui-iplay.light::before {
+  background:
+    radial-gradient(1300px 820px at 18% -8%, rgba(255, 255, 255, .6), transparent 70%),
+    radial-gradient(1200px 360px at 70% 116%, color-mix(in oklab, var(--accent) 4%, transparent), transparent 72%);
+}
+body.ui-iplay.light::after { opacity: .12; animation: none; }
+body.ui-iplay .dc-app { position: relative; z-index: 1; background: transparent; }
+
+/* ------------------------------------------------------------------ */
+/* Top bar                                                            */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .dc-toolbar {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: var(--top);
+  min-height: var(--top);
+  margin: 0;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+body.ui-iplay .dc-brand { gap: 10px; padding: 0; border-radius: 10px; }
+body.ui-iplay .dc-brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent) 70%, #fff));
+  color: var(--on-accent);
+  font-size: 14px;
+  box-shadow: 0 0 22px var(--accent-glow);
+}
+body.ui-iplay .dc-brand-copy b {
+  font-family: var(--new-display);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+body.ui-iplay .dc-brand-copy small {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--faint);
+}
+body.ui-iplay .dc-toolbar-right .dc-toolbar-search {
+  position: fixed;
+  z-index: 35;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(210px, 19vw, 340px);
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+body.ui-iplay .dc-toolbar-right .dc-toolbar-search::after { content: "Поиск по сети"; }
+body.ui-iplay .dc-toolbar-right .dc-toolbar-search:hover {
+  border-color: var(--line2);
+  background: var(--raise2);
+  color: var(--ink);
+}
+body.ui-iplay .dc-toolbar-right .dc-toolbar-search i { font-size: 14px; color: var(--faint); }
+body.ui-iplay .dc-toolbar-right { gap: 8px; }
+body.ui-iplay .dc-status {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+body.ui-iplay .dc-status.online { color: var(--ink); border-color: var(--ice-line); }
+body.ui-iplay .dc-toolbar-action {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--sheen), var(--raise2);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+body.ui-iplay .dc-toolbar-action:hover { background: var(--raise3); border-color: var(--line2); }
+body.ui-iplay .dc-toolbar-action-primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 88%, #fff), var(--accent) 60%);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), 0 10px 20px -12px rgba(0, 0, 0, .9);
+}
+body.ui-iplay .dc-toolbar-action-primary i { color: var(--on-accent); }
+body.ui-iplay .dc-profile-chip {
+  height: 36px;
+  padding: 3px 10px 3px 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+}
+body.ui-iplay .dc-profile-chip:hover { background: var(--raise2); border-color: var(--line2); }
+
+/* ------------------------------------------------------------------ */
+/* Left navigation                                                    */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .dc-nav {
+  position: fixed;
+  z-index: 30;
+  top: var(--top);
+  left: 0;
+  bottom: 0;
+  width: var(--sidew);
+  height: calc(100vh - var(--top));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 16px 12px 14px;
+  border-right: 0;
+  background: transparent;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+body.ui-iplay .dc-nav::before {
+  content: "Разделы";
+  padding: 2px 10px 8px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+body.ui-iplay .dc-nav::after {
+  content: "Infinity Hub · New";
+  margin-top: auto;
+  padding: 14px 10px 0;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11.5px;
+}
+body.ui-iplay .dc-nav-button {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  justify-content: flex-start;
+  gap: 11px;
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 500;
+}
+body.ui-iplay .dc-nav-button:hover { background: var(--raise); color: var(--ink); }
+body.ui-iplay .dc-nav-button.active {
+  background: var(--acc-soft);
+  color: var(--ink);
+  border-color: var(--acc-line);
+  box-shadow: none;
+}
+body.ui-iplay .dc-nav-button i { width: 20px; font-size: 14px; color: var(--mute); text-align: center; }
+body.ui-iplay .dc-nav-button.active i { color: var(--accent); }
+body.ui-iplay .dc-nav-badge {
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+body.ui-iplay .dc-nav-button.active .dc-nav-badge { background: var(--accent); color: var(--on-accent); }
+body.ui-iplay .dc-nav { display: none; }
+
+/* Bottom dock, as in the New reference. */
+.dc-new-dock { display: none; }
+body.ui-iplay .dc-new-dock {
+  position: fixed;
+  z-index: 46;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--deep) 82%, transparent);
+  box-shadow: var(--rim), 0 24px 54px -26px rgba(0, 0, 0, .7);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  transition: opacity .2s ease, transform .2s ease;
+}
+body.ui-iplay.dock-autohide .dc-new-dock {
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  pointer-events: none;
+}
+body.ui-iplay.dock-autohide .dc-new-dock.is-visible,
+body.ui-iplay.dock-autohide .dc-new-dock:focus-within {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+@media (hover: none), (pointer: coarse) {
+  body.ui-iplay.dock-autohide .dc-new-dock {
+    opacity: 1;
+    transform: translateX(-50%);
+    pointer-events: auto;
+  }
+}
+body.ui-iplay .dc-dock-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--mute);
+  font-size: 15px;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
+}
+body.ui-iplay .dc-dock-button:hover {
+  transform: translateY(-2px);
+  border-color: var(--line);
+  background: var(--raise2);
+  color: var(--ink);
+}
+body.ui-iplay .dc-dock-button:active { transform: translateY(0) scale(.95); }
+body.ui-iplay .dc-dock-button.active {
+  border-color: var(--acc-line);
+  background: var(--acc-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--acc-line);
+}
+body.ui-iplay .dc-dock-button.active::before {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+body.ui-iplay .dc-dock-button::after {
+  content: attr(data-label);
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  z-index: 2;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--deep);
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px);
+  pointer-events: none;
+  transition: opacity .14s ease, transform .14s ease;
+}
+body.ui-iplay .dc-dock-button:hover::after,
+body.ui-iplay .dc-dock-button:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+body.ui-iplay .dc-dock-sep {
+  width: 1px;
+  height: 24px;
+  margin: 0 3px;
+  background: var(--line);
+}
+body.ui-iplay .dc-dock-badge {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 2px solid var(--deep);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+body.ui-iplay .dc-dock-badge[hidden] { display: none; }
+body.ui-iplay .dc-toast-container { bottom: 88px; }
+
+body.ui-iplay .dc-new-sound-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--raise);
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease;
+}
+body.ui-iplay .dc-new-sound-row:hover { border-color: var(--line2); background: var(--raise2); }
+body.ui-iplay .dc-new-sound-row input {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+body.ui-iplay .dc-new-sound-row span { display: grid; gap: 2px; }
+body.ui-iplay .dc-new-sound-row b { color: var(--ink); font-size: 12px; font-weight: 500; }
+body.ui-iplay .dc-new-sound-row small { color: var(--mute); font-size: 10.5px; line-height: 1.45; }
+body.ui-iplay .dc-new-sound-row.is-disabled { opacity: .5; cursor: not-allowed; }
+body.ui-iplay .dc-new-sound-row.is-disabled input { cursor: not-allowed; }
+
+body.ui-iplay .dc-main {
+  position: fixed;
+  z-index: 2;
+  top: var(--top);
+  left: 12px;
+  right: 12px;
+  bottom: 84px;
+  width: auto;
+  height: calc(100vh - var(--top) - 84px);
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--sheen), color-mix(in oklab, var(--deep) 72%, transparent);
+  box-shadow: var(--rim), var(--lift);
+}
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) {
+  body.ui-iplay.dock-overlay .dc-main {
+    bottom: 12px;
+    height: calc(100vh - var(--top) - 12px);
+  }
+}
+body.ui-iplay .dc-page {
+  height: 100%;
+  padding: 24px 30px 30px;
+  border-radius: var(--r-m);
+}
+body.ui-iplay .dc-page-messages.active { padding: 8px 12px 12px; }
+body.ui-iplay .dc-page-head { max-width: 1480px; margin-left: auto; margin-right: auto; }
+body.ui-iplay .dc-feed-layout { max-width: 1480px; margin-left: auto; margin-right: auto; }
+
+/* ------------------------------------------------------------------ */
+/* Headings                                                           */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .dc-page-head {
+  align-items: flex-end;
+  max-width: none;
+  margin: 4px 0 20px;
+}
+body.ui-iplay .dc-page-head h1 {
+  margin: 4px 0 8px;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: var(--ink);
+  -webkit-text-fill-color: var(--ink);
+  font-family: var(--new-display);
+  font-size: clamp(26px, 3.2vw, 32px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -.032em;
+}
+body.ui-iplay .dc-page-head p { max-width: 680px; color: var(--mute); font-size: 13px; line-height: 1.5; }
+body.ui-iplay .dc-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--accent2);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+body.ui-iplay .dc-eyebrow i { display: none; }
+body.ui-iplay .dc-eyebrow::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent2);
+  box-shadow: 0 0 0 3px var(--ice-soft), 0 0 12px var(--accent2);
+}
+body.ui-iplay .dc-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .005em;
+  color: color-mix(in oklab, var(--ink) 86%, var(--mute));
+}
+body.ui-iplay .dc-card-title i { color: var(--accent); }
+body.ui-iplay .dc-muted { color: var(--mute); font-size: 12px; }
+body.ui-iplay .dc-note { border-color: var(--line); background: var(--raise); color: var(--mute); border-radius: var(--r-m); }
+body.ui-iplay .dc-note i { color: var(--accent2); }
+
+/* ------------------------------------------------------------------ */
+/* Cards                                                              */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .glass-card,
+body.ui-iplay .dc-post,
+body.ui-iplay .dc-friend-card,
+body.ui-iplay .dc-hub,
+body.ui-iplay .dc-game-lobby,
+body.ui-iplay .dc-game-arena,
+body.ui-iplay .dc-game-history,
+body.ui-iplay .dc-lan-warning,
+body.ui-iplay .dc-lan-create,
+body.ui-iplay .dc-lan-active,
+body.ui-iplay .dc-lan-help,
+body.ui-iplay .dc-settings-card,
+body.ui-iplay .dc-modal,
+body.ui-iplay .dc-toast {
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--sheen), color-mix(in oklab, var(--deep) 72%, transparent);
+  box-shadow: var(--rim), var(--lift);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.ui-iplay .glass-card:hover { border-color: var(--line); }
+body.ui-iplay .dc-hub { border-radius: var(--r-l); }
+body.ui-iplay .dc-post { padding: 18px; }
+body.ui-iplay .dc-post-head { margin-bottom: 12px; }
+body.ui-iplay .dc-post-author b { font-size: 13.5px; font-weight: 500; }
+body.ui-iplay .dc-post-author span { color: var(--faint); font-size: 11.5px; }
+body.ui-iplay .dc-post-text { color: var(--ink); font-size: 13.5px; line-height: 1.6; }
+body.ui-iplay .dc-post-badge { border-radius: 6px; background: var(--acc-soft); color: var(--accent); }
+body.ui-iplay .dc-post-actions { border-top-color: var(--line); }
+body.ui-iplay .dc-post-action { color: var(--mute); }
+body.ui-iplay .dc-post-action:hover { background: var(--raise2); color: var(--ink); }
+body.ui-iplay .dc-post-action.liked { color: var(--accent); }
+body.ui-iplay .dc-post-time { color: var(--faint); font-size: 11.5px; }
+body.ui-iplay .dc-friend-card { padding: 14px; }
+body.ui-iplay .dc-friend-card:hover { border-color: var(--line2); background: var(--sheen), color-mix(in oklab, var(--deep) 80%, transparent); transform: none; }
+body.ui-iplay .dc-friend-main b { font-size: 13px; font-weight: 500; }
+body.ui-iplay .dc-friend-main small { color: var(--mute); font-size: 11.5px; }
+body.ui-iplay .dc-friend-badge { border-radius: 6px; }
+body.ui-iplay .dc-friend-badge.direct { background: color-mix(in oklab, var(--ok) 10%, transparent); color: var(--ok); }
+body.ui-iplay .dc-friend-actions .dc-icon-button { border-color: var(--line); border-radius: 8px; }
+body.ui-iplay .dc-pending { border: 1px solid var(--ice-line); border-radius: var(--r-m); background: var(--ice-soft); }
+body.ui-iplay .dc-dropzone { border-color: var(--line2); border-radius: var(--r-l); background: var(--sheen), color-mix(in oklab, var(--deep) 72%, transparent); }
+body.ui-iplay .dc-dropzone:hover { border-color: var(--accent2); background: var(--raise); }
+body.ui-iplay .dc-empty { color: var(--mute); }
+body.ui-iplay .dc-empty h3 { color: var(--ink); font-family: var(--new-display); font-weight: 500; }
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                           */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .btn {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 15px;
+  gap: 8px;
+  border-radius: var(--r-s);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.ui-iplay .btn:hover { transform: none; }
+body.ui-iplay .btn:active { transform: scale(.95); }
+body.ui-iplay .btn i { font-size: 13px; }
+body.ui-iplay .btn-primary {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 88%, #fff), var(--accent) 60%);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), 0 10px 20px -12px rgba(0, 0, 0, .9);
+}
+body.ui-iplay .btn-primary i { color: var(--on-accent); }
+body.ui-iplay .btn-secondary {
+  border: 1px solid var(--line);
+  background: var(--sheen), var(--raise2);
+  color: var(--ink);
+  box-shadow: var(--rim);
+}
+body.ui-iplay .btn-secondary:hover { border-color: var(--line2); background: var(--raise3); }
+body.ui-iplay .btn-ghost { color: var(--mute); }
+body.ui-iplay .btn-ghost:hover { background: var(--raise2); color: var(--ink); }
+body.ui-iplay .btn-danger {
+  border: 1px solid color-mix(in oklab, var(--bad) 35%, transparent);
+  background: color-mix(in oklab, var(--bad) 18%, transparent);
+  color: var(--bad);
+}
+body.ui-iplay .btn-danger:hover { background: color-mix(in oklab, var(--bad) 26%, transparent); }
+body.ui-iplay .btn-sm { height: 28px; min-height: 28px; padding: 0 11px; font-size: 12px; border-radius: var(--r-s); }
+body.ui-iplay .dc-icon-button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  color: var(--mute);
+}
+body.ui-iplay .dc-icon-button:hover { border-color: var(--line); background: var(--raise2); color: var(--ink); }
+
+body.ui-iplay input[type="text"],
+body.ui-iplay input[type="search"],
+body.ui-iplay input[type="number"],
+body.ui-iplay input[type="url"],
+body.ui-iplay input[type="date"],
+body.ui-iplay input[type="password"],
+body.ui-iplay textarea,
+body.ui-iplay select {
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--raise);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: none;
+}
+body.ui-iplay input[type="text"]:focus,
+body.ui-iplay input[type="search"]:focus,
+body.ui-iplay input[type="number"]:focus,
+body.ui-iplay input[type="url"]:focus,
+body.ui-iplay input[type="date"]:focus,
+body.ui-iplay input[type="password"]:focus,
+body.ui-iplay textarea:focus,
+body.ui-iplay select:focus {
+  border-color: var(--line2);
+  background: var(--raise2);
+  box-shadow: none;
+  outline: none;
+}
+body.ui-iplay .search-bar {
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--raise);
+}
+body.ui-iplay .search-bar:focus-within { border-color: var(--line2); background: var(--raise2); box-shadow: none; }
+body.ui-iplay .search-bar i { color: var(--faint); }
+
+body.ui-iplay .dc-feed-filters,
+body.ui-iplay .dc-conv-filters,
+body.ui-iplay .dc-conv-folders,
+body.ui-iplay .dc-hub-tabs,
+body.ui-iplay .dc-search-tabs,
+body.ui-iplay .dc-game-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--raise);
+}
+body.ui-iplay .dc-feed-filters button,
+body.ui-iplay .dc-conv-filters button,
+body.ui-iplay .dc-conv-folders button,
+body.ui-iplay .dc-hub-tabs button,
+body.ui-iplay .dc-search-tabs button,
+body.ui-iplay .dc-game-tabs button {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.ui-iplay .dc-conv-filters { width: 100%; }
+body.ui-iplay .dc-conv-filters button { padding: 0 6px; font-size: 11px; }
+body.ui-iplay .dc-conv-filters button i { font-size: 11px; }
+body.ui-iplay .dc-feed-filters button:hover,
+body.ui-iplay .dc-conv-filters button:hover,
+body.ui-iplay .dc-conv-folders button:hover,
+body.ui-iplay .dc-hub-tabs button:hover,
+body.ui-iplay .dc-search-tabs button:hover,
+body.ui-iplay .dc-game-tabs button:hover { background: var(--raise2); color: var(--ink); }
+body.ui-iplay .dc-feed-filters button.active,
+body.ui-iplay .dc-conv-filters button.active,
+body.ui-iplay .dc-conv-folders button.active,
+body.ui-iplay .dc-hub-tabs button.active,
+body.ui-iplay .dc-search-tabs button.active,
+body.ui-iplay .dc-game-tabs button.active {
+  border-color: var(--line2);
+  background: var(--sheen), var(--raise3);
+  color: var(--ink);
+  box-shadow: var(--rim);
+}
+
+/* ------------------------------------------------------------------ */
+/* Feed                                                               */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .dc-feed-main { min-width: 0; }
+body.ui-iplay .dc-feed-side { gap: 16px; }
+body.ui-iplay .dc-feed-tool { color: var(--mute); }
+body.ui-iplay .dc-feed-tool:hover { background: var(--raise2); color: var(--ink); }
+body.ui-iplay .dc-feed-tool.is-active { background: var(--raise2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+body.ui-iplay .dc-feed-tool i { color: currentColor; }
+body.ui-iplay .dc-feed-tool-media { border-radius: var(--r-s); }
+body.ui-iplay .dc-composer-card { background: var(--sheen), color-mix(in oklab, var(--deep) 72%, transparent); }
+body.ui-iplay .dc-composer textarea,
+body.ui-iplay .dc-feed-composer textarea { background: var(--raise); border: 1px solid var(--line); }
+
+/* ------------------------------------------------------------------ */
+/* Messenger                                                          */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .dc-conv-list {
+  border-right: 1px solid var(--line);
+  background: color-mix(in oklab, var(--deep) 58%, transparent);
+}
+body.ui-iplay .dc-conv-head h2 { font-family: var(--new-display); font-size: 17px; font-weight: 500; letter-spacing: -.02em; }
+body.ui-iplay .dc-conv-head { padding: 14px 14px 8px; }
+body.ui-iplay .dc-conv-item { border-radius: 10px; }
+body.ui-iplay .dc-conv-item:hover { background: var(--raise2); }
+body.ui-iplay .dc-conv-item.active { background: var(--raise2); box-shadow: inset 0 0 0 1px var(--line); }
+body.ui-iplay .dc-chat-area { background: transparent; }
+body.ui-iplay .dc-chat-header {
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in oklab, var(--deep) 62%, transparent);
+}
+body.ui-iplay .dc-chat-title b { font-size: 13.5px; font-weight: 500; }
+body.ui-iplay .dc-chat-title span { color: var(--faint); font-size: 11.5px; }
+body.ui-iplay .dc-chat-title span.online { color: var(--ok); }
+body.ui-iplay .dc-chat-messages { background: transparent; }
+body.ui-iplay .dc-chat-day { border: 1px solid var(--line); background: var(--raise); color: var(--faint); }
+body.ui-iplay .dc-msg.theirs .dc-bubble {
+  border: 1px solid var(--line);
+  border-radius: 14px 14px 14px 5px;
+  background: var(--sheen), var(--raise2);
+  color: var(--ink);
+}
+body.ui-iplay .dc-msg.mine .dc-bubble {
+  border-radius: 14px 14px 5px 14px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 88%, #fff), var(--accent) 60%);
+  color: var(--on-accent);
+}
+body.ui-iplay .dc-msg.mine .dc-msg-meta { color: color-mix(in oklab, var(--on-accent) 68%, transparent); }
+body.ui-iplay .dc-chat-composer { border-top: 1px solid var(--line); background: color-mix(in oklab, var(--deep) 72%, transparent); }
+body.ui-iplay .dc-chat-composer textarea { border: 1px solid var(--line); border-radius: var(--r-s); background: var(--raise); }
+body.ui-iplay .dc-chat-composer .dc-send { border-radius: 50%; }
+body.ui-iplay .dc-msg-system { border: 1px solid var(--line); background: var(--raise); color: var(--faint); }
+body.ui-iplay .dc-msg-reply { background: var(--raise); border-left-color: var(--accent); }
+body.ui-iplay .dc-msg.mine .dc-msg-reply { background: rgba(28, 10, 6, .14); }
+body.ui-iplay .dc-chat-search-result { border-color: var(--line); }
+body.ui-iplay .dc-chat-search-result:hover { border-color: var(--line2); background: var(--raise2); }
+
+/* ------------------------------------------------------------------ */
+/* Games / hub / LAN / settings                                       */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .dc-hub-head { border-bottom: 1px solid var(--line); background: transparent; }
+body.ui-iplay .dc-hub-head h2 { font-family: var(--new-display); font-weight: 500; letter-spacing: -.02em; }
+body.ui-iplay .dc-app-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--sheen), color-mix(in oklab, var(--deep) 72%, transparent);
+  box-shadow: var(--rim), var(--lift);
+}
+body.ui-iplay .dc-app-card:hover { border-color: var(--line2); transform: none; }
+body.ui-iplay .dc-app-card-cover {
+  height: 112px;
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(120% 140% at 88% -12%, color-mix(in oklab, var(--app-color, var(--accent)) 16%, transparent), transparent 55%),
+    var(--raise);
+  box-shadow: none;
+}
+body.ui-iplay .dc-app-card-cover::before {
+  border-color: var(--line);
+  box-shadow:
+    0 0 0 28px var(--raise),
+    0 0 0 58px color-mix(in oklab, var(--raise) 60%, transparent);
+}
+body.ui-iplay .dc-app-card-cover::after { opacity: .25; }
+body.ui-iplay .dc-app-card-cover > i:not(.dc-app-card-icon) { color: var(--line2); }
+body.ui-iplay .dc-app-card-icon {
+  border-color: var(--line);
+  background: var(--raise2);
+  color: var(--ink);
+  box-shadow: none;
+}
+body.ui-iplay .dc-app-card:hover .dc-app-card-icon {
+  transform: none;
+  box-shadow: none;
+}
+body.ui-iplay .dc-app-card-cover > .dc-app-card-badge {
+  border-color: var(--line);
+  background: color-mix(in oklab, var(--deep) 76%, transparent);
+  color: var(--ink);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.ui-iplay .dc-app-card.is-game .dc-app-card-cover > .dc-app-card-badge { color: var(--warn); }
+body.ui-iplay .dc-app-card-primary {
+  border: 1px solid transparent;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 88%, #fff), var(--accent) 60%);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+body.ui-iplay .dc-app-card-primary i { color: var(--on-accent); }
+body.ui-iplay .dc-game-friend { border-radius: var(--r-s); }
+body.ui-iplay .dc-game-friend:hover { background: var(--raise2); }
+body.ui-iplay .dc-game-friend.selected { border-color: var(--acc-line); background: var(--acc-soft); }
+body.ui-iplay .dc-game-chat { border-color: var(--line); background: var(--raise); }
+body.ui-iplay .dc-game-chat-head { border-bottom-color: var(--line); background: var(--deep); }
+body.ui-iplay .dc-game-chat-msg { border-color: var(--line); background: var(--raise2); }
+body.ui-iplay .dc-game-chat-msg.mine { border-color: var(--acc-line); background: var(--acc-soft); }
+body.ui-iplay .dc-game-chat-compose { border-top-color: var(--line); background: var(--deep); }
+body.ui-iplay .dc-game-chat-compose input { border-color: var(--line); background: var(--raise); }
+body.ui-iplay .dc-game-arena-head h2 { font-family: var(--new-display); font-weight: 500; letter-spacing: -.02em; }
+body.ui-iplay .dc-lan-meta > div { border-bottom-color: var(--line); }
+body.ui-iplay .dc-lan-friend,
+body.ui-iplay .dc-lan-member,
+body.ui-iplay .dc-lan-pending-item { border-color: var(--line); background: var(--raise); }
+body.ui-iplay .dc-lan-hero h2 { font-family: var(--new-display); font-weight: 500; }
+body.ui-iplay .dc-settings-grid { gap: 18px; }
+body.ui-iplay .dc-settings-card { padding: 18px; }
+body.ui-iplay .dc-switch-row { border-bottom-color: var(--line); }
+body.ui-iplay .dc-design-card { border-color: var(--ice-line); }
+body.ui-iplay .dc-profile-fields label,
+body.ui-iplay .dc-field-block { color: var(--faint); font-size: 11.5px; }
+body.ui-iplay .dc-profile-fields input,
+body.ui-iplay .dc-profile-fields textarea,
+body.ui-iplay .dc-field-block textarea,
+body.ui-iplay .dc-field-row input,
+body.ui-iplay .dc-lan-form input { border-color: var(--line); background: var(--raise); border-radius: var(--r-s); }
+body.ui-iplay .dc-profile-section-title { border-top-color: var(--line); color: var(--accent2); font-size: 11.5px; }
+body.ui-iplay .dc-profile-completeness { color: var(--faint); }
+body.ui-iplay .dc-node-info > div { border-bottom-color: var(--line); }
+body.ui-iplay .dc-node-info code { color: var(--accent2); }
+
+/* ------------------------------------------------------------------ */
+/* Profile / search / modals / toasts                                 */
+/* ------------------------------------------------------------------ */
+
+body.ui-iplay .dc-profile-shell,
+body.ui-iplay .dc-search-shell { max-width: none; }
+body.ui-iplay .dc-profile-card { border-radius: var(--r-l); }
+body.ui-iplay .dc-profile-cover { border-radius: var(--r-l) var(--r-l) 0 0; }
+body.ui-iplay .dc-modal { border-color: var(--line2); border-radius: var(--r-l); box-shadow: var(--rim), var(--lift-hi); }
+body.ui-iplay .dc-modal-icon { border-radius: 10px; background: var(--acc-soft); color: var(--accent); }
+body.ui-iplay .dc-modal-head h2 { font-family: var(--new-display); font-weight: 500; letter-spacing: -.02em; }
+body.ui-iplay .dc-modal-head p { color: var(--mute); }
+body.ui-iplay .dc-modal-action { border-radius: var(--r-s); }
+body.ui-iplay .dc-toast { border-color: var(--line2); border-radius: var(--r-m); background: var(--deep); box-shadow: var(--rim), var(--lift); }
+body.ui-iplay .dc-toast i { color: var(--accent2); }
+body.ui-iplay .dc-toast.success i { color: var(--ok); }
+body.ui-iplay .dc-pending-head { color: var(--ink); }
+body.ui-iplay .dc-search-tab { border-radius: var(--r-s); }
+body.ui-iplay .dc-global-result { border-color: var(--line); background: var(--raise); }
+body.ui-iplay .dc-global-result:hover { border-color: var(--line2); background: var(--raise2); }
+
+/* Calls keep their dark surface, but the glow follows the New accent. */
+body.ui-iplay .dc-call-overlay {
+  --accent: var(--new-accent);
+  --accent2: var(--new-accent-2);
+  --accent-glow: color-mix(in oklab, var(--new-accent) 30%, transparent);
+  --accent-light: color-mix(in oklab, var(--new-accent) 16%, transparent);
+  background:
+    radial-gradient(circle at 50% -8%, color-mix(in oklab, var(--new-accent) 26%, transparent), transparent 58%),
+    radial-gradient(circle at 12% 88%, color-mix(in oklab, var(--new-accent-2) 14%, transparent), transparent 46%),
+    radial-gradient(circle at 88% 84%, color-mix(in oklab, var(--new-accent) 12%, transparent), transparent 44%),
+    linear-gradient(160deg, #0c1223 0%, #070a12 54%, #04060b 100%);
+}
+body.ui-iplay .dc-gcall-overlay {
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in oklab, var(--new-accent) 18%, transparent), transparent 52%),
+    radial-gradient(circle at 90% 90%, color-mix(in oklab, var(--new-accent-2) 10%, transparent), transparent 44%),
+    linear-gradient(160deg, #0a1020, #05070d 72%);
+}
+body.ui-iplay .dc-gcall-tile {
+  background:
+    radial-gradient(circle at 50% 22%, color-mix(in oklab, var(--new-accent) 16%, transparent), transparent 60%),
+    linear-gradient(180deg, #121b2e, #0a0f19);
+}
+body.ui-iplay.light .dc-modal-root {
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in oklab, var(--new-accent) 10%, transparent), transparent 44%),
+    rgba(15, 23, 42, .36);
+}
+body.ui-iplay.light .dc-msg.mine .dc-bubble {
+  box-shadow: 0 8px 20px color-mix(in oklab, var(--new-accent) 18%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                         */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 900px) {
+  body.ui-iplay .dc-toolbar {
+    position: static;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 62px;
+    padding-bottom: 0;
+  }
+  body.ui-iplay .dc-toolbar-right .dc-toolbar-search {
+    position: static;
+    transform: none;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    margin: 0;
+  }
+  body.ui-iplay .dc-nav { display: none; }
+  body.ui-iplay .dc-nav::before,
+  body.ui-iplay .dc-nav::after { display: none; }
+  body.ui-iplay .dc-nav-button { width: auto; flex: 0 0 auto; }
+  body.ui-iplay .dc-main {
+    position: static;
+    top: auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  body.ui-iplay .dc-page { padding: 18px 16px 104px; border-radius: 0; }
+  body.ui-iplay .dc-page-messages.active { padding-bottom: 96px; }
+  body.ui-iplay .dc-page-head h1 { font-size: 24px; white-space: normal; }
+  body.ui-iplay .dc-toolbar-right .dc-toolbar-search::after { display: none; }
+  body.ui-iplay .dc-new-dock {
+    bottom: 12px;
+    width: calc(100% - 24px);
+    max-width: 360px;
+    justify-content: space-between;
+    gap: 1px;
+    padding: 5px 6px;
+    border-radius: 16px;
+  }
+  body.ui-iplay .dc-dock-button { width: 38px; height: 38px; min-width: 38px; }
+  body.ui-iplay .dc-dock-button::after { display: none; }
+  body.ui-iplay .dc-toast-container { bottom: 72px; right: 12px; }
+}
+@media (max-width: 600px) {
+  body.ui-iplay .dc-brand-copy small { display: none; }
+  body.ui-iplay .dc-toolbar-action-primary span { display: none; }
+  body.ui-iplay .dc-status { display: none; }
+  body.ui-iplay .dc-page-head h1 { font-size: 22px; }
+}
+@media (max-width: 480px) {
+  body.ui-iplay .dc-new-dock { gap: 0; padding: 4px 5px; }
+  body.ui-iplay .dc-dock-button { width: 34px; height: 34px; min-width: 34px; }
+  body.ui-iplay .dc-dock-sep { margin: 0 1px; }
+}

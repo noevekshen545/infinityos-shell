@@ -1,0 +1,2769 @@
+/* ==========================================================================
+   Infinity Social — Games & Apps Hub theme
+   Loaded after app.css. Covers the app/game hub shell, tabs, toolbar,
+   responsive card grid, full-screen app runner, builder, invite/share
+   surfaces, session users and local toasts.
+   No external assets, no new theme variables: every colour derives from the
+   existing app palette.
+   ========================================================================== */
+
+/* ==========================================================================
+   1. Hub shell and header
+   ========================================================================== */
+
+.dc-hub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1180px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: clamp(16px, 2.2vw, 24px);
+  border: 1px solid color-mix(in srgb, var(--border) 74%, var(--accent) 26%);
+  border-radius: calc(var(--dc-radius, 20px) + 6px);
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 48%),
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent2) 8%, transparent), transparent 46%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg2) 95%, var(--accent) 3%), color-mix(in srgb, var(--bg2) 98%, var(--bg) 2%));
+  box-shadow:
+    0 22px 62px rgba(0, 0, 0, .18),
+    inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+
+.dc-hub-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 18px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding-bottom: 15px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 82%, var(--accent) 18%);
+}
+
+.dc-hub-head > div {
+  min-width: 0;
+}
+
+.dc-hub-head h1,
+.dc-hub-head h2 {
+  width: max-content;
+  max-width: 100%;
+  margin: 5px 0 5px;
+  font-size: clamp(26px, 3.4vw, 36px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  background: linear-gradient(180deg, var(--text) 0%, color-mix(in srgb, var(--text) 60%, var(--text3)) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dc-hub-head h2 {
+  font-size: clamp(20px, 2.5vw, 26px);
+}
+
+.dc-hub-head p {
+  max-width: 660px;
+  margin: 0;
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.62;
+}
+
+.dc-hub-head .dc-eyebrow {
+  font-size: 9px;
+}
+
+.dc-hub-head > .dc-hub-actions {
+  margin-left: auto;
+}
+
+.dc-hub-head .dc-hub-actions .btn-secondary:first-child {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.dc-hub-head .dc-hub-actions .btn-secondary:first-child:hover {
+  border-color: color-mix(in srgb, var(--accent) 56%, var(--border));
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+/* ==========================================================================
+   2. Hub tabs
+   ========================================================================== */
+
+.dc-hub-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg3) 72%, transparent);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.dc-hub-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* Inside the toolbar the tabs sit beside the search field, not below it. */
+.dc-hub-toolbar > .dc-hub-tabs {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: max-content;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.dc-hub-tabs > button,
+.dc-hub-tabs > a {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text3);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.005em;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background .16s ease,
+    border-color .16s ease,
+    color .16s ease,
+    box-shadow .16s ease,
+    transform .16s ease;
+}
+
+.dc-hub-tabs > button i,
+.dc-hub-tabs > a i {
+  font-size: 12px;
+  color: currentColor;
+}
+
+.dc-hub-tabs > button:hover,
+.dc-hub-tabs > a:hover {
+  border-color: var(--border);
+  background: var(--hover);
+  color: var(--text);
+}
+
+.dc-hub-tabs > button:active,
+.dc-hub-tabs > a:active {
+  transform: scale(.985);
+}
+
+.dc-hub-tabs > button.active,
+.dc-hub-tabs > button.is-active,
+.dc-hub-tabs > button[aria-selected="true"],
+.dc-hub-tabs > a.active,
+.dc-hub-tabs > a.is-active,
+.dc-hub-tabs > a[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 52%, var(--accent2)));
+  color: #fff;
+  box-shadow: 0 8px 22px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .24);
+}
+
+.dc-hub-tabs .dc-count {
+  background: color-mix(in srgb, var(--bg2) 82%, transparent);
+  color: var(--text2);
+}
+
+.dc-hub-tabs > button.active .dc-count,
+.dc-hub-tabs > button.is-active .dc-count,
+.dc-hub-tabs > button[aria-selected="true"] .dc-count,
+.dc-hub-tabs > a.active .dc-count {
+  background: rgba(255, 255, 255, .22);
+  color: #fff;
+}
+
+.dc-hub-tabs > button:disabled,
+.dc-hub-tabs > button[aria-disabled="true"],
+.dc-hub-tabs > a[aria-disabled="true"] {
+  opacity: .45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ==========================================================================
+   3. Toolbar, search and actions
+   ========================================================================== */
+
+.dc-hub-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.dc-hub-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 280px;
+  width: 100%;
+  max-width: 470px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg3) 82%, transparent);
+  color: var(--text3);
+  transition:
+    background .16s ease,
+    border-color .16s ease,
+    box-shadow .16s ease;
+}
+
+.dc-hub-search:hover {
+  border-color: var(--border2);
+}
+
+.dc-hub-search:focus-within {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--bg3) 88%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.dc-hub-search > i,
+.dc-hub-search .search-bar > i {
+  flex: 0 0 auto;
+  color: var(--text3);
+  font-size: 12px;
+}
+
+.dc-hub-search input,
+.dc-hub-search input[type="search"] {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.4;
+  outline: none;
+  box-shadow: none;
+}
+
+.dc-hub-search input::placeholder {
+  color: var(--text3);
+}
+
+.dc-hub-search input::-webkit-search-cancel-button {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.dc-hub-search input:focus,
+.dc-hub-search input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+.dc-hub-search .search-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dc-hub-search > button,
+.dc-hub-search .search-bar > button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text3);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.dc-hub-search > button:hover,
+.dc-hub-search .search-bar > button:hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+
+.dc-hub-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.dc-hub-actions .btn {
+  min-height: 38px;
+  padding: 0 13px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.dc-hub-actions .btn-sm {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.dc-hub-actions .dc-icon-button {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg3) 76%, transparent);
+}
+
+.dc-hub-actions .dc-icon-button:hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: var(--accent-light);
+}
+
+.dc-hub-actions > button:not(.btn):not(.dc-icon-button),
+.dc-hub-actions > a:not(.btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg3) 76%, transparent);
+  color: var(--text2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background .16s ease,
+    border-color .16s ease,
+    color .16s ease,
+    transform .16s ease;
+}
+
+.dc-hub-actions > button:not(.btn):not(.dc-icon-button):hover,
+.dc-hub-actions > a:not(.btn):hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.dc-hub-actions > button.active,
+.dc-hub-actions > button[aria-pressed="true"],
+.dc-hub-actions > a.active {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.dc-hub-actions select {
+  min-height: 38px;
+  max-width: 190px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg3);
+  color: var(--text2);
+  font-size: 11px;
+  font-weight: 600;
+  outline: none;
+}
+
+.dc-hub-actions select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+/* ==========================================================================
+   4. App grid
+   ========================================================================== */
+
+.dc-app-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.dc-app-grid > .dc-empty {
+  grid-column: 1 / -1;
+}
+
+/* ==========================================================================
+   5. App cards
+   ========================================================================== */
+
+.dc-app-card {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+  border-radius: calc(var(--dc-radius-sm, 14px) + 4px);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--card) 97%, #fff 2%), var(--card));
+  color: var(--text);
+  font: inherit;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, .14),
+    inset 0 1px 0 rgba(255, 255, 255, .035);
+  text-align: left;
+  text-decoration: none;
+  transition:
+    transform .22s cubic-bezier(.2, .8, .2, 1),
+    border-color .18s ease,
+    box-shadow .22s ease,
+    background .18s ease;
+}
+
+.dc-app-card:is(a, button),
+.dc-app-card[role="button"] {
+  cursor: pointer;
+}
+
+.dc-app-card:hover {
+  border-color: color-mix(in srgb, var(--app-color, var(--accent)) 46%, var(--border));
+  transform: translateY(-3px);
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, .24),
+    0 0 0 1px color-mix(in srgb, var(--app-color, var(--accent)) 16%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+.dc-app-card:active {
+  transform: translateY(-1px) scale(.995);
+}
+
+.dc-app-card:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--app-color, var(--accent)) 82%, #fff);
+  outline-offset: 3px;
+}
+
+.dc-app-card:focus-within {
+  border-color: color-mix(in srgb, var(--app-color, var(--accent)) 50%, var(--border));
+}
+
+/* -------- cover -------- */
+
+.dc-app-card-cover {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: clamp(116px, 11vw, 146px);
+  flex: 0 0 auto;
+  padding: 14px;
+  overflow: hidden;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
+  background:
+    radial-gradient(120% 140% at 88% -12%, rgba(255, 255, 255, .2), transparent 48%),
+    linear-gradient(145deg,
+      color-mix(in srgb, var(--app-color, var(--accent)) 68%, var(--bg3)),
+      color-mix(in srgb, var(--app-color, var(--accent)) 30%, var(--bg2)));
+  box-shadow: inset 0 -34px 44px -26px rgba(0, 0, 0, .42);
+}
+
+.dc-app-card-cover::before {
+  content: "";
+  position: absolute;
+  top: -58px;
+  right: -42px;
+  z-index: 0;
+  width: 158px;
+  height: 158px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 28px rgba(255, 255, 255, .035),
+    0 0 0 58px rgba(255, 255, 255, .022);
+  pointer-events: none;
+}
+
+.dc-app-card-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .18) 1px, transparent 0);
+  background-size: 18px 18px;
+  -webkit-mask-image: radial-gradient(circle at 86% 0%, #000 0%, transparent 64%);
+  mask-image: radial-gradient(circle at 86% 0%, #000 0%, transparent 64%);
+  opacity: .55;
+  pointer-events: none;
+}
+
+.dc-app-card-cover > i:not(.dc-app-card-icon) {
+  position: absolute;
+  right: 16px;
+  bottom: -12px;
+  z-index: 0;
+  color: rgba(255, 255, 255, .15);
+  font-size: 78px;
+  line-height: 1;
+  transform: rotate(-8deg);
+  pointer-events: none;
+}
+
+.dc-app-card-cover > img {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.dc-app-card-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 16px;
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--app-color, var(--accent)) 44%, #0b0d12),
+    color-mix(in srgb, var(--app-color, var(--accent)) 26%, #0b0d12));
+  color: #fff;
+  font-size: 23px;
+  line-height: 1;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .38);
+  box-shadow:
+    0 14px 30px rgba(0, 0, 0, .3),
+    0 0 0 6px rgba(255, 255, 255, .06),
+    inset 0 1px 0 rgba(255, 255, 255, .3);
+  transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease;
+}
+
+.dc-app-card-icon img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  display: block;
+}
+
+.dc-app-card:hover .dc-app-card-icon {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, .34),
+    0 0 0 6px rgba(255, 255, 255, .1),
+    0 0 26px color-mix(in srgb, var(--app-color, var(--accent)) 42%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .34);
+}
+
+/* Icon living in the body but visually overlapping the cover. */
+.dc-app-card-cover + .dc-app-card-body > .dc-app-card-icon {
+  margin-top: -42px;
+  margin-bottom: 2px;
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, .28),
+    0 0 0 4px var(--bg2),
+    inset 0 1px 0 rgba(255, 255, 255, .3);
+}
+
+/* -------- body -------- */
+
+.dc-app-card-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 13px 15px 15px;
+}
+
+.dc-app-card-body h2,
+.dc-app-card-body h3,
+.dc-app-card-body h4,
+.dc-app-card-body > b,
+.dc-app-card-body > strong {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-app-card-body p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text2);
+  font-size: 11px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.dc-app-card-body small,
+.dc-app-card-body .dc-muted {
+  color: var(--text3);
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+
+.dc-app-card-body > small {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text2);
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.dc-app-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: auto;
+  padding-top: 2px;
+  color: var(--text3);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.dc-app-card-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-app-card-meta i {
+  color: var(--app-color, var(--accent));
+  font-size: 8px;
+}
+
+.dc-app-card-body > span:not(.dc-app-card-badge):not(.dc-app-card-shared):not(.dc-app-card-own):not(.dc-app-card-icon):not(.dc-app-entity):not(.dc-game-entity):not(.dc-app-session-users):not(.dc-app-session-avatar) {
+  overflow: hidden;
+  color: var(--text2);
+  font-size: 11px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+}
+
+/* -------- card actions -------- */
+
+.dc-app-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin-top: auto;
+}
+
+.dc-app-card-body > .dc-app-card-actions {
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 86%, transparent);
+}
+
+.dc-app-card-body:has(+ .dc-app-card-actions) {
+  padding-bottom: 12px;
+}
+
+.dc-app-card > .dc-app-card-actions {
+  padding: 10px 15px 15px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+}
+
+.dc-app-card-actions .btn {
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 11px;
+  letter-spacing: -.005em;
+  white-space: nowrap;
+}
+
+.dc-app-card-actions .btn i {
+  font-size: 11px;
+}
+
+.dc-app-card-actions .dc-icon-button {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg3) 76%, transparent);
+}
+
+.dc-app-card-actions .dc-icon-button:hover {
+  border-color: color-mix(in srgb, var(--app-color, var(--accent)) 42%, var(--border));
+  background: color-mix(in srgb, var(--app-color, var(--accent)) 14%, transparent);
+  color: var(--app-color, var(--accent));
+  transform: translateY(-1px);
+}
+
+.dc-app-card-actions .dc-icon-button.danger:hover {
+  border-color: color-mix(in srgb, var(--red) 46%, var(--border));
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.dc-app-card-actions .dc-app-card-primary {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--app-color, var(--accent)) 46%, #0b0d12);
+  border-radius: 9px;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--app-color, var(--accent)) 36%, #0b0d12),
+    color-mix(in srgb, var(--app-color, var(--accent)) 24%, #0b0d12));
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    0 6px 16px color-mix(in srgb, var(--app-color, var(--accent)) 24%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .2);
+  transition: filter .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.dc-app-card-actions .dc-app-card-primary i {
+  font-size: 10px;
+  color: #fff;
+}
+
+.dc-app-card-actions .dc-app-card-primary:hover {
+  box-shadow:
+    0 9px 22px color-mix(in srgb, var(--app-color, var(--accent)) 32%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--app-color, var(--accent)) 22%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .24);
+  transform: translateY(-1px);
+}
+
+.dc-app-card-actions .dc-app-card-primary:active {
+  transform: translateY(0) scale(.985);
+}
+
+.dc-app-card-actions .dc-app-card-primary:disabled,
+.dc-app-card-actions .dc-app-card-primary[aria-disabled="true"] {
+  opacity: .5;
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+}
+
+.dc-app-card-actions > button:not(.btn):not(.dc-icon-button):not(.dc-app-card-primary),
+.dc-app-card-actions > a:not(.btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg3) 72%, transparent);
+  color: var(--text2);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+}
+
+.dc-app-card-actions > button:not(.btn):not(.dc-icon-button):not(.dc-app-card-primary):hover,
+.dc-app-card-actions > a:not(.btn):hover {
+  border-color: color-mix(in srgb, var(--app-color, var(--accent)) 42%, var(--border));
+  background: color-mix(in srgb, var(--app-color, var(--accent)) 14%, transparent);
+  color: var(--app-color, var(--accent));
+}
+
+.dc-app-card-actions .spacer {
+  flex: 1 1 auto;
+}
+
+/* ==========================================================================
+   6. Card badges, ownership state and entity tags
+   ========================================================================== */
+
+.dc-app-card-badge,
+.dc-app-card-shared:not(.dc-app-card),
+.dc-app-card-own:not(.dc-app-card),
+.dc-app-entity,
+.dc-game-entity {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: 100%;
+  min-height: 21px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg3) 78%, transparent);
+  color: var(--text2);
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.dc-app-card-badge i,
+.dc-app-card-shared:not(.dc-app-card) i,
+.dc-app-card-own:not(.dc-app-card) i,
+.dc-app-entity i,
+.dc-game-entity i {
+  font-size: 8px;
+}
+
+/* Badge placed directly on the cover reads as a glass pill. */
+.dc-app-card-cover > .dc-app-card-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  border-color: rgba(255, 255, 255, .24);
+  background: rgba(6, 10, 18, .52);
+  color: #fff;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
+}
+
+.dc-app-card-shared:not(.dc-app-card) {
+  border-color: color-mix(in srgb, var(--purple) 34%, var(--border));
+  background: var(--purple-light);
+  color: var(--purple);
+}
+
+.dc-app-card-own:not(.dc-app-card) {
+  border-color: color-mix(in srgb, var(--green) 34%, var(--border));
+  background: var(--green-light);
+  color: var(--green);
+}
+
+/* The shared chip rendered on the cover is the "online / multiplayer" mark. */
+.dc-app-card-cover > .dc-app-card-shared:not(.dc-app-card) {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 24px;
+  padding: 0 8px;
+  border-color: color-mix(in srgb, var(--dc-online) 40%, rgba(255, 255, 255, .2));
+  background: rgba(6, 10, 18, .52);
+  color: var(--dc-online);
+  font-size: 9px;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
+}
+
+.dc-app-card.is-game .dc-app-card-cover > .dc-app-card-badge {
+  border-color: color-mix(in srgb, var(--dc-warning) 42%, rgba(255, 255, 255, .2));
+  color: #ffe2a6;
+}
+
+.dc-app-entity {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.dc-game-entity {
+  border-color: color-mix(in srgb, var(--dc-warning) 34%, var(--border));
+  background: color-mix(in srgb, var(--dc-warning) 10%, transparent);
+  color: var(--dc-warning);
+}
+
+.dc-app-card-badge {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+/* Card-level ownership/shared state gets a slim accent rail. */
+.dc-app-card.dc-app-card-shared {
+  border-color: color-mix(in srgb, var(--purple) 24%, var(--border));
+}
+
+.dc-app-card.dc-app-card-own {
+  border-color: color-mix(in srgb, var(--green) 24%, var(--border));
+}
+
+.dc-app-card.dc-app-card-shared::before,
+.dc-app-card.dc-app-card-own::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  width: 3px;
+  background: linear-gradient(180deg, var(--purple), transparent 88%);
+  pointer-events: none;
+}
+
+.dc-app-card.dc-app-card-own::before {
+  background: linear-gradient(180deg, var(--green), transparent 88%);
+}
+
+.dc-app-card.dc-app-card-shared:hover {
+  border-color: color-mix(in srgb, var(--purple) 46%, var(--border));
+}
+
+.dc-app-card.dc-app-card-own:hover {
+  border-color: color-mix(in srgb, var(--green) 46%, var(--border));
+}
+
+/* Empty states used inside the hub/grid. */
+.dc-hub .dc-empty,
+.dc-app-grid > .dc-empty {
+  min-height: 230px;
+}
+
+.dc-app-grid > .dc-empty {
+  padding: 38px 20px;
+}
+
+/* ==========================================================================
+   7. Full-screen app runner
+   ========================================================================== */
+
+/* The runner is appended to <body>. While it is open, drop the .dc-app
+   stacking context so global modals (1000), toasts (900) and the call
+   overlay (2500) can layer above it correctly. The runner still covers the
+   toolbar and page content. */
+body:has(.dc-app-runner:not([hidden])) .dc-app {
+  z-index: auto;
+}
+
+.dc-app-runner {
+  position: fixed;
+  inset: 0;
+  z-index: 850;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(10px, 1.6vw, 18px);
+  padding-top: max(clamp(10px, 1.6vw, 18px), env(safe-area-inset-top));
+  padding-bottom: max(clamp(10px, 1.6vw, 18px), env(safe-area-inset-bottom));
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% -12%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 55%),
+    color-mix(in srgb, var(--bg) 93%, #000 7%);
+  color: var(--text);
+  animation: dcAppRunnerIn .22s cubic-bezier(.2, .8, .2, 1);
+}
+
+@keyframes dcAppRunnerIn {
+  from { opacity: 0; transform: scale(.995); }
+  to { opacity: 1; transform: none; }
+}
+
+.dc-app-runner-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  min-height: 56px;
+  min-width: 0;
+  padding: 8px 9px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, var(--accent) 22%);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--bg2) 94%, #fff 2%), color-mix(in srgb, var(--bg2) 92%, transparent));
+  box-shadow:
+    0 12px 36px rgba(0, 0, 0, .18),
+    inset 0 1px 0 rgba(255, 255, 255, .04);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+
+.dc-app-runner-head > .dc-icon-button {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg3) 78%, transparent);
+}
+
+.dc-app-runner-head > .dc-icon-button:hover {
+  border-color: color-mix(in srgb, var(--red) 38%, var(--border));
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.dc-app-runner-head > .dc-app-card-icon {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 12px;
+  font-size: 16px;
+  box-shadow:
+    0 8px 20px color-mix(in srgb, var(--app-color, var(--accent)) 30%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+
+.dc-app-runner-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -.015em;
+}
+
+.dc-app-runner-title:has(> .dc-app-card-icon) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.dc-app-runner-title > .dc-app-card-icon {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  border-radius: 11px;
+  font-size: 15px;
+  box-shadow:
+    0 8px 20px color-mix(in srgb, var(--app-color, var(--accent)) 30%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+
+.dc-app-runner-title h1,
+.dc-app-runner-title h2,
+.dc-app-runner-title b,
+.dc-app-runner-title > span:not([class]) {
+  display: block;
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: inherit;
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-app-runner-title:has(> .dc-app-card-icon) h1,
+.dc-app-runner-title:has(> .dc-app-card-icon) h2,
+.dc-app-runner-title:has(> .dc-app-card-icon) b,
+.dc-app-runner-title:has(> .dc-app-card-icon) > span:not([class]) {
+  grid-column: 2;
+}
+
+.dc-app-runner-title small,
+.dc-app-runner-title > small {
+  display: block;
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  margin-top: 0;
+  overflow: hidden;
+  color: var(--text3);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-app-runner-title:has(> .dc-app-card-icon) small,
+.dc-app-runner-title:has(> .dc-app-card-icon) > small {
+  grid-column: 2;
+}
+
+.dc-app-runner-title > div,
+.dc-app-runner-title > span[class]:not(.dc-app-card-icon) {
+  min-width: 0;
+}
+
+.dc-app-runner-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg3) 78%, transparent);
+  color: var(--text2);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dc-app-runner-status::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.dc-app-runner-status.online,
+.dc-app-runner-status.is-live,
+.dc-app-runner-status.success,
+.dc-app-runner-status[data-state="online"] {
+  border-color: color-mix(in srgb, var(--dc-online) 34%, var(--border));
+  background: color-mix(in srgb, var(--dc-online) 9%, transparent);
+  color: var(--dc-online);
+}
+
+.dc-app-runner-status.online::before,
+.dc-app-runner-status.is-live::before,
+.dc-app-runner-status.success::before,
+.dc-app-runner-status[data-state="online"]::before {
+  background: var(--dc-online);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dc-online) 18%, transparent);
+}
+
+.dc-app-runner-status.loading,
+.dc-app-runner-status.is-loading,
+.dc-app-runner-status[data-state="loading"] {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.dc-app-runner-status.loading::before,
+.dc-app-runner-status.is-loading::before,
+.dc-app-runner-status[data-state="loading"]::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+  animation: dcAppStatusPulse 1.15s ease-in-out infinite;
+}
+
+.dc-app-runner-status.error,
+.dc-app-runner-status.is-error,
+.dc-app-runner-status.offline,
+.dc-app-runner-status[data-state="error"] {
+  border-color: color-mix(in srgb, var(--red) 36%, var(--border));
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.dc-app-runner-status.error::before,
+.dc-app-runner-status.is-error::before,
+.dc-app-runner-status.offline::before,
+.dc-app-runner-status[data-state="error"]::before {
+  background: var(--red);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 18%, transparent);
+}
+
+.dc-app-runner-status.warning,
+.dc-app-runner-status.is-warning,
+.dc-app-runner-status[data-state="warning"] {
+  border-color: color-mix(in srgb, var(--dc-warning) 36%, var(--border));
+  background: color-mix(in srgb, var(--dc-warning) 9%, transparent);
+  color: var(--dc-warning);
+}
+
+.dc-app-runner-status.warning::before,
+.dc-app-runner-status.is-warning::before,
+.dc-app-runner-status[data-state="warning"]::before {
+  background: var(--dc-warning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dc-warning) 18%, transparent);
+}
+
+@keyframes dcAppStatusPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .45; transform: scale(.82); }
+}
+
+.dc-app-runner-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.dc-app-runner-actions .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.dc-app-runner-actions .dc-icon-button {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg3) 78%, transparent);
+}
+
+.dc-app-runner-actions .dc-icon-button:hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.dc-app-runner-actions .dc-icon-button.danger:hover,
+.dc-app-runner-actions .btn-danger:hover {
+  border-color: color-mix(in srgb, var(--red) 44%, var(--border));
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.dc-app-runner-participants {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text2);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.dc-app-runner-participants > b {
+  max-width: 150px;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-app-runner-participants .dc-app-session-users {
+  flex: 0 0 auto;
+}
+
+.dc-app-runner-frame {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border2) 72%, var(--accent) 28%);
+  border-radius: 18px;
+  background: #05070d;
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, .4),
+    0 0 0 1px rgba(255, 255, 255, .025),
+    inset 0 1px 0 rgba(255, 255, 255, .04);
+  isolation: isolate;
+}
+
+.dc-app-runner-frame > iframe,
+.dc-app-runner-frame iframe,
+.dc-app-runner-frame > object,
+.dc-app-runner-frame > embed,
+.dc-app-runner-frame > canvas,
+.dc-app-runner-frame > .dc-app-runner-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  border: 0;
+  background: #05070d;
+}
+
+.dc-app-runner-frame > .dc-app-runner-status {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  border-color: rgba(255, 255, 255, .16);
+  background: rgba(5, 9, 16, .68);
+  color: #e8eeff;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.dc-app-runner-frame > .dc-app-runner-participants {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  padding: 4px 8px 4px 6px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 999px;
+  background: rgba(5, 9, 16, .62);
+  color: #e8eeff;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.dc-app-runner-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 36%, rgba(99, 102, 241, .2), transparent 56%),
+    rgba(5, 8, 15, .88);
+  color: #dbe4f7;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.dc-app-runner-loading::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #818cf8, #a78bfa, transparent);
+  animation: dcAppLoadingSweep 1.3s ease-in-out infinite;
+}
+
+.dc-app-runner-loading > i {
+  display: inline-block;
+  color: #a5b4fc;
+  font-size: 24px;
+  line-height: 1;
+  transform-origin: center;
+  animation: dcAppSpin 1s linear infinite;
+}
+
+.dc-app-runner-loading > span,
+.dc-app-runner-loading > p,
+.dc-app-runner-loading > b {
+  max-width: 420px;
+  margin: 0;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+@keyframes dcAppSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dcAppLoadingSweep {
+  0% { transform: translateX(-20%); opacity: .35; }
+  45% { opacity: 1; }
+  100% { transform: translateX(280%); opacity: .35; }
+}
+
+/* ==========================================================================
+   8. Invite and share surfaces
+   ========================================================================== */
+
+.dc-app-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--border) 76%, var(--accent) 24%);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 44%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg3) 88%, transparent), color-mix(in srgb, var(--bg2) 96%, transparent));
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, .2),
+    inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+
+.dc-app-invite > h2,
+.dc-app-invite > h3,
+.dc-app-invite > .dc-card-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+
+.dc-app-invite > .dc-card-title {
+  font-size: 10.5px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+/* Inside the shared modal shell the modal already supplies the surface. */
+.dc-modal .dc-app-invite {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dc-app-invite > p {
+  margin: 0;
+  color: var(--text2);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.dc-app-invite > b {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+
+.dc-app-invite > small {
+  color: var(--text3);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.dc-app-invite > .dc-app-card-icon {
+  width: 60px;
+  height: 60px;
+  font-size: 25px;
+  border-radius: 18px;
+}
+
+.dc-app-invite > label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text3);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.dc-app-invite input[type="text"],
+.dc-app-invite input[type="search"],
+.dc-app-invite input[type="url"],
+.dc-app-invite textarea,
+.dc-app-invite select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg3) 86%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  outline: none;
+}
+
+.dc-app-invite input[type="text"]:focus,
+.dc-app-invite input[type="search"]:focus,
+.dc-app-invite input[type="url"]:focus,
+.dc-app-invite textarea:focus,
+.dc-app-invite select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.dc-app-invite textarea {
+  min-height: 96px;
+  padding: 10px 11px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.dc-app-invite code,
+.dc-app-invite .dc-invite-code {
+  font-family: var(--font-mono, "Cascadia Mono", "Courier New", monospace);
+  font-size: 10px;
+}
+
+.dc-app-invite > .btn,
+.dc-app-invite .dc-app-invite-actions .btn {
+  min-height: 36px;
+  font-size: 11px;
+}
+
+.dc-app-invite .dc-app-invite-actions,
+.dc-app-invite .dc-invite-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.dc-app-invite .dc-app-invite-actions .spacer,
+.dc-app-invite .dc-invite-actions .spacer {
+  flex: 1 1 auto;
+}
+
+.dc-app-share-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-height: min(330px, 40vh);
+  padding: 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text3) 32%, transparent) transparent;
+}
+
+.dc-app-share-list > button,
+.dc-app-share-list > label,
+.dc-app-share-list > a,
+.dc-app-share-list > div,
+.dc-app-share-list > [role="button"],
+.dc-app-share-list > .dc-app-share-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--bg3) 66%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.dc-app-share-list > button:hover,
+.dc-app-share-list > label:hover,
+.dc-app-share-list > a:hover,
+.dc-app-share-list > div:hover,
+.dc-app-share-list > [role="button"]:hover,
+.dc-app-share-list > .dc-app-share-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: var(--accent-light);
+}
+
+.dc-app-share-list > button.active,
+.dc-app-share-list > button.selected,
+.dc-app-share-list > button[aria-selected="true"],
+.dc-app-share-list > label.selected,
+.dc-app-share-list > label:has(input:checked),
+.dc-app-share-list > a.active,
+.dc-app-share-list > div.active,
+.dc-app-share-list > [role="button"][aria-selected="true"],
+.dc-app-share-list > .dc-app-share-row.selected {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+  background: var(--accent-light);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.dc-app-share-list > button > div,
+.dc-app-share-list > label > div,
+.dc-app-share-list > a > div,
+.dc-app-share-list > div:not(.dc-empty) > div,
+.dc-app-share-list > [role="button"] > div,
+.dc-app-share-list > .dc-app-share-row > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dc-app-share-list b {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-app-share-list small,
+.dc-app-share-list span:not(.dc-avatar):not(.dc-app-session-avatar):not(.dc-app-session-users):not(.dc-app-card-badge):not(.dc-app-card-shared):not(.dc-app-card-own):not(.dc-app-entity):not(.dc-game-entity) {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text3);
+  font-size: 9.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-app-share-list > .dc-group-invite-friend {
+  cursor: default;
+}
+
+.dc-app-share-list > .dc-group-invite-friend:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.dc-app-share-list .dc-group-invite-friend-main b {
+  font-size: 11.5px;
+}
+
+.dc-app-share-list .dc-group-invite-friend-main small {
+  font-size: 9.5px;
+}
+
+.dc-app-share-list .btn {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.dc-app-share-list .btn-secondary {
+  border-color: var(--border2);
+  background: color-mix(in srgb, var(--bg2) 88%, transparent);
+  color: var(--text);
+}
+
+.dc-app-share-list .btn-secondary:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.dc-app-share-list > .dc-muted,
+.dc-app-share-list > p {
+  width: 100%;
+  margin: 0;
+  padding: 22px 12px;
+  color: var(--text3);
+  font-size: 10.5px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.dc-app-share-list input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dc-app-share-list > .dc-empty {
+  display: flex;
+  width: 100%;
+  min-height: 150px;
+  padding: 26px 16px;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.dc-app-share-list > .dc-app-session-avatar {
+  flex: 0 0 auto;
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 2px solid var(--bg2);
+  border-radius: 50%;
+}
+
+/* ==========================================================================
+   9. App builder
+   ========================================================================== */
+
+.dc-app-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, var(--accent) 22%);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 42%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg3) 62%, transparent), color-mix(in srgb, var(--bg2) 92%, transparent));
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, .18),
+    inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+
+/* The editor opens inside the shared modal; the modal supplies the surface. */
+.dc-modal .dc-app-builder {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dc-app-builder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, .7fr) minmax(0, .6fr);
+  align-items: end;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.dc-app-builder > label,
+.dc-app-builder-row > label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text3);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.dc-app-builder input:not([type="checkbox"]):not([type="color"]),
+.dc-app-builder textarea,
+.dc-app-builder select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg3) 88%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-transform: none;
+  outline: none;
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+
+.dc-app-builder input:not([type="checkbox"]):not([type="color"]):hover,
+.dc-app-builder textarea:hover,
+.dc-app-builder select:hover {
+  border-color: var(--border2);
+}
+
+.dc-app-builder input:not([type="checkbox"]):not([type="color"]):focus,
+.dc-app-builder textarea:focus,
+.dc-app-builder select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.dc-app-builder input[type="color"] {
+  width: 100%;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg3);
+  cursor: pointer;
+}
+
+.dc-app-builder input[type="color"]:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.dc-app-builder textarea {
+  min-height: 150px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.dc-app-builder textarea#app-builder-code {
+  min-height: 250px;
+  max-height: 440px;
+  background: color-mix(in srgb, var(--bg3) 88%, #000 4%);
+  font-family: var(--font-mono, "Cascadia Mono", "Courier New", monospace);
+  font-size: 11.5px;
+  line-height: 1.55;
+  tab-size: 2;
+}
+
+.dc-app-builder .dc-toggle-row {
+  font-size: 10px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.dc-app-builder > .dc-muted {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+/* A builder that actually contains a preview + code pair becomes two-column. */
+.dc-app-builder:has(> .dc-app-builder-preview):has(> .dc-app-builder-code) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  align-items: start;
+}
+
+.dc-app-builder > .dc-app-builder-actions,
+.dc-app-builder > .dc-app-builder-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.dc-app-builder-preview,
+.dc-app-builder-code {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 320px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--bg2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+
+.dc-app-builder-preview {
+  position: relative;
+  gap: 10px;
+  padding: 14px;
+  background-color: color-mix(in srgb, var(--bg2) 94%, var(--accent) 6%);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px, 22px 22px;
+}
+
+.dc-app-builder-preview > header,
+.dc-app-builder-code > header,
+.dc-app-builder-preview > .dc-app-builder-head,
+.dc-app-builder-code > .dc-app-builder-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg3) 58%, transparent);
+  color: var(--text2);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.dc-app-builder-preview > header i,
+.dc-app-builder-code > header i,
+.dc-app-builder-preview > .dc-app-builder-head i,
+.dc-app-builder-code > .dc-app-builder-head i {
+  color: var(--accent);
+}
+
+.dc-app-builder-preview > iframe,
+.dc-app-builder-preview > canvas,
+.dc-app-builder-preview > video {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 250px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #070a12;
+}
+
+.dc-app-builder-preview .dc-empty {
+  margin: auto;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.dc-app-builder-code {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--bg2) 90%, #000 6%), var(--bg2));
+  font-family: var(--font-mono, "Cascadia Mono", "Courier New", monospace);
+}
+
+.dc-app-builder-code textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 260px;
+  padding: 14px;
+  resize: vertical;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono, "Cascadia Mono", "Courier New", monospace);
+  font-size: 11.5px;
+  line-height: 1.6;
+  tab-size: 2;
+  outline: none;
+  box-shadow: none;
+}
+
+.dc-app-builder-code textarea:focus {
+  border: 0;
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 52%, transparent);
+}
+
+.dc-app-builder-code pre {
+  flex: 1 1 auto;
+  min-height: 260px;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  color: var(--text2);
+  font-family: var(--font-mono, "Cascadia Mono", "Courier New", monospace);
+  font-size: 11px;
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.dc-app-builder-code code {
+  color: inherit;
+  font: inherit;
+}
+
+.dc-app-builder-code > code {
+  flex: 1 1 auto;
+  min-height: 260px;
+  padding: 14px;
+  overflow: auto;
+  color: var(--text2);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre;
+}
+
+/* ==========================================================================
+   10. Session users and local toast
+   ========================================================================== */
+
+.dc-app-session-users {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-left: 2px;
+}
+
+.dc-app-session-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  overflow: visible;
+  border: 2px solid var(--bg2);
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  user-select: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
+}
+
+.dc-app-session-avatar:nth-child(3n + 2) {
+  background: linear-gradient(135deg, var(--blue), var(--purple));
+}
+
+.dc-app-session-avatar:nth-child(3n + 3) {
+  background: linear-gradient(135deg, var(--green), var(--accent));
+}
+
+/* Participants rendered inline in the runner subtitle. */
+.dc-app-runner-title small #app-runner-users {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  max-width: 100%;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.dc-app-runner-title small #app-runner-users .dc-app-session-avatar {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  border-width: 2px;
+  font-size: 8px;
+  margin-left: -5px;
+  box-shadow: none;
+}
+
+.dc-app-runner-title small #app-runner-users .dc-app-session-avatar:first-child {
+  margin-left: 0;
+}
+
+.dc-app-session-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.dc-app-session-users > .dc-app-session-avatar + .dc-app-session-avatar,
+.dc-app-runner-participants > .dc-app-session-avatar + .dc-app-session-avatar {
+  margin-left: -8px;
+}
+
+.dc-app-session-avatar.online::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--bg2);
+  border-radius: 50%;
+  background: var(--dc-online);
+}
+
+.dc-app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 2400;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 24px));
+  padding: 10px 13px;
+  border: 1px solid color-mix(in srgb, var(--border) 76%, var(--accent) 24%);
+  border-radius: 13px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--bg2) 96%, #fff 2%), var(--bg2));
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.45;
+  box-shadow:
+    0 22px 58px rgba(0, 0, 0, .42),
+    inset 0 1px 0 rgba(255, 255, 255, .05);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  transform: translateX(-50%);
+  animation: dcAppToastIn .24s cubic-bezier(.2, .8, .2, 1);
+}
+
+.dc-app-toast > i {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.dc-app-toast > b {
+  font-weight: 800;
+}
+
+.dc-app-toast > button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text3);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.dc-app-toast > button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.dc-app-toast.success {
+  border-color: color-mix(in srgb, var(--dc-online) 36%, var(--border));
+}
+
+.dc-app-toast.success > i {
+  color: var(--dc-online);
+}
+
+.dc-app-toast.error {
+  border-color: color-mix(in srgb, var(--red) 38%, var(--border));
+}
+
+.dc-app-toast.error > i {
+  color: var(--red);
+}
+
+.dc-app-toast.warning {
+  border-color: color-mix(in srgb, var(--dc-warning) 38%, var(--border));
+}
+
+.dc-app-toast.warning > i {
+  color: var(--dc-warning);
+}
+
+.dc-app-toast.leaving,
+.dc-app-toast.is-leaving {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition: opacity .2s ease, transform .2s ease;
+}
+
+@keyframes dcAppToastIn {
+  from { opacity: 0; transform: translate(-50%, 10px) scale(.98); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@keyframes dcAppToastInMobile {
+  from { opacity: 0; transform: translateY(10px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ==========================================================================
+   11. Existing games remain compatible inside the hub
+   ========================================================================== */
+
+.dc-hub .dc-games-layout {
+  max-width: none;
+  margin: 0;
+}
+
+.dc-hub + .dc-games-layout {
+  margin-top: 18px;
+}
+
+.dc-hub .dc-game-lobby,
+.dc-hub .dc-game-arena,
+.dc-hub .dc-game-history {
+  border-radius: var(--dc-radius-sm, 14px);
+}
+
+.dc-hub .dc-game-arena-head h2 {
+  letter-spacing: -.02em;
+}
+
+/* ==========================================================================
+   12. Focus visibility
+   ========================================================================== */
+
+.dc-hub button:focus-visible,
+.dc-hub a:focus-visible,
+.dc-hub input:focus-visible,
+.dc-hub textarea:focus-visible,
+.dc-hub select:focus-visible,
+.dc-hub [tabindex]:focus-visible,
+.dc-app-runner button:focus-visible,
+.dc-app-runner a:focus-visible,
+.dc-app-runner input:focus-visible,
+.dc-app-runner textarea:focus-visible,
+.dc-app-runner select:focus-visible,
+.dc-app-runner [tabindex]:focus-visible,
+.dc-app-invite button:focus-visible,
+.dc-app-invite a:focus-visible,
+.dc-app-invite input:focus-visible,
+.dc-app-invite textarea:focus-visible,
+.dc-app-invite select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 82%, #fff);
+  outline-offset: 2px;
+}
+
+.dc-hub-search input:focus-visible,
+.dc-app-builder input:focus-visible,
+.dc-app-builder select:focus-visible,
+.dc-app-builder-code textarea:focus-visible,
+.dc-app-builder textarea:focus-visible,
+.dc-app-invite input:focus-visible,
+.dc-app-invite textarea:focus-visible,
+.dc-app-invite select:focus-visible,
+.dc-app-runner-frame iframe:focus-visible {
+  outline: none;
+}
+
+.dc-hub-tabs > button:focus-visible,
+.dc-hub-tabs > a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ==========================================================================
+   13. Responsive layout
+   ========================================================================== */
+
+@media (min-width: 640px) {
+  .dc-app-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dc-app-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 980px) {
+  .dc-hub-toolbar > .dc-hub-tabs {
+    flex-basis: 100%;
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+  }
+
+  .dc-hub-search {
+    max-width: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .dc-app-builder-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, .75fr) minmax(0, .65fr);
+  }
+
+  .dc-app-builder:has(> .dc-app-builder-preview):has(> .dc-app-builder-code) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dc-app-builder-preview,
+  .dc-app-builder-code {
+    min-height: 260px;
+  }
+}
+
+@media (max-width: 720px) {
+  .dc-hub {
+    gap: 13px;
+    padding: 14px;
+    border-radius: calc(var(--dc-radius, 18px) + 2px);
+  }
+
+  .dc-hub-head {
+    align-items: flex-start;
+    padding-bottom: 12px;
+  }
+
+  .dc-hub-head h1 {
+    font-size: 28px;
+  }
+
+  .dc-hub-head p {
+    font-size: 11.5px;
+  }
+
+  .dc-hub-head > .dc-hub-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .dc-hub-tabs {
+    justify-content: flex-start;
+  }
+
+  .dc-hub-toolbar > .dc-hub-tabs {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+  }
+
+  .dc-hub-tabs > button,
+  .dc-hub-tabs > a {
+    flex: 0 0 auto;
+    min-height: 40px;
+  }
+
+  .dc-hub-toolbar {
+    align-items: stretch;
+  }
+
+  .dc-hub-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .dc-hub-search input,
+  .dc-app-invite input[type="text"],
+  .dc-app-invite input[type="search"],
+  .dc-app-invite input[type="url"],
+  .dc-app-invite textarea,
+  .dc-app-invite select,
+  .dc-app-builder input:not([type="checkbox"]):not([type="color"]),
+  .dc-app-builder textarea,
+  .dc-app-builder textarea#app-builder-code,
+  .dc-app-builder-code textarea {
+    font-size: 16px;
+  }
+
+  .dc-app-builder-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dc-hub-actions {
+    width: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .dc-app-card-cover {
+    height: 124px;
+  }
+
+  .dc-app-runner {
+    gap: 8px;
+    padding: 8px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .dc-app-runner-head {
+    gap: 8px;
+    padding: 8px;
+    border-radius: 14px;
+  }
+
+  .dc-app-runner-title {
+    flex: 1 1 180px;
+    padding: 2px 2px 0;
+  }
+
+  .dc-app-runner-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+    padding: 0 2px 2px;
+  }
+
+  .dc-app-runner-frame {
+    border-radius: 14px;
+  }
+
+  .dc-app-runner-frame > .dc-app-runner-status {
+    left: 8px;
+    bottom: 8px;
+  }
+
+  .dc-app-runner-frame > .dc-app-runner-participants {
+    right: 8px;
+    bottom: 8px;
+  }
+
+  .dc-app-invite {
+    padding: 14px;
+  }
+
+  .dc-app-builder {
+    padding: 10px;
+  }
+
+  .dc-app-builder-preview,
+  .dc-app-builder-code {
+    min-height: 240px;
+  }
+
+  .dc-app-builder-preview > iframe,
+  .dc-app-builder-preview > canvas,
+  .dc-app-builder-preview > video {
+    min-height: 220px;
+  }
+
+  .dc-app-toast {
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 12px;
+    width: auto;
+    max-width: none;
+    transform: none;
+    animation-name: dcAppToastInMobile;
+  }
+
+  .dc-app-toast.leaving,
+  .dc-app-toast.is-leaving {
+    transform: translateY(8px);
+  }
+}
+
+@media (max-width: 480px) {
+  .dc-hub {
+    padding: 12px;
+  }
+
+  .dc-hub-head h1 {
+    font-size: 25px;
+  }
+
+  .dc-hub-tabs {
+    padding: 4px;
+  }
+
+  .dc-hub-tabs > button,
+  .dc-hub-tabs > a {
+    min-height: 38px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .dc-app-card-body {
+    padding: 12px 13px 13px;
+  }
+
+  .dc-app-card > .dc-app-card-actions {
+    padding: 10px 13px 13px;
+  }
+
+  .dc-app-card-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .dc-app-card-actions .dc-icon-button {
+    flex: 0 0 34px;
+  }
+
+  .dc-app-runner-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .dc-app-runner-actions .dc-icon-button {
+    flex: 0 0 36px;
+  }
+}
+
+/* ==========================================================================
+   14. Light themes
+   ========================================================================== */
+
+body.light .dc-hub,
+body.sepia .dc-hub,
+body.paper .dc-hub {
+  border-color: color-mix(in srgb, var(--border) 72%, var(--accent) 28%);
+  box-shadow:
+    0 20px 56px rgba(15, 23, 42, .09),
+    inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+
+body.light .dc-hub-head h1,
+body.light .dc-hub-head h2,
+body.sepia .dc-hub-head h1,
+body.sepia .dc-hub-head h2,
+body.paper .dc-hub-head h1,
+body.paper .dc-hub-head h2 {
+  background-image: linear-gradient(180deg, var(--text) 0%, color-mix(in srgb, var(--text) 68%, var(--text3)) 100%);
+}
+
+body.light .dc-app-card,
+body.sepia .dc-app-card,
+body.paper .dc-app-card {
+  box-shadow:
+    0 10px 26px rgba(15, 23, 42, .07),
+    inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+
+body.light .dc-app-card:hover,
+body.sepia .dc-app-card:hover,
+body.paper .dc-app-card:hover {
+  box-shadow:
+    0 20px 44px rgba(15, 23, 42, .13),
+    0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .8);
+}
+
+body.light .dc-app-card-cover,
+body.sepia .dc-app-card-cover,
+body.paper .dc-app-card-cover {
+  box-shadow: inset 0 -34px 44px -26px rgba(15, 23, 42, .18);
+}
+
+body.light .dc-app-card-cover::before,
+body.sepia .dc-app-card-cover::before,
+body.paper .dc-app-card-cover::before {
+  border-color: rgba(15, 23, 42, .14);
+  box-shadow:
+    0 0 0 28px rgba(15, 23, 42, .045),
+    0 0 0 58px rgba(15, 23, 42, .028);
+}
+
+body.light .dc-app-card-cover::after,
+body.sepia .dc-app-card-cover::after,
+body.paper .dc-app-card-cover::after {
+  background-image: radial-gradient(circle at 1px 1px, rgba(15, 23, 42, .16) 1px, transparent 0);
+}
+
+body.light .dc-app-card-cover > .dc-app-card-badge,
+body.sepia .dc-app-card-cover > .dc-app-card-badge,
+body.paper .dc-app-card-cover > .dc-app-card-badge {
+  border-color: rgba(255, 255, 255, .3);
+  background: rgba(10, 15, 25, .58);
+  color: #fff;
+}
+
+body.light .dc-app-runner,
+body.sepia .dc-app-runner,
+body.paper .dc-app-runner {
+  background:
+    radial-gradient(circle at 50% -12%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 55%),
+    color-mix(in srgb, var(--bg) 84%, #000 16%);
+}
+
+body.light .dc-app-runner-head,
+body.sepia .dc-app-runner-head,
+body.paper .dc-app-runner-head {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .74));
+  box-shadow:
+    0 12px 34px rgba(15, 23, 42, .12),
+    inset 0 1px 0 rgba(255, 255, 255, .8);
+}
+
+body.light .dc-app-toast,
+body.sepia .dc-app-toast,
+body.paper .dc-app-toast {
+  box-shadow:
+    0 20px 50px rgba(15, 23, 42, .18),
+    inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+
+body.light .dc-app-invite,
+body.sepia .dc-app-invite,
+body.paper .dc-app-invite {
+  box-shadow:
+    0 18px 44px rgba(15, 23, 42, .12),
+    inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+
+body.light .dc-app-builder,
+body.sepia .dc-app-builder,
+body.paper .dc-app-builder {
+  box-shadow:
+    0 16px 42px rgba(15, 23, 42, .1),
+    inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+
+/* ==========================================================================
+   15. Touch targets
+   ========================================================================== */
+
+@media (pointer: coarse) {
+  .dc-hub-tabs > button,
+  .dc-hub-tabs > a,
+  .dc-hub-actions .btn,
+  .dc-hub-actions > button:not(.btn):not(.dc-icon-button),
+  .dc-hub-actions .dc-icon-button,
+  .dc-hub-search {
+    min-height: var(--dc-tap, 44px);
+  }
+
+  .dc-hub-actions .dc-icon-button {
+    width: var(--dc-tap, 44px);
+    height: var(--dc-tap, 44px);
+    min-width: var(--dc-tap, 44px);
+    min-height: var(--dc-tap, 44px);
+  }
+
+  .dc-app-card-actions .btn,
+  .dc-app-card-actions > button:not(.btn):not(.dc-icon-button),
+  .dc-app-card-actions .dc-app-card-primary,
+  .dc-app-card-actions .dc-icon-button {
+    min-height: var(--dc-tap, 44px);
+  }
+
+  .dc-app-card-actions .dc-icon-button {
+    width: var(--dc-tap, 44px);
+    height: var(--dc-tap, 44px);
+    min-width: var(--dc-tap, 44px);
+    min-height: var(--dc-tap, 44px);
+  }
+
+  .dc-app-runner-actions .btn,
+  .dc-app-runner-actions .dc-icon-button,
+  .dc-app-runner-head > .dc-icon-button {
+    min-height: var(--dc-tap, 44px);
+  }
+
+  .dc-app-runner-actions .dc-icon-button,
+  .dc-app-runner-head > .dc-icon-button {
+    width: var(--dc-tap, 44px);
+    height: var(--dc-tap, 44px);
+    min-width: var(--dc-tap, 44px);
+    min-height: var(--dc-tap, 44px);
+  }
+
+  .dc-app-share-list > button,
+  .dc-app-share-list > label,
+  .dc-app-share-list > a,
+  .dc-app-share-list > div,
+  .dc-app-share-list > [role="button"],
+  .dc-app-share-list > .dc-app-share-row {
+    min-height: 52px;
+  }
+
+  .dc-app-share-list .btn {
+    min-height: var(--dc-tap, 44px);
+  }
+
+  .dc-app-invite input[type="text"],
+  .dc-app-invite input[type="search"],
+  .dc-app-invite input[type="url"],
+  .dc-app-invite select {
+    min-height: var(--dc-tap, 44px);
+  }
+}
+
+/* ==========================================================================
+   16. Reduced motion
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-hub,
+  .dc-hub *,
+  .dc-hub *::before,
+  .dc-hub *::after,
+  .dc-app-runner,
+  .dc-app-runner *,
+  .dc-app-runner *::before,
+  .dc-app-runner *::after,
+  .dc-app-invite,
+  .dc-app-invite *,
+  .dc-app-builder,
+  .dc-app-builder *,
+  .dc-app-toast {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .001ms !important;
+  }
+
+  .dc-app-card:hover,
+  .dc-app-card:active,
+  .dc-app-card:hover .dc-app-card-icon,
+  .dc-app-card-actions .dc-icon-button:hover,
+  .dc-app-runner-actions .dc-icon-button:hover {
+    transform: none !important;
+  }
+}
