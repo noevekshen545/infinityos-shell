@@ -270,10 +270,24 @@ export const archiveListingHasFiles = (output: string): boolean =>
  * Extract member names from a listing produced by `archiveListCandidates`.
  * 7z uses `-slt`; the first `Path =` is the archive itself and is dropped.
  */
-export const archiveListPaths = (tool: ArchiveTool, output: string): string[] => {
+export const archiveListPaths = (
+  tool: ArchiveTool,
+  output: string,
+  archive?: string,
+): string[] => {
   if (tool === "7z") {
-    const paths = [...output.matchAll(/^Path = (.+)$/gm)].map((match) => match[1] ?? "");
-    return paths.slice(1).map((path) => path.replace(/\r$/, ""));
+    const all = [...output.matchAll(/^Path = (.+)$/gm)].map((match) => match[1] ?? "");
+    const paths = all.map((path) => path.replace(/\r$/, ""));
+    const first = paths[0];
+    if (
+      first === undefined ||
+      archive === undefined ||
+      first === archive ||
+      first.replace(/\/+$/, "").split("/").pop() === archive.replace(/\/+$/, "").split("/").pop()
+    ) {
+      return paths.slice(1);
+    }
+    return paths;
   }
   return output
     .split(/\r?\n/)
@@ -298,8 +312,9 @@ export const archivePathIsUnsafe = (name: string): boolean => {
 export const archiveListingUnsafePaths = (
   tool: ArchiveTool,
   output: string,
+  archive?: string,
 ): string[] =>
-  archiveListPaths(tool, output).filter((path) => archivePathIsUnsafe(path));
+  archiveListPaths(tool, output, archive).filter((path) => archivePathIsUnsafe(path));
 
 /** 7z `-slt` reports link targets; refuse those archives as well. */
 export const archiveListingHasLinks = (output: string): boolean =>

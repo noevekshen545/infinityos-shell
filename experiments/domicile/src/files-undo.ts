@@ -252,8 +252,27 @@ export const isSafeJournalPath = (path: string, home?: string): boolean => {
   return !path.split("/").includes("..");
 };
 
-export const isSafeAction = (action: UndoAction, home?: string): boolean =>
-  action.paths.length > 0 && action.paths.every((path) => isSafeJournalPath(path, home));
+export const isSafeAction = (action: UndoAction, home?: string): boolean => {
+  if (action.paths.length === 0) return false;
+  if (!action.paths.every((path) => isSafeJournalPath(path, home))) return false;
+  const stepPaths = [...action.undoSteps, ...action.redoSteps].flatMap((step) => {
+    switch (step.op) {
+      case "move":
+      case "copy":
+        return [step.from, step.to];
+      case "remove":
+      case "rmdir":
+      case "mkdir":
+      case "touch":
+      case "trash":
+      case "restoreTrash":
+        return [step.path];
+      default:
+        return [];
+    }
+  });
+  return stepPaths.every((path) => isSafeJournalPath(path, home));
+};
 
 /** Newest-first, bounded undo stack. Recording a new action clears redo. */
 export const pushUndo = (

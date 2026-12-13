@@ -6094,7 +6094,9 @@ export class FilesApp {
       240,
     );
     const unsafe =
-      listingTool === undefined ? [] : archiveListingUnsafePaths(listingTool, listing);
+      listingTool === undefined
+        ? []
+        : archiveListingUnsafePaths(listingTool, listing, entry.path);
     const content = h(
       "div",
       { class: "files-archive-preview" },
@@ -6263,7 +6265,7 @@ export class FilesApp {
     entry: Entry,
     tools: ArchiveTools,
     password?: string,
-  ): Promise<{ ok: boolean; detail?: string; tool?: ArchiveTool; output?: string }> {
+  ): Promise<{ ok: boolean; detail?: string; tool?: ArchiveTool; output?: string; unsafe?: boolean }> {
     let lastOutput = "";
     const candidates = archiveListCandidates(entry.path, tools, password);
     for (const candidate of candidates) {
@@ -6272,13 +6274,19 @@ export class FilesApp {
         lastOutput = result.output || lastOutput;
         continue;
       }
+      const paths = archiveListPaths(candidate.tool, result.output, entry.path);
+      if (candidate.tool === "7z" && paths.length === 0) {
+        lastOutput = result.output;
+        continue;
+      }
       if (archiveListingHasLinks(result.output)) {
         return {
           ok: false,
           detail: this.text.archiveLinksUnsupported,
+          unsafe: true,
         };
       }
-      const unsafe = archiveListingUnsafePaths(candidate.tool, result.output);
+      const unsafe = archiveListingUnsafePaths(candidate.tool, result.output, entry.path);
       if (unsafe.length > 0) {
         return {
           ok: false,
@@ -6286,6 +6294,7 @@ export class FilesApp {
             "{paths}",
             unsafe.slice(0, 6).join(", "),
           ),
+          unsafe: true,
         };
       }
       return { ok: true, tool: candidate.tool, output: result.output };
@@ -6350,7 +6359,9 @@ export class FilesApp {
     }
     if (!safety.ok) {
       const detail = safety.detail ?? this.text.extractFailed;
-      this.options.notify(`${this.text.archiveUnsafe}: ${detail}`);
+      this.options.notify(
+        `${safety.unsafe === true ? this.text.archiveUnsafe : this.text.extractFailed}: ${detail}`,
+      );
       this.recordHistory("extract", [entry.path], { ok: false, detail });
       return false;
     }
