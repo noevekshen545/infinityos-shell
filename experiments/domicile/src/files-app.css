@@ -567,6 +567,23 @@
   flex: 1 1 auto;
 }
 
+.files-tool.disabled,
+.files-tool:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.files-tool.disabled:hover,
+.files-tool:disabled:hover {
+  color: var(--text-dim);
+  background: transparent;
+}
+
+.files-undo-toggle:not(:disabled),
+.files-redo-toggle:not(:disabled) {
+  color: var(--text-dim);
+}
+
 .files-pane-primary > .files-primary-bar,
 .files-pane-primary > .files-primary-crumbs,
 .files-pane-primary > .files-primary-status {
