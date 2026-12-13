@@ -2,13 +2,20 @@ import { copyText } from "./clipboard";
 import { resultOr, type DomicileLike } from "./core";
 import { h, icon, replace } from "./dom";
 import {
+  archiveCompressCandidates,
   archiveExtractCandidates,
   archiveListCandidates,
+  archiveListingHasLinks,
   archiveListingPreview,
+  archiveListingUnsafePaths,
+  archiveListPaths,
   archiveLooksEncrypted,
   archiveManagerArgv,
   archiveStem,
   isArchiveName as isArchiveFile,
+  normaliseArchiveName,
+  type ArchiveCommand,
+  type ArchiveTool,
   type ArchiveTools,
 } from "./files-archive";
 import {
@@ -385,6 +392,7 @@ const TEXT: Record<Lang, Record<string, string>> = {
     archivePreviewHint: "Показан список файлов. Извлеките архив в текущую папку.",
     archiveUnsafe: "Архив содержит небезопасные пути и не был распакован.",
     archiveUnsafePaths: "Небезопасные пути: {paths}",
+    archiveLinksUnsupported: "Архив содержит символические или жёсткие ссылки и не был распакован.",
     archiveExtracting: "Распаковка архива…",
     archiveCompressing: "Создание архива…",
     archiveProgress: "Обработано: {size}",
@@ -663,6 +671,7 @@ const TEXT: Record<Lang, Record<string, string>> = {
     archivePreviewHint: "The archive listing is shown below. Extract it into the current folder.",
     archiveUnsafe: "The archive contains unsafe paths and was not extracted.",
     archiveUnsafePaths: "Unsafe paths: {paths}",
+    archiveLinksUnsupported: "The archive contains symbolic or hard links and was not extracted.",
     archiveExtracting: "Extracting archive…",
     archiveCompressing: "Creating archive…",
     archiveProgress: "Processed: {size}",
@@ -905,6 +914,9 @@ export class FilesApp {
   private readonly searchTools: SearchTools = { find: true, rg: false, grep: false, pdftotext: false };
   private searchProcess: { kill: () => void } | null = null;
   private archiveTools: ArchiveTools = {};
+  private archiveJob: { kill: () => void } | null = null;
+  private archiveCancel = false;
+  private archiveBusy = false;
   private toolsChecked = false;
   private toolCheckPromise: Promise<void> | null = null;
   private hasGio = true;
@@ -974,6 +986,11 @@ export class FilesApp {
     if (this.searchProcess !== null) {
       this.searchProcess.kill();
       this.searchProcess = null;
+    }
+    if (this.archiveJob !== null) {
+      this.archiveCancel = true;
+      this.archiveJob.kill();
+      this.archiveJob = null;
     }
     this.navToken += 1;
     this.dualNavToken += 1;
@@ -1947,6 +1964,7 @@ export class FilesApp {
           "unzip",
           "tar",
           "unrar",
+          "zip",
           "file-roller",
           "ark",
         ];
@@ -1964,6 +1982,7 @@ export class FilesApp {
           unzip: available.get("unzip") === true,
           tar: available.get("tar") === true,
           unrar: available.get("unrar") === true,
+          zip: available.get("zip") === true,
           "file-roller": available.get("file-roller") === true,
           ark: available.get("ark") === true,
         };
@@ -5682,6 +5701,7 @@ export class FilesApp {
       return;
     }
     let listing = "";
+    let listingTool: ArchiveTool | undefined;
     let lastOutput = "";
     let password: string | undefined;
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -5690,6 +5710,7 @@ export class FilesApp {
         const result = await this.runChecked(candidate.argv);
         if (result.ok && result.output.trim() !== "") {
           listing = result.output;
+          listingTool = candidate.tool;
           break;
         }
         lastOutput = result.output || lastOutput;
@@ -5714,16 +5735,215 @@ export class FilesApp {
       this.options.notify(`${this.text.archiveListFailed}${detail !== "" ? `: ${detail}` : ""}`);
       return;
     }
-    const preview = archiveListingPreview(listing, 240);
+    const entries =
+      listingTool === undefined
+        ? []
+        : archiveListPaths(listingTool, listing);
+    const preview = archiveListingPreview(
+      entries.length > 0 ? entries.join("\n") : listing,
+      240,
+    );
+    const unsafe =
+      listingTool === undefined ? [] : archiveListingUnsafePaths(listingTool, listing);
     const content = h(
       "div",
       { class: "files-archive-preview" },
       h("p", { class: "files-archive-hint", text: this.text.archivePreviewHint }),
+      unsafe.length > 0
+        ? h("p", {
+            class: "files-archive-warning",
+            text: this.text.archiveUnsafePaths.replace(
+              "{paths}",
+              unsafe.slice(0, 6).join(", "),
+            ),
+          })
+        : null,
       h("pre", { class: "files-archive-list", text: preview.join("\n") }),
     );
     this.modal(this.text.archiveContents, content, this.text.extractHere, () => {
       void this.extract(entry, dir);
     });
+  }
+
+  private showArchiveProgress(title: string): {
+    update: (text: string, ratio?: number) => void;
+    close: () => void;
+  } {
+    const host = document.querySelector(".desktop") ?? document.body;
+    const status = h("div", {
+      class: "files-archive-progress-text",
+      text: this.text.previewLoading,
+    });
+    const fill = h("div", { class: "files-archive-progress-fill" });
+    const bar = h(
+      "div",
+      { class: "files-archive-progress-bar indeterminate" },
+      fill,
+    );
+    const cancel = h("button", {
+      class: "secondary-button",
+      text: this.text.archiveCancel,
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          this.archiveCancel = true;
+          status.textContent = this.text.archiveCancelled;
+          cancel.disabled = true;
+          this.archiveJob?.kill();
+        },
+      },
+    }) as HTMLButtonElement;
+    const backdrop = h(
+      "div",
+      { class: "modal-backdrop files-modal files-archive-progress" },
+      h(
+        "div",
+        { class: "modal-card files-archive-progress-card" },
+        h("div", { class: "modal-copy" }, h("h2", { text: title })),
+        status,
+        bar,
+        h("div", { class: "modal-actions" }, cancel),
+      ),
+    );
+    host.append(backdrop);
+    return {
+      update: (text, ratio) => {
+        status.textContent = text;
+        if (ratio === undefined) {
+          bar.classList.add("indeterminate");
+          fill.style.width = "35%";
+        } else {
+          bar.classList.remove("indeterminate");
+          fill.style.width = `${Math.max(2, Math.min(100, Math.round(ratio * 100)))}%`;
+        }
+      },
+      close: () => backdrop.remove(),
+    };
+  }
+
+  private async pathSize(path: string): Promise<number> {
+    const output = await this.options.run([
+      "sh",
+      "-c",
+      `du -sb -- ${shq(path)} 2>/dev/null | cut -f1`,
+    ]);
+    const size = Number(output.trim());
+    return Number.isFinite(size) && size >= 0 ? size : 0;
+  }
+
+  /**
+   * Run one archive command with a progress dialog. When `spawn` exists the
+   * Cancel button kills the process group; otherwise the bounded `timeout` in
+   * the argv still stops it and the flag prevents a partial result from being
+   * treated as success.
+   */
+  private async runArchiveCommand(
+    argv: readonly string[],
+    options: { cwd?: string; progressPath?: string; title: string },
+  ): Promise<{ ok: boolean; output: string; cancelled: boolean }> {
+    const progress = this.showArchiveProgress(options.title);
+    this.archiveCancel = false;
+    const poll = async (): Promise<void> => {
+      if (options.progressPath === undefined) return;
+      const size = await this.pathSize(options.progressPath);
+      progress.update(this.text.archiveProgress.replace("{size}", formatSize(size)));
+    };
+    try {
+      const spawn = this.options.domicile.processes.spawn;
+      if (typeof spawn === "function") {
+        let handle: SearchProcess | null = null;
+        try {
+          handle = resultOr<SearchProcess | null>(
+            await spawn(
+              [...argv],
+              options.cwd === undefined ? undefined : { cwd: options.cwd },
+            ),
+            null,
+          );
+        } catch {
+          handle = null;
+        }
+        if (handle !== null && typeof handle.kill === "function") {
+          this.archiveJob = { kill: () => handle?.kill?.() };
+          let done = false;
+          const exitPromise = (async () => {
+            let result: unknown = null;
+            try {
+              result = await handle?.exited;
+            } catch {
+              result = null;
+            }
+            done = true;
+            return resultOr<{ code?: number }>(result, {});
+          })();
+          const pollPromise = (async () => {
+            let tick = 0;
+            while (!done && !this.archiveCancel) {
+              if (tick % 2 === 0) await poll();
+              tick += 1;
+              await delay(350);
+            }
+          })();
+          const [stdout, stderr, exit] = await Promise.all([
+            readTextStream(handle.stdout),
+            readTextStream(handle.stderr),
+            exitPromise,
+          ]);
+          await pollPromise;
+          const cancelled = this.archiveCancel;
+          const output = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");
+          const code = typeof exit.code === "number" ? exit.code : undefined;
+          return {
+            ok: !cancelled && (code === undefined || code === 0),
+            output,
+            cancelled,
+          };
+        }
+      }
+      const result = await this.runChecked(argv, options.cwd);
+      return { ok: result.ok && !this.archiveCancel, output: result.output, cancelled: this.archiveCancel };
+    } finally {
+      this.archiveJob = null;
+      progress.close();
+    }
+  }
+
+  /** Refuse archives that would write outside the fresh target directory. */
+  private async archiveSafety(
+    entry: Entry,
+    tools: ArchiveTools,
+    password?: string,
+  ): Promise<{ ok: boolean; detail?: string; tool?: ArchiveTool; output?: string }> {
+    let lastOutput = "";
+    const candidates = archiveListCandidates(entry.path, tools, password);
+    for (const candidate of candidates) {
+      const result = await this.runChecked(candidate.argv);
+      if (!result.ok || result.output.trim() === "") {
+        lastOutput = result.output || lastOutput;
+        continue;
+      }
+      if (archiveListingHasLinks(result.output)) {
+        return {
+          ok: false,
+          detail: this.text.archiveLinksUnsupported,
+        };
+      }
+      const unsafe = archiveListingUnsafePaths(candidate.tool, result.output);
+      if (unsafe.length > 0) {
+        return {
+          ok: false,
+          detail: this.text.archiveUnsafePaths.replace(
+            "{paths}",
+            unsafe.slice(0, 6).join(", "),
+          ),
+        };
+      }
+      return { ok: true, tool: candidate.tool, output: result.output };
+    }
+    return {
+      ok: false,
+      detail: `${this.text.archiveListFailed}${lastOutput !== "" ? `: ${lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" ")}` : ""}`,
+    };
   }
 
   private async ensureArchiveTools(): Promise<ArchiveTools> {
@@ -5747,7 +5967,44 @@ export class FilesApp {
   }
 
   private async extract(entry: Entry, dir = this.current): Promise<boolean> {
+    if (this.archiveBusy) {
+      this.options.notify(this.text.archiveCancelled);
+      return false;
+    }
     const tools = await this.ensureArchiveTools();
+    let password: string | undefined;
+    if (await this.archiveNeedsPassword(entry, tools)) {
+      const entered = await this.prompt(
+        this.text.archivePassword,
+        this.text.archivePasswordRequired,
+        "",
+        this.text.extractHere,
+        true,
+      );
+      if (entered === null || entered === "") return false;
+      password = entered;
+    }
+    let safety = await this.archiveSafety(entry, tools, password);
+    if (!safety.ok && password === undefined && archiveLooksEncrypted(safety.detail ?? "")) {
+      const entered = await this.prompt(
+        this.text.archivePassword,
+        this.text.archivePasswordRequired,
+        "",
+        this.text.extractHere,
+        true,
+      );
+      if (entered !== null && entered !== "") {
+        password = entered;
+        safety = await this.archiveSafety(entry, tools, password);
+      }
+    }
+    if (!safety.ok) {
+      const detail = safety.detail ?? this.text.extractFailed;
+      this.options.notify(`${this.text.archiveUnsafe}: ${detail}`);
+      this.recordHistory("extract", [entry.path], { ok: false, detail });
+      return false;
+    }
+
     const target = await this.uniqueTransferTarget(dir, archiveName(entry.name), true);
     const prepared = await this.runChecked(["mkdir", "-p", "--", target]);
     if (!prepared.ok) {
@@ -5759,56 +6016,65 @@ export class FilesApp {
       });
       return false;
     }
-    let password: string | undefined;
-    if (await this.archiveNeedsPassword(entry, tools)) {
-      const entered = await this.prompt(
-        this.text.archivePassword,
-        this.text.archivePasswordRequired,
-        "",
-        this.text.extractHere,
-        true,
-      );
-      if (entered === null || entered === "") {
-        await this.runChecked(["rm", "-rf", "--", target]);
-        return false;
-      }
-      password = entered;
-    }
+    this.archiveBusy = true;
+    this.archiveCancel = false;
     let extracted = false;
+    let cancelled = false;
     let lastOutput = "";
-    let used: { argv: string[]; cwd?: string } | null = null;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const candidates = archiveExtractCandidates(entry.path, target, tools, password);
-      if (candidates.length === 0) {
-        lastOutput = this.text.searchToolUnavailable.replace("{tool}", "7z / bsdtar / unzip / tar");
-        break;
-      }
-      for (const candidate of candidates) {
-        const result = await this.runChecked(candidate.argv);
-        if (result.ok) {
-          extracted = true;
-          used = { argv: candidate.argv };
+    let used: ArchiveCommand | null = null;
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const candidates = archiveExtractCandidates(entry.path, target, tools, password);
+        if (candidates.length === 0) {
+          lastOutput = this.text.searchToolUnavailable.replace("{tool}", "7z / bsdtar / unzip / tar");
           break;
         }
-        lastOutput = result.output || lastOutput;
+        for (const candidate of candidates) {
+          const result = await this.runArchiveCommand(candidate.argv, {
+            progressPath: target,
+            title: this.text.archiveExtracting,
+          });
+          if (result.cancelled) {
+            cancelled = true;
+            break;
+          }
+          if (result.ok) {
+            extracted = true;
+            used = candidate;
+            break;
+          }
+          lastOutput = result.output || lastOutput;
+        }
+        if (extracted || cancelled) break;
+        if (attempt === 0 && password === undefined && archiveLooksEncrypted(lastOutput)) {
+          const entered = await this.prompt(
+            this.text.archivePassword,
+            this.text.archivePasswordRequired,
+            "",
+            this.text.extractHere,
+            true,
+          );
+          if (entered === null || entered === "") break;
+          password = entered;
+          continue;
+        }
+        break;
       }
-      if (extracted) break;
-      if (attempt === 0 && password === undefined && archiveLooksEncrypted(lastOutput)) {
-        const entered = await this.prompt(
-          this.text.archivePassword,
-          this.text.archivePasswordRequired,
-          "",
-          this.text.extractHere,
-          true,
-        );
-        if (entered === null || entered === "") break;
-        password = entered;
-        continue;
-      }
-      break;
+    } finally {
+      this.archiveBusy = false;
+      this.archiveCancel = false;
     }
     if (!extracted) {
       await this.runChecked(["rm", "-rf", "--", target]);
+      if (cancelled) {
+        this.options.notify(this.text.archiveCancelled);
+        this.recordHistory("extract", [entry.path], {
+          target,
+          ok: false,
+          detail: this.text.archiveCancelled,
+        });
+        return false;
+      }
       const detail = lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" ");
       this.options.notify(`${this.text.extractFailed}${detail !== "" ? `: ${detail}` : ""}`);
       this.recordHistory("extract", [entry.path], {
@@ -5919,36 +6185,62 @@ export class FilesApp {
 
   private async compress(entries: readonly Entry[]): Promise<void> {
     if (entries.length === 0) return;
+    if (this.archiveBusy) {
+      this.options.notify(this.text.archiveCancelled);
+      return;
+    }
     const dir = this.current;
     const first = entries[0];
     const suggested = first === undefined ? "archive.tar.gz" : `${baseName(first.path)}.tar.gz`;
-    let name = await this.prompt(this.text.compress, this.text.compressPrompt, suggested);
+    const name = await this.prompt(this.text.compress, this.text.compressPrompt, suggested);
     if (name === null) return;
-    name = name.trim();
-    if (name === "") return;
-    const lower = name.toLowerCase();
-    const names = entries.map((entry) => shq(entry.name)).join(" ");
-    let target = join(dir, name);
-    let command: string;
-    if (lower.endsWith(".zip")) {
-      command = `7z a -tzip ${shq(target)} ${names} 2>&1`;
-    } else if (lower.endsWith(".7z")) {
-      command = `7z a -t7z ${shq(target)} ${names} 2>&1`;
-    } else if (lower.endsWith(".tar.gz") || lower.endsWith(".tgz")) {
-      command = `tar -czf ${shq(target)} -C ${shq(dir)} ${names}`;
-    } else if (lower.endsWith(".tar.xz") || lower.endsWith(".txz")) {
-      command = `tar -cJf ${shq(target)} -C ${shq(dir)} ${names}`;
-    } else if (lower.endsWith(".tar.zst") || lower.endsWith(".tzst")) {
-      command = `tar --zstd -cf ${shq(target)} -C ${shq(dir)} ${names}`;
-    } else if (lower.endsWith(".tar")) {
-      command = `tar -cf ${shq(target)} -C ${shq(dir)} ${names}`;
-    } else {
-      name = `${name}.tar.gz`;
-      target = join(dir, name);
-      command = `tar -czf ${shq(target)} -C ${shq(dir)} ${names}`;
-      this.options.notify(this.text.compressFormatFallback.replace("{name}", name));
+    const trimmed = name.trim();
+    if (trimmed === "") return;
+    const archiveNameValue = normaliseArchiveName(trimmed);
+    if (archiveNameValue !== trimmed) {
+      this.options.notify(
+        this.text.compressFormatFallback.replace("{name}", archiveNameValue),
+      );
     }
-    const result = await this.runChecked(["sh", "-c", command]);
+    const target = join(dir, archiveNameValue);
+    const tools = await this.ensureArchiveTools();
+    const candidates = archiveCompressCandidates(
+      target,
+      dir,
+      entries.map((entry) => entry.name),
+      tools,
+    );
+    if (candidates.length === 0) {
+      this.options.notify(
+        this.text.searchToolUnavailable.replace("{tool}", "7z / zip / tar"),
+      );
+      return;
+    }
+    this.archiveBusy = true;
+    this.archiveCancel = false;
+    let result: { ok: boolean; output: string; cancelled: boolean } = {
+      ok: false,
+      output: this.text.compressFailed,
+      cancelled: false,
+    };
+    let used: ArchiveCommand | null = null;
+    try {
+      for (const candidate of candidates) {
+        result = await this.runArchiveCommand(candidate.argv, {
+          ...(candidate.cwd === undefined ? {} : { cwd: candidate.cwd }),
+          progressPath: target,
+          title: this.text.archiveCompressing,
+        });
+        if (result.cancelled) break;
+        if (result.ok) {
+          used = candidate;
+          break;
+        }
+      }
+    } finally {
+      this.archiveBusy = false;
+      this.archiveCancel = false;
+    }
     this.recordHistory(
       "compress",
       entries.map((entry) => entry.path),
@@ -5958,9 +6250,20 @@ export class FilesApp {
         detail: result.ok ? undefined : result.output || this.text.compressFailed,
       },
     );
+    if (result.cancelled) {
+      await this.runChecked(["rm", "-f", "--", target]);
+      this.options.notify(this.text.archiveCancelled);
+      return;
+    }
     if (!result.ok) {
+      await this.runChecked(["rm", "-f", "--", target]);
       this.options.notify(`${this.text.compressFailed}: ${result.output || this.text.error}`);
       return;
+    }
+    if (used !== null) {
+      this.recordUndo(
+        compressAction(target, used.argv, used.cwd === undefined ? {} : { cwd: used.cwd }),
+      );
     }
     this.changed();
     if (this.current === dir) await this.go(dir);

@@ -6,7 +6,7 @@
  * names such as `Backup (2026).zip`.  Nothing here ever goes through a shell.
  */
 
-export type ArchiveTool = "7z" | "bsdtar" | "unzip" | "tar" | "unrar";
+export type ArchiveTool = "7z" | "bsdtar" | "unzip" | "tar" | "unrar" | "zip";
 
 export type ArchiveTools = Partial<Record<ArchiveTool, boolean>> & {
   "file-roller"?: boolean;
@@ -16,6 +16,8 @@ export type ArchiveTools = Partial<Record<ArchiveTool, boolean>> & {
 export type ArchiveCommand = {
   tool: ArchiveTool;
   argv: string[];
+  /** Working directory for tools that store names relative to it. */
+  cwd?: string;
 };
 
 const extensionOf = (name: string): string => {
@@ -35,6 +37,79 @@ export const isArchiveName = (name: string): boolean => ARCHIVE_PATTERN.test(nam
 export const archiveStem = (name: string): string => {
   const next = name.replace(ARCHIVE_PATTERN, "");
   return next === "" ? name : next;
+};
+
+/** Ensure a requested archive name has a format the builder understands. */
+export const normaliseArchiveName = (name: string): string =>
+  isArchiveName(name) ? name : `${name}.tar.gz`;
+
+const compressWith = (
+  tool: ArchiveTool,
+  target: string,
+  dir: string,
+  names: readonly string[],
+): ArchiveCommand => {
+  switch (tool) {
+    case "7z":
+      return {
+        tool,
+        argv: ["7z", "a", `-t${target.toLowerCase().endsWith(".zip") ? "zip" : "7z"}`, target, "--", ...names],
+        cwd: dir,
+      };
+    case "zip":
+      return { tool, argv: ["zip", "-r", target, "--", ...names], cwd: dir };
+    case "bsdtar": {
+      const lower = target.toLowerCase();
+      if (lower.endsWith(".tar.gz") || lower.endsWith(".tgz")) {
+        return { tool, argv: ["bsdtar", "-czf", target, "-C", dir, "--", ...names] };
+      }
+      if (lower.endsWith(".tar.xz") || lower.endsWith(".txz")) {
+        return { tool, argv: ["bsdtar", "-cJf", target, "-C", dir, "--", ...names] };
+      }
+      if (lower.endsWith(".tar.zst") || lower.endsWith(".tzst")) {
+        return { tool, argv: ["bsdtar", "--zstd", "-cf", target, "-C", dir, "--", ...names] };
+      }
+      return { tool, argv: ["bsdtar", "-cf", target, "-C", dir, "--", ...names] };
+    }
+    case "tar": {
+      const lower = target.toLowerCase();
+      if (lower.endsWith(".tar.gz") || lower.endsWith(".tgz")) {
+        return { tool, argv: ["tar", "-czf", target, "-C", dir, "--", ...names] };
+      }
+      if (lower.endsWith(".tar.xz") || lower.endsWith(".txz")) {
+        return { tool, argv: ["tar", "-cJf", target, "-C", dir, "--", ...names] };
+      }
+      if (lower.endsWith(".tar.zst") || lower.endsWith(".tzst")) {
+        return { tool, argv: ["tar", "--zstd", "-cf", target, "-C", dir, "--", ...names] };
+      }
+      return { tool, argv: ["tar", "-cf", target, "-C", dir, "--", ...names] };
+    }
+    default:
+      return { tool, argv: [] };
+  }
+};
+
+/**
+ * Creation candidates in preference order.  `cwd` is used by 7z and zip so
+ * they store names relative to the current folder rather than absolute paths.
+ * Every path remains one argv element; no shell is involved.
+ */
+export const archiveCompressCandidates = (
+  target: string,
+  dir: string,
+  names: readonly string[],
+  tools: ArchiveTools,
+): ArchiveCommand[] => {
+  const lower = target.toLowerCase();
+  const order: ArchiveTool[] = lower.endsWith(".zip")
+    ? ["7z", "zip"]
+    : lower.endsWith(".7z")
+      ? ["7z"]
+      : ["tar", "bsdtar"];
+  return order
+    .filter((tool) => tools[tool] === true)
+    .map((tool) => compressWith(tool, target, dir, names))
+    .filter((command) => command.argv.length > 0);
 };
 
 const timeout = (seconds: string, argv: string[]): string[] => [
@@ -77,6 +152,8 @@ const extractsWith = (tool: ArchiveTool, archive: string, target: string, passwo
         archive,
         `${target.replace(/\/+$/, "")}/`,
       ]);
+    case "zip":
+      return timeout("45", ["unzip", "-o", archive, "-d", target]);
   }
 };
 
@@ -114,6 +191,7 @@ const listsWith = (tool: ArchiveTool, archive: string, password?: string): strin
       return timeout("20", [
         "7z",
         "l",
+        "-slt",
         "-ba",
         ...(password === undefined || password === "" ? [] : [`-p${password}`]),
         "--",
@@ -132,6 +210,8 @@ const listsWith = (tool: ArchiveTool, archive: string, password?: string): strin
         ...(password === undefined || password === "" ? [] : [`-p${password}`]),
         archive,
       ]);
+    case "zip":
+      return [];
   }
 };
 
@@ -185,3 +265,42 @@ export const archiveListingPreview = (output: string, limit = 200): string[] => 
 
 export const archiveListingHasFiles = (output: string): boolean =>
   output.split(/\r?\n/).some((line) => line.trim() !== "" && firstDataLine(line));
+
+/**
+ * Extract member names from a listing produced by `archiveListCandidates`.
+ * 7z uses `-slt`; the first `Path =` is the archive itself and is dropped.
+ */
+export const archiveListPaths = (tool: ArchiveTool, output: string): string[] => {
+  if (tool === "7z") {
+    const paths = [...output.matchAll(/^Path = (.+)$/gm)].map((match) => match[1] ?? "");
+    return paths.slice(1).map((path) => path.replace(/\r$/, ""));
+  }
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\r$/, ""))
+    .filter((line) => line.trim() !== "");
+};
+
+/**
+ * A member may not escape the extraction directory. Absolute paths, Windows
+ * drive paths, UNC paths and any `..` segment are rejected. Symlink/hardlink
+ * members are reported separately below because they can bypass the check at
+ * extraction time on some tools.
+ */
+export const archivePathIsUnsafe = (name: string): boolean => {
+  if (name === "" || name.includes("\0")) return true;
+  const normalised = name.replace(/\\/g, "/");
+  if (normalised.startsWith("/")) return true;
+  if (/^[A-Za-z]:/.test(normalised)) return true;
+  return normalised.split("/").some((segment) => segment === "..");
+};
+
+export const archiveListingUnsafePaths = (
+  tool: ArchiveTool,
+  output: string,
+): string[] =>
+  archiveListPaths(tool, output).filter((path) => archivePathIsUnsafe(path));
+
+/** 7z `-slt` reports link targets; refuse those archives as well. */
+export const archiveListingHasLinks = (output: string): boolean =>
+  /^(Symbolic Link|Hard Link|Link) = .+$/m.test(output);
