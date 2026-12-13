@@ -11,6 +11,7 @@ export type SearchScope = "folder" | "home" | "desktop" | "downloads" | "pc";
 export type SearchTools = {
   find: boolean;
   rg: boolean;
+  grep: boolean;
   pdftotext: boolean;
 };
 
@@ -18,6 +19,13 @@ export type SearchHit = {
   path: string;
   line: number;
   snippet: string;
+  /** Nearby lines supplied by `rg --context`; absent for grep/PDF hits. */
+  context?: string[];
+};
+
+export type ContentSearchCandidate = {
+  tool: "rg" | "grep";
+  argv: string[];
 };
 
 export const SEARCH_SCOPES: readonly SearchScope[] = [
@@ -81,9 +89,15 @@ export const searchScopeRoot = (
 
 /**
  * `find` is recursive by default; intentionally no `-maxdepth` is passed, so
- * the "current folder" scope also searches every subfolder.
+ * the "current folder" scope also searches every subfolder.  Hidden entries
+ * are pruned unless the app's Hidden toggle is on.
  */
-export const findArgs = (root: string, scope: SearchScope, selector: readonly string[]): string[] => {
+export const findArgs = (
+  root: string,
+  scope: SearchScope,
+  selector: readonly string[],
+  includeHidden = false,
+): string[] => {
   const prune =
     scope === "pc"
       ? [
@@ -96,19 +110,28 @@ export const findArgs = (root: string, scope: SearchScope, selector: readonly st
           "-o",
         ]
       : [];
-  return ["timeout", "30", "find", root, ...prune, ...selector, "-print0"];
+  const hiddenPrune = includeHidden ? [] : ["-path", "*/.*", "-prune", "-o"];
+  return ["timeout", "30", "find", root, ...prune, ...hiddenPrune, ...selector, "-print0"];
 };
 
-export const filenameSearchArgs = (root: string, scope: SearchScope): string[] =>
-  findArgs(root, scope, ["-type", "f"]);
+export const filenameSearchArgs = (
+  root: string,
+  scope: SearchScope,
+  includeHidden = false,
+): string[] => findArgs(root, scope, ["-type", "f"], includeHidden);
 
-export const pdfSearchArgs = (root: string, scope: SearchScope): string[] =>
-  findArgs(root, scope, ["-type", "f", "-iname", "*.pdf"]);
+export const pdfSearchArgs = (
+  root: string,
+  scope: SearchScope,
+  includeHidden = false,
+): string[] =>
+  findArgs(root, scope, ["-type", "f", "-iname", "*.pdf"], includeHidden);
 
 export const contentSearchArgs = (
   query: string,
   root: string,
   scope: SearchScope,
+  includeHidden = false,
 ): string[] => [
   "timeout",
   "45",
@@ -117,8 +140,11 @@ export const contentSearchArgs = (
   "--fixed-strings",
   "--ignore-case",
   "--no-messages",
+  "--context",
+  "2",
   "--max-count",
   "5",
+  ...(includeHidden ? ["--hidden"] : []),
   ...(scope === "pc" ? ["--glob", "!proc/**", "--glob", "!sys/**", "--glob", "!dev/**"] : []),
   ...(scope === "pc" ? ["--glob", "!run/**", "--glob", "!tmp/**"] : []),
   ...RG_EXCLUDES.flatMap((glob) => ["--glob", glob]),
@@ -128,6 +154,70 @@ export const contentSearchArgs = (
   query,
   root,
 ];
+
+/**
+ * GNU grep fallback. `-Z` puts a NUL after each path, so paths containing
+ * spaces, colons and parentheses survive. `-I` skips binary files the same
+ * way ripgrep does. Hidden entries are excluded only while the toggle is off.
+ */
+export const grepSearchArgs = (
+  query: string,
+  root: string,
+  scope: SearchScope,
+  includeHidden = false,
+): string[] => {
+  const excludes = includeHidden ? [] : ["--exclude=.*", "--exclude-dir=.*"];
+  const pc =
+    scope === "pc"
+      ? PC_SEARCH_EXCLUDES.flatMap((path) => [
+          "--exclude-dir",
+          path.replace(/^\/+/, ""),
+        ])
+      : [];
+  return [
+    "timeout",
+    "30",
+    "grep",
+    "-rInZ",
+    "-F",
+    "-i",
+    "--binary-files=without-match",
+    ...excludes,
+    ...pc,
+    "--exclude-dir=.git",
+    "--exclude-dir=node_modules",
+    "--exclude-dir=.cache",
+    "--exclude-dir=__pycache__",
+    "--exclude-dir=dist",
+    "-e",
+    query,
+    "--",
+    root,
+  ];
+};
+
+export const contentSearchCandidates = (
+  query: string,
+  root: string,
+  scope: SearchScope,
+  tools: Pick<SearchTools, "rg" | "grep">,
+  includeHidden = false,
+): ContentSearchCandidate[] => {
+  const candidates: ContentSearchCandidate[] = [];
+  if (tools.rg) {
+    candidates.push({
+      tool: "rg",
+      argv: contentSearchArgs(query, root, scope, includeHidden),
+    });
+  }
+  if (tools.grep) {
+    candidates.push({
+      tool: "grep",
+      argv: grepSearchArgs(query, root, scope, includeHidden),
+    });
+  }
+  return candidates;
+};
 
 export const pdfTextArgs = (path: string): string[] => [
   "timeout",
@@ -155,12 +245,17 @@ type RipgrepJson = {
   };
 };
 
+const normaliseSnippet = (line: string): string =>
+  line.replace(/\s+/g, " ").trim().slice(0, 220);
+
 /**
- * Parse `rg --json` output into one hit per file (the first matching line).
+ * Parse `rg --json --context 2` output into one hit per file.  The first
+ * matching line is the hit; nearby context lines are attached for the UI.
  * The JSON protocol keeps paths containing colons intact.
  */
 export const parseRipgrepJson = (output: string, limit = 500): SearchHit[] => {
-  const hits = new Map<string, SearchHit & { count?: number }>();
+  const hits = new Map<string, SearchHit>();
+  const context = new Map<string, string[]>();
   for (const line of output.split(/\r?\n/)) {
     if (line.trim() === "" || !line.startsWith("{")) continue;
     let message: RipgrepJson;
@@ -169,20 +264,52 @@ export const parseRipgrepJson = (output: string, limit = 500): SearchHit[] => {
     } catch {
       continue;
     }
-    if (message.type !== "match") continue;
+    if (message.type !== "match" && message.type !== "context") continue;
     const path = message.data?.path?.text ?? "";
     if (path === "") continue;
-    const snippet = (message.data?.lines?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 220);
+    const snippet = normaliseSnippet(message.data?.lines?.text ?? "");
     const lineNumber = message.data?.line_number ?? 0;
-    const existing = hits.get(path);
-    if (existing === undefined) {
+    if (message.type === "context") {
+      const lines = context.get(path) ?? [];
+      if (snippet !== "" && !lines.includes(`${lineNumber}: ${snippet}`)) {
+        lines.push(`${lineNumber}: ${snippet}`);
+        context.set(path, lines);
+      }
+      continue;
+    }
+    if (!hits.has(path)) {
       if (hits.size >= limit) break;
       hits.set(path, { path, line: lineNumber, snippet });
-    } else {
-      existing.count = (existing.count ?? 1) + 1;
     }
   }
-  return [...hits.values()].map(({ path, line, snippet }) => ({ path, line, snippet }));
+  return [...hits.values()].map((hit) => {
+    const nearby = context.get(hit.path);
+    if (nearby === undefined || nearby.length === 0) return hit;
+    return { ...hit, context: nearby.slice(0, 4) };
+  });
+};
+
+/**
+ * Parse GNU grep `-rInZ` output.  Each record starts with the NUL-terminated
+ * path followed by `line:text`.  Keeping only the first hit per file matches
+ * the ripgrep path and keeps the results list readable.
+ */
+export const parseGrepOutput = (output: string, limit = 500): SearchHit[] => {
+  const hits = new Map<string, SearchHit>();
+  const pattern = /(?:^|[\n\0])([^\0\n]+)\0(\d+):([^\n]*)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(output)) !== null) {
+    if (hits.size >= limit) break;
+    const path = match[1] ?? "";
+    if (path === "" || hits.has(path)) continue;
+    const lineNumber = Number.parseInt(match[2] ?? "0", 10);
+    hits.set(path, {
+      path,
+      line: Number.isFinite(lineNumber) ? lineNumber : 0,
+      snippet: normaliseSnippet(match[3] ?? ""),
+    });
+  }
+  return [...hits.values()];
 };
 
 /** Locate the first line containing the query in pdftotext output. */

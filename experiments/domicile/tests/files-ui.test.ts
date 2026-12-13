@@ -77,12 +77,15 @@ test("search panel uses scope helpers, content search and PDF progress", () => {
   const files = src("files-app.ts");
   const css = src("files-app.css");
   assert.match(files, /SEARCH_SCOPES/);
-  assert.match(files, /contentSearchArgs\(query, root, scope\)/);
-  assert.match(files, /pdfSearchArgs\(root, scope\)/);
+  assert.match(files, /contentSearchCandidates\(\s*query,\s*root,\s*scope/);
+  assert.match(files, /parseGrepOutput/);
+  assert.match(files, /pdfSearchArgs\(root, scope, this\.showHidden\)/);
   assert.match(files, /pdfTextArgs\(pdf\)/);
   assert.match(files, /cancelSearch/);
   assert.match(files, /searchPdfProgress/);
+  assert.match(files, /runSearchCommand/);
   assert.match(css, /\.files-search-panel\.open/);
   assert.match(css, /\.files-search-scope\.active/);
   assert.match(css, /\.files-row \.files-search-match/);
+  assert.match(css, /\.files-row \.files-search-context/);
 });

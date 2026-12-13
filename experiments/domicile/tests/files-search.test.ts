@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   contentSearchArgs,
+  contentSearchCandidates,
   filenameSearchArgs,
+  grepSearchArgs,
+  parseGrepOutput,
   parseNullList,
   parseRipgrepJson,
   PC_SEARCH_EXCLUDES,
@@ -119,4 +122,115 @@ test("PDF text matching returns the first matching line and scope roots resolve"
   assert.equal(searchScopeRoot("desktop", context), "/home/infinity/Desktop");
   assert.equal(searchScopeRoot("downloads", context), "/home/infinity/Downloads");
   assert.equal(searchScopeRoot("pc", context), "/");
+});
+
+test("hidden entries are pruned unless the Hidden toggle is on", () => {
+  const hidden = filenameSearchArgs("/home/infinity", "folder");
+  assert.ok(hidden.includes("-path"));
+  assert.ok(hidden.includes("*/.*"));
+  assert.ok(hidden.includes("-prune"));
+  const shown = filenameSearchArgs("/home/infinity", "folder", true);
+  assert.equal(shown.includes("*/.*"), false);
+  assert.ok(contentSearchArgs("needle", "/home/infinity", "folder", true).includes("--hidden"));
+  assert.equal(
+    contentSearchArgs("needle", "/home/infinity", "folder").includes("--hidden"),
+    false,
+  );
+});
+
+test("grep is the fallback and never receives a shell string", () => {
+  const query = "a (quoted) 'term' $HOME";
+  const root = "/home/infinity/Documents/With (parens)";
+  const args = grepSearchArgs(query, root, "folder");
+  assert.ok(args.includes("grep"));
+  assert.ok(args.includes("-rInZ"));
+  assert.ok(args.includes("-F"));
+  assert.ok(args.includes("--binary-files=without-match"));
+  assert.ok(args.includes("--exclude=.*"));
+  assert.ok(args.includes("--exclude-dir=.*"));
+  assert.equal(args.includes("sh"), false);
+  assert.equal(args.includes("-c"), false);
+  assert.equal(args[args.indexOf("-e") + 1], query);
+  assert.equal(args.at(-1), root);
+
+  const pc = grepSearchArgs("x", "/", "pc");
+  assert.ok(pc.includes("proc"));
+  assert.ok(pc.includes("run"));
+});
+
+test("content search candidates prefer ripgrep and degrade to grep", () => {
+  const both = contentSearchCandidates("needle", "/home/u", "folder", {
+    rg: true,
+    grep: true,
+  });
+  assert.deepEqual(both.map((candidate) => candidate.tool), ["rg", "grep"]);
+  assert.ok(both[0]?.argv.includes("--json"));
+  assert.ok(both[1]?.argv.includes("-rInZ"));
+
+  const grepOnly = contentSearchCandidates("needle", "/home/u", "folder", {
+    rg: false,
+    grep: true,
+  });
+  assert.deepEqual(grepOnly.map((candidate) => candidate.tool), ["grep"]);
+  assert.deepEqual(
+    contentSearchCandidates("needle", "/home/u", "folder", { rg: false, grep: false }),
+    [],
+  );
+});
+
+test("ripgrep context lines attach to their file and grep output keeps NUL paths", () => {
+  const root = "/home/infinity/Documents";
+  const json = [
+    JSON.stringify({
+      type: "context",
+      data: {
+        path: { text: `${root}/a b.txt` },
+        lines: { text: "previous\n" },
+        line_number: 11,
+      },
+    }),
+    JSON.stringify({
+      type: "match",
+      data: {
+        path: { text: `${root}/a b.txt` },
+        lines: { text: "needle here\n" },
+        line_number: 12,
+      },
+    }),
+    JSON.stringify({
+      type: "context",
+      data: {
+        path: { text: `${root}/a b.txt` },
+        lines: { text: "following\n" },
+        line_number: 13,
+      },
+    }),
+    JSON.stringify({
+      type: "match",
+      data: {
+        path: { text: `${root}/b:c.txt` },
+        lines: { text: "another needle" },
+        line_number: 3,
+      },
+    }),
+  ].join("\n");
+  assert.deepEqual(parseRipgrepJson(json), [
+    {
+      path: `${root}/a b.txt`,
+      line: 12,
+      snippet: "needle here",
+      context: ["11: previous", "13: following"],
+    },
+    { path: `${root}/b:c.txt`, line: 3, snippet: "another needle" },
+  ]);
+
+  const grep = [
+    `${root}/a b.txt\u000012:needle here`,
+    `${root}/b:c.txt\u00003:another needle`,
+    `${root}/a b.txt\u000020:second match is ignored`,
+  ].join("\n");
+  assert.deepEqual(parseGrepOutput(grep), [
+    { path: `${root}/a b.txt`, line: 12, snippet: "needle here" },
+    { path: `${root}/b:c.txt`, line: 3, snippet: "another needle" },
+  ]);
 });

@@ -21,8 +21,9 @@ import {
   type FileHistoryKind,
 } from "./files-history";
 import {
-  contentSearchArgs,
+  contentSearchCandidates,
   filenameSearchArgs,
+  parseGrepOutput,
   parseNullList,
   parseRipgrepJson,
   pdfMatch,
@@ -77,6 +78,8 @@ type Entry = {
   /** First matching line from a content search, shown below the file name. */
   snippet?: string;
   line?: number;
+  /** Nearby lines from ripgrep, shown under the match. */
+  context?: string[];
 };
 
 type AppOption = {
@@ -785,6 +788,28 @@ const parent = (path: string): string => {
 };
 const baseName = (path: string): string => path.replace(/\/+$/, "").split("/").pop() ?? path;
 
+type SearchProcess = {
+  stdout?: ReadableStream<Uint8Array>;
+  stderr?: ReadableStream<Uint8Array>;
+  exited?: Promise<unknown>;
+  kill?: () => void;
+};
+
+const readTextStream = async (
+  stream: ReadableStream<Uint8Array> | undefined,
+): Promise<string> => {
+  if (stream === undefined || typeof stream.getReader !== "function") return "";
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    if (chunk.value !== undefined) text += decoder.decode(chunk.value, { stream: true });
+  }
+  return text + decoder.decode();
+};
+
 const WINDOWS_FILE = /\.(exe|msi|lnk|bat|cmd|com|reg)$/i;
 
 const formatSize = (bytes: number): string => {
@@ -877,7 +902,8 @@ export class FilesApp {
   private searchPdfTotal = 0;
   private searchScopeError = "";
   private searchCloser: ((event: PointerEvent) => void) | null = null;
-  private readonly searchTools: SearchTools = { find: true, rg: false, pdftotext: false };
+  private readonly searchTools: SearchTools = { find: true, rg: false, grep: false, pdftotext: false };
+  private searchProcess: { kill: () => void } | null = null;
   private archiveTools: ArchiveTools = {};
   private toolsChecked = false;
   private toolCheckPromise: Promise<void> | null = null;
@@ -945,6 +971,10 @@ export class FilesApp {
       this.operationsCloseTimer = null;
     }
     this.searchToken += 1;
+    if (this.searchProcess !== null) {
+      this.searchProcess.kill();
+      this.searchProcess = null;
+    }
     this.navToken += 1;
     this.dualNavToken += 1;
     this.previewToken += 1;
@@ -1774,8 +1804,8 @@ export class FilesApp {
     if (!this.searchTools.find) {
       hints.push(this.text.searchToolUnavailable.replace("{tool}", "find"));
     }
-    if (this.searchContent && !this.searchTools.rg) {
-      hints.push(this.text.searchToolUnavailable.replace("{tool}", "rg"));
+    if (this.searchContent && !this.searchTools.rg && !this.searchTools.grep) {
+      hints.push(this.text.searchToolUnavailable.replace("{tool}", "rg / grep"));
     }
     if (this.searchContent && this.searchPdf && !this.searchTools.pdftotext) {
       hints.push(this.text.searchToolUnavailable.replace("{tool}", "pdftotext"));
@@ -1889,6 +1919,10 @@ export class FilesApp {
 
   private cancelSearch(): void {
     this.searchToken += 1;
+    if (this.searchProcess !== null) {
+      this.searchProcess.kill();
+      this.searchProcess = null;
+    }
     this.searchState = "done";
     this.searchPdfTotal = 0;
     this.searchPdfDone = 0;
@@ -1906,6 +1940,7 @@ export class FilesApp {
         const names = [
           "find",
           "rg",
+          "grep",
           "pdftotext",
           "7z",
           "bsdtar",
@@ -1921,6 +1956,7 @@ export class FilesApp {
         const available = new Map(entries);
         this.searchTools.find = available.get("find") === true;
         this.searchTools.rg = available.get("rg") === true;
+        this.searchTools.grep = available.get("grep") === true;
         this.searchTools.pdftotext = available.get("pdftotext") === true;
         this.archiveTools = {
           "7z": available.get("7z") === true,
@@ -1937,6 +1973,7 @@ export class FilesApp {
         // tools stay marked unavailable until the next probe.
         this.searchTools.find = false;
         this.searchTools.rg = false;
+        this.searchTools.grep = false;
         this.searchTools.pdftotext = false;
       }
       this.renderSearchPanel();
@@ -4907,8 +4944,10 @@ export class FilesApp {
           finish([]);
           return;
         }
-        const output = await this.options.run(filenameSearchArgs(root, scope));
-        if (token !== this.searchToken) return;
+        const output = await this.runSearchCommand(
+          filenameSearchArgs(root, scope, this.showHidden),
+        );
+        if (output === null || token !== this.searchToken) return;
         const paths = parseNullList(output, 800).filter((path) => path.startsWith("/"));
         finish(
           paths.map((path) => ({
@@ -4921,27 +4960,51 @@ export class FilesApp {
         );
         return;
       }
-      if (!this.searchTools.rg) {
+      const candidates = contentSearchCandidates(
+        query,
+        root,
+        scope,
+        this.searchTools,
+        this.showHidden,
+      );
+      if (candidates.length === 0) {
         finish([]);
         return;
       }
-      const output = await this.options.run(contentSearchArgs(query, root, scope));
-      if (token !== this.searchToken) return;
       const results = new Map<string, Entry>();
-      for (const hit of parseRipgrepJson(output, 500)) {
-        if (!hit.path.startsWith("/")) continue;
-        results.set(hit.path, {
-          name: relativeSearchLabel(hit.path, root),
-          path: hit.path,
-          directory: false,
-          size: 0,
-          modifiedMs: undefined,
-          snippet: hit.snippet,
-          line: hit.line,
-        });
+      let ran = false;
+      for (const candidate of candidates) {
+        const output = await this.runSearchCommand(candidate.argv);
+        if (token !== this.searchToken) return;
+        if (output === null) continue;
+        ran = true;
+        const hits =
+          candidate.tool === "rg"
+            ? parseRipgrepJson(output, 500)
+            : parseGrepOutput(output, 500);
+        for (const hit of hits) {
+          if (!hit.path.startsWith("/")) continue;
+          results.set(hit.path, {
+            name: relativeSearchLabel(hit.path, root),
+            path: hit.path,
+            directory: false,
+            size: 0,
+            modifiedMs: undefined,
+            snippet: hit.snippet,
+            line: hit.line,
+            ...(hit.context === undefined ? {} : { context: hit.context }),
+          });
+        }
+        if (hits.length > 0) break;
+      }
+      if (!ran) {
+        finish([]);
+        return;
       }
       if (this.searchPdf && this.searchTools.pdftotext) {
-        const pdfOutput = await this.options.run(pdfSearchArgs(root, scope));
+        const pdfOutput = await this.options.run(
+          pdfSearchArgs(root, scope, this.showHidden),
+        );
         if (token !== this.searchToken) return;
         const pdfs = parseNullList(pdfOutput, 200).filter((path) => path.startsWith("/"));
         this.searchPdfTotal = pdfs.length;
@@ -4971,6 +5034,40 @@ export class FilesApp {
     } catch {
       if (token === this.searchToken) finish([]);
     }
+  }
+
+  /**
+   * Run one search command. When the host exposes `processes.spawn`, the
+   * child can really be killed by Cancel; the older `run` path keeps the
+   * bounded `timeout` and the token simply discards late output.
+   */
+  private async runSearchCommand(argv: readonly string[]): Promise<string | null> {
+    const spawn = this.options.domicile.processes.spawn;
+    if (typeof spawn === "function") {
+      try {
+        const handle = resultOr<SearchProcess | null>(await spawn([...argv]), null);
+        if (handle !== null && typeof handle.kill === "function") {
+          this.searchProcess = { kill: () => handle.kill?.() };
+          try {
+            const [stdout, stderr] = await Promise.all([
+              readTextStream(handle.stdout),
+              readTextStream(handle.stderr),
+            ]);
+            try {
+              await handle.exited;
+            } catch {
+              // The exit Result is not needed; stdout/stderr carry the hit data.
+            }
+            return stderr === "" ? stdout : `${stdout}\n${stderr}`;
+          } finally {
+            this.searchProcess = null;
+          }
+        }
+      } catch {
+        this.searchProcess = null;
+      }
+    }
+    return this.options.run([...argv]);
   }
 
   /** Move the file selection with the keyboard. */
@@ -5125,6 +5222,12 @@ export class FilesApp {
               ? h("span", {
                   class: "files-search-match",
                   text: `${entry.line !== undefined && entry.line > 0 ? `${entry.line}: ` : ""}${entry.snippet}`,
+                })
+              : null,
+            entry.context !== undefined && entry.context.length > 0
+              ? h("span", {
+                  class: "files-search-context",
+                  text: entry.context.join("\n"),
                 })
               : null,
           );
