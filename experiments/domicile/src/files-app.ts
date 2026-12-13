@@ -185,7 +185,7 @@ type FileOperation = {
   rate: number;
   conflictAll: "" | ConflictAction;
   /** Successful source -> target pairs, used by the undo journal. */
-  completed: { source: string; target: string }[];
+  completed: { source: string; target: string; replaced: boolean }[];
   finishedAt?: number;
 };
 
@@ -898,7 +898,7 @@ const isTextName = (name: string): boolean =>
     name,
   );
 
-const isImageName = (name: string): boolean => /\.(png|jpe?g|gif|webp|bmp|ico)$/i.test(name);
+const isImageName = (name: string): boolean => /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i.test(name);
 const isPdfName = (name: string): boolean => /\.pdf$/i.test(name);
 
 const isArchiveName = (name: string): boolean => isArchiveFile(name);
@@ -1995,7 +1995,11 @@ export class FilesApp {
   private cancelSearch(): void {
     this.searchToken += 1;
     if (this.searchProcess !== null) {
-      this.searchProcess.kill();
+      try {
+        this.searchProcess.kill();
+      } catch {
+        // The process may have exited between the click and the signal.
+      }
       this.searchProcess = null;
     }
     this.searchState = "done";
@@ -2537,6 +2541,7 @@ export class FilesApp {
           operation.rate = 0;
           const sourceSize = operation.sizes[sourceIndex] ?? 0;
           let target = join(operation.target, baseName(source));
+          let replaced = false;
           if (target === source) {
             operation.done += 1;
             operation.doneBytes += sourceSize;
@@ -2573,6 +2578,7 @@ export class FilesApp {
                 await this.isDirectory(source),
               );
             } else {
+              replaced = true;
               const removed = await this.runChecked(["rm", "-rf", "--", target]);
               if (!removed.ok) {
                 operation.failed += 1;
@@ -2601,7 +2607,7 @@ export class FilesApp {
           if (result === "ok") {
             operation.done += 1;
             operation.doneBytes = baseline + sourceSize;
-            operation.completed.push({ source, target });
+            operation.completed.push({ source, target, replaced });
           } else {
             operation.failed += 1;
           }
@@ -3025,11 +3031,15 @@ export class FilesApp {
   }
 
   private recordTransferUndo(operation: FileOperation): void {
-    if (operation.completed.length === 0) return;
+    // A replaced destination cannot be restored by the inverse operation:
+    // the old contents are already gone.  Leave those items out instead of
+    // offering an Undo that would silently delete data.
+    const completions = operation.completed.filter((item) => !item.replaced);
+    if (completions.length === 0) return;
     const action =
       operation.kind === "copy"
-        ? copyAction(operation.completed)
-        : moveAction(operation.completed);
+        ? copyAction(completions)
+        : moveAction(completions);
     this.recordUndo(action);
   }
 
@@ -3112,7 +3122,15 @@ export class FilesApp {
     this.undoBusy = true;
     this.syncUndoButtons();
     try {
-      const result = await this.applyUndoSteps(action.undoSteps);
+      let result: { ok: boolean; detail?: string };
+      try {
+        result = await this.applyUndoSteps(action.undoSteps);
+      } catch (error) {
+        result = {
+          ok: false,
+          detail: error instanceof Error ? error.message : String(error),
+        };
+      }
       if (!result.ok) {
         this.options.notify(
           `${this.text.undoFailed.replace("{detail}", result.detail ?? this.text.error)}`,
@@ -3141,7 +3159,15 @@ export class FilesApp {
     this.undoBusy = true;
     this.syncUndoButtons();
     try {
-      const result = await this.applyUndoSteps(action.redoSteps);
+      let result: { ok: boolean; detail?: string };
+      try {
+        result = await this.applyUndoSteps(action.redoSteps);
+      } catch (error) {
+        result = {
+          ok: false,
+          detail: error instanceof Error ? error.message : String(error),
+        };
+      }
       if (!result.ok) {
         this.options.notify(
           `${this.text.redoFailed.replace("{detail}", result.detail ?? this.text.error)}`,
@@ -3186,6 +3212,16 @@ export class FilesApp {
       } else if (step.op === "remove" || step.op === "rmdir") {
         if (!this.isSafeUndoPath(step.path)) {
           return { ok: false, detail: this.text.undoUnsafe };
+        }
+      } else if (step.op === "mkdir" || step.op === "touch") {
+        if (!this.isSafeUndoPath(step.path)) {
+          return { ok: false, detail: this.text.undoUnsafe };
+        }
+        if (await this.pathExists(step.path)) {
+          return {
+            ok: false,
+            detail: this.text.undoDestinationBusy.replace("{path}", step.path),
+          };
         }
       } else if (step.op === "restoreTrash") {
         if (!this.isSafeUndoPath(step.path)) {
@@ -3265,14 +3301,19 @@ export class FilesApp {
   }
 
   private async refreshAfterUndo(): Promise<void> {
-    const currentExists =
-      this.current !== "" && (await this.pathExists(this.current));
-    await this.go(currentExists ? this.current : this.home);
-    if (this.dual) {
-      const dualExists = this.dualPath !== "" && (await this.pathExists(this.dualPath));
-      await this.goDual(dualExists ? this.dualPath : this.home);
+    try {
+      const currentExists =
+        this.current !== "" && (await this.pathExists(this.current));
+      await this.go(currentExists ? this.current : this.home);
+      if (this.dual) {
+        const dualExists = this.dualPath !== "" && (await this.pathExists(this.dualPath));
+        await this.goDual(dualExists ? this.dualPath : this.home);
+      }
+      this.changed();
+    } catch {
+      // The journal entry is already committed; a refresh failure must not
+      // turn a successful undo into an error notification.
     }
-    this.changed();
   }
 
   /**
@@ -6564,6 +6605,12 @@ export class FilesApp {
       );
     }
     const target = join(dir, archiveNameValue);
+    if (await this.pathExists(target)) {
+      this.options.notify(
+        `${this.text.compressFailed}: ${this.text.undoDestinationBusy.replace("{path}", archiveNameValue)}`,
+      );
+      return;
+    }
     const tools = await this.ensureArchiveTools();
     const candidates = archiveCompressCandidates(
       target,

@@ -25,6 +25,9 @@ pure modules beside it.  It is intentionally explicit about what the app does
   Trash.  Files trashed on another mount are not guessed at; the app reports
   that the item could not be found instead of moving an arbitrary file.
 - Redo is cleared whenever a new operation is recorded.
+- A copy/move that **replaced** an existing destination is recorded in the
+  operation history but not in the undo journal: the inverse cannot restore the
+  overwritten contents.
 
 ## Search
 

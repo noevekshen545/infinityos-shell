@@ -37,6 +37,10 @@ if ! command -v gio >/dev/null 2>&1; then
   printf 'gio=no\\n'
   exit 0
 fi
+if ! gio mount --list >/dev/null 2>&1; then
+  printf 'gio=no\\n'
+  exit 0
+fi
 printf 'gio=yes\\n'
 for p in smb ftp sftp dav nfs; do
   found=no
