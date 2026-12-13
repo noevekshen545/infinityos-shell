@@ -5780,18 +5780,30 @@ export class FilesApp {
               type: videoMime(entry.name),
             });
             this.previewUrl = URL.createObjectURL(blob);
+            const video = h("video", {
+              class: "files-preview-video",
+              attrs: {
+                src: this.previewUrl,
+                controls: true,
+                preload: "metadata",
+              },
+            });
+            video.addEventListener("error", () => {
+              if (this.selected?.path !== entry.path) return;
+              replace(
+                this.preview,
+                title,
+                name,
+                h("div", { class: "files-preview-icon" }, icon("file", 42)),
+                meta,
+                h("div", { class: "files-preview-hint", text: this.text.previewVideoHint }),
+              );
+            });
             replace(
               this.preview,
               title,
               name,
-              h("video", {
-                class: "files-preview-video",
-                attrs: {
-                  src: this.previewUrl,
-                  controls: true,
-                  preload: "metadata",
-                },
-              }),
+              video,
               meta,
               h("div", { class: "files-preview-meta", text: this.text.previewVideoHint }),
             );
@@ -6316,7 +6328,11 @@ export class FilesApp {
         continue;
       }
       const paths = archiveListPaths(candidate.tool, result.output, entry.path);
-      if (candidate.tool === "7z" && paths.length === 0) {
+      if (
+        candidate.tool === "7z" &&
+        paths.length === 0 &&
+        !/^Path = /m.test(result.output)
+      ) {
         lastOutput = result.output;
         continue;
       }
