@@ -44,6 +44,20 @@ import {
 } from "./files-search";
 import { planTrashEntry, trashPaths as xdgTrashPaths, type TrashPaths } from "./files-trash";
 import {
+  EMPTY_PREVIEW_TOOLS,
+  VIDEO_STREAM_LIMIT,
+  ffmpegThumbnailArgv,
+  isOfficeName,
+  isRawName,
+  isVideoName,
+  officeCommand,
+  officeConvertArgv,
+  officePreviewPath,
+  rawPreviewCandidates,
+  videoMime,
+  type PreviewTools,
+} from "./files-preview";
+import {
   dropDefaultAction,
   filterTransferSources,
   type TransferAction,
@@ -819,6 +833,30 @@ const readTextStream = async (
   return text + decoder.decode();
 };
 
+const readBytesStream = async (
+  stream: ReadableStream<Uint8Array> | undefined,
+): Promise<Uint8Array> => {
+  if (stream === undefined || typeof stream.getReader !== "function") return new Uint8Array();
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    if (chunk.value !== undefined) {
+      chunks.push(chunk.value);
+      total += chunk.value.length;
+    }
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+};
+
 const WINDOWS_FILE = /\.(exe|msi|lnk|bat|cmd|com|reg)$/i;
 
 const formatSize = (bytes: number): string => {
@@ -917,6 +955,8 @@ export class FilesApp {
   private archiveJob: { kill: () => void } | null = null;
   private archiveCancel = false;
   private archiveBusy = false;
+  private previewTools: PreviewTools = { ...EMPTY_PREVIEW_TOOLS };
+  private previewTempSeq = 0;
   private toolsChecked = false;
   private toolCheckPromise: Promise<void> | null = null;
   private hasGio = true;
@@ -1967,6 +2007,15 @@ export class FilesApp {
           "zip",
           "file-roller",
           "ark",
+          "ffmpeg",
+          "libreoffice",
+          "soffice",
+          "magick",
+          "convert",
+          "dcraw",
+          "dcraw_emu",
+          "ufraw-batch",
+          "pdftoppm",
         ];
         const entries = await Promise.all(
           names.map(async (name) => [name, await this.hasTool(name)] as const),
@@ -1986,6 +2035,17 @@ export class FilesApp {
           "file-roller": available.get("file-roller") === true,
           ark: available.get("ark") === true,
         };
+        this.previewTools = {
+          ffmpeg: available.get("ffmpeg") === true,
+          libreoffice: available.get("libreoffice") === true,
+          soffice: available.get("soffice") === true,
+          magick: available.get("magick") === true,
+          convert: available.get("convert") === true,
+          dcraw: available.get("dcraw") === true,
+          dcraw_emu: available.get("dcraw_emu") === true,
+          ufraw: available.get("ufraw-batch") === true,
+          pdftoppm: available.get("pdftoppm") === true,
+        };
         this.toolsChecked = true;
       } catch {
         // Keep the conservative defaults: filename search works, optional
@@ -1994,6 +2054,7 @@ export class FilesApp {
         this.searchTools.rg = false;
         this.searchTools.grep = false;
         this.searchTools.pdftotext = false;
+        this.previewTools = { ...EMPTY_PREVIEW_TOOLS };
       }
       this.renderSearchPanel();
     })().finally(() => {
@@ -5406,6 +5467,61 @@ export class FilesApp {
     setStatus(prefix + suffix);
   }
 
+  private async previewTempDir(): Promise<string> {
+    this.previewTempSeq += 1;
+    const dir = `/tmp/infinity-files-preview-${Date.now().toString(36)}-${this.previewTempSeq}`;
+    await this.runChecked(["mkdir", "-p", "--", dir]);
+    return dir;
+  }
+
+  private async removePreviewTemp(dir: string): Promise<void> {
+    if (dir === "") return;
+    await this.runChecked(["rm", "-rf", "--", dir]);
+  }
+
+  /** Capture binary stdout, used by `dcraw -e -c` embedded thumbnails. */
+  private async runPreviewBytes(argv: readonly string[]): Promise<Uint8Array> {
+    const spawn = this.options.domicile.processes.spawn;
+    if (typeof spawn !== "function") return new Uint8Array();
+    try {
+      const handle = resultOr<SearchProcess | null>(await spawn([...argv]), null);
+      if (handle === null) return new Uint8Array();
+      const bytes = await readBytesStream(handle.stdout);
+      try {
+        await handle.exited;
+      } catch {
+        // A non-zero exit still may have written a usable thumbnail.
+      }
+      return bytes;
+    } catch {
+      return new Uint8Array();
+    }
+  }
+
+  private showPreviewImage(
+    bytes: Uint8Array,
+    mime: string,
+    entry: Entry,
+    title: HTMLElement,
+    name: HTMLElement,
+    meta: HTMLElement,
+    extra: HTMLElement | null = null,
+  ): void {
+    const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
+    this.previewUrl = URL.createObjectURL(blob);
+    replace(
+      this.preview,
+      title,
+      name,
+      h("img", {
+        class: "files-preview-image",
+        attrs: { src: this.previewUrl, alt: entry.name },
+      }),
+      extra,
+      meta,
+    );
+  }
+
   private async renderPreview(): Promise<void> {
     const token = ++this.previewToken;
     if (!this.previewOpen) return;
@@ -5449,6 +5565,7 @@ export class FilesApp {
       return;
     }
     const meta = h("div", { class: "files-preview-meta", text: `${formatSize(entry.size)} · ${formatDate(entry.modifiedMs)}` });
+    let fallbackHint = "";
     if (isImageName(entry.name)) {
       try {
         const result = await this.options.domicile.files.read(entry.path);
@@ -5514,6 +5631,139 @@ export class FilesApp {
         // Fall through.
       }
     }
+    if (isVideoName(entry.name)) {
+      if (entry.size <= VIDEO_STREAM_LIMIT) {
+        try {
+          const result = await this.options.domicile.files.read(entry.path);
+          if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+          const bytes = resultOr<Uint8Array>(result, new Uint8Array());
+          if (bytes.length > 0) {
+            const blob = new Blob([bytes as unknown as BlobPart], {
+              type: videoMime(entry.name),
+            });
+            this.previewUrl = URL.createObjectURL(blob);
+            replace(
+              this.preview,
+              title,
+              name,
+              h("video", {
+                class: "files-preview-video",
+                attrs: {
+                  src: this.previewUrl,
+                  controls: true,
+                  preload: "metadata",
+                },
+              }),
+              meta,
+              h("div", { class: "files-preview-meta", text: this.text.previewVideoHint }),
+            );
+            return;
+          }
+        } catch {
+          if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+          // Fall through to the ffmpeg thumbnail or the icon.
+        }
+      }
+      if (!this.toolsChecked) await this.checkTools();
+      if (this.previewTools.ffmpeg) {
+        const dir = await this.previewTempDir();
+        try {
+          const target = join(dir, "thumbnail.jpg");
+          const converted = await this.runChecked(
+            ffmpegThumbnailArgv(entry.path, target),
+            dir,
+          );
+          if (converted.ok) {
+            const result = await this.options.domicile.files.read(target);
+            if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+            const bytes = resultOr<Uint8Array>(result, new Uint8Array());
+            if (bytes.length > 0) {
+              this.showPreviewImage(
+                bytes,
+                "image/jpeg",
+                entry,
+                title,
+                name,
+                meta,
+                h("div", { class: "files-preview-meta", text: this.text.previewVideoHint }),
+              );
+              return;
+            }
+          }
+        } finally {
+          await this.removePreviewTemp(dir);
+        }
+      }
+      fallbackHint = this.text.previewVideoHint;
+    }
+    if (isOfficeName(entry.name)) {
+      if (!this.toolsChecked) await this.checkTools();
+      const command = officeCommand(this.previewTools);
+      if (command !== null) {
+        const dir = await this.previewTempDir();
+        try {
+          const profile = join(dir, "profile");
+          await this.runChecked(["mkdir", "-p", "--", profile]);
+          const converted = await this.runChecked(
+            officeConvertArgv(command, entry.path, dir, profile),
+            dir,
+          );
+          if (converted.ok) {
+            const pdf = officePreviewPath(entry.path, dir);
+            const result = await this.options.domicile.files.read(pdf);
+            if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+            const bytes = resultOr<Uint8Array>(result, new Uint8Array());
+            if (bytes.length > 0) {
+              const blob = new Blob([bytes as unknown as BlobPart], {
+                type: "application/pdf",
+              });
+              this.previewUrl = URL.createObjectURL(blob);
+              replace(
+                this.preview,
+                title,
+                name,
+                h("embed", {
+                  class: "files-preview-pdf",
+                  attrs: { src: this.previewUrl, type: "application/pdf" },
+                }),
+                meta,
+              );
+              return;
+            }
+          }
+        } finally {
+          await this.removePreviewTemp(dir);
+        }
+      }
+      fallbackHint = this.text.previewOfficeMissing;
+    }
+    if (isRawName(entry.name)) {
+      if (!this.toolsChecked) await this.checkTools();
+      const dir = await this.previewTempDir();
+      try {
+        const target = join(dir, "raw-preview.jpg");
+        for (const candidate of rawPreviewCandidates(entry.path, target, this.previewTools)) {
+          let bytes: Uint8Array<ArrayBufferLike> = new Uint8Array();
+          if (candidate.output === undefined) {
+            bytes = await this.runPreviewBytes(candidate.argv);
+          } else {
+            const converted = await this.runChecked(candidate.argv, dir);
+            if (converted.ok) {
+              const result = await this.options.domicile.files.read(candidate.output);
+              bytes = resultOr<Uint8Array>(result, new Uint8Array());
+            }
+          }
+          if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+          if (bytes.length > 0) {
+            this.showPreviewImage(bytes, candidate.mime, entry, title, name, meta);
+            return;
+          }
+        }
+      } finally {
+        await this.removePreviewTemp(dir);
+      }
+      fallbackHint = this.text.previewRawMissing;
+    }
     if (token !== this.previewToken || this.selected?.path !== entry.path) return;
     replace(
       this.preview,
@@ -5521,6 +5771,9 @@ export class FilesApp {
       name,
       h("div", { class: "files-preview-icon" }, icon("file", 42)),
       meta,
+      fallbackHint === ""
+        ? null
+        : h("div", { class: "files-preview-hint", text: fallbackHint }),
       h("div", { class: "files-preview-meta", text: entry.path }),
     );
   }
