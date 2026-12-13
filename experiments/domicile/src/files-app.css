@@ -279,6 +279,11 @@
   white-space: nowrap;
 }
 
+.files-server-info .files-server-unavailable {
+  color: var(--status-warning, #f2c66d);
+  white-space: normal;
+}
+
 .files-server-row .ghost-button {
   flex: none;
   min-height: 28px;

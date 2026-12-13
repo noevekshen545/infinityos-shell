@@ -44,6 +44,17 @@ import {
 } from "./files-search";
 import { planTrashEntry, trashPaths as xdgTrashPaths, type TrashPaths } from "./files-trash";
 import {
+  EMPTY_NETWORK_SUPPORT,
+  GVFS_PROBE_SCRIPT,
+  NETWORK_PROTOCOLS,
+  networkIsUnsupported,
+  parseGvfsProbe,
+  protocolLabel,
+  supportedProtocols,
+  type NetworkProtocol,
+  type NetworkSupport,
+} from "./files-network";
+import {
   EMPTY_PREVIEW_TOOLS,
   VIDEO_STREAM_LIMIT,
   ffmpegThumbnailArgv,
@@ -1008,6 +1019,8 @@ export class FilesApp {
   private servers: ServerEntry[] = [];
   private readonly serverPasswords = new Map<string, string>();
   private secretTool: boolean | undefined;
+  private networkSupport: NetworkSupport | null = null;
+  private networkCheckPromise: Promise<NetworkSupport> | null = null;
 
   /**
    * Release everything the window owns: the preview blob URL, pending search,
@@ -1377,7 +1390,7 @@ export class FilesApp {
       {
         class: "files-side-action",
         attrs: { type: "button", title: this.text.networkTitle },
-        on: { click: () => this.showServers() },
+        on: { click: () => void this.showServers() },
       },
       icon("globe", 12),
     );
@@ -3606,6 +3619,23 @@ export class FilesApp {
     }
   }
 
+  private async checkNetwork(): Promise<NetworkSupport> {
+    if (this.networkSupport !== null) return this.networkSupport;
+    if (this.networkCheckPromise !== null) return this.networkCheckPromise;
+    this.networkCheckPromise = (async () => {
+      try {
+        const output = await this.options.run(["sh", "-c", GVFS_PROBE_SCRIPT]);
+        this.networkSupport = parseGvfsProbe(output);
+      } catch {
+        this.networkSupport = { ...EMPTY_NETWORK_SUPPORT };
+      }
+      return this.networkSupport;
+    })().finally(() => {
+      this.networkCheckPromise = null;
+    });
+    return this.networkCheckPromise;
+  }
+
   private async hasSecretTool(): Promise<boolean> {
     if (this.secretTool !== undefined) return this.secretTool;
     const output = await this.options.run([
@@ -3688,20 +3718,35 @@ export class FilesApp {
     }
   }
 
-  private showServers(): void {
+  private async showServers(): Promise<void> {
     const host = document.querySelector(".desktop") ?? document.body;
     this.closeMenus();
+    const support = await this.checkNetwork();
+    const available = supportedProtocols(support);
     let editing = "";
     const list = h("div", { class: "files-servers-list" });
     const message = h("p", { class: "files-server-hint" });
+    const supportHint = h("p", {
+      class: "files-server-hint",
+      text:
+        available.length === 0
+          ? this.text.networkUnavailable
+          : this.text.networkSupportedProtocols.replace("{list}", protocolLabel(support)),
+    });
     const nameInput = h("input", {
       class: "custom-app-search files-server-input",
       attrs: { type: "text", placeholder: this.text.serverName, spellcheck: "false" },
     }) as HTMLInputElement;
     const protocolSelect = h("select", { class: "files-server-input" }) as HTMLSelectElement;
-    for (const value of ["smb", "ftp", "sftp", "dav", "nfs"]) {
-      protocolSelect.append(h("option", { text: value.toUpperCase(), attrs: { value } }));
+    for (const value of NETWORK_PROTOCOLS) {
+      const option = h("option", {
+        text: value.toUpperCase(),
+        attrs: { value },
+      }) as HTMLOptionElement;
+      option.disabled = support[value] !== true;
+      protocolSelect.append(option);
     }
+    protocolSelect.value = available[0] ?? "smb";
     const hostInput = h("input", {
       class: "custom-app-search files-server-input",
       attrs: { type: "text", placeholder: `${this.text.host} / IP`, spellcheck: "false" },
@@ -3743,13 +3788,23 @@ export class FilesApp {
 
     const rows = (): void => {
       if (this.servers.length === 0) {
-        replace(list, h("div", { class: "files-side-empty", text: this.text.noServers }));
+        replace(
+          list,
+          h("div", {
+            class: "files-side-empty",
+            text:
+              available.length === 0
+                ? this.text.networkUnavailable
+                : this.text.noServers,
+          }),
+        );
         return;
       }
       replace(
         list,
         ...this.servers.map((entry) => {
           const uri = `${entry.protocol}://${entry.username ? `${entry.username}@` : ""}${entry.host}${entry.path ? `/${entry.path.replace(/^\/+/, "")}` : ""}`;
+          const supported = support[entry.protocol] === true;
           return h(
             "div",
             { class: "files-server-row" },
@@ -3758,15 +3813,25 @@ export class FilesApp {
               { class: "files-server-info" },
               h("b", { text: entry.name || entry.host }),
               h("span", { text: uri, attrs: { title: uri } }),
+              supported
+                ? null
+                : h("span", {
+                    class: "files-server-unavailable",
+                    text: this.text.networkProtocolUnavailable.replace(
+                      "{protocol}",
+                      entry.protocol.toUpperCase(),
+                    ),
+                  }),
             ),
             h(
               "button",
               {
                 class: "ghost-button",
                 text: this.text.openServer,
-                attrs: { type: "button" },
+                attrs: { type: "button", ...(supported ? {} : { disabled: true }) },
                 on: {
                   click: () => {
+                    if (!supported) return;
                     backdrop.remove();
                     void this.openServer(entry);
                   },
@@ -3808,7 +3873,10 @@ export class FilesApp {
     const save = h("button", {
       class: "primary-button",
       text: this.text.saveServer,
-      attrs: { type: "button" },
+      attrs: {
+        type: "button",
+        ...(available.length === 0 ? { disabled: true } : {}),
+      },
       on: {
         click: () => {
           void (async () => {
@@ -3818,10 +3886,18 @@ export class FilesApp {
               return;
             }
             const existing = this.servers.find((entry) => entry.id === editing);
+            const protocol = protocolSelect.value as NetworkProtocol;
+            if (support[protocol] !== true) {
+              message.textContent = this.text.networkProtocolUnavailable.replace(
+                "{protocol}",
+                protocol.toUpperCase(),
+              );
+              return;
+            }
             const entry: ServerEntry = {
               id: existing?.id ?? `srv-${Date.now().toString(36)}`,
               name: nameInput.value.trim() || hostValue,
-              protocol: protocolSelect.value as ServerEntry["protocol"],
+              protocol,
               host: hostValue,
               port: portInput.value.trim(),
               path: pathInput.value.trim(),
@@ -3887,6 +3963,7 @@ export class FilesApp {
             ),
             h("label", { class: "files-server-check" }, anonymousInput, h("span", { text: this.text.anonymous })),
             h("label", { class: "files-server-check" }, rememberInput, h("span", { text: this.text.remember })),
+            supportHint,
             message,
             h("p", { class: "files-server-hint", text: this.text.serverPasswordHint }),
             h("div", { class: "modal-actions" }, save),
@@ -3906,6 +3983,16 @@ export class FilesApp {
   }
 
   private async openServer(entry: ServerEntry): Promise<void> {
+    const support = await this.checkNetwork();
+    if (support[entry.protocol] !== true) {
+      this.options.notify(
+        this.text.networkProtocolUnavailable.replace(
+          "{protocol}",
+          entry.protocol.toUpperCase(),
+        ),
+      );
+      return;
+    }
     this.options.notify(this.text.connecting);
     const password = entry.anonymous ? "" : await this.readServerPassword(entry);
     const user = entry.username.trim();
