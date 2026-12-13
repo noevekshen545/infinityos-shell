@@ -76,10 +76,12 @@
   const CALL_CONNECT_TIMEOUT = 25000;
   const INVITE_TTL = 30 * 60 * 1000;
   const LAN_INVITE_TTL = 30 * 60 * 1000;
-  const SIGNAL_ORIGIN = (location.hostname === "127.0.0.1" || location.hostname === "localhost")
-    && (location.port === "8080" || location.port === "8787")
-    ? "http://127.0.0.1:8790"
-    : "";
+  // Our shell backend serves the relay at the same origin.  A host that runs
+  // a separate relay (Unkernel's localos server does) can set the override.
+  const SIGNAL_ORIGIN = (() => {
+    const override = window.__INFINITY_SOCIAL_SIGNAL_ORIGIN__;
+    return typeof override === "string" ? override : "";
+  })();
   const SIGNAL_BASE = `${SIGNAL_ORIGIN}/api/social/signal`;
   const PAIR_BASE = `${SIGNAL_ORIGIN}/api/social/pair`;
   const DEFAULT_ICE = [
