@@ -5260,6 +5260,26 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     this.miniVideo.open(path);
   }
 
+  /** Open the floating video player for the last Media-page video request. */
+  private openMiniVideoFromSettings(): void {
+    void this.legacyClient()
+      .get<Record<string, unknown>>("/api/media/settings")
+      .then((result) => {
+        const value =
+          result.ok && result.value !== null && typeof result.value === "object"
+            ? result.value
+            : {};
+        const pick = (entry: unknown): string => {
+          if (entry === null || typeof entry !== "object") return "";
+          const candidate = (entry as Record<string, unknown>).path;
+          return typeof candidate === "string" ? candidate : "";
+        };
+        const target = pick(value.now_video) || pick(value.mini_video_request);
+        if (target !== "") this.openMiniVideo(target);
+      })
+      .catch(() => undefined);
+  }
+
   /** Hand a concrete file to the full Media page (mpv backend). */
   private openMediaPath(path: string): void {
     const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "media");
@@ -8171,6 +8191,14 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.openFilesApp();
       return;
     }
+    if (id.includes("infinity-miniplayer") || command.includes("--app miniplayer")) {
+      this.openMiniPlayer();
+      return;
+    }
+    if (id.includes("infinity-mini-video") || command.includes("--app mini-video")) {
+      this.openMiniVideoFromSettings();
+      return;
+    }
     if (id.includes("infinity-monitor") || command.includes("--app monitor")) {
       this.openTaskManager();
       return;
@@ -9848,6 +9876,18 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       );
       return false;
     }
+    if (clean === "miniplayer") {
+      this.openMiniPlayer();
+      return true;
+    }
+    if (clean === "mini-video" || clean === "mini_video") {
+      if (path !== "") {
+        this.openMiniVideo(path);
+      } else {
+        this.openMiniVideoFromSettings();
+      }
+      return true;
+    }
     if (path !== "") {
       if (clean === "notepad") {
         this.openNotepadApp(path);
@@ -9886,33 +9926,6 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           this.openLegacyPage(page, `?open=${encodeURIComponent(path)}`);
           return true;
         }
-      }
-      if (clean === "miniplayer") {
-        this.openMiniPlayer();
-        return true;
-      }
-      if (clean === "mini-video" || clean === "mini_video") {
-        if (path !== "") {
-          this.openMiniVideo(path);
-          return true;
-        }
-        void this.legacyClient()
-          .get<Record<string, unknown>>("/api/media/settings")
-          .then((result) => {
-            const value =
-              result.ok && result.value !== null && typeof result.value === "object"
-                ? result.value
-                : {};
-            const pick = (entry: unknown): string => {
-              if (entry === null || typeof entry !== "object") return "";
-              const candidate = (entry as Record<string, unknown>).path;
-              return typeof candidate === "string" ? candidate : "";
-            };
-            const target = pick(value.now_video) || pick(value.mini_video_request);
-            if (target !== "") this.openMiniVideo(target);
-          })
-          .catch(() => undefined);
-        return true;
       }
       if (clean === "media" || clean === "zim") {
         return this.openLegacyFile(path);
