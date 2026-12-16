@@ -10,7 +10,7 @@ import {
   archiveListingUnsafePaths,
   archiveListPaths,
   archiveLooksEncrypted,
-  archiveManagerArgv,
+  archivePathIsUnsafe,
   archiveStem,
   isArchiveName as isArchiveFile,
   normaliseArchiveName,
@@ -101,9 +101,28 @@ import {
 } from "./files-undo";
 import "./files-app.css";
 
+/** Normalise an archive member path for browsing (forward slashes, no "./"). */
+const normalizeArchivePath = (value: string): string => {
+  let result = value.replace(/\\/g, "/");
+  while (result.startsWith("./")) result = result.slice(2);
+  result = result.replace(/^\/+/, "");
+  return result.replace(/\/+$/, "");
+};
+
+const archiveParentDir = (cwd: string): string => {
+  const index = cwd.lastIndexOf("/");
+  return index <= 0 ? "" : cwd.slice(0, index);
+};
+
 type Lang = "ru" | "en";
 
-type DirEntryLike = { name: string; fileType: number };
+type DirEntryLike = {
+  name: string;
+  fileType: number;
+  /** Optional metadata from directory listing hosts (avoids one stat per row). */
+  size?: number;
+  modifiedMs?: number;
+};
 type StatLike = { fileType?: number; size?: number; modifiedMs?: number };
 
 type Entry = {
@@ -128,11 +147,115 @@ type AppOption = {
   desktopId?: string;
 };
 
+type ArchiveApiEntry = {
+  name?: unknown;
+  norm?: unknown;
+  size?: unknown;
+  compressed?: unknown;
+  dir?: unknown;
+  mtime?: unknown;
+  unsafe?: unknown;
+  link?: unknown;
+  encrypted?: unknown;
+};
+
+type ArchiveListResponse = {
+  ok?: unknown;
+  items?: unknown;
+  count?: unknown;
+  truncated?: unknown;
+  format?: unknown;
+  encrypted?: unknown;
+  error?: unknown;
+  capabilities?: unknown;
+};
+
+type ArchiveExtractResponse = {
+  ok?: unknown;
+  path?: unknown;
+  error?: unknown;
+  encrypted?: unknown;
+  members?: unknown;
+  count?: unknown;
+};
+
+type ArchiveApi = {
+  list: (path: string, limit?: number) => Promise<ArchiveListResponse>;
+  extract: (
+    path: string,
+    dest: string,
+    options?: { members?: readonly string[]; password?: string },
+  ) => Promise<ArchiveExtractResponse>;
+};
+
+type ArchiveViewItem = {
+  /** Raw member name as stored in the archive (used for extraction). */
+  name: string;
+  /** Normalised forward-slash path without leading "./" (used in UI). */
+  norm: string;
+  size: number;
+  dir: boolean;
+  unsafe: boolean;
+  link: boolean;
+  mtime?: number;
+};
+
+type ArchiveBrowseEntry = {
+  item: ArchiveViewItem;
+  parent: boolean;
+};
+
+type ArchiveViewState = {
+  archivePath: string;
+  name: string;
+  dir: string;
+  format: string;
+  items: ArchiveViewItem[];
+  truncated: boolean;
+  encrypted: boolean;
+  supportsMembers: boolean;
+  cwd: string;
+  selected: Set<string>;
+  loading: boolean;
+  error: string;
+  limit: number;
+  busy: boolean;
+};
+
+type DiskRecord = {
+  device?: string;
+  name?: string;
+  label?: string;
+  mount?: string;
+  fstype?: string;
+  size?: number | string;
+  percent?: number;
+  mounted?: boolean;
+  removable?: boolean;
+  ejectable?: boolean;
+  system?: boolean;
+  hotplug?: boolean;
+  rm?: boolean;
+};
+
+type DiskActionResult = { ok: boolean; mount?: string; error?: string };
+
+type DisksApi = {
+  list: () => Promise<DiskRecord[]>;
+  mount: (device: string) => Promise<DiskActionResult>;
+  unmount: (device: string) => Promise<DiskActionResult>;
+  eject: (device: string) => Promise<DiskActionResult>;
+};
+
 type Options = {
   domicile: DomicileLike;
   lang: Lang;
   run: (argv: string[]) => Promise<string>;
   notify: (message: string) => void;
+  /** Optional host disk API (udisks2 + GVFS); falls back to lsblk + udisksctl. */
+  disks?: DisksApi;
+  /** Optional backend archive API (files.py); commands remain as a fallback. */
+  archive?: ArchiveApi;
   confirm: (options: {
     title: string;
     message: string;
@@ -227,11 +350,16 @@ type ServerEntry = {
 
 type MountInfo = {
   name: string;
+  device: string;
   label: string;
   mountpoint: string;
   fstype: string;
   size: string;
   removable: boolean;
+  mounted: boolean;
+  ejectable: boolean;
+  system: boolean;
+  percent: number;
 };
 
 const TEXT: Record<Lang, Record<string, string>> = {
@@ -354,7 +482,10 @@ const TEXT: Record<Lang, Record<string, string>> = {
     disks: "Диски",
     mount: "Смонтировать",
     unmount: "Размонтировать",
+    eject: "Безопасно извлечь",
     mountFailed: "Не удалось смонтировать диск",
+    unmountFailed: "Не удалось размонтировать диск",
+    ejectFailed: "Не удалось извлечь диск",
     connectServer: "Подключить сервер…",
     serverPrompt: "Адрес сервера (smb://, ftp://, ssh://)",
     serverFailed: "Не удалось подключиться к серверу",
@@ -428,6 +559,26 @@ const TEXT: Record<Lang, Record<string, string>> = {
     archiveProgress: "Обработано: {size}",
     archiveCancel: "Отменить операцию",
     archiveCancelled: "Операция с архивом отменена",
+    archiveViewTitle: "Архив: {name}",
+    archiveOpenFailed: "Не удалось открыть архив",
+    archiveEmpty: "Архив пуст",
+    archiveFolderEmpty: "В этой папке архива нет файлов",
+    archiveRoot: "Корень архива",
+    archiveUp: "На уровень выше",
+    archiveExtractAll: "Извлечь всё",
+    archiveExtractSelected: "Извлечь выбранное",
+    archiveClose: "Закрыть архив",
+    archiveTruncated: "Показаны первые {count} элементов — архив очень большой",
+    archiveEntryUnsafe: "Небезопасный путь",
+    archiveEntryLink: "Ссылка",
+    archiveEntryOpen: "Открыть из архива",
+    archiveEncryptedNotice: "Архив зашифрован — при извлечении потребуется пароль",
+    archiveSelectedCount: "Выбрано: {count}",
+    archiveExtractSelectedDone: "Извлечено элементов: {count} в «{target}»",
+    archiveExtractNothing: "Выберите файлы в архиве",
+    archiveTempFailed: "Не удалось подготовить файл из архива",
+    archiveOpenEntryFailed: "Не удалось открыть файл из архива",
+    archiveViewHint: "Двойной щелчок открывает файл из архива; Ctrl+колесо — масштаб иконок",
     historyKindCopy: "Копирование",
     historyKindMove: "Перемещение",
     historyKindTrash: "В корзину",
@@ -633,7 +784,10 @@ const TEXT: Record<Lang, Record<string, string>> = {
     disks: "Disks",
     mount: "Mount",
     unmount: "Unmount",
+    eject: "Safely eject",
     mountFailed: "Could not mount the disk",
+    unmountFailed: "Could not unmount the disk",
+    ejectFailed: "Could not eject the disk",
     connectServer: "Connect to server…",
     serverPrompt: "Server address (smb://, ftp://, ssh://)",
     serverFailed: "Could not connect to the server",
@@ -707,6 +861,26 @@ const TEXT: Record<Lang, Record<string, string>> = {
     archiveProgress: "Processed: {size}",
     archiveCancel: "Cancel operation",
     archiveCancelled: "The archive operation was cancelled",
+    archiveViewTitle: "Archive: {name}",
+    archiveOpenFailed: "Could not open the archive",
+    archiveEmpty: "The archive is empty",
+    archiveFolderEmpty: "No files in this archive folder",
+    archiveRoot: "Archive root",
+    archiveUp: "Up one level",
+    archiveExtractAll: "Extract all",
+    archiveExtractSelected: "Extract selected",
+    archiveClose: "Close archive",
+    archiveTruncated: "Showing the first {count} entries — the archive is very large",
+    archiveEntryUnsafe: "Unsafe path",
+    archiveEntryLink: "Link",
+    archiveEntryOpen: "Open from archive",
+    archiveEncryptedNotice: "The archive is encrypted — a password is required to extract",
+    archiveSelectedCount: "Selected: {count}",
+    archiveExtractSelectedDone: "Extracted {count} item(s) to “{target}”",
+    archiveExtractNothing: "Select files in the archive",
+    archiveTempFailed: "Could not prepare the file from the archive",
+    archiveOpenEntryFailed: "Could not open the file from the archive",
+    archiveViewHint: "Double-click opens a file from the archive; Ctrl+wheel zooms icons",
     historyKindCopy: "Copy",
     historyKindMove: "Move",
     historyKindTrash: "Moved to Trash",
@@ -971,6 +1145,10 @@ export class FilesApp {
   private archiveJob: { kill: () => void } | null = null;
   private archiveCancel = false;
   private archiveBusy = false;
+  private archiveView: ArchiveViewState | null = null;
+  private archiveViewEl: HTMLElement | null = null;
+  private archiveTempDirs: string[] = [];
+  private archiveTempSeq = 0;
   private previewTools: PreviewTools = { ...EMPTY_PREVIEW_TOOLS };
   private previewTempSeq = 0;
   private toolsChecked = false;
@@ -981,6 +1159,12 @@ export class FilesApp {
   private favorites: string[] = [];
   private recent: string[] = [];
   private mounts: MountInfo[] = [];
+  private mountsTimer: number | null = null;
+  private mountsBusy = false;
+  private mountsLoading = false;
+  private mountsSignature = "";
+  private mountsListenersBound = false;
+  private mountsRefreshHandler: (() => void) | null = null;
   private operations: FileOperation[] = [];
   private operationBusy = false;
   private operationSeq = 0;
@@ -1040,6 +1224,21 @@ export class FilesApp {
       window.clearTimeout(this.operationsCloseTimer);
       this.operationsCloseTimer = null;
     }
+    // Stop the disks poll and detach the global refresh listeners; otherwise
+    // every closed Files window kept polling `/filemanager/disks` (lsblk)
+    // every 2 seconds forever.
+    if (this.mountsTimer !== null) {
+      window.clearInterval(this.mountsTimer);
+      this.mountsTimer = null;
+    }
+    if (this.mountsRefreshHandler !== null) {
+      document.removeEventListener("visibilitychange", this.mountsRefreshHandler);
+      window.removeEventListener("focus", this.mountsRefreshHandler);
+      this.mountsRefreshHandler = null;
+    }
+    this.mountsListenersBound = false;
+    this.closeArchiveView();
+    this.cleanupArchiveTempDirs();
     this.searchToken += 1;
     if (this.searchProcess !== null) {
       this.searchProcess.kill();
@@ -1123,7 +1322,7 @@ export class FilesApp {
       class: "files-list",
       attrs: { tabindex: "0", role: "listbox", "aria-multiselectable": "true" },
     });
-    this.bindIconZoom(this.list);
+    this.bindIconZoom(this.root);
     this.crumbs = h("div", { class: "files-crumbs" });
     this.preview = h("aside", { class: "files-preview" });
     this.status = h("footer", { class: "files-status" });
@@ -1292,7 +1491,31 @@ export class FilesApp {
     this.trashDir = trash.files;
     this.trashInfoDir = trash.info;
     this.hasGio = (await this.options.run(["sh", "-c", "command -v gio >/dev/null 2>&1 && echo yes || echo no"])).trim() === "yes";
-    const start = path ?? this.home;
+    let start = path ?? this.home;
+    let pendingFile: Entry | null = null;
+    // `infinity-open --app files /path/archive.zip` passes the archive itself
+    // in ?path=.  Open its parent directory in the file list and show the
+    // archive view instead of trying to list a regular file as a folder.
+    if (path !== undefined && path !== "") {
+      try {
+        const info = resultOr<StatLike>(
+          await this.options.domicile.files.stat(start),
+          {},
+        );
+        if (info.fileType === 0) {
+          pendingFile = {
+            name: baseName(start),
+            path: start,
+            directory: false,
+            size: typeof info.size === "number" ? info.size : 0,
+            modifiedMs: info.modifiedMs,
+          };
+          start = parent(start) || "/";
+        }
+      } catch {
+        // Not stat-able (missing path, permissions): keep it as a directory.
+      }
+    }
     this.tabs = [{ path: start, history: [], index: -1 }];
     this.activeTab = 0;
     this.searchState = "idle";
@@ -1300,7 +1523,12 @@ export class FilesApp {
     if (this.dual && this.dualPath === "") await this.goDual(start);
     this.renderTabs();
     void this.loadMounts();
+    this.startMountsWatch();
     void this.checkTools();
+    if (pendingFile !== null) {
+      if (isArchiveName(pendingFile.name)) await this.openArchive(pendingFile, start);
+      else await this.openEntry(pendingFile);
+    }
   }
 
   private loadStoredLists(): void {
@@ -1433,7 +1661,6 @@ export class FilesApp {
       class: "files-list",
       attrs: { tabindex: "0", role: "listbox", "aria-multiselectable": "true" },
     });
-    this.bindIconZoom(this.dualList);
     this.dualCrumbs = h("div", { class: "files-crumbs" });
     this.dualStatus = h("footer", { class: "files-status" });
     this.dualPathInput = h("input", {
@@ -3518,12 +3745,42 @@ export class FilesApp {
     }
   }
 
-  private async loadMounts(): Promise<void> {
+  private mountFromRecord(record: DiskRecord): MountInfo {
+    const device = String(record.device ?? record.name ?? "");
+    const mountpoint = String(record.mount ?? "");
+    const name = device.startsWith("/dev/") ? device.slice(5) : device;
+    const rawLabel = String(record.label ?? "").trim();
+    const label = rawLabel !== "" ? rawLabel : device.startsWith("/dev/") ? `Диск ${name}` : device;
+    const sizeNumber = typeof record.size === "number" ? record.size : Number(record.size);
+    const size =
+      Number.isFinite(sizeNumber) && sizeNumber > 0
+        ? formatSize(sizeNumber)
+        : typeof record.size === "string"
+          ? record.size
+          : "";
+    const system = record.system === true;
+    const mounted = record.mounted === true || mountpoint !== "";
+    return {
+      name,
+      device,
+      label,
+      mountpoint,
+      fstype: String(record.fstype ?? ""),
+      size,
+      removable: record.removable === true || record.hotplug === true || record.rm === true,
+      mounted,
+      ejectable: record.ejectable === true && !system,
+      system,
+      percent: typeof record.percent === "number" && Number.isFinite(record.percent) ? record.percent : 0,
+    };
+  }
+
+  private async mountsFromLsblk(): Promise<MountInfo[]> {
     const output = await this.options.run([
       "lsblk",
       "-P",
       "-o",
-      "NAME,LABEL,MOUNTPOINT,FSTYPE,SIZE,RM,TYPE",
+      "NAME,LABEL,MOUNTPOINT,FSTYPE,SIZE,RM,HOTPLUG,TRAN,TYPE",
     ]);
     const mounts: MountInfo[] = [];
     for (const line of output.split("\n")) {
@@ -3535,21 +3792,84 @@ export class FilesApp {
         fields[match[1] ?? ""] = match[2] ?? "";
       }
       const type = fields.TYPE ?? "";
-      if (type !== "part" && type !== "disk" && type !== "crypt" && type !== "lvm") continue;
-      const removable = fields.RM === "1";
+      if (!["part", "disk", "crypt", "lvm", "dm"].includes(type)) continue;
+      const removable =
+        fields.RM === "1" || fields.HOTPLUG === "1" || (fields.TRAN ?? "").toLowerCase() === "usb";
       const mountpoint = fields.MOUNTPOINT ?? "";
       if (mountpoint === "" && !removable) continue;
+      const name = fields.NAME ?? "";
       mounts.push({
-        name: fields.NAME ?? "",
-        label: fields.LABEL ?? "",
+        name,
+        device: `/dev/${name}`,
+        label: (fields.LABEL ?? "") !== "" ? (fields.LABEL ?? "") : `Диск ${name}`,
         mountpoint,
         fstype: fields.FSTYPE ?? "",
         size: fields.SIZE ?? "",
         removable,
+        mounted: mountpoint !== "",
+        ejectable: removable,
+        system: mountpoint === "/" || mountpoint === "/boot" || mountpoint === "/boot/efi" || fields.FSTYPE === "squashfs",
+        percent: 0,
       });
     }
-    this.mounts = mounts.slice(0, 12);
-    this.renderMounts();
+    return mounts.slice(0, 24);
+  }
+
+  private async loadMounts(force = false): Promise<void> {
+    if ((this.mountsBusy || this.mountsLoading) && !force) return;
+    this.mountsLoading = true;
+    try {
+      let mounts: MountInfo[] = [];
+      let usedApi = false;
+      if (this.options.disks) {
+        try {
+          const records = await this.options.disks.list();
+          mounts = records.map((record) => this.mountFromRecord(record));
+          usedApi = true;
+        } catch {
+          usedApi = false;
+        }
+      }
+      if (!usedApi) mounts = await this.mountsFromLsblk();
+      const signature = mounts
+        .map((mount) =>
+          [
+            mount.device,
+            mount.mountpoint,
+            mount.label,
+            mount.size,
+            mount.fstype,
+            mount.mounted ? "1" : "0",
+            String(Math.round(mount.percent)),
+            mount.ejectable ? "1" : "0",
+            mount.removable ? "1" : "0",
+          ].join("|"),
+        )
+        .join("\n");
+      if (!force && signature === this.mountsSignature) return;
+      this.mountsSignature = signature;
+      this.mounts = mounts;
+      this.renderMounts();
+    } finally {
+      this.mountsLoading = false;
+    }
+  }
+
+  private startMountsWatch(): void {
+    // Domicile: do not poll lsblk/udisks every 2 seconds from processes.run —
+    // each call allocates an engine process/thread over time.  Refresh on
+    // window focus, visibility and the explicit refresh button instead.
+    if (!this.mountsListenersBound && typeof window !== "undefined") {
+      this.mountsListenersBound = true;
+      const refresh = (): void => {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        if (this.mountsBusy || this.mountsLoading) return;
+        void this.loadMounts();
+      };
+      this.mountsRefreshHandler = refresh;
+      document.addEventListener("visibilitychange", refresh);
+      window.addEventListener("focus", refresh);
+    }
   }
 
   private renderMounts(): void {
@@ -3561,7 +3881,77 @@ export class FilesApp {
       this.mountsEl,
       ...this.mounts.map((mount) => {
         const label = mount.label !== "" ? mount.label : mount.name;
-        const detail = [mount.size, mount.fstype].filter(Boolean).join(" · ");
+        const detail = [
+          mount.size,
+          mount.fstype,
+          mount.mounted && mount.percent > 0 ? `${Math.round(mount.percent)}%` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const canControl = !this.mountsBusy && mount.device.startsWith("/dev/") && !mount.system;
+        const buttons: HTMLElement[] = [];
+        if (mount.mounted) {
+          buttons.push(
+            h(
+              "button",
+              {
+                class: "files-mount-action",
+                attrs: {
+                  type: "button",
+                  title: this.text.unmount,
+                  ...(canControl ? {} : { disabled: "" }),
+                },
+                on: {
+                  click: () => {
+                    if (canControl) void this.diskAction(mount, "unmount");
+                  },
+                },
+              },
+              icon("eject", 12),
+            ),
+          );
+          if (mount.ejectable) {
+            buttons.push(
+              h(
+                "button",
+                {
+                  class: "files-mount-action",
+                  attrs: {
+                    type: "button",
+                    title: this.text.eject,
+                    ...(canControl ? {} : { disabled: "" }),
+                  },
+                  on: {
+                    click: () => {
+                      if (canControl) void this.diskAction(mount, "eject");
+                    },
+                  },
+                },
+                icon("power", 12),
+              ),
+            );
+          }
+        } else {
+          buttons.push(
+            h(
+              "button",
+              {
+                class: "files-mount-action",
+                attrs: {
+                  type: "button",
+                  title: this.text.mount,
+                  ...(canControl ? {} : { disabled: "" }),
+                },
+                on: {
+                  click: () => {
+                    if (canControl) void this.diskAction(mount, "mount");
+                  },
+                },
+              },
+              icon("play", 12),
+            ),
+          );
+        }
         return h(
           "div",
           { class: "files-mount" },
@@ -3569,7 +3959,10 @@ export class FilesApp {
             "button",
             {
               class: "files-place files-place-path",
-              attrs: { type: "button", title: mount.mountpoint || `/dev/${mount.name}` },
+              attrs: {
+                type: "button",
+                title: mount.mountpoint || mount.device || `/dev/${mount.name}`,
+              },
               on: {
                 click: () => {
                   if (mount.mountpoint !== "") this.goActive(mount.mountpoint);
@@ -3580,33 +3973,64 @@ export class FilesApp {
             h("span", { class: "files-place-label", text: label }),
             detail === "" ? null : h("span", { class: "files-mount-meta", text: detail }),
           ),
-          h(
-            "button",
-            {
-              class: "files-mount-action",
-              attrs: {
-                type: "button",
-                title: mount.mountpoint === "" ? this.text.mount : this.text.unmount,
-              },
-              on: {
-                click: () =>
-                  void this.diskAction(mount, mount.mountpoint === "" ? "mount" : "unmount"),
-              },
-            },
-            icon(mount.mountpoint === "" ? "play" : "eject", 12),
-          ),
+          ...buttons,
         );
       }),
     );
   }
 
-  private async diskAction(mount: MountInfo, action: "mount" | "unmount"): Promise<void> {
-    const result = await this.runChecked(["udisksctl", action, "-b", `/dev/${mount.name}`]);
-    if (!result.ok) {
-      this.options.notify(`${this.text.mountFailed}: ${result.output || this.text.error}`);
-      return;
+  private async diskAction(
+    mount: MountInfo,
+    action: "mount" | "unmount" | "eject",
+  ): Promise<void> {
+    if (this.mountsBusy) return;
+    this.mountsBusy = true;
+    this.renderMounts();
+    try {
+      if (this.options.disks) {
+        const result =
+          action === "mount"
+            ? await this.options.disks.mount(mount.device)
+            : action === "unmount"
+              ? await this.options.disks.unmount(mount.device)
+              : await this.options.disks.eject(mount.device);
+        if (!result.ok) {
+          const title =
+            action === "mount"
+              ? this.text.mountFailed
+              : action === "unmount"
+                ? this.text.unmountFailed
+                : this.text.ejectFailed;
+          this.options.notify(`${title}: ${result.error || this.text.error}`);
+          return;
+        }
+      } else {
+        const devicePath = mount.device || `/dev/${mount.name}`;
+        if (action === "eject" && mount.mounted) {
+          await this.runChecked(["udisksctl", "unmount", "-b", devicePath]);
+        }
+        const result = await this.runChecked([
+          "udisksctl",
+          action === "eject" ? "power-off" : action,
+          "-b",
+          devicePath,
+        ]);
+        if (!result.ok) {
+          const title =
+            action === "mount"
+              ? this.text.mountFailed
+              : action === "unmount"
+                ? this.text.unmountFailed
+                : this.text.ejectFailed;
+          this.options.notify(`${title}: ${result.output || this.text.error}`);
+          return;
+        }
+      }
+    } finally {
+      this.mountsBusy = false;
+      this.mountsSignature = "";
+      await this.loadMounts(true);
     }
-    await this.loadMounts();
   }
 
   private loadServers(): void {
@@ -4141,17 +4565,25 @@ export class FilesApp {
         raw.map(async (entry) => {
           const entryPath = join(dir, entry.name);
           let stat: StatLike = {};
-          try {
-            stat = resultOr<StatLike>(await this.options.domicile.files.stat(entryPath), {});
-          } catch {
-            // The entry may have vanished between readDir and stat.
+          // Hosts that return size/modified with readDir skip the per-entry
+          // stat request (one HTTP round-trip per directory instead of N+1).
+          if (typeof entry.size !== "number" || typeof entry.modifiedMs !== "number") {
+            try {
+              stat = resultOr<StatLike>(await this.options.domicile.files.stat(entryPath), {});
+            } catch {
+              // The entry may have vanished between readDir and stat.
+            }
           }
           return {
             name: entry.name,
             path: entryPath,
             directory: entry.fileType === 1 || stat.fileType === 1,
-            size: typeof stat.size === "number" ? stat.size : 0,
-            modifiedMs: stat.modifiedMs,
+            size: typeof stat.size === "number"
+              ? stat.size
+              : typeof entry.size === "number"
+                ? entry.size
+                : 0,
+            modifiedMs: typeof stat.modifiedMs === "number" ? stat.modifiedMs : entry.modifiedMs,
           };
         }),
       );
@@ -4272,21 +4704,40 @@ export class FilesApp {
   }
 
   private applyIconZoom(): void {
-    const zoom = Math.min(1.8, Math.max(0.7, this.iconZoom));
+    const zoom = Math.round(Math.min(1.8, Math.max(0.7, this.iconZoom)) * 100) / 100;
     this.iconZoom = zoom;
     this.root.style.setProperty("--files-icon-size", `${Math.round(34 * zoom)}px`);
     this.root.style.setProperty("--files-card-width", `${Math.round(118 * zoom)}px`);
+    this.root.dataset.iconZoom = String(Math.round(zoom * 100));
   }
 
   private bindIconZoom(element: HTMLElement): void {
+    // One delegated listener on the app root covers both panes.  In icon/grid
+    // view a plain mouse-wheel scroll zooms the icons (as expected in a file
+    // manager), and Ctrl/⌘+wheel zooms too.  Previously only Ctrl+wheel in
+    // grid view was handled, so a normal wheel did nothing and WebKit usually
+    // consumed Ctrl+wheel for whole-page zoom.
     element.addEventListener(
       "wheel",
       (event) => {
-        if (!event.ctrlKey && !event.metaKey) return;
-        if (this.view !== "grid") return;
+        const target = event.target;
+        if (!(target instanceof Element) || target.closest(".files-list") === null) return;
+        const grid = this.view === "grid";
+        const modifier = event.ctrlKey || event.metaKey;
+        if (!grid && !modifier) return;
         event.preventDefault();
-        const step = event.deltaY < 0 ? 0.1 : -0.1;
-        this.iconZoom = Math.min(1.8, Math.max(0.7, this.iconZoom + step));
+        event.stopPropagation();
+        const delta =
+          event.deltaMode === 1
+            ? event.deltaY * 16
+            : event.deltaMode === 2
+              ? event.deltaY * 400
+              : event.deltaY;
+        if (delta === 0) return;
+        const step = delta < 0 ? 0.1 : -0.1;
+        const next = Math.min(1.8, Math.max(0.7, this.iconZoom + step));
+        if (Math.abs(next - this.iconZoom) < 0.0001) return;
+        this.iconZoom = next;
         this.applyIconZoom();
         try {
           localStorage.setItem("infinityos.domicile.files.iconZoom", String(this.iconZoom));
@@ -4299,7 +4750,7 @@ export class FilesApp {
           this.options.notify(
             this.text.zoomHint.replace("{percent}", String(Math.round(this.iconZoom * 100))),
           );
-        }, 350);
+        }, 250);
       },
       { passive: false },
     );
@@ -4449,17 +4900,25 @@ export class FilesApp {
         raw.map(async (entry) => {
           const entryPath = join(dir, entry.name);
           let stat: StatLike = {};
-          try {
-            stat = resultOr<StatLike>(await this.options.domicile.files.stat(entryPath), {});
-          } catch {
-            // The entry may have vanished between readDir and stat.
+          // Hosts that return size/modified with readDir skip the per-entry
+          // stat request (one HTTP round-trip per directory instead of N+1).
+          if (typeof entry.size !== "number" || typeof entry.modifiedMs !== "number") {
+            try {
+              stat = resultOr<StatLike>(await this.options.domicile.files.stat(entryPath), {});
+            } catch {
+              // The entry may have vanished between readDir and stat.
+            }
           }
           return {
             name: entry.name,
             path: entryPath,
             directory: entry.fileType === 1 || stat.fileType === 1,
-            size: typeof stat.size === "number" ? stat.size : 0,
-            modifiedMs: stat.modifiedMs,
+            size: typeof stat.size === "number"
+              ? stat.size
+              : typeof entry.size === "number"
+                ? entry.size
+                : 0,
+            modifiedMs: typeof stat.modifiedMs === "number" ? stat.modifiedMs : entry.modifiedMs,
           };
         }),
       );
@@ -6095,31 +6554,64 @@ export class FilesApp {
     else void this.options.run(command);
   }
 
-  private async openArchive(entry: Entry, dir = this.current): Promise<void> {
-    const tools = await this.ensureArchiveTools();
-    const manager = archiveManagerArgv(entry.path, tools);
-    if (manager !== null) {
-      if (this.options.launch !== undefined) this.options.launch(manager);
-      else await this.options.run(manager);
-      return;
-    }
-    let listing = "";
-    let listingTool: ArchiveTool | undefined;
+  /**
+   * List an archive through the 7z/unzip/bsdtar/tar commands (fallback used
+   * when the backend archive API is unavailable, e.g. in preview hosts).
+   */
+  private async commandArchiveListing(
+    archivePath: string,
+    tools: ArchiveTools,
+    password?: string,
+  ): Promise<{
+    ok: boolean;
+    items: ArchiveViewItem[];
+    truncated: boolean;
+    format: string;
+    encrypted: boolean;
+    supportsMembers: boolean;
+    error?: string;
+  }> {
     let lastOutput = "";
-    let password: string | undefined;
+    let currentPassword = password;
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const candidates = archiveListCandidates(entry.path, tools, password);
+      const candidates = archiveListCandidates(archivePath, tools, currentPassword);
       for (const candidate of candidates) {
         const result = await this.runChecked(candidate.argv);
         if (result.ok && result.output.trim() !== "") {
-          listing = result.output;
-          listingTool = candidate.tool;
-          break;
+          const rawPaths = archiveListPaths(candidate.tool, result.output, archivePath);
+          const items: ArchiveViewItem[] = [];
+          const seen = new Set<string>();
+          const limit = 5000;
+          let truncated = false;
+          for (const raw of rawPaths) {
+            if (items.length >= limit) {
+              truncated = true;
+              break;
+            }
+            const norm = normalizeArchivePath(raw);
+            if (norm === "" || seen.has(norm)) continue;
+            seen.add(norm);
+            items.push({
+              name: raw,
+              norm,
+              size: 0,
+              dir: raw.endsWith("/"),
+              unsafe: archivePathIsUnsafe(raw),
+              link: false,
+            });
+          }
+          return {
+            ok: true,
+            items,
+            truncated,
+            format: candidate.tool,
+            encrypted: false,
+            supportsMembers: false,
+          };
         }
         lastOutput = result.output || lastOutput;
       }
-      if (listing !== "") break;
-      if (attempt === 0 && password === undefined && archiveLooksEncrypted(lastOutput)) {
+      if (attempt === 0 && currentPassword === undefined && archiveLooksEncrypted(lastOutput)) {
         const entered = await this.prompt(
           this.text.archivePassword,
           this.text.archivePasswordRequired,
@@ -6128,46 +6620,785 @@ export class FilesApp {
           true,
         );
         if (entered === null || entered === "") break;
-        password = entered;
+        currentPassword = entered;
         continue;
       }
       break;
     }
-    if (listing === "") {
-      const detail = lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" ");
-      this.options.notify(`${this.text.archiveListFailed}${detail !== "" ? `: ${detail}` : ""}`);
+    return {
+      ok: false,
+      items: [],
+      truncated: false,
+      format: "",
+      encrypted: archiveLooksEncrypted(lastOutput),
+      supportsMembers: false,
+      error: lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" "),
+    };
+  }
+
+  private async openArchive(entry: Entry, dir = this.current): Promise<void> {
+    let backendError = "";
+    let listing:
+      | {
+          ok: boolean;
+          items: ArchiveViewItem[];
+          truncated: boolean;
+          format: string;
+          encrypted: boolean;
+          supportsMembers: boolean;
+          error?: string;
+        }
+      | null = null;
+    if (this.options.archive !== undefined) {
+      const response = await this.options.archive.list(entry.path, 5000);
+      if (response.ok === true && Array.isArray(response.items)) {
+        const items: ArchiveViewItem[] = [];
+        for (const raw of response.items as ArchiveApiEntry[]) {
+          if (raw === null || typeof raw !== "object") continue;
+          const name = typeof raw.name === "string" ? raw.name : "";
+          if (name === "") continue;
+          const norm = normalizeArchivePath(
+            typeof raw.norm === "string" && raw.norm !== "" ? raw.norm : name,
+          );
+          if (norm === "") continue;
+          const size = Number(raw.size);
+          const mtime = Number(raw.mtime);
+          items.push({
+            name,
+            norm,
+            size: Number.isFinite(size) && size > 0 ? size : 0,
+            dir: raw.dir === true || name.endsWith("/"),
+            unsafe: raw.unsafe === true || archivePathIsUnsafe(name),
+            link: raw.link === true,
+            mtime: Number.isFinite(mtime) && mtime > 0 ? mtime : undefined,
+          });
+        }
+        const capabilities = Array.isArray(response.capabilities)
+          ? response.capabilities.filter((value): value is string => typeof value === "string")
+          : [];
+        listing = {
+          ok: true,
+          items,
+          truncated: response.truncated === true,
+          format: typeof response.format === "string" ? response.format : "",
+          encrypted: response.encrypted === true,
+          supportsMembers: capabilities.includes("members"),
+        };
+      } else if (typeof response.error === "string") {
+        backendError = response.error;
+      }
+    }
+    if (listing === null) {
+      const tools = await this.ensureArchiveTools();
+      listing = await this.commandArchiveListing(entry.path, tools);
+      if (!listing.ok) {
+        const detail = listing.error || backendError;
+        this.options.notify(
+          `${this.text.archiveOpenFailed}${detail !== "" ? `: ${detail}` : ""}`,
+        );
+        return;
+      }
+    }
+    this.archiveView = {
+      archivePath: entry.path,
+      name: entry.name,
+      dir,
+      format: listing.format,
+      items: listing.items,
+      truncated: listing.truncated,
+      encrypted: listing.encrypted,
+      supportsMembers: listing.supportsMembers,
+      cwd: "",
+      selected: new Set<string>(),
+      loading: false,
+      error: "",
+      limit: 5000,
+      busy: false,
+    };
+    this.renderArchiveView(true);
+  }
+
+  private closeArchiveView(): void {
+    if (this.archiveViewEl !== null) {
+      this.archiveViewEl.remove();
+      this.archiveViewEl = null;
+    }
+    this.archiveView = null;
+  }
+
+  private cleanupArchiveTempDirs(): void {
+    if (this.archiveTempDirs.length === 0) return;
+    const dirs = this.archiveTempDirs.splice(0);
+    if (dirs.length === 0) return;
+    try {
+      const result = this.options.domicile.processes.run(["rm", "-rf", "--", ...dirs]);
+      void Promise.resolve(result).catch(() => undefined);
+    } catch {
+      // The page may be closing; temp directories live under /tmp anyway.
+    }
+  }
+
+  /** Files (not folders) currently selected in the archive view. */
+  private archiveSelectedFiles(): ArchiveViewItem[] {
+    const state = this.archiveView;
+    if (state === null || state.selected.size === 0) return [];
+    const result: ArchiveViewItem[] = [];
+    const seen = new Set<string>();
+    for (const item of state.items) {
+      if (!state.selected.has(item.norm) || item.dir) continue;
+      if (seen.has(item.norm)) continue;
+      seen.add(item.norm);
+      result.push(item);
+    }
+    return result;
+  }
+
+  private archiveSelectedSingleFile(): ArchiveViewItem | null {
+    const state = this.archiveView;
+    if (state === null || state.selected.size !== 1) return null;
+    const files = this.archiveSelectedFiles();
+    return files.length === 1 ? files[0] ?? null : null;
+  }
+
+  private archiveEntriesForCwd(): ArchiveBrowseEntry[] {
+    const state = this.archiveView;
+    if (state === null) return [];
+    const prefix = state.cwd === "" ? "" : `${state.cwd}/`;
+    const found = new Map<string, ArchiveViewItem>();
+    for (const item of state.items) {
+      let norm = item.norm;
+      if (prefix !== "") {
+        if (!norm.startsWith(prefix)) continue;
+        norm = norm.slice(prefix.length);
+      }
+      if (norm === "") continue;
+      const slash = norm.indexOf("/");
+      if (slash >= 0) {
+        const segment = norm.slice(0, slash);
+        if (segment === "" || segment === "." || segment === "..") continue;
+        const folderNorm = `${prefix}${segment}`;
+        if (!found.has(folderNorm)) {
+          found.set(folderNorm, {
+            name: segment,
+            norm: folderNorm,
+            size: 0,
+            dir: true,
+            unsafe: false,
+            link: false,
+          });
+        }
+      } else if (!found.has(`${prefix}${norm}`)) {
+        found.set(`${prefix}${norm}`, item);
+      }
+    }
+    return [...found.values()]
+      .sort((first, second) => {
+        if (first.dir !== second.dir) return first.dir ? -1 : 1;
+        return first.name.localeCompare(second.name);
+      })
+      .map((item) => ({ item, parent: false }));
+  }
+
+  private setArchiveCwd(cwd: string): void {
+    const state = this.archiveView;
+    if (state === null) return;
+    state.cwd = cwd;
+    state.selected.clear();
+    this.renderArchiveView();
+  }
+
+  private updateArchiveControls(): void {
+    const state = this.archiveView;
+    const overlay = this.archiveViewEl;
+    if (state === null || overlay === null) return;
+    const selected = new Set(state.selected);
+    overlay.querySelectorAll<HTMLElement>(".files-archive-row[data-archive-path]").forEach((row) => {
+      const selectedNow = selected.has(row.dataset.archivePath ?? "");
+      row.classList.toggle("selected", selectedNow);
+      row.setAttribute("aria-selected", selectedNow ? "true" : "false");
+    });
+    const single = this.archiveSelectedSingleFile();
+    const selectedCount = this.archiveSelectedFiles().length;
+    const openButton = overlay.querySelector<HTMLButtonElement>('[data-archive-action="open"]');
+    const extractSelected = overlay.querySelector<HTMLButtonElement>('[data-archive-action="extract-selected"]');
+    const extractAll = overlay.querySelector<HTMLButtonElement>('[data-archive-action="extract-all"]');
+    if (openButton !== null) {
+      openButton.disabled = state.busy || single === null;
+    }
+    if (extractSelected !== null) {
+      extractSelected.disabled = state.busy || selectedCount === 0;
+    }
+    if (extractAll !== null) {
+      extractAll.disabled = state.busy;
+    }
+    const status = overlay.querySelector<HTMLElement>(".files-archive-status-text");
+    if (status !== null) {
+      const total = state.items.length;
+      const parts = [this.text.items.replace("{count}", String(total))];
+      if (selectedCount > 0) {
+        parts.push(this.text.archiveSelectedCount.replace("{count}", String(selectedCount)));
+      }
+      status.textContent = parts.join(" · ");
+    }
+    overlay.dataset.archiveSelected = String(selectedCount);
+  }
+
+  private renderArchiveView(focus = false): void {
+    const state = this.archiveView;
+    if (state === null) {
+      this.closeArchiveView();
       return;
     }
-    const entries =
-      listingTool === undefined
-        ? []
-        : archiveListPaths(listingTool, listing);
-    const preview = archiveListingPreview(
-      entries.length > 0 ? entries.join("\n") : listing,
-      240,
-    );
-    const unsafe =
-      listingTool === undefined
-        ? []
-        : archiveListingUnsafePaths(listingTool, listing, entry.path);
-    const content = h(
-      "div",
-      { class: "files-archive-preview" },
-      h("p", { class: "files-archive-hint", text: this.text.archivePreviewHint }),
-      unsafe.length > 0
-        ? h("p", {
-            class: "files-archive-warning",
-            text: this.text.archiveUnsafePaths.replace(
-              "{paths}",
-              unsafe.slice(0, 6).join(", "),
-            ),
-          })
-        : null,
-      h("pre", { class: "files-archive-list", text: preview.join("\n") }),
-    );
-    this.modal(this.text.archiveContents, content, this.text.extractHere, () => {
-      void this.extract(entry, dir);
+    const previous = this.archiveViewEl;
+    const scrollTop =
+      previous?.querySelector<HTMLElement>(".files-archive-entries")?.scrollTop ?? 0;
+    const rowsHost = h("div", {
+      class: "files-archive-entries",
+      attrs: { role: "listbox", "aria-label": this.text.archiveContents, tabindex: "0" },
     });
+    const entries = state.loading ? [] : this.archiveEntriesForCwd();
+    if (state.cwd !== "") {
+      const parentRow = h(
+        "button",
+        {
+          class: "files-archive-row files-archive-parent",
+          attrs: { type: "button", "data-archive-parent": "1" },
+          on: {
+            click: () => this.setArchiveCwd(archiveParentDir(state.cwd)),
+          },
+        },
+        icon("arrowUp", 15),
+        h("span", { class: "files-archive-row-name", text: ".." }),
+        h("span", { class: "files-archive-row-size", text: "" }),
+      );
+      rowsHost.append(parentRow);
+    }
+    if (!state.loading && entries.length === 0) {
+      rowsHost.append(
+        h("div", {
+          class: "files-empty files-archive-empty",
+          text: state.items.length === 0 ? this.text.archiveEmpty : this.text.archiveFolderEmpty,
+        }),
+      );
+    }
+    for (const entry of entries) {
+      const item = entry.item;
+      const selected = state.selected.has(item.norm);
+      const badges: string[] = [];
+      if (item.unsafe) badges.push(this.text.archiveEntryUnsafe);
+      if (item.link) badges.push(this.text.archiveEntryLink);
+      const row = h(
+        "div",
+        {
+          class: `files-archive-row ${selected ? "selected" : ""}`.trim(),
+          attrs: {
+            role: "option",
+            "aria-selected": selected ? "true" : "false",
+            tabindex: "-1",
+            "data-archive-path": item.norm,
+            "data-archive-dir": item.dir ? "1" : "0",
+            title: item.norm,
+          },
+        },
+        icon(item.dir ? "folder" : "file", 16),
+        h("span", { class: "files-archive-row-name", text: item.name }),
+        badges.length > 0
+          ? h("span", { class: "files-archive-badge", text: badges.join(" · ") })
+          : null,
+        h("span", {
+          class: "files-archive-row-size",
+          text: item.dir ? "—" : formatSize(item.size),
+        }),
+      );
+      row.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (event.ctrlKey || event.metaKey) {
+          if (state.selected.has(item.norm)) state.selected.delete(item.norm);
+          else state.selected.add(item.norm);
+        } else {
+          state.selected.clear();
+          state.selected.add(item.norm);
+        }
+        this.updateArchiveControls();
+      });
+      row.addEventListener("dblclick", (event) => {
+        event.stopPropagation();
+        if (item.dir) {
+          this.setArchiveCwd(item.norm);
+          return;
+        }
+        state.selected.clear();
+        state.selected.add(item.norm);
+        this.updateArchiveControls();
+        void this.openArchiveEntry(item);
+      });
+      rowsHost.append(row);
+    }
+
+    const crumbs = h("nav", {
+      class: "files-archive-crumbs",
+      attrs: { "aria-label": this.text.path },
+    });
+    const addCrumb = (label: string, target: string, current: boolean): void => {
+      if (crumbs.childElementCount > 0) {
+        crumbs.append(h("span", { class: "files-crumb-sep", text: "›" }));
+      }
+      crumbs.append(
+        h("button", {
+          class: `files-crumb ${current ? "active" : ""}`.trim(),
+          text: label,
+          attrs: { type: "button", "data-archive-cwd": target },
+          on: { click: () => this.setArchiveCwd(target) },
+        }),
+      );
+    };
+    addCrumb(this.text.archiveRoot, "", state.cwd === "");
+    let built = "";
+    for (const part of state.cwd.split("/").filter(Boolean)) {
+      built = built === "" ? part : `${built}/${part}`;
+      addCrumb(part, built, built === state.cwd);
+    }
+
+    const notices: HTMLElement[] = [];
+    if (state.truncated) {
+      notices.push(
+        h("div", {
+          class: "files-archive-notice",
+          text: this.text.archiveTruncated.replace("{count}", String(state.items.length)),
+        }),
+      );
+    }
+    if (state.encrypted) {
+      notices.push(
+        h("div", { class: "files-archive-notice", text: this.text.archiveEncryptedNotice }),
+      );
+    }
+    if (state.error !== "") {
+      notices.push(
+        h("div", { class: "files-archive-notice danger", text: state.error }),
+      );
+    }
+
+    const actionButton = (
+      action: string,
+      label: string,
+      iconName: string,
+      primary = false,
+    ): HTMLElement =>
+      h(
+        "button",
+        {
+          class: `files-archive-action ${primary ? "primary-button" : "secondary-button"}`.trim(),
+          attrs: { type: "button", "data-archive-action": action },
+          on: {
+            click: (event) => {
+              event.stopPropagation();
+              if (action === "close") this.closeArchiveView();
+              else if (action === "open") {
+                const single = this.archiveSelectedSingleFile();
+                if (single !== null) void this.openArchiveEntry(single);
+              } else if (action === "extract-all") void this.extractArchiveAll();
+              else if (action === "extract-selected") void this.extractArchiveSelected();
+            },
+          },
+        },
+        icon(iconName, 14),
+        h("span", { text: label }),
+      );
+
+    const overlay = h(
+      "div",
+      {
+        class: "files-archive-view",
+        attrs: {
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-label": this.text.archiveViewTitle.replace("{name}", state.name),
+          tabindex: "-1",
+          "data-archive-path": state.archivePath,
+          "data-archive-cwd": state.cwd,
+          "data-archive-selected": String(this.archiveSelectedFiles().length),
+        },
+      },
+      h(
+        "header",
+        { class: "files-archive-head" },
+        h(
+          "div",
+          { class: "files-archive-title-wrap" },
+          h("span", { class: "files-archive-title-icon" }, icon("archive", 20)),
+          h(
+            "div",
+            { class: "files-archive-title-copy" },
+            h("b", {
+              class: "files-archive-title",
+              text: state.name,
+              attrs: { title: state.archivePath },
+            }),
+            h("span", {
+              class: "files-archive-subtitle",
+              text: [state.format.toUpperCase(), state.dir].filter(Boolean).join(" · "),
+            }),
+          ),
+        ),
+        h(
+          "div",
+          { class: "files-archive-actions" },
+          actionButton("open", this.text.archiveEntryOpen, "file", false),
+          actionButton("extract-selected", this.text.archiveExtractSelected, "download", false),
+          actionButton("extract-all", this.text.archiveExtractAll, "layers", true),
+          actionButton("close", this.text.archiveClose, "close", false),
+        ),
+      ),
+      crumbs,
+      notices.length > 0 ? h("div", { class: "files-archive-notices" }, ...notices) : null,
+      rowsHost,
+      h(
+        "footer",
+        { class: "files-archive-status" },
+        h("span", { class: "files-archive-status-text", text: "" }),
+        h("span", { class: "files-archive-status-hint", text: this.text.archiveViewHint }),
+      ),
+    );
+    overlay.addEventListener("click", (event) => {
+      if (event.target === rowsHost) {
+        state.selected.clear();
+        this.updateArchiveControls();
+      }
+    });
+    overlay.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeArchiveView();
+      } else if (event.key === "Backspace" && state.cwd !== "") {
+        event.preventDefault();
+        this.setArchiveCwd(archiveParentDir(state.cwd));
+      } else if (event.key === "Enter") {
+        const single = this.archiveSelectedSingleFile();
+        if (single !== null && !state.busy) {
+          event.preventDefault();
+          void this.openArchiveEntry(single);
+        }
+      }
+    });
+    if (previous !== null) previous.replaceWith(overlay);
+    else this.root.append(overlay);
+    this.archiveViewEl = overlay;
+    rowsHost.scrollTop = scrollTop;
+    this.updateArchiveControls();
+    if (focus) {
+      queueMicrotask(() => {
+        rowsHost.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  private async extractMembersWithCommands(
+    state: ArchiveViewState,
+    items: readonly ArchiveViewItem[],
+    dest: string,
+    password?: string,
+  ): Promise<{ ok: boolean; error?: string; cancelled?: boolean }> {
+    if (items.length === 0) return { ok: false, error: this.text.archiveExtractNothing };
+    const unsafe = items.filter((item) => item.unsafe || item.link);
+    if (unsafe.length > 0) return { ok: false, error: this.text.archiveUnsafe };
+    const tools = await this.ensureArchiveTools();
+    const members = items.map((item) => item.name);
+    const timeoutArgv = (argv: string[]): string[] => ["timeout", "180", ...argv];
+    const buildCandidates = (pwd?: string): ArchiveCommand[] => {
+      const candidates: ArchiveCommand[] = [];
+      const secret = pwd !== undefined && pwd !== "";
+      if (tools["7z"] === true) {
+        candidates.push({
+          tool: "7z",
+          argv: timeoutArgv([
+            "7z",
+            "x",
+            "-y",
+            ...(secret ? [`-p${pwd}`] : []),
+            `-o${dest}`,
+            "--",
+            state.archivePath,
+            ...members,
+          ]),
+        });
+      }
+      if (tools.bsdtar === true) {
+        candidates.push({
+          tool: "bsdtar",
+          argv: timeoutArgv([
+            "bsdtar",
+            "-xf",
+            state.archivePath,
+            "-C",
+            dest,
+            "--",
+            ...members,
+          ]),
+        });
+      }
+      if (tools.unzip === true) {
+        candidates.push({
+          tool: "unzip",
+          argv: timeoutArgv([
+            "unzip",
+            "-o",
+            ...(secret ? ["-P", pwd as string] : []),
+            state.archivePath,
+            ...members,
+            "-d",
+            dest,
+          ]),
+        });
+      }
+      if (tools.tar === true) {
+        candidates.push({
+          tool: "tar",
+          argv: timeoutArgv(["tar", "-xf", state.archivePath, "-C", dest, "--", ...members]),
+        });
+      }
+      if (tools["unrar"] === true) {
+        candidates.push({
+          tool: "unrar",
+          argv: timeoutArgv([
+            "unrar",
+            "x",
+            "-o+",
+            ...(secret ? [`-p${pwd}`] : []),
+            state.archivePath,
+            ...members,
+            `${dest.replace(/\/+$/, "")}/`,
+          ]),
+        });
+      }
+      return candidates;
+    };
+    if (buildCandidates(password).length === 0) {
+      return {
+        ok: false,
+        error: this.text.searchToolUnavailable.replace("{tool}", "7z / bsdtar / unzip / tar"),
+      };
+    }
+    let currentPassword = password;
+    let lastOutput = "";
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      for (const candidate of buildCandidates(currentPassword)) {
+        const result = await this.runChecked(candidate.argv);
+        if (result.ok) return { ok: true };
+        lastOutput = result.output || lastOutput;
+      }
+      if (attempt === 0 && currentPassword === undefined && archiveLooksEncrypted(lastOutput)) {
+        const entered = await this.prompt(
+          this.text.archivePassword,
+          this.text.archivePasswordRequired,
+          "",
+          this.text.extractHere,
+          true,
+        );
+        if (entered === null || entered === "") {
+          return { ok: false, error: this.text.archiveCancelled, cancelled: true };
+        }
+        currentPassword = entered;
+        continue;
+      }
+      break;
+    }
+    return {
+      ok: false,
+      error: lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" "),
+    };
+  }
+
+  private async extractMembersTo(
+    state: ArchiveViewState,
+    items: readonly ArchiveViewItem[],
+    dest: string,
+    password?: string,
+  ): Promise<{ ok: boolean; error?: string; cancelled?: boolean; ignoredMembers?: boolean }> {
+    if (items.length === 0) return { ok: false, error: this.text.archiveExtractNothing };
+    let currentPassword = password;
+    if (this.options.archive !== undefined && state.supportsMembers) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const response = await this.options.archive.extract(state.archivePath, dest, {
+          members: items.map((item) => item.name),
+          ...(currentPassword !== undefined && currentPassword !== "" ? { password: currentPassword } : {}),
+        });
+        if (response.ok === true) {
+          const returned = Array.isArray(response.members) ? response.members : null;
+          if (returned === null) {
+            // Old server.py ignored the members parameter and extracted the
+            // whole archive; the files are present, but "extract selected"
+            // must clean up and redo only the selection.
+            return { ok: true, ignoredMembers: true };
+          }
+          const returnedNorms = new Set(
+            returned.filter((value): value is string => typeof value === "string").map(normalizeArchivePath),
+          );
+          if (items.every((item) => returnedNorms.has(item.norm))) {
+            return { ok: true };
+          }
+          return { ok: true, ignoredMembers: true };
+        }
+        if (response.encrypted === true && currentPassword === undefined && attempt === 0) {
+          const entered = await this.prompt(
+            this.text.archivePassword,
+            this.text.archivePasswordRequired,
+            "",
+            this.text.extractHere,
+            true,
+          );
+          if (entered === null || entered === "") {
+            return { ok: false, error: this.text.archiveCancelled, cancelled: true };
+          }
+          currentPassword = entered;
+          continue;
+        }
+        if (response.encrypted === true) {
+          return { ok: false, error: typeof response.error === "string" ? response.error : this.text.extractFailed };
+        }
+        break;
+      }
+    }
+    return this.extractMembersWithCommands(state, items, dest, currentPassword);
+  }
+
+  private async openArchiveEntry(item: ArchiveViewItem): Promise<void> {
+    const state = this.archiveView;
+    if (state === null || state.busy) return;
+    if (item.dir) {
+      this.setArchiveCwd(item.norm);
+      return;
+    }
+    if (item.unsafe || item.link) {
+      this.options.notify(`${this.text.archiveOpenEntryFailed}: ${this.text.archiveUnsafe}`);
+      return;
+    }
+    state.busy = true;
+    this.updateArchiveControls();
+    try {
+      const temp = await this.runChecked(["mktemp", "-d", "/tmp/infinityos-files-archive-XXXXXX"]);
+      const tempDir = temp.output.trim().split(/\r?\n/).filter(Boolean).pop()?.trim() ?? "";
+      if (!temp.ok || tempDir === "") {
+        this.options.notify(this.text.archiveTempFailed);
+        return;
+      }
+      this.archiveTempDirs.push(tempDir);
+      this.archiveTempSeq += 1;
+      const extracted = await this.extractMembersTo(state, [item], tempDir);
+      if (!extracted.ok) {
+        if (extracted.cancelled !== true) {
+          this.options.notify(
+            `${this.text.archiveOpenEntryFailed}${extracted.error ? `: ${extracted.error}` : ""}`,
+          );
+        }
+        return;
+      }
+      const target = join(tempDir, item.norm);
+      if (!(await this.pathExists(target))) {
+        this.options.notify(this.text.archiveOpenEntryFailed);
+        return;
+      }
+      const entry: Entry = {
+        name: baseName(target),
+        path: target,
+        directory: false,
+        size: item.size,
+        modifiedMs: undefined,
+      };
+      if (isArchiveName(entry.name)) {
+        await this.openArchive(entry, parent(target) || tempDir);
+        return;
+      }
+      if (WINDOWS_FILE.test(entry.name) && this.options.openWindows !== undefined) {
+        this.options.openWindows(entry.path);
+        return;
+      }
+      const ext = extensionOf(entry.name);
+      const defaultKey = ext === "" ? "" : this.defaultApps[ext] ?? "";
+      if (defaultKey !== "") {
+        const app = (this.options.apps?.() ?? []).find((candidate) => candidate.key === defaultKey);
+        if (app !== undefined) {
+          this.launchApp(app, entry.path);
+          return;
+        }
+      }
+      if (this.options.openFile !== undefined) {
+        this.options.openFile(entry.path);
+        return;
+      }
+      await this.options.run(["xdg-open", entry.path]);
+    } finally {
+      state.busy = false;
+      if (this.archiveView === state) this.updateArchiveControls();
+    }
+  }
+
+  private async extractArchiveAll(): Promise<void> {
+    const state = this.archiveView;
+    if (state === null || state.busy) return;
+    const entry: Entry = {
+      name: state.name,
+      path: state.archivePath,
+      directory: false,
+      size: 0,
+      modifiedMs: undefined,
+    };
+    await this.extract(entry, state.dir);
+  }
+
+  private async extractArchiveSelected(): Promise<void> {
+    const state = this.archiveView;
+    if (state === null || state.busy) return;
+    const items = this.archiveSelectedFiles();
+    if (items.length === 0) {
+      this.options.notify(this.text.archiveExtractNothing);
+      return;
+    }
+    const dir = state.dir;
+    const target = await this.uniqueTransferTarget(dir, archiveStem(state.name), true);
+    const prepared = await this.runChecked(["mkdir", "-p", "--", target]);
+    if (!prepared.ok) {
+      this.options.notify(`${this.text.extractFailed}: ${prepared.output || this.text.error}`);
+      return;
+    }
+    state.busy = true;
+    this.updateArchiveControls();
+    const progress = this.showArchiveProgress(this.text.archiveExtracting);
+    progress.update(this.text.archiveExtracting);
+    let result: { ok: boolean; error?: string; cancelled?: boolean; ignoredMembers?: boolean };
+    try {
+      result = await this.extractMembersTo(state, items, target);
+      if (result.ok && result.ignoredMembers === true) {
+        // server.py did not pass `members` through: clean and redo the
+        // selection with the command fallback.
+        await this.runChecked(["rm", "-rf", "--", target]);
+        await this.runChecked(["mkdir", "-p", "--", target]);
+        result = await this.extractMembersWithCommands(state, items, target);
+      }
+    } finally {
+      progress.close();
+      state.busy = false;
+      if (this.archiveView === state) this.updateArchiveControls();
+    }
+    if (!result.ok) {
+      await this.runChecked(["rm", "-rf", "--", target]);
+      if (result.cancelled !== true) {
+        this.options.notify(
+          `${this.text.extractFailed}${result.error ? `: ${result.error}` : ""}`,
+        );
+      }
+      return;
+    }
+    this.changed();
+    this.recordHistory("extract", [state.archivePath], { target });
+    this.options.notify(
+      this.text.archiveExtractSelectedDone
+        .replace("{count}", String(items.length))
+        .replace("{target}", target),
+    );
+    if (this.current === dir) await this.go(dir);
+    if (this.dual && this.dualPath === dir) await this.goDual(dir);
   }
 
   private showArchiveProgress(title: string): {

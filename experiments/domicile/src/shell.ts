@@ -8362,11 +8362,35 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return;
     }
     const lang = this.settings.get().language;
+    const filesApi = new ShellApi({ run: (argv) => this.runText(argv) });
     const app = new FilesApp({
       domicile: this.domicile,
       lang,
       run: (argv) => this.runText(argv),
       notify: (message) => this.showNotice(message),
+      archive: {
+        list: async (archivePath, limit = 5000) => {
+          const response = await filesApi.get<Record<string, unknown>>(
+            `/api/files/archive?path=${encodeURIComponent(archivePath)}&limit=${limit}`,
+          );
+          if (!response.ok || response.value === null || typeof response.value !== "object") {
+            return { ok: false, error: response.error || "archive listing failed" };
+          }
+          return response.value;
+        },
+        extract: async (archivePath, dest, options = {}) => {
+          const response = await filesApi.post<Record<string, unknown>>("/api/files/extract", {
+            path: archivePath,
+            dest,
+            ...(options.members === undefined ? {} : { members: options.members }),
+            ...(options.password === undefined ? {} : { password: options.password }),
+          });
+          if (!response.ok || response.value === null || typeof response.value !== "object") {
+            return { ok: false, error: response.error || "extraction failed" };
+          }
+          return response.value;
+        },
+      },
       confirm: (options) => this.modal.confirm(options),
       launch: (argv) => {
         if (argv.includes("--app") && argv.includes("notepad")) {
@@ -9277,8 +9301,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return true;
     }
     if (ARCHIVE_EXTENSIONS.has(ext)) {
-      const folder = target.replace(/[\\/][^\\/]*$/, "") || "/";
-      this.openFilesApp(folder);
+      this.openFilesApp(target);
       return true;
     }
     // Unknown files: let the Domicile browser try instead of spawning a
