@@ -270,10 +270,14 @@ const LEGACY_PAGE_APPS = [
 ] as const;
 
 const AUDIO_EXTENSIONS = new Set([
-  ".mp3", ".flac", ".ogg", ".opus", ".wav", ".m4a", ".aac", ".wma",
+  ".mp3", ".mp2", ".flac", ".ogg", ".opus", ".spx", ".wav", ".m4a",
+  ".m4b", ".alac", ".aac", ".wma", ".ape", ".mka", ".weba", ".aiff",
+  ".aif", ".amr",
 ]);
 const VIDEO_EXTENSIONS = new Set([
-  ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".mpg", ".mpeg",
+  ".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mov", ".mpg", ".mpeg",
+  ".wmv", ".asf", ".flv", ".ts", ".m2ts", ".mts", ".vob", ".ogv",
+  ".3gp", ".3g2", ".f4v",
 ]);
 const BOOK_EXTENSIONS = new Set([
   ".epub", ".fb2", ".pdf", ".mobi", ".azw3", ".azw", ".azw1", ".azw4",
