@@ -659,6 +659,8 @@ export class AppCatalog {
   private byKey = new Map<string, AppRecord>();
   private iconLookup: ((name: string) => Promise<unknown>) | null = null;
   private iconRetry = 0;
+  private backendIconMisses = new Set<string>();
+  private backendIconsUnavailable = false;
   private iconCache = new Map<string, string | undefined>();
   private readonly iconCacheLimit = 512;
   private listeners = new Set<() => void>();
@@ -702,6 +704,8 @@ export class AppCatalog {
     this.apps = [];
     this.byKey.clear();
     this.iconCache.clear();
+    this.backendIconMisses.clear();
+    this.backendIconsUnavailable = false;
     this.dataDirs = [];
   }
 
@@ -757,17 +761,22 @@ export class AppCatalog {
   }
 
   private async doLoad(): Promise<void> {
-    let dirs: string[] = [];
-    try {
-      dirs = resultOr(await dataDirs(this.domicile as never), [] as string[]);
-    } catch (error) {
-      console.warn("infinity-domicile: data dirs failed, using defaults", error);
-    }
-    if (this.disposed) return;
+    let dirs: string[] = this.dataDirs;
     if (dirs.length === 0) {
-      dirs = [".local/share", "/usr/local/share", "/usr/share"];
+      try {
+        dirs = resultOr(await dataDirs(this.domicile as never), [] as string[]);
+      } catch (error) {
+        console.warn("infinity-domicile: data dirs failed, using defaults", error);
+      }
+      if (this.disposed) return;
+      if (dirs.length === 0) {
+        dirs = [".local/share", "/usr/local/share", "/usr/share"];
+      }
+      // desktopEnvironment() resolves dataDirs with `processes.run(["env","-0"])`.
+      // The face does not change during a session; cache it so the 45 s catalog
+      // watch (and launcher reopen) do not spawn a process every reload.
+      this.dataDirs = dirs;
     }
-    this.dataDirs = dirs;
 
     let installed: DesktopEntry[] = [];
     try {
@@ -788,7 +797,12 @@ export class AppCatalog {
     }
     if (this.disposed) return;
     this.apps = mergeCatalogEntries(installed, { iplay2 })
-      .map((entry) => ({ ...entry, key: keyOf(entry.id) }))
+      .map((entry) => {
+        const record: AppRecord = { ...entry, key: keyOf(entry.id) };
+        const cached = this.iconCache.get(record.key);
+        if (cached !== undefined) record.iconUrl = cached;
+        return record;
+      })
       .sort((first, second) => first.name.localeCompare(second.name));
     this.byKey = new Map(this.apps.map((app) => [app.key.toLowerCase(), app]));
     // A periodic catalog reload must not repaint the launcher/dock when nothing
@@ -830,34 +844,73 @@ export class AppCatalog {
    * the same icon theme but always returns a data URL the page can draw.
    */
   private async resolveBackendIcons(): Promise<void> {
-    if (this.run === undefined) return;
-    const names = [...new Set(this.apps.map((app) => app.icon).filter(
-      (name): name is string => typeof name === "string" && name !== "",
-    ))];
+    if (this.run === undefined || this.backendIconsUnavailable) return;
+    const names = [...new Set(
+      this.apps
+        .filter((app) =>
+          typeof app.icon === "string" &&
+          app.icon !== "" &&
+          (app.iconUrl === undefined || app.iconUrl === "") &&
+          !this.backendIconMisses.has(app.icon),
+        )
+        .map((app) => app.icon as string),
+    )];
     if (names.length === 0) return;
     const api = new ShellApi({ run: this.run });
+    let changed = false;
     for (let offset = 0; offset < names.length; offset += 8) {
       const chunk = names.slice(offset, offset + 8);
       try {
         const response = await api.get<Record<string, unknown>>(
           `/api/icons?names=${encodeURIComponent(chunk.join(","))}`,
         );
-        if (!response.ok) continue;
+        if (!response.ok) {
+          if (
+            response.unauthorized === true ||
+            response.offline === true ||
+            response.status === 0 ||
+            response.status === 401 ||
+            response.status === 403
+          ) {
+            this.backendIconsUnavailable = true;
+            break;
+          }
+          for (const name of chunk) this.backendIconMisses.add(name);
+          continue;
+        }
         const icons = response.value !== null && typeof response.value === "object"
           ? (response.value as Record<string, unknown>).icons
           : null;
-        if (icons === null || typeof icons !== "object") continue;
-        for (const app of this.apps) {
-          const url = (icons as Record<string, unknown>)[app.icon ?? ""];
-          if (typeof url !== "string" || url === "") continue;
-          this.cacheIcon(app.key, url);
-          app.iconUrl = url;
+        const returned =
+          icons !== null && typeof icons === "object"
+            ? (icons as Record<string, unknown>)
+            : {};
+        for (const name of chunk) {
+          const url = returned[name];
+          if (typeof url !== "string" || url === "") {
+            this.backendIconMisses.add(name);
+            continue;
+          }
+          for (const app of this.apps) {
+            if (app.icon !== name || app.iconUrl === url) continue;
+            this.cacheIcon(app.key, url);
+            app.iconUrl = url;
+            changed = true;
+          }
         }
       } catch {
-        // The shell server may still be starting. Retry below.
+        this.backendIconsUnavailable = true;
+        break;
       }
     }
-    for (const listener of this.listeners) listener();
+    if (!changed) return;
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch (error) {
+        console.warn("infinity-domicile: app catalog listener failed", error);
+      }
+    }
   }
 
   /** Keep the icon cache bounded; icons are small but a long session can grow it. */
@@ -878,6 +931,7 @@ export class AppCatalog {
       return;
     }
     this.iconRetry = 0;
+    if (this.backendIconsUnavailable) this.backendIconsUnavailable = false;
     void this.resolveIcons();
   }
 
@@ -885,6 +939,9 @@ export class AppCatalog {
   reloadIcons(): void {
     if (this.disposed) return;
     this.iconCache.clear();
+    this.backendIconMisses.clear();
+    this.backendIconsUnavailable = false;
+    this.iconRetry = 0;
     for (const app of this.apps) app.iconUrl = undefined;
     for (const listener of this.listeners) listener();
     void this.resolveIcons();
@@ -893,12 +950,17 @@ export class AppCatalog {
   /** Resolve icons in parallel, informing the UI as each arrives. */
   private scheduleIconRetry(): void {
     if (this.disposed || this.iconRetryTimer !== null) return;
-    const pending = this.apps.some(
-      (app) =>
-        app.icon !== undefined && app.icon !== "" &&
-        (app.iconUrl === undefined || app.iconUrl === ""),
-    );
-    if (!pending || this.iconRetry >= 15) return;
+    const pending = this.apps.some((app) => {
+      if (app.icon === undefined || app.icon === "") return false;
+      if (app.iconUrl !== undefined && app.iconUrl !== "") return false;
+      // Already attempted through the SDK (including recorded misses) or the
+      // backend (recorded misses/offline) this theme generation.
+      if (this.iconCache.has(app.key)) return false;
+      if (this.backendIconMisses.has(app.icon)) return false;
+      if (this.backendIconsUnavailable) return false;
+      return true;
+    });
+    if (!pending || this.iconRetry >= 3) return;
     this.iconRetry += 1;
     const delay = Math.min(5000, 1000 + this.iconRetry * 400);
     this.iconRetryTimer = window.setTimeout(() => {

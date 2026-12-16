@@ -106,7 +106,19 @@ const BACKEND_START_COMMAND =
   "else cd /usr/lib/infinityos 2>/dev/null && " +
   "nohup /usr/bin/python3 -m shell.server >/tmp/infinityos-shell-server.log 2>&1 & fi; fi";
 
-const BACKEND_START_WAIT_MS = 8000;
+const BACKEND_START_WAIT_MS = 1500;
+
+/**
+ * Token lookups are shared by every ShellApi instance in the page.  The shell
+ * creates several clients (appearance, media, widgets, app catalog, ...) and
+ * spawning one token-reading shell per client was a large part of the idle
+ * `processes.run` traffic.  Empty lookups are negatively cached briefly so an
+ * unavailable backend does not trigger a shell process for every request.
+ */
+type SharedTokenState = { token: string; failedAt: number };
+const TOKEN_FAILURE_BACKOFF_MS = 3000;
+const sharedTokens = new Map<string, SharedTokenState>();
+const sharedTokenPromises = new Map<string, Promise<string>>();
 
 const errorFromPayload = (raw: string): string => {
   const trimmed = raw.trim();
@@ -175,7 +187,7 @@ export class ShellApi {
     file?: ShellApiFile,
     options: { timeoutSeconds?: number } = {},
   ): Promise<ShellApiResult<T>> {
-    const token = await this.ensureTokenWithRecovery(true);
+    const token = await this.ensureToken();
     if (token === "") {
       return this.missingToken();
     }
@@ -227,7 +239,7 @@ export class ShellApi {
     outputPath: string,
     options: { timeoutSeconds?: number } = {},
   ): Promise<ShellApiDownload> {
-    const token = await this.ensureTokenWithRecovery(true);
+    const token = await this.ensureToken();
     if (token === "") {
       return {
         ok: false,
@@ -278,7 +290,7 @@ export class ShellApi {
     const contentType = (match[2] ?? "").trim();
     const bytes = Number(match[3] ?? "0");
     if (status === 401 || status === 403) {
-      this.token = "";
+      this.resetToken();
       return {
         ok: false,
         status,
@@ -315,37 +327,33 @@ export class ShellApi {
   resetToken(): void {
     this.token = "";
     this.tokenPromise = null;
+    sharedTokens.delete(this.baseUrl);
+    sharedTokenPromises.delete(this.baseUrl);
   }
 
   /**
    * Start the local backend before opening a server-hosted app frame.  The
-   * supervisor exits immediately when a healthy server is already running.
+   * supervisor exits immediately when a healthy server is already running, so
+   * an existing token short-circuits the warm-up without spawning a process.
    */
   async warmBackend(): Promise<void> {
+    if ((await this.ensureToken()) !== "") return;
     await this.startBackend();
+    this.resetToken();
+    await this.ensureToken();
   }
 
   /**
-   * Start the supervisor after a failed request.  The 900 ms pause is enough
-   * for a warm Python start to bind the port; if it is not, the retry returns
-   * an offline result and the next app call tries again.
+   * Start the supervisor explicitly.  Background requests never call this:
+   * an unavailable backend must not turn every poll into a shell + 1.5 s wait.
    */
   private async startBackend(): Promise<void> {
     try {
       await this.run(["sh", "-c", BACKEND_START_COMMAND]);
     } catch {
-      // The retry below is the source of truth.
+      // The caller re-reads the token after the wait.
     }
     await new Promise((resolve) => setTimeout(resolve, BACKEND_START_WAIT_MS));
-  }
-
-  /** Read the token, starting the backend once when it is missing. */
-  private async ensureTokenWithRecovery(retry: boolean): Promise<string> {
-    const token = await this.ensureToken();
-    if (token !== "" || !retry) return token;
-    await this.startBackend();
-    this.resetToken();
-    return this.ensureToken();
   }
 
   private request<T>(
@@ -365,7 +373,7 @@ export class ShellApi {
     timeoutSeconds: number | undefined,
     retry: boolean,
   ): Promise<ShellApiResult<T>> {
-    const token = await this.ensureTokenWithRecovery(retry);
+    const token = await this.ensureToken();
     if (token === "") {
       return this.missingToken();
     }
@@ -408,11 +416,6 @@ export class ShellApi {
     if (retry && result.unauthorized === true) {
       return this.performRequest<T>(method, path, body, timeoutSeconds, false);
     }
-    if (retry && result.offline === true && method === "GET") {
-      await this.startBackend();
-      this.resetToken();
-      return this.performRequest<T>(method, path, body, timeoutSeconds, false);
-    }
     return result;
   }
 
@@ -428,7 +431,7 @@ export class ShellApi {
       };
     }
     if (status === 401 || status === 403) {
-      this.token = "";
+      this.resetToken();
       return {
         ok: false,
         status,
@@ -483,14 +486,50 @@ export class ShellApi {
   private async ensureToken(): Promise<string> {
     if (this.token !== "") return this.token;
     if (this.tokenPromise !== null) return this.tokenPromise;
-    const promise = this.readToken();
+    const shared = sharedTokens.get(this.baseUrl);
+    if (shared !== undefined) {
+      if (shared.token !== "") {
+        this.token = shared.token;
+        return shared.token;
+      }
+      if (Date.now() - shared.failedAt < TOKEN_FAILURE_BACKOFF_MS) return "";
+    }
+    const pending = sharedTokenPromises.get(this.baseUrl);
+    if (pending !== undefined) {
+      this.tokenPromise = pending;
+      try {
+        const token = await pending;
+        if (token !== "") this.token = token;
+        return token;
+      } finally {
+        if (this.tokenPromise === pending) this.tokenPromise = null;
+      }
+    }
+    const raw = this.readToken();
+    let promise: Promise<string>;
+    promise = raw
+      .then((token) => {
+        if (token !== "") sharedTokens.set(this.baseUrl, { token, failedAt: 0 });
+        else sharedTokens.set(this.baseUrl, { token: "", failedAt: Date.now() });
+        return token;
+      })
+      .catch(() => {
+        sharedTokens.set(this.baseUrl, { token: "", failedAt: Date.now() });
+        return "";
+      })
+      .finally(() => {
+        if (sharedTokenPromises.get(this.baseUrl) === promise) {
+          sharedTokenPromises.delete(this.baseUrl);
+        }
+      });
+    sharedTokenPromises.set(this.baseUrl, promise);
     this.tokenPromise = promise;
     try {
       const token = await promise;
-      this.token = token;
+      if (token !== "") this.token = token;
       return token;
     } finally {
-      this.tokenPromise = null;
+      if (this.tokenPromise === promise) this.tokenPromise = null;
     }
   }
 

@@ -438,7 +438,6 @@ const formatGb = (bytes: number): string => (bytes / 1024 ** 3).toFixed(1);
 export class PerformanceAdvisor {
   private readonly options: AdvisorOptions;
   private busy = false;
-  private detectionRetries = 0;
   private disposed = false;
   private readonly timers = new Set<number>();
 
@@ -622,10 +621,8 @@ export class PerformanceAdvisor {
       const profile = await detectHardware(this.options.api);
       if (this.disposed) return;
       if (profile === null) {
-        if (!force && this.detectionRetries < 3) {
-          this.detectionRetries += 1;
-          this.schedule(() => void this.checkOnce(), 8000);
-        }
+        // The background one-shot check deliberately does not retry: a missing
+        // backend/token would turn each retry into several processes.run calls.
         if (force) {
           this.options.notify?.(this.t(
             "Не удалось определить оборудование",
@@ -634,7 +631,6 @@ export class PerformanceAdvisor {
         }
         return;
       }
-      this.detectionRetries = 0;
       const advice = evaluateHardware(profile);
       const check: PerformanceCheck = {
         version: 1,

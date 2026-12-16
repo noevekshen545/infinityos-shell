@@ -54,12 +54,26 @@ test("sounds unlock on the first gesture, await resume and report failures", () 
   assert.match(src("shell.ts"), /this\.sounds\.destroy\(\)/);
 });
 
-test("the performance advisor cancels its retry chain on destroy", () => {
+test("the performance advisor cancels its timers and avoids idle retries", () => {
   const advisor = src("performance-advisor.ts");
   assert.match(advisor, /private readonly timers = new Set<number>\(\)/);
   assert.match(advisor, /destroy\(\): void/);
-  assert.match(advisor, /this\.schedule\(\(\) => void this\.checkOnce\(\), 8000\)/);
+  assert.doesNotMatch(advisor, /this\.schedule\(\(\) => void this\.checkOnce\(\), 8000\)/);
+  assert.match(advisor, /if \(profile === null\)/);
   assert.match(src("shell.ts"), /this\.performance\.destroy\(\)/);
+});
+
+test("background polling never starts the backend or spawns fallback commands", () => {
+  const api = src("shell-api.ts");
+  assert.doesNotMatch(api, /ensureTokenWithRecovery/);
+  assert.doesNotMatch(api, /result\.offline === true && method === "GET"/);
+  assert.match(api, /async warmBackend\(\): Promise<void>/);
+  const shell = src("shell.ts");
+  assert.match(shell, /private async refreshMedia\(allowFallback = false\)/);
+  assert.match(shell, /if \(!forceNetwork && this\.popover === "none"\)/);
+  const apps = src("apps.ts");
+  assert.match(apps, /if \(dirs\.length === 0\)/);
+  assert.match(apps, /if \(!changed\) return;/);
 });
 
 test("pending notifications are capped and toast timers are cancelled", () => {

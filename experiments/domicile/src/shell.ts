@@ -276,10 +276,19 @@ const VIDEO_EXTENSIONS = new Set([
   ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".mpg", ".mpeg",
 ]);
 const BOOK_EXTENSIONS = new Set([
-  ".epub", ".fb2", ".pdf", ".mobi", ".azw3", ".azw", ".djvu", ".cbz",
+  ".epub", ".fb2", ".pdf", ".mobi", ".azw3", ".azw", ".azw1", ".azw4",
+  ".prc", ".djvu", ".djv", ".cbz", ".cbr", ".cb7", ".cbc", ".cbt",
+  ".doc", ".docx", ".odt", ".rtf",
 ]);
 const TEXT_EXTENSIONS = new Set([
   ".txt", ".text", ".md", ".markdown", ".mdown", ".mkd",
+]);
+const IMAGE_EXTENSIONS = new Set([
+  ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff",
+  ".avif", ".heic", ".heif", ".jxl", ".svg",
+]);
+const ARCHIVE_EXTENSIONS = new Set([
+  ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst", ".jar",
 ]);
 
 /**
@@ -292,7 +301,7 @@ const TEXT_EXTENSIONS = new Set([
 const OPEN_APP_NAMES = new Set([
   "agent", "ai", "books", "browser", "calculator", "calendar",
   "decentralization", "docker", "downloads", "education", "extensions",
-  "files", "fractalis", "htmlviewer", "infinityhub", "iplay", "iplay2", "kb", "media", "monitor",
+  "files", "fractalis", "htmlviewer", "infinityhub", "iplay", "iplay2", "kb", "media", "mini-video", "miniplayer", "monitor",
   "notepad", "notes", "optimizer", "pigment", "screenshots", "security",
   "service", "settings", "snapshots", "stopwatch", "store", "timer", "tools",
   "torrent", "translator", "vault", "webapps", "zim",
@@ -1675,7 +1684,9 @@ export class InfinityShell {
     this.applyConfigOptions();
     this.applyTheme();
     this.applySettings();
-    void this.warmLocalBackend();
+    // The session already starts the shell backend and waits for its token.
+    // Do not spawn a supervisor probe on every shell boot: background/app
+    // opening paths warm it explicitly when the token is missing.
     this.lastThemeSignature = this.themeSignature(this.settings.get());
     const themeMedia = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
     if (themeMedia !== undefined) {
@@ -3886,21 +3897,36 @@ html.theme-wipe-running::view-transition-new(root) {
       const value = result.value as { ok?: boolean } | undefined;
       return value !== undefined && value.ok === false;
     });
+    const unavailable = results.some((result) => {
+      if (result.status !== "fulfilled") return false;
+      const value = result.value as
+        | { ok?: boolean; status?: number; unauthorized?: boolean; offline?: boolean }
+        | undefined;
+      if (value === undefined) return false;
+      return (
+        value.unauthorized === true ||
+        value.offline === true ||
+        value.status === 0 ||
+        value.status === 401 ||
+        value.status === 403
+      );
+    });
     if (failed) {
-      // Let the next settings change (or the retry below) try again. The
-      // debounce signature must be cleared or applyAppearance() would skip it.
+      // Let the next explicit settings change (or at most one transient HTTP
+      // retry) try again.  Never spin a retry loop when the backend/token is
+      // absent: every attempt spawns several processes.run calls.
       this.appearanceSignature = "";
-      if (this.appearanceRetries < 5 && this.appearanceTimer === undefined) {
+      if (!unavailable && this.appearanceRetries < 1 && this.appearanceTimer === undefined) {
         this.appearanceRetries += 1;
         this.appearanceTimer = window.setTimeout(() => {
           this.appearanceTimer = undefined;
           void this.pushAppearance();
         }, 3000);
       }
-    } else {
-      this.appearanceRetries = 0;
-      this.appearanceApplied = next;
+      return;
     }
+    this.appearanceRetries = 0;
+    this.appearanceApplied = next;
     // Run after the config/accent writes above; theme-sync reads the saved
     // config and publishes it to Domicile's portal.
     await api.post("/api/system/theme-sync", {});
@@ -4948,7 +4974,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     };
   }
 
-  private async refreshMedia(): Promise<void> {
+  private async refreshMedia(allowFallback = false): Promise<void> {
     const panel = await this.readMonitorPanel();
     let state: MediaState | undefined;
     if (panel !== undefined && panel.media !== undefined && panel.media.active === true) {
@@ -4964,7 +4990,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         position: media.position ?? 0,
         duration: media.duration ?? 0,
       };
-    } else {
+    } else if (allowFallback) {
+      // The 5 s idle poll must stay file-read only.  `processes.run` spawns an
+      // engine process per call and accumulates threads/memory over time; use
+      // the command fallbacks only after explicit media actions or redraws.
       state = await this.infinityMediaState();
       if (state === undefined) state = await this.mediaPlayer.poll();
     }
@@ -5056,13 +5085,13 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           fallback();
           return;
         }
-        this.refreshMedia();
+        this.refreshMedia(true);
       })
       .catch(fallback);
   }
 
   private mediaControlFallback(action: string, value?: number): void {
-    const done = (): void => { void this.refreshMedia(); };
+    const done = (): void => { void this.refreshMedia(true); };
     if (action === "toggle") {
       void this.mediaPlayer.playPause().then(done);
     } else if (action === "prev") {
@@ -5148,12 +5177,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           audioTrack: (id) => {
             void this.legacyClient()
               .post("/api/media/player-command", { action: "audio-track", value: id })
-              .then(() => this.refreshMedia());
+              .then(() => this.refreshMedia(true));
           },
           subtitleTrack: (id) => {
             void this.legacyClient()
               .post("/api/media/player-command", { action: "subtitle-track", value: id })
-              .then(() => this.refreshMedia());
+              .then(() => this.refreshMedia(true));
           },
           queue: async () => {
             const empty = { items: [], index: -1 };
@@ -5182,7 +5211,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
               .then(() => {
                 // /api/media/status caches for 0.7 s; refresh after it expires
                 // so the new playlist position is visible immediately.
-                window.setTimeout(() => void this.refreshMedia(), 800);
+                window.setTimeout(() => void this.refreshMedia(true), 800);
               });
           },
           openPlayer: () => {
@@ -5295,7 +5324,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         );
         return;
       }
-      window.setTimeout(() => void this.refreshMedia(), 250);
+      window.setTimeout(() => void this.refreshMedia(true), 250);
     });
     return true;
   }
@@ -5400,17 +5429,17 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         this.status.wifi = direct.wifi;
         this.status.network = direct.name;
       } else {
-        if (ssid === "" && connection !== "") {
+        if (ssid === "" && connection !== "" && this.popover !== "none") {
           // The monitor can report a connection profile while its SSID probe
           // fails (nmcli marks the active row as "yes" or "*" depending on the
-          // version).  Ask NetworkManager directly so Wi-Fi shows the network
-          // name instead of the profile or "offline".
+          // version).  Ask NetworkManager while a panel is open, never on the
+          // 15 s background tick: each readNetwork() spawns nmcli processes.
           const direct = await this.readNetwork();
           if (direct.wifi && direct.name !== "") ssid = direct.name;
         }
         this.status.wifi = ssid !== "";
         this.status.network = ssid !== "" ? ssid : connection;
-        if (this.status.network === "") {
+        if (this.status.network === "" && this.popover !== "none") {
           // An older monitor, or nmcli failing in its environment, leaves both
           // fields empty.  Ask NetworkManager directly before showing offline:
           // a Hyper-V VM has a wired connection with no SSID.
@@ -5434,6 +5463,16 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       this.status.bluetooth = panel.bluetooth?.powered === true;
       this.applyStatusUi();
       void this.refreshBatteryDetails();
+      return;
+    }
+
+    // No live monitor JSON.  Idle background polling must not spawn
+    // pactl/nmcli/bluetoothctl/brightnessctl every 15 s.  Refresh the full
+    // status when a panel/popover is open or an action forces it; battery
+    // files are plain file reads and stay current on the background tick.
+    if (!forceNetwork && this.popover === "none") {
+      await this.refreshBatteryDetails();
+      this.applyStatusUi();
       return;
     }
 
@@ -9187,7 +9226,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       }
       return false;
     }
-    if (BOOK_EXTENSIONS.has(ext)) {
+    if (BOOK_EXTENSIONS.has(ext) || base.toLowerCase().endsWith(".fb2.zip")) {
       const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "books");
       if (page !== undefined) {
         this.openLegacyPage(page, `?open=${encodeURIComponent(target)}`);
@@ -9197,6 +9236,15 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
     if (TEXT_EXTENSIONS.has(ext)) {
       this.openNotepadApp(target);
+      return true;
+    }
+    if (IMAGE_EXTENSIONS.has(ext)) {
+      try {
+        this.domicile.processes.launch(["/usr/bin/infinity-photos", target]);
+      } catch (error) {
+        console.error("infinity-domicile: photo viewer failed", error);
+        this.openBrowserFile(target);
+      }
       return true;
     }
     if (AUDIO_EXTENSIONS.has(ext)) {
@@ -9212,7 +9260,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           );
           return;
         }
-        window.setTimeout(() => void this.refreshMedia(), 250);
+        window.setTimeout(() => void this.refreshMedia(true), 250);
       });
       return true;
     }
@@ -9226,6 +9274,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     }
     if (ext === ".html" || ext === ".htm" || ext === ".xhtml") {
       this.openBrowserFile(target);
+      return true;
+    }
+    if (ARCHIVE_EXTENSIONS.has(ext)) {
+      const folder = target.replace(/[\\/][^\\/]*$/, "") || "/";
+      this.openFilesApp(folder);
       return true;
     }
     // Unknown files: let the Domicile browser try instead of spawning a
@@ -9268,9 +9321,12 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       return true;
     }
     const books = identity.includes("infinity-books") || identity.includes("--app books");
-    if (books && BOOK_EXTENSIONS.has(ext)) {
-      this.openLegacyFile(path);
-      return true;
+    if (books) {
+      const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "books");
+      if (page !== undefined) {
+        this.openLegacyPage(page, `?open=${encodeURIComponent(path)}`);
+        return true;
+      }
     }
     const zim = identity.includes("infinity-zim") || identity.includes("--app zim");
     if (zim && ext === ".zim") {
@@ -9797,7 +9853,41 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         this.openBrowserFile(path);
         return true;
       }
-      if (clean === "books" || clean === "media" || clean === "zim") {
+      if (clean === "books") {
+        const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "books");
+        if (page !== undefined) {
+          this.openLegacyPage(page, `?open=${encodeURIComponent(path)}`);
+          return true;
+        }
+      }
+      if (clean === "miniplayer") {
+        this.openMiniPlayer();
+        return true;
+      }
+      if (clean === "mini-video" || clean === "mini_video") {
+        if (path !== "") {
+          this.openMiniVideo(path);
+          return true;
+        }
+        void this.legacyClient()
+          .get<Record<string, unknown>>("/api/media/settings")
+          .then((result) => {
+            const value =
+              result.ok && result.value !== null && typeof result.value === "object"
+                ? result.value
+                : {};
+            const pick = (entry: unknown): string => {
+              if (entry === null || typeof entry !== "object") return "";
+              const candidate = (entry as Record<string, unknown>).path;
+              return typeof candidate === "string" ? candidate : "";
+            };
+            const target = pick(value.now_video) || pick(value.mini_video_request);
+            if (target !== "") this.openMiniVideo(target);
+          })
+          .catch(() => undefined);
+        return true;
+      }
+      if (clean === "media" || clean === "zim") {
         return this.openLegacyFile(path);
       }
       if (clean === "htmlviewer") {
