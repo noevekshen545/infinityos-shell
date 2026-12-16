@@ -2,13 +2,20 @@ import { copyText } from "./clipboard";
 import { resultOr, type DomicileLike } from "./core";
 import { h, icon, replace } from "./dom";
 import {
+  archiveCompressCandidates,
   archiveExtractCandidates,
   archiveListCandidates,
+  archiveListingHasLinks,
   archiveListingPreview,
+  archiveListingUnsafePaths,
+  archiveListPaths,
   archiveLooksEncrypted,
   archiveManagerArgv,
   archiveStem,
   isArchiveName as isArchiveFile,
+  normaliseArchiveName,
+  type ArchiveCommand,
+  type ArchiveTool,
   type ArchiveTools,
 } from "./files-archive";
 import {
@@ -21,8 +28,9 @@ import {
   type FileHistoryKind,
 } from "./files-history";
 import {
-  contentSearchArgs,
+  contentSearchCandidates,
   filenameSearchArgs,
+  parseGrepOutput,
   parseNullList,
   parseRipgrepJson,
   pdfMatch,
@@ -36,10 +44,61 @@ import {
 } from "./files-search";
 import { planTrashEntry, trashPaths as xdgTrashPaths, type TrashPaths } from "./files-trash";
 import {
+  EMPTY_NETWORK_SUPPORT,
+  GVFS_PROBE_SCRIPT,
+  NETWORK_PROTOCOLS,
+  networkIsUnsupported,
+  parseGvfsProbe,
+  protocolLabel,
+  supportedProtocols,
+  type NetworkProtocol,
+  type NetworkSupport,
+} from "./files-network";
+import {
+  EMPTY_PREVIEW_TOOLS,
+  VIDEO_STREAM_LIMIT,
+  ffmpegThumbnailArgv,
+  isOfficeName,
+  isRawName,
+  isVideoName,
+  officeCommand,
+  officeConvertArgv,
+  officePreviewPath,
+  rawPreviewCandidates,
+  videoMime,
+  type PreviewTools,
+} from "./files-preview";
+import {
+  parseStatInfo,
+  statInfoArgv,
+  type FileStatInfo,
+} from "./files-props";
+import {
   dropDefaultAction,
   filterTransferSources,
   type TransferAction,
 } from "./files-transfer";
+import {
+  clearJournal,
+  compressAction,
+  copyAction,
+  createFileAction,
+  createFolderAction,
+  dropTrashActions,
+  extractAction,
+  isSafeAction,
+  isSafeJournalPath,
+  moveAction,
+  pushBackRedo,
+  pushBackUndo,
+  pushUndo,
+  renameAction,
+  renamesAction,
+  trashAction,
+  type UndoAction,
+  type UndoKind,
+  type UndoStep,
+} from "./files-undo";
 import "./files-app.css";
 
 type Lang = "ru" | "en";
@@ -56,6 +115,8 @@ type Entry = {
   /** First matching line from a content search, shown below the file name. */
   snippet?: string;
   line?: number;
+  /** Nearby lines from ripgrep, shown under the match. */
+  context?: string[];
 };
 
 type AppOption = {
@@ -123,6 +184,8 @@ type FileOperation = {
   speedLimit: number;
   rate: number;
   conflictAll: "" | ConflictAction;
+  /** Successful source -> target pairs, used by the undo journal. */
+  completed: { source: string; target: string; replaced: boolean }[];
   finishedAt?: number;
 };
 
@@ -336,12 +399,35 @@ const TEXT: Record<Lang, Record<string, string>> = {
     searchToolUnavailable: "{tool} не найден: этот режим поиска недоступен.",
     searchContentHintShort: "Текст, код и PDF",
     searchPdfProgress: "Проверка PDF: {done} / {total}",
+    undo: "Отменить",
+    redo: "Повторить",
+    nothingToUndo: "Нечего отменять",
+    nothingToRedo: "Нечего повторять",
+    undoDone: "Отменено: {action}",
+    redoDone: "Повторено: {action}",
+    undoFailed: "Не удалось отменить: {detail}",
+    redoFailed: "Не удалось повторить: {detail}",
+    undoConfirmTitle: "Отменить действие?",
+    undoConfirmMessage: "Будут удалены созданные элементы: {count}. Продолжить?",
+    undoConfirmDetail: "Копии, архивы и распакованные папки будут удалены.",
+    undoUnsafe: "Это действие нельзя безопасно отменить.",
+    undoDestinationBusy: "Назначение уже существует: {path}",
+    undoTrashMissing: "Не удалось найти элемент в корзине: {path}",
+    deleteNoUndo: "Удаление навсегда нельзя отменить. История отмены очищена.",
     openArchive: "Открыть архив",
     archiveContents: "Содержимое архива",
     archiveListFailed: "Не удалось прочитать список файлов архива",
     archivePasswordRequired: "Архив зашифрован. Введите пароль.",
     archiveExtracted: "Извлечено в «{target}»",
     archivePreviewHint: "Показан список файлов. Извлеките архив в текущую папку.",
+    archiveUnsafe: "Архив содержит небезопасные пути и не был распакован.",
+    archiveUnsafePaths: "Небезопасные пути: {paths}",
+    archiveLinksUnsupported: "Архив содержит символические или жёсткие ссылки и не был распакован.",
+    archiveExtracting: "Распаковка архива…",
+    archiveCompressing: "Создание архива…",
+    archiveProgress: "Обработано: {size}",
+    archiveCancel: "Отменить операцию",
+    archiveCancelled: "Операция с архивом отменена",
     historyKindCopy: "Копирование",
     historyKindMove: "Перемещение",
     historyKindTrash: "В корзину",
@@ -359,6 +445,16 @@ const TEXT: Record<Lang, Record<string, string>> = {
     historyTarget: "Назначение",
     pasteQueued: "Добавлено в очередь: {count}",
     permissions: "Права и владелец",
+    mode: "Режим",
+    owner: "Владелец",
+    group: "Группа",
+    fileKind: "Тип файла",
+    linkTarget: "Ссылка",
+    readOnlyNote: "Только чтение: изменение прав и владельца не поддерживается.",
+    previewVideoHint: "Встроенное видео недоступно — откройте файл во внешнем проигрывателе.",
+    previewOfficeMissing: "Просмотр офисных документов требует LibreOffice.",
+    previewRawMissing: "Просмотр RAW требует ImageMagick, dcraw или ufraw.",
+    previewLoading: "Подготовка предпросмотра…",
     sendToDesktop: "Отправить на рабочий стол",
     sentToDesktop: "Скопировано на рабочий стол: {count}",
     shortcut: "Ctrl+L — путь, Enter — открыть, Delete — удалить, F2 — переименовать",
@@ -412,6 +508,11 @@ const TEXT: Record<Lang, Record<string, string>> = {
     disconnect: "Отключить",
     serverFields: "Заполните адрес сервера и имя пользователя.",
     serverOpening: "Открываю сетевую папку…",
+    networkUnavailable: "В системе нет модулей GVfs для SMB, FTP, SFTP, DAV или NFS. Сетевые папки недоступны; обратитесь к администратору пакетов.",
+    networkProtocolUnavailable: "{protocol} недоступен: соответствующий модуль GVfs не установлен.",
+    networkSupportedProtocols: "Доступные протоколы: {list}",
+    networkNone: "Нет доступных протоколов",
+    dndExternalHint: "Перетаскивание между приложениями ограничено окном WebKit; используйте «Копировать» и «Вставить».",
   },
   en: {
     title: "Files",
@@ -577,12 +678,35 @@ const TEXT: Record<Lang, Record<string, string>> = {
     searchToolUnavailable: "{tool} is not installed: this search mode is unavailable.",
     searchContentHintShort: "Text, code and PDF",
     searchPdfProgress: "Checking PDFs: {done} / {total}",
+    undo: "Undo",
+    redo: "Redo",
+    nothingToUndo: "Nothing to undo",
+    nothingToRedo: "Nothing to redo",
+    undoDone: "Undid: {action}",
+    redoDone: "Redid: {action}",
+    undoFailed: "Could not undo: {detail}",
+    redoFailed: "Could not redo: {detail}",
+    undoConfirmTitle: "Undo this action?",
+    undoConfirmMessage: "Created items will be removed: {count}. Continue?",
+    undoConfirmDetail: "Copies, archives and extracted folders will be deleted.",
+    undoUnsafe: "This action cannot be undone safely.",
+    undoDestinationBusy: "The destination already exists: {path}",
+    undoTrashMissing: "Could not find the item in Trash: {path}",
+    deleteNoUndo: "Permanent delete cannot be undone. The undo history was cleared.",
     openArchive: "Open archive",
     archiveContents: "Archive contents",
     archiveListFailed: "Could not read the archive listing",
     archivePasswordRequired: "This archive is encrypted. Enter the password.",
     archiveExtracted: "Extracted to “{target}”",
     archivePreviewHint: "The archive listing is shown below. Extract it into the current folder.",
+    archiveUnsafe: "The archive contains unsafe paths and was not extracted.",
+    archiveUnsafePaths: "Unsafe paths: {paths}",
+    archiveLinksUnsupported: "The archive contains symbolic or hard links and was not extracted.",
+    archiveExtracting: "Extracting archive…",
+    archiveCompressing: "Creating archive…",
+    archiveProgress: "Processed: {size}",
+    archiveCancel: "Cancel operation",
+    archiveCancelled: "The archive operation was cancelled",
     historyKindCopy: "Copy",
     historyKindMove: "Move",
     historyKindTrash: "Moved to Trash",
@@ -600,6 +724,16 @@ const TEXT: Record<Lang, Record<string, string>> = {
     historyTarget: "Target",
     pasteQueued: "Queued {count} item(s)",
     permissions: "Permissions and owner",
+    mode: "Mode",
+    owner: "Owner",
+    group: "Group",
+    fileKind: "File kind",
+    linkTarget: "Link target",
+    readOnlyNote: "Read-only: changing permissions or ownership is not supported.",
+    previewVideoHint: "Inline video is unavailable — open the file in an external player.",
+    previewOfficeMissing: "Office document preview requires LibreOffice.",
+    previewRawMissing: "RAW preview requires ImageMagick, dcraw or ufraw.",
+    previewLoading: "Preparing preview…",
     sendToDesktop: "Send to desktop",
     sentToDesktop: "Copied to Desktop: {count}",
     shortcut: "Ctrl+L — path, Enter — open, Delete — delete, F2 — rename",
@@ -653,6 +787,11 @@ const TEXT: Record<Lang, Record<string, string>> = {
     disconnect: "Disconnect",
     serverFields: "Fill in the server address and user name.",
     serverOpening: "Opening the network folder…",
+    networkUnavailable: "No GVfs modules are installed for SMB, FTP, SFTP, DAV or NFS. Network folders are unavailable; ask the package administrator to install the matching gvfs package.",
+    networkProtocolUnavailable: "{protocol} is unavailable: its GVfs module is not installed.",
+    networkSupportedProtocols: "Available protocols: {list}",
+    networkNone: "No protocols available",
+    dndExternalHint: "Dragging between applications is limited by the WebKit window; use Copy and Paste instead.",
   },
 };
 
@@ -688,6 +827,52 @@ const parent = (path: string): string => {
 };
 const baseName = (path: string): string => path.replace(/\/+$/, "").split("/").pop() ?? path;
 
+type SearchProcess = {
+  stdout?: ReadableStream<Uint8Array>;
+  stderr?: ReadableStream<Uint8Array>;
+  exited?: Promise<unknown>;
+  kill?: () => void;
+};
+
+const readTextStream = async (
+  stream: ReadableStream<Uint8Array> | undefined,
+): Promise<string> => {
+  if (stream === undefined || typeof stream.getReader !== "function") return "";
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    if (chunk.value !== undefined) text += decoder.decode(chunk.value, { stream: true });
+  }
+  return text + decoder.decode();
+};
+
+const readBytesStream = async (
+  stream: ReadableStream<Uint8Array> | undefined,
+): Promise<Uint8Array> => {
+  if (stream === undefined || typeof stream.getReader !== "function") return new Uint8Array();
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    if (chunk.value !== undefined) {
+      chunks.push(chunk.value);
+      total += chunk.value.length;
+    }
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+};
+
 const WINDOWS_FILE = /\.(exe|msi|lnk|bat|cmd|com|reg)$/i;
 
 const formatSize = (bytes: number): string => {
@@ -713,7 +898,7 @@ const isTextName = (name: string): boolean =>
     name,
   );
 
-const isImageName = (name: string): boolean => /\.(png|jpe?g|gif|webp|bmp|ico)$/i.test(name);
+const isImageName = (name: string): boolean => /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i.test(name);
 const isPdfName = (name: string): boolean => /\.pdf$/i.test(name);
 
 const isArchiveName = (name: string): boolean => isArchiveFile(name);
@@ -780,8 +965,14 @@ export class FilesApp {
   private searchPdfTotal = 0;
   private searchScopeError = "";
   private searchCloser: ((event: PointerEvent) => void) | null = null;
-  private readonly searchTools: SearchTools = { find: true, rg: false, pdftotext: false };
+  private readonly searchTools: SearchTools = { find: true, rg: false, grep: false, pdftotext: false };
+  private searchProcess: { kill: () => void } | null = null;
   private archiveTools: ArchiveTools = {};
+  private archiveJob: { kill: () => void } | null = null;
+  private archiveCancel = false;
+  private archiveBusy = false;
+  private previewTools: PreviewTools = { ...EMPTY_PREVIEW_TOOLS };
+  private previewTempSeq = 0;
   private toolsChecked = false;
   private toolCheckPromise: Promise<void> | null = null;
   private hasGio = true;
@@ -797,6 +988,11 @@ export class FilesApp {
   private operationsPinned = false;
   private operationsCloseTimer: number | null = null;
   private operationHistory: FileHistoryEntry[] = [];
+  private undoStack: UndoAction[] = [];
+  private redoStack: UndoAction[] = [];
+  private undoButton: HTMLButtonElement | null = null;
+  private redoButton: HTMLButtonElement | null = null;
+  private undoBusy = false;
   private actionCounts: Record<string, number> = {};
   private previewOpen = false;
   private sidebarOpen = true;
@@ -823,6 +1019,8 @@ export class FilesApp {
   private servers: ServerEntry[] = [];
   private readonly serverPasswords = new Map<string, string>();
   private secretTool: boolean | undefined;
+  private networkSupport: NetworkSupport | null = null;
+  private networkCheckPromise: Promise<NetworkSupport> | null = null;
 
   /**
    * Release everything the window owns: the preview blob URL, pending search,
@@ -843,6 +1041,15 @@ export class FilesApp {
       this.operationsCloseTimer = null;
     }
     this.searchToken += 1;
+    if (this.searchProcess !== null) {
+      this.searchProcess.kill();
+      this.searchProcess = null;
+    }
+    if (this.archiveJob !== null) {
+      this.archiveCancel = true;
+      this.archiveJob.kill();
+      this.archiveJob = null;
+    }
     this.navToken += 1;
     this.dualNavToken += 1;
     this.previewToken += 1;
@@ -1125,6 +1332,10 @@ export class FilesApp {
     const forward = this.toolButton("chevronRight", this.text.forward, () => this.forward());
     const up = this.toolButton("arrowUp", this.text.up, () => this.go(parent(this.current)));
     const home = this.toolButton("home", this.text.home, () => this.go(this.home));
+    this.undoButton = this.toolButton("undo", this.text.undo, () => void this.undo()) as HTMLButtonElement;
+    this.redoButton = this.toolButton("redo", this.text.redo, () => void this.redo()) as HTMLButtonElement;
+    this.undoButton.classList.add("files-undo-toggle");
+    this.redoButton.classList.add("files-redo-toggle");
     const newFolder = this.toolButton("plus", this.text.newFolder, () => this.createFolder());
     const paste = this.toolButton("paste", this.text.paste, () => this.paste());
     const more = this.toolButton("more", this.text.more, () => this.showOverflowMenu(more));
@@ -1136,6 +1347,8 @@ export class FilesApp {
       forward,
       up,
       home,
+      this.undoButton,
+      this.redoButton,
       this.pathInput,
     );
     const toolbar = h(
@@ -1177,7 +1390,7 @@ export class FilesApp {
       {
         class: "files-side-action",
         attrs: { type: "button", title: this.text.networkTitle },
-        on: { click: () => this.showServers() },
+        on: { click: () => void this.showServers() },
       },
       icon("globe", 12),
     );
@@ -1332,6 +1545,7 @@ export class FilesApp {
     this.renderRecent();
     this.renderMounts();
     this.renderOperations();
+    this.syncUndoButtons();
     const dropZone = (element: HTMLElement, target: () => string): void => {
       element.addEventListener("dragover", (event) => {
         if (!hasFileDrag(event.dataTransfer)) return;
@@ -1481,6 +1695,13 @@ export class FilesApp {
       } else if (event.key === "Backspace" && document.activeElement !== this.pathInput && document.activeElement !== this.search) {
         event.preventDefault();
         void this.go(parent(this.current));
+      } else if (control && letter === "z") {
+        event.preventDefault();
+        if (event.shiftKey) void this.redo();
+        else void this.undo();
+      } else if (control && letter === "y") {
+        event.preventDefault();
+        void this.redo();
       } else if (control && letter === "l") {
         event.preventDefault();
         this.pathInput.focus();
@@ -1658,8 +1879,8 @@ export class FilesApp {
     if (!this.searchTools.find) {
       hints.push(this.text.searchToolUnavailable.replace("{tool}", "find"));
     }
-    if (this.searchContent && !this.searchTools.rg) {
-      hints.push(this.text.searchToolUnavailable.replace("{tool}", "rg"));
+    if (this.searchContent && !this.searchTools.rg && !this.searchTools.grep) {
+      hints.push(this.text.searchToolUnavailable.replace("{tool}", "rg / grep"));
     }
     if (this.searchContent && this.searchPdf && !this.searchTools.pdftotext) {
       hints.push(this.text.searchToolUnavailable.replace("{tool}", "pdftotext"));
@@ -1773,6 +1994,14 @@ export class FilesApp {
 
   private cancelSearch(): void {
     this.searchToken += 1;
+    if (this.searchProcess !== null) {
+      try {
+        this.searchProcess.kill();
+      } catch {
+        // The process may have exited between the click and the signal.
+      }
+      this.searchProcess = null;
+    }
     this.searchState = "done";
     this.searchPdfTotal = 0;
     this.searchPdfDone = 0;
@@ -1790,14 +2019,25 @@ export class FilesApp {
         const names = [
           "find",
           "rg",
+          "grep",
           "pdftotext",
           "7z",
           "bsdtar",
           "unzip",
           "tar",
           "unrar",
+          "zip",
           "file-roller",
           "ark",
+          "ffmpeg",
+          "libreoffice",
+          "soffice",
+          "magick",
+          "convert",
+          "dcraw",
+          "dcraw_emu",
+          "ufraw-batch",
+          "pdftoppm",
         ];
         const entries = await Promise.all(
           names.map(async (name) => [name, await this.hasTool(name)] as const),
@@ -1805,6 +2045,7 @@ export class FilesApp {
         const available = new Map(entries);
         this.searchTools.find = available.get("find") === true;
         this.searchTools.rg = available.get("rg") === true;
+        this.searchTools.grep = available.get("grep") === true;
         this.searchTools.pdftotext = available.get("pdftotext") === true;
         this.archiveTools = {
           "7z": available.get("7z") === true,
@@ -1812,8 +2053,20 @@ export class FilesApp {
           unzip: available.get("unzip") === true,
           tar: available.get("tar") === true,
           unrar: available.get("unrar") === true,
+          zip: available.get("zip") === true,
           "file-roller": available.get("file-roller") === true,
           ark: available.get("ark") === true,
+        };
+        this.previewTools = {
+          ffmpeg: available.get("ffmpeg") === true,
+          libreoffice: available.get("libreoffice") === true,
+          soffice: available.get("soffice") === true,
+          magick: available.get("magick") === true,
+          convert: available.get("convert") === true,
+          dcraw: available.get("dcraw") === true,
+          dcraw_emu: available.get("dcraw_emu") === true,
+          ufraw: available.get("ufraw-batch") === true,
+          pdftoppm: available.get("pdftoppm") === true,
         };
         this.toolsChecked = true;
       } catch {
@@ -1821,7 +2074,9 @@ export class FilesApp {
         // tools stay marked unavailable until the next probe.
         this.searchTools.find = false;
         this.searchTools.rg = false;
+        this.searchTools.grep = false;
         this.searchTools.pdftotext = false;
+        this.previewTools = { ...EMPTY_PREVIEW_TOOLS };
       }
       this.renderSearchPanel();
     })().finally(() => {
@@ -2230,6 +2485,7 @@ export class FilesApp {
       speedLimit: this.speedLimit,
       rate: 0,
       conflictAll: "",
+      completed: [],
     });
     if (this.operationsCloseTimer !== null) {
       window.clearTimeout(this.operationsCloseTimer);
@@ -2285,6 +2541,7 @@ export class FilesApp {
           operation.rate = 0;
           const sourceSize = operation.sizes[sourceIndex] ?? 0;
           let target = join(operation.target, baseName(source));
+          let replaced = false;
           if (target === source) {
             operation.done += 1;
             operation.doneBytes += sourceSize;
@@ -2321,6 +2578,7 @@ export class FilesApp {
                 await this.isDirectory(source),
               );
             } else {
+              replaced = true;
               const removed = await this.runChecked(["rm", "-rf", "--", target]);
               if (!removed.ok) {
                 operation.failed += 1;
@@ -2349,6 +2607,7 @@ export class FilesApp {
           if (result === "ok") {
             operation.done += 1;
             operation.doneBytes = baseline + sourceSize;
+            operation.completed.push({ source, target, replaced });
           } else {
             operation.failed += 1;
           }
@@ -2365,6 +2624,7 @@ export class FilesApp {
         }
         operation.finishedAt = Date.now();
         this.recordOperationHistory(operation);
+        this.recordTransferUndo(operation);
         this.renderOperations();
       }
     } finally {
@@ -2762,6 +3022,370 @@ export class FilesApp {
     saveHistory(localStorage, this.operationHistory);
   }
 
+  private recordUndo(action: UndoAction): void {
+    if (!isSafeAction(action, this.home)) return;
+    const next = pushUndo(this.undoStack, action);
+    this.undoStack = next.undo;
+    this.redoStack = next.redo;
+    this.syncUndoButtons();
+  }
+
+  private recordTransferUndo(operation: FileOperation): void {
+    // A replaced destination cannot be restored by the inverse operation:
+    // the old contents are already gone.  Leave those items out instead of
+    // offering an Undo that would silently delete data.
+    const completions = operation.completed.filter((item) => !item.replaced);
+    if (completions.length === 0) return;
+    const action =
+      operation.kind === "copy"
+        ? copyAction(completions)
+        : moveAction(completions);
+    this.recordUndo(action);
+  }
+
+  private undoKindLabel(kind: UndoKind): string {
+    switch (kind) {
+      case "copy":
+        return this.text.historyKindCopy;
+      case "move":
+        return this.text.historyKindMove;
+      case "rename":
+        return this.text.historyKindRename;
+      case "trash":
+        return this.text.historyKindTrash;
+      case "extract":
+        return this.text.historyKindExtract;
+      case "compress":
+        return this.text.historyKindCompress;
+      default:
+        return this.text.historyKindCreate;
+    }
+  }
+
+  private undoLabel(action: UndoAction | undefined): string {
+    if (action === undefined) return "";
+    const label = this.undoKindLabel(action.kind);
+    const first = action.paths[0];
+    return first === undefined ? label : `${label}: ${baseName(first)}`;
+  }
+
+  private syncUndoButtons(): void {
+    const disabledUndo = this.undoStack.length === 0 || this.undoBusy;
+    const disabledRedo = this.redoStack.length === 0 || this.undoBusy;
+    const apply = (
+      button: HTMLButtonElement | null,
+      disabled: boolean,
+      label: string,
+      hint: string,
+    ): void => {
+      if (button === null) return;
+      button.disabled = disabled;
+      button.classList.toggle("disabled", disabled);
+      button.title = disabled ? hint : `${label}: ${this.undoLabel(
+        button === this.undoButton ? this.undoStack[0] : this.redoStack[0],
+      )}`;
+      button.setAttribute("aria-label", button.title);
+    };
+    apply(this.undoButton, disabledUndo, this.text.undo, this.text.nothingToUndo);
+    apply(this.redoButton, disabledRedo, this.text.redo, this.text.nothingToRedo);
+  }
+
+  private clearUndoHistory(): void {
+    const next = clearJournal();
+    this.undoStack = next.undo;
+    this.redoStack = next.redo;
+    this.syncUndoButtons();
+  }
+
+  /** Undo only the newest action, and only when its inverse still applies. */
+  private async undo(): Promise<void> {
+    if (this.undoBusy) return;
+    const action = this.undoStack[0];
+    if (action === undefined) {
+      this.options.notify(this.text.nothingToUndo);
+      return;
+    }
+    if (action.destructiveUndo) {
+      const confirmed = await this.options.confirm({
+        title: this.text.undoConfirmTitle,
+        message: this.text.undoConfirmMessage.replace(
+          "{count}",
+          String(action.paths.length),
+        ),
+        detail: this.text.undoConfirmDetail,
+        confirmText: this.text.undo,
+        cancelText: this.text.cancel,
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    this.undoBusy = true;
+    this.syncUndoButtons();
+    try {
+      let result: { ok: boolean; detail?: string };
+      try {
+        result = await this.applyUndoSteps(action.undoSteps);
+      } catch (error) {
+        result = {
+          ok: false,
+          detail: error instanceof Error ? error.message : String(error),
+        };
+      }
+      if (!result.ok) {
+        this.options.notify(
+          `${this.text.undoFailed.replace("{detail}", result.detail ?? this.text.error)}`,
+        );
+        return;
+      }
+      this.undoStack = this.undoStack.slice(1);
+      this.redoStack = pushBackRedo(this.redoStack, action);
+      this.options.notify(
+        this.text.undoDone.replace("{action}", this.undoLabel(action)),
+      );
+      await this.refreshAfterUndo();
+    } finally {
+      this.undoBusy = false;
+      this.syncUndoButtons();
+    }
+  }
+
+  private async redo(): Promise<void> {
+    if (this.undoBusy) return;
+    const action = this.redoStack[0];
+    if (action === undefined) {
+      this.options.notify(this.text.nothingToRedo);
+      return;
+    }
+    this.undoBusy = true;
+    this.syncUndoButtons();
+    try {
+      let result: { ok: boolean; detail?: string };
+      try {
+        result = await this.applyUndoSteps(action.redoSteps);
+      } catch (error) {
+        result = {
+          ok: false,
+          detail: error instanceof Error ? error.message : String(error),
+        };
+      }
+      if (!result.ok) {
+        this.options.notify(
+          `${this.text.redoFailed.replace("{detail}", result.detail ?? this.text.error)}`,
+        );
+        return;
+      }
+      this.redoStack = this.redoStack.slice(1);
+      this.undoStack = pushBackUndo(this.undoStack, action);
+      this.options.notify(
+        this.text.redoDone.replace("{action}", this.undoLabel(action)),
+      );
+      await this.refreshAfterUndo();
+    } finally {
+      this.undoBusy = false;
+      this.syncUndoButtons();
+    }
+  }
+
+  /**
+   * Check every destination before touching the disk. A failed step midway
+   * would leave the journal describing a half-applied action, so the common
+   * collisions are rejected up front.
+   */
+  private async applyUndoSteps(
+    steps: readonly UndoStep[],
+  ): Promise<{ ok: boolean; detail?: string }> {
+    for (const step of steps) {
+      if (step.op === "move" || step.op === "copy") {
+        if (!this.isSafeUndoPath(step.from) || !this.isSafeUndoPath(step.to)) {
+          return { ok: false, detail: this.text.undoUnsafe };
+        }
+        if (step.from === step.to) continue;
+        if (!(await this.pathExists(step.from))) {
+          return { ok: false, detail: this.text.undoTrashMissing.replace("{path}", step.from) };
+        }
+        if (await this.pathExists(step.to)) {
+          return {
+            ok: false,
+            detail: this.text.undoDestinationBusy.replace("{path}", step.to),
+          };
+        }
+      } else if (step.op === "remove" || step.op === "rmdir") {
+        if (!this.isSafeUndoPath(step.path)) {
+          return { ok: false, detail: this.text.undoUnsafe };
+        }
+      } else if (step.op === "mkdir" || step.op === "touch") {
+        if (!this.isSafeUndoPath(step.path)) {
+          return { ok: false, detail: this.text.undoUnsafe };
+        }
+        if (await this.pathExists(step.path)) {
+          return {
+            ok: false,
+            detail: this.text.undoDestinationBusy.replace("{path}", step.path),
+          };
+        }
+      } else if (step.op === "restoreTrash") {
+        if (!this.isSafeUndoPath(step.path)) {
+          return { ok: false, detail: this.text.undoUnsafe };
+        }
+      }
+    }
+    for (const step of steps) {
+      const result = await this.runUndoStep(step);
+      if (!result.ok) return result;
+    }
+    return { ok: true };
+  }
+
+  private isSafeUndoPath(path: string): boolean {
+    return isSafeJournalPath(path, this.home);
+  }
+
+  private async runUndoStep(step: UndoStep): Promise<{ ok: boolean; detail?: string }> {
+    switch (step.op) {
+      case "move": {
+        if (!(await this.pathExists(step.from))) return { ok: true };
+        if (await this.pathExists(step.to)) {
+          return {
+            ok: false,
+            detail: this.text.undoDestinationBusy.replace("{path}", step.to),
+          };
+        }
+        const result = await this.runChecked(["mv", "--", step.from, step.to]);
+        return result.ok ? { ok: true } : { ok: false, detail: result.output };
+      }
+      case "copy": {
+        if (!(await this.pathExists(step.from))) {
+          return { ok: false, detail: this.text.undoTrashMissing.replace("{path}", step.from) };
+        }
+        if (await this.pathExists(step.to)) {
+          return {
+            ok: false,
+            detail: this.text.undoDestinationBusy.replace("{path}", step.to),
+          };
+        }
+        const result = await this.runChecked(["cp", "-a", "--", step.from, step.to]);
+        return result.ok ? { ok: true } : { ok: false, detail: result.output };
+      }
+      case "remove": {
+        if (!(await this.pathExists(step.path))) return { ok: true };
+        const argv = step.recursive
+          ? ["rm", "-rf", "--", step.path]
+          : ["rm", "-f", "--", step.path];
+        const result = await this.runChecked(argv);
+        return result.ok ? { ok: true } : { ok: false, detail: result.output };
+      }
+      case "rmdir": {
+        if (!(await this.pathExists(step.path))) return { ok: true };
+        const result = await this.runChecked(["rmdir", "--", step.path]);
+        return result.ok ? { ok: true } : { ok: false, detail: result.output };
+      }
+      case "mkdir": {
+        const result = await this.runChecked(["mkdir", "-p", "--", step.path]);
+        return result.ok ? { ok: true } : { ok: false, detail: result.output };
+      }
+      case "touch": {
+        const result = await this.runChecked(["touch", "--", step.path]);
+        return result.ok ? { ok: true } : { ok: false, detail: result.output };
+      }
+      case "trash": {
+        const result = await this.trashWithFallback([step.path]);
+        return result.done > 0 ? { ok: true } : { ok: false, detail: result.output };
+      }
+      case "restoreTrash":
+        return this.restoreTrashOriginal(step.path);
+      case "run": {
+        const result = await this.runChecked(step.argv, step.cwd);
+        return result.ok ? { ok: true } : { ok: false, detail: result.output };
+      }
+    }
+  }
+
+  private async refreshAfterUndo(): Promise<void> {
+    try {
+      const currentExists =
+        this.current !== "" && (await this.pathExists(this.current));
+      await this.go(currentExists ? this.current : this.home);
+      if (this.dual) {
+        const dualExists = this.dualPath !== "" && (await this.pathExists(this.dualPath));
+        await this.goDual(dualExists ? this.dualPath : this.home);
+      }
+      this.changed();
+    } catch {
+      // The journal entry is already committed; a refresh failure must not
+      // turn a successful undo into an error notification.
+    }
+  }
+
+  /**
+   * Restore one original path from the home Trash. GIO may have picked the
+   * trash name, so look it up through the `.trashinfo` Path field instead of
+   * assuming the original basename. Files on another mount have a top-level
+   * Trash and are intentionally not guessed at here.
+   */
+  private async restoreTrashOriginal(
+    original: string,
+  ): Promise<{ ok: boolean; detail?: string }> {
+    const found = await this.findTrashEntry(original);
+    if (found === null) {
+      return {
+        ok: false,
+        detail: this.text.undoTrashMissing.replace("{path}", original),
+      };
+    }
+    const trashPath = join(this.trashDir, found.name);
+    let destination = original;
+    if (await this.pathExists(destination)) {
+      destination = await this.uniqueTransferTarget(
+        parent(original),
+        baseName(original),
+        await this.isDirectory(trashPath),
+      );
+    }
+    if (this.hasGio) {
+      const restored = await this.runChecked(["gio", "trash", "--restore", trashPath]);
+      if (restored.ok) return { ok: true };
+    }
+    const moved = await this.runChecked(["mv", "--", trashPath, destination]);
+    if (!moved.ok) return { ok: false, detail: moved.output };
+    await this.runChecked(["rm", "-f", "--", found.infoPath]);
+    return { ok: true };
+  }
+
+  private async findTrashEntry(
+    original: string,
+  ): Promise<{ name: string; infoPath: string } | null> {
+    const output = await this.options.run([
+      "sh",
+      "-c",
+      `find ${shq(this.trashInfoDir)} -maxdepth 1 -name '*.trashinfo' -print0 2>/dev/null`,
+    ]);
+    for (const infoPath of parseNullList(output, 800)) {
+      const info = resultOr<string>(
+        await this.options.domicile.files.readText(infoPath),
+        "",
+      );
+      const encoded = /^Path=(.+)$/m.exec(info)?.[1]?.trim() ?? "";
+      if (encoded === "") continue;
+      const decoded = encoded
+        .split("/")
+        .map((segment) => {
+          try {
+            return decodeURIComponent(segment);
+          } catch {
+            return segment;
+          }
+        })
+        .join("/");
+      if (decoded === original) {
+        return {
+          name: baseName(infoPath).replace(/\.trashinfo$/, ""),
+          infoPath,
+        };
+      }
+    }
+    return null;
+  }
+
   private historyKindLabel(kind: FileHistoryKind): string {
     switch (kind) {
       case "copy":
@@ -3036,6 +3660,23 @@ export class FilesApp {
     }
   }
 
+  private async checkNetwork(): Promise<NetworkSupport> {
+    if (this.networkSupport !== null) return this.networkSupport;
+    if (this.networkCheckPromise !== null) return this.networkCheckPromise;
+    this.networkCheckPromise = (async () => {
+      try {
+        const output = await this.options.run(["sh", "-c", GVFS_PROBE_SCRIPT]);
+        this.networkSupport = parseGvfsProbe(output);
+      } catch {
+        this.networkSupport = { ...EMPTY_NETWORK_SUPPORT };
+      }
+      return this.networkSupport;
+    })().finally(() => {
+      this.networkCheckPromise = null;
+    });
+    return this.networkCheckPromise;
+  }
+
   private async hasSecretTool(): Promise<boolean> {
     if (this.secretTool !== undefined) return this.secretTool;
     const output = await this.options.run([
@@ -3118,20 +3759,35 @@ export class FilesApp {
     }
   }
 
-  private showServers(): void {
+  private async showServers(): Promise<void> {
     const host = document.querySelector(".desktop") ?? document.body;
     this.closeMenus();
+    const support = await this.checkNetwork();
+    const available = supportedProtocols(support);
     let editing = "";
     const list = h("div", { class: "files-servers-list" });
     const message = h("p", { class: "files-server-hint" });
+    const supportHint = h("p", {
+      class: "files-server-hint",
+      text:
+        available.length === 0
+          ? this.text.networkUnavailable
+          : this.text.networkSupportedProtocols.replace("{list}", protocolLabel(support)),
+    });
     const nameInput = h("input", {
       class: "custom-app-search files-server-input",
       attrs: { type: "text", placeholder: this.text.serverName, spellcheck: "false" },
     }) as HTMLInputElement;
     const protocolSelect = h("select", { class: "files-server-input" }) as HTMLSelectElement;
-    for (const value of ["smb", "ftp", "sftp", "dav", "nfs"]) {
-      protocolSelect.append(h("option", { text: value.toUpperCase(), attrs: { value } }));
+    for (const value of NETWORK_PROTOCOLS) {
+      const option = h("option", {
+        text: value.toUpperCase(),
+        attrs: { value },
+      }) as HTMLOptionElement;
+      option.disabled = support[value] !== true;
+      protocolSelect.append(option);
     }
+    protocolSelect.value = available[0] ?? "smb";
     const hostInput = h("input", {
       class: "custom-app-search files-server-input",
       attrs: { type: "text", placeholder: `${this.text.host} / IP`, spellcheck: "false" },
@@ -3173,13 +3829,23 @@ export class FilesApp {
 
     const rows = (): void => {
       if (this.servers.length === 0) {
-        replace(list, h("div", { class: "files-side-empty", text: this.text.noServers }));
+        replace(
+          list,
+          h("div", {
+            class: "files-side-empty",
+            text:
+              available.length === 0
+                ? this.text.networkUnavailable
+                : this.text.noServers,
+          }),
+        );
         return;
       }
       replace(
         list,
         ...this.servers.map((entry) => {
           const uri = `${entry.protocol}://${entry.username ? `${entry.username}@` : ""}${entry.host}${entry.path ? `/${entry.path.replace(/^\/+/, "")}` : ""}`;
+          const supported = support[entry.protocol] === true;
           return h(
             "div",
             { class: "files-server-row" },
@@ -3188,15 +3854,25 @@ export class FilesApp {
               { class: "files-server-info" },
               h("b", { text: entry.name || entry.host }),
               h("span", { text: uri, attrs: { title: uri } }),
+              supported
+                ? null
+                : h("span", {
+                    class: "files-server-unavailable",
+                    text: this.text.networkProtocolUnavailable.replace(
+                      "{protocol}",
+                      entry.protocol.toUpperCase(),
+                    ),
+                  }),
             ),
             h(
               "button",
               {
                 class: "ghost-button",
                 text: this.text.openServer,
-                attrs: { type: "button" },
+                attrs: { type: "button", ...(supported ? {} : { disabled: true }) },
                 on: {
                   click: () => {
+                    if (!supported) return;
                     backdrop.remove();
                     void this.openServer(entry);
                   },
@@ -3238,7 +3914,10 @@ export class FilesApp {
     const save = h("button", {
       class: "primary-button",
       text: this.text.saveServer,
-      attrs: { type: "button" },
+      attrs: {
+        type: "button",
+        ...(available.length === 0 ? { disabled: true } : {}),
+      },
       on: {
         click: () => {
           void (async () => {
@@ -3248,10 +3927,18 @@ export class FilesApp {
               return;
             }
             const existing = this.servers.find((entry) => entry.id === editing);
+            const protocol = protocolSelect.value as NetworkProtocol;
+            if (support[protocol] !== true) {
+              message.textContent = this.text.networkProtocolUnavailable.replace(
+                "{protocol}",
+                protocol.toUpperCase(),
+              );
+              return;
+            }
             const entry: ServerEntry = {
               id: existing?.id ?? `srv-${Date.now().toString(36)}`,
               name: nameInput.value.trim() || hostValue,
-              protocol: protocolSelect.value as ServerEntry["protocol"],
+              protocol,
               host: hostValue,
               port: portInput.value.trim(),
               path: pathInput.value.trim(),
@@ -3317,6 +4004,7 @@ export class FilesApp {
             ),
             h("label", { class: "files-server-check" }, anonymousInput, h("span", { text: this.text.anonymous })),
             h("label", { class: "files-server-check" }, rememberInput, h("span", { text: this.text.remember })),
+            supportHint,
             message,
             h("p", { class: "files-server-hint", text: this.text.serverPasswordHint }),
             h("div", { class: "modal-actions" }, save),
@@ -3336,6 +4024,16 @@ export class FilesApp {
   }
 
   private async openServer(entry: ServerEntry): Promise<void> {
+    const support = await this.checkNetwork();
+    if (support[entry.protocol] !== true) {
+      this.options.notify(
+        this.text.networkProtocolUnavailable.replace(
+          "{protocol}",
+          entry.protocol.toUpperCase(),
+        ),
+      );
+      return;
+    }
     this.options.notify(this.text.connecting);
     const password = entry.anonymous ? "" : await this.readServerPassword(entry);
     const user = entry.username.trim();
@@ -3701,6 +4399,8 @@ export class FilesApp {
         this.toggleOperationsPinned();
       }),
       this.menuItem(this.text.operationHistory, () => this.showHistory()),
+      this.menuItem(this.text.undo, () => void this.undo(), false, this.undoStack.length === 0),
+      this.menuItem(this.text.redo, () => void this.redo(), false, this.redoStack.length === 0),
       h("div", { class: "context-sep" }),
       this.menuItem(this.text.newTab, () => void this.newTab()),
       this.menuItem(this.text.selectAll, () => {
@@ -3997,6 +4697,13 @@ export class FilesApp {
     } else if (event.key === "Backspace" && document.activeElement !== this.dualPathInput) {
       event.preventDefault();
       void this.goDual(parent(this.dualPath));
+    } else if (control && letter === "z") {
+      event.preventDefault();
+      if (event.shiftKey) void this.redo();
+      else void this.undo();
+    } else if (control && letter === "y") {
+      event.preventDefault();
+      void this.redo();
     } else if (control && letter === "l") {
       event.preventDefault();
       this.dualPathInput.focus();
@@ -4234,11 +4941,13 @@ export class FilesApp {
     const dir = this.dualPath;
     const name = await this.prompt(this.text.newFolder, this.text.newFolderPrompt);
     if (name === null) return;
-    const result = await this.runChecked(["mkdir", "-p", "--", join(dir, name)]);
+    const path = join(dir, name);
+    const result = await this.runChecked(["mkdir", "-p", "--", path]);
     if (!result.ok) {
       this.options.notify(`${this.text.createFailed}: ${result.output || this.text.error}`);
       return;
     }
+    this.recordUndo(createFolderAction(path));
     this.changed();
     if (this.dual && this.dualPath === dir) await this.goDual(dir);
   }
@@ -4247,11 +4956,13 @@ export class FilesApp {
     const dir = this.dualPath;
     const name = await this.prompt(this.text.newFile, this.text.newFilePrompt);
     if (name === null) return;
-    const result = await this.runChecked(["touch", "--", join(dir, name)]);
+    const path = join(dir, name);
+    const result = await this.runChecked(["touch", "--", path]);
     if (!result.ok) {
       this.options.notify(`${this.text.createFileFailed}: ${result.output || this.text.error}`);
       return;
     }
+    this.recordUndo(createFileAction(path));
     this.changed();
     if (this.dual && this.dualPath === dir) await this.goDual(dir);
   }
@@ -4270,6 +4981,7 @@ export class FilesApp {
       this.options.notify(`${this.text.renameFailed}: ${result.output || this.text.error}`);
       return;
     }
+    this.recordUndo(renameAction(entry.path, join(parent(entry.path), name)));
     this.changed();
     if (this.dual && this.dualPath === dir) await this.goDual(dir);
   }
@@ -4284,24 +4996,26 @@ export class FilesApp {
     }
     const width = String(entries.length).length;
     const failures: string[] = [];
-    let renamedCount = 0;
+    const renames: { source: string; target: string }[] = [];
     for (const [index, entry] of entries.entries()) {
       const extension = /\.[^.]+$/.exec(entry.name)?.[0] ?? "";
       const stem = extension === "" ? entry.name : entry.name.slice(0, -extension.length);
       const renamed =
         pattern.replaceAll("{name}", stem).replaceAll("{n}", String(index + 1).padStart(width, "0")) + extension;
       if (renamed === entry.name || renamed.trim() === "") continue;
+      const target = join(parent(entry.path), renamed);
       const result = await this.runChecked([
         "mv",
         "--",
         entry.path,
-        join(parent(entry.path), renamed),
+        target,
       ]);
-      if (result.ok) renamedCount += 1;
+      if (result.ok) renames.push({ source: entry.path, target });
       else failures.push(`${entry.name}: ${result.output || this.text.error}`);
     }
     if (failures.length > 0) this.options.notify(`${this.text.batchRenameFailed}: ${failures.join("; ")}`);
-    if (renamedCount === 0) return;
+    if (renames.length === 0) return;
+    this.recordUndo(renamesAction(renames));
     this.changed();
     if (this.dual && this.dualPath === dir) await this.goDual(dir);
   }
@@ -4327,19 +5041,36 @@ export class FilesApp {
     });
     if (!confirmed) return;
     const paths = entries.map((entry) => entry.path);
-    const result = permanent
-      ? await this.runChecked(["rm", "-rf", "--", ...paths])
-      : await this.trashWithFallback(paths);
-    this.recordHistory(permanent ? "delete" : "trash", paths, {
-      target: permanent ? undefined : this.trashDir,
-      ok: result.ok,
-      detail: result.ok ? undefined : result.output,
-    });
-    if (!result.ok) {
-      this.options.notify(
-        `${permanent ? this.text.deleteFailed : this.text.trashFailed}: ${result.output || this.text.error}`,
-      );
-      return;
+    if (permanent) {
+      const result = await this.runChecked(["rm", "-rf", "--", ...paths]);
+      this.recordHistory("delete", paths, {
+        ok: result.ok,
+        detail: result.ok ? undefined : result.output,
+      });
+      if (result.ok) {
+        this.clearUndoHistory();
+        this.options.notify(this.text.deleteNoUndo);
+      }
+      if (!result.ok) {
+        this.options.notify(
+          `${this.text.deleteFailed}: ${result.output || this.text.error}`,
+        );
+        return;
+      }
+    } else {
+      const result = await this.trashWithFallback(paths);
+      this.recordHistory("trash", paths, {
+        target: this.trashDir,
+        ok: result.ok,
+        detail: result.ok ? undefined : result.output,
+      });
+      if (result.trashed.length > 0) this.recordUndo(trashAction(result.trashed));
+      if (!result.ok) {
+        this.options.notify(
+          `${this.text.trashFailed}: ${result.output || this.text.error}`,
+        );
+        return;
+      }
     }
     this.changed();
     if (this.dual && this.dualPath === dir) {
@@ -4361,6 +5092,11 @@ export class FilesApp {
       row(this.text.type, entry.directory ? this.text.folder : this.text.file);
       row(this.text.size, entry.directory ? "—" : formatSize(entry.size));
       row(this.text.modified, formatDate(entry.modifiedMs));
+      const permissions = h("div", { class: "files-props-perms" });
+      content.append(permissions);
+      void this.statInfo(entry.path).then((info) => {
+        this.renderStatInfo(permissions, info);
+      });
     } else {
       const total = entries.reduce((sum, entry) => sum + (entry.directory ? 0 : entry.size), 0);
       row(this.text.items.replace("{count}", String(entries.length)), "");
@@ -4426,8 +5162,10 @@ export class FilesApp {
           finish([]);
           return;
         }
-        const output = await this.options.run(filenameSearchArgs(root, scope));
-        if (token !== this.searchToken) return;
+        const output = await this.runSearchCommand(
+          filenameSearchArgs(root, scope, this.showHidden),
+        );
+        if (output === null || token !== this.searchToken) return;
         const paths = parseNullList(output, 800).filter((path) => path.startsWith("/"));
         finish(
           paths.map((path) => ({
@@ -4440,27 +5178,51 @@ export class FilesApp {
         );
         return;
       }
-      if (!this.searchTools.rg) {
+      const candidates = contentSearchCandidates(
+        query,
+        root,
+        scope,
+        this.searchTools,
+        this.showHidden,
+      );
+      if (candidates.length === 0) {
         finish([]);
         return;
       }
-      const output = await this.options.run(contentSearchArgs(query, root, scope));
-      if (token !== this.searchToken) return;
       const results = new Map<string, Entry>();
-      for (const hit of parseRipgrepJson(output, 500)) {
-        if (!hit.path.startsWith("/")) continue;
-        results.set(hit.path, {
-          name: relativeSearchLabel(hit.path, root),
-          path: hit.path,
-          directory: false,
-          size: 0,
-          modifiedMs: undefined,
-          snippet: hit.snippet,
-          line: hit.line,
-        });
+      let ran = false;
+      for (const candidate of candidates) {
+        const output = await this.runSearchCommand(candidate.argv);
+        if (token !== this.searchToken) return;
+        if (output === null) continue;
+        ran = true;
+        const hits =
+          candidate.tool === "rg"
+            ? parseRipgrepJson(output, 500)
+            : parseGrepOutput(output, 500);
+        for (const hit of hits) {
+          if (!hit.path.startsWith("/")) continue;
+          results.set(hit.path, {
+            name: relativeSearchLabel(hit.path, root),
+            path: hit.path,
+            directory: false,
+            size: 0,
+            modifiedMs: undefined,
+            snippet: hit.snippet,
+            line: hit.line,
+            ...(hit.context === undefined ? {} : { context: hit.context }),
+          });
+        }
+        if (hits.length > 0) break;
+      }
+      if (!ran) {
+        finish([]);
+        return;
       }
       if (this.searchPdf && this.searchTools.pdftotext) {
-        const pdfOutput = await this.options.run(pdfSearchArgs(root, scope));
+        const pdfOutput = await this.options.run(
+          pdfSearchArgs(root, scope, this.showHidden),
+        );
         if (token !== this.searchToken) return;
         const pdfs = parseNullList(pdfOutput, 200).filter((path) => path.startsWith("/"));
         this.searchPdfTotal = pdfs.length;
@@ -4490,6 +5252,40 @@ export class FilesApp {
     } catch {
       if (token === this.searchToken) finish([]);
     }
+  }
+
+  /**
+   * Run one search command. When the host exposes `processes.spawn`, the
+   * child can really be killed by Cancel; the older `run` path keeps the
+   * bounded `timeout` and the token simply discards late output.
+   */
+  private async runSearchCommand(argv: readonly string[]): Promise<string | null> {
+    const spawn = this.options.domicile.processes.spawn;
+    if (typeof spawn === "function") {
+      try {
+        const handle = resultOr<SearchProcess | null>(await spawn([...argv]), null);
+        if (handle !== null && typeof handle.kill === "function") {
+          this.searchProcess = { kill: () => handle.kill?.() };
+          try {
+            const [stdout, stderr] = await Promise.all([
+              readTextStream(handle.stdout),
+              readTextStream(handle.stderr),
+            ]);
+            try {
+              await handle.exited;
+            } catch {
+              // The exit Result is not needed; stdout/stderr carry the hit data.
+            }
+            return stderr === "" ? stdout : `${stdout}\n${stderr}`;
+          } finally {
+            this.searchProcess = null;
+          }
+        }
+      } catch {
+        this.searchProcess = null;
+      }
+    }
+    return this.options.run([...argv]);
   }
 
   /** Move the file selection with the keyboard. */
@@ -4644,6 +5440,12 @@ export class FilesApp {
               ? h("span", {
                   class: "files-search-match",
                   text: `${entry.line !== undefined && entry.line > 0 ? `${entry.line}: ` : ""}${entry.snippet}`,
+                })
+              : null,
+            entry.context !== undefined && entry.context.length > 0
+              ? h("span", {
+                  class: "files-search-context",
+                  text: entry.context.join("\n"),
                 })
               : null,
           );
@@ -4803,6 +5605,61 @@ export class FilesApp {
     setStatus(prefix + suffix);
   }
 
+  private async previewTempDir(): Promise<string> {
+    this.previewTempSeq += 1;
+    const dir = `/tmp/infinity-files-preview-${Date.now().toString(36)}-${this.previewTempSeq}`;
+    await this.runChecked(["mkdir", "-p", "--", dir]);
+    return dir;
+  }
+
+  private async removePreviewTemp(dir: string): Promise<void> {
+    if (dir === "") return;
+    await this.runChecked(["rm", "-rf", "--", dir]);
+  }
+
+  /** Capture binary stdout, used by `dcraw -e -c` embedded thumbnails. */
+  private async runPreviewBytes(argv: readonly string[]): Promise<Uint8Array> {
+    const spawn = this.options.domicile.processes.spawn;
+    if (typeof spawn !== "function") return new Uint8Array();
+    try {
+      const handle = resultOr<SearchProcess | null>(await spawn([...argv]), null);
+      if (handle === null) return new Uint8Array();
+      const bytes = await readBytesStream(handle.stdout);
+      try {
+        await handle.exited;
+      } catch {
+        // A non-zero exit still may have written a usable thumbnail.
+      }
+      return bytes;
+    } catch {
+      return new Uint8Array();
+    }
+  }
+
+  private showPreviewImage(
+    bytes: Uint8Array,
+    mime: string,
+    entry: Entry,
+    title: HTMLElement,
+    name: HTMLElement,
+    meta: HTMLElement,
+    extra: HTMLElement | null = null,
+  ): void {
+    const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
+    this.previewUrl = URL.createObjectURL(blob);
+    replace(
+      this.preview,
+      title,
+      name,
+      h("img", {
+        class: "files-preview-image",
+        attrs: { src: this.previewUrl, alt: entry.name },
+      }),
+      extra,
+      meta,
+    );
+  }
+
   private async renderPreview(): Promise<void> {
     const token = ++this.previewToken;
     if (!this.previewOpen) return;
@@ -4846,6 +5703,7 @@ export class FilesApp {
       return;
     }
     const meta = h("div", { class: "files-preview-meta", text: `${formatSize(entry.size)} · ${formatDate(entry.modifiedMs)}` });
+    let fallbackHint = "";
     if (isImageName(entry.name)) {
       try {
         const result = await this.options.domicile.files.read(entry.path);
@@ -4911,6 +5769,151 @@ export class FilesApp {
         // Fall through.
       }
     }
+    if (isVideoName(entry.name)) {
+      if (entry.size <= VIDEO_STREAM_LIMIT) {
+        try {
+          const result = await this.options.domicile.files.read(entry.path);
+          if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+          const bytes = resultOr<Uint8Array>(result, new Uint8Array());
+          if (bytes.length > 0) {
+            const blob = new Blob([bytes as unknown as BlobPart], {
+              type: videoMime(entry.name),
+            });
+            this.previewUrl = URL.createObjectURL(blob);
+            const video = h("video", {
+              class: "files-preview-video",
+              attrs: {
+                src: this.previewUrl,
+                controls: true,
+                preload: "metadata",
+              },
+            });
+            video.addEventListener("error", () => {
+              if (this.selected?.path !== entry.path) return;
+              replace(
+                this.preview,
+                title,
+                name,
+                h("div", { class: "files-preview-icon" }, icon("file", 42)),
+                meta,
+                h("div", { class: "files-preview-hint", text: this.text.previewVideoHint }),
+              );
+            });
+            replace(
+              this.preview,
+              title,
+              name,
+              video,
+              meta,
+              h("div", { class: "files-preview-meta", text: this.text.previewVideoHint }),
+            );
+            return;
+          }
+        } catch {
+          if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+          // Fall through to the ffmpeg thumbnail or the icon.
+        }
+      }
+      if (!this.toolsChecked) await this.checkTools();
+      if (this.previewTools.ffmpeg) {
+        const dir = await this.previewTempDir();
+        try {
+          const target = join(dir, "thumbnail.jpg");
+          const converted = await this.runChecked(
+            ffmpegThumbnailArgv(entry.path, target),
+            dir,
+          );
+          if (converted.ok) {
+            const result = await this.options.domicile.files.read(target);
+            if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+            const bytes = resultOr<Uint8Array>(result, new Uint8Array());
+            if (bytes.length > 0) {
+              this.showPreviewImage(
+                bytes,
+                "image/jpeg",
+                entry,
+                title,
+                name,
+                meta,
+                h("div", { class: "files-preview-meta", text: this.text.previewVideoHint }),
+              );
+              return;
+            }
+          }
+        } finally {
+          await this.removePreviewTemp(dir);
+        }
+      }
+      fallbackHint = this.text.previewVideoHint;
+    }
+    if (isOfficeName(entry.name)) {
+      if (!this.toolsChecked) await this.checkTools();
+      const command = officeCommand(this.previewTools);
+      if (command !== null) {
+        const dir = await this.previewTempDir();
+        try {
+          const profile = join(dir, "profile");
+          await this.runChecked(["mkdir", "-p", "--", profile]);
+          const converted = await this.runChecked(
+            officeConvertArgv(command, entry.path, dir, profile),
+            dir,
+          );
+          if (converted.ok) {
+            const pdf = officePreviewPath(entry.path, dir);
+            const result = await this.options.domicile.files.read(pdf);
+            if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+            const bytes = resultOr<Uint8Array>(result, new Uint8Array());
+            if (bytes.length > 0) {
+              const blob = new Blob([bytes as unknown as BlobPart], {
+                type: "application/pdf",
+              });
+              this.previewUrl = URL.createObjectURL(blob);
+              replace(
+                this.preview,
+                title,
+                name,
+                h("embed", {
+                  class: "files-preview-pdf",
+                  attrs: { src: this.previewUrl, type: "application/pdf" },
+                }),
+                meta,
+              );
+              return;
+            }
+          }
+        } finally {
+          await this.removePreviewTemp(dir);
+        }
+      }
+      fallbackHint = this.text.previewOfficeMissing;
+    }
+    if (isRawName(entry.name)) {
+      if (!this.toolsChecked) await this.checkTools();
+      const dir = await this.previewTempDir();
+      try {
+        const target = join(dir, "raw-preview.jpg");
+        for (const candidate of rawPreviewCandidates(entry.path, target, this.previewTools)) {
+          let bytes: Uint8Array<ArrayBufferLike> = new Uint8Array();
+          if (candidate.output === undefined) {
+            bytes = await this.runPreviewBytes(candidate.argv);
+          } else {
+            const converted = await this.runChecked(candidate.argv, dir);
+            if (converted.ok) {
+              const result = await this.options.domicile.files.read(candidate.output);
+              bytes = resultOr<Uint8Array>(result, new Uint8Array());
+            }
+          }
+          if (token !== this.previewToken || this.selected?.path !== entry.path) return;
+          if (bytes.length > 0) {
+            this.showPreviewImage(bytes, candidate.mime, entry, title, name, meta);
+            return;
+          }
+        }
+      } finally {
+        await this.removePreviewTemp(dir);
+      }
+      fallbackHint = this.text.previewRawMissing;
+    }
     if (token !== this.previewToken || this.selected?.path !== entry.path) return;
     replace(
       this.preview,
@@ -4918,6 +5921,9 @@ export class FilesApp {
       name,
       h("div", { class: "files-preview-icon" }, icon("file", 42)),
       meta,
+      fallbackHint === ""
+        ? null
+        : h("div", { class: "files-preview-hint", text: fallbackHint }),
       h("div", { class: "files-preview-meta", text: entry.path }),
     );
   }
@@ -5098,6 +6104,7 @@ export class FilesApp {
       return;
     }
     let listing = "";
+    let listingTool: ArchiveTool | undefined;
     let lastOutput = "";
     let password: string | undefined;
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -5106,6 +6113,7 @@ export class FilesApp {
         const result = await this.runChecked(candidate.argv);
         if (result.ok && result.output.trim() !== "") {
           listing = result.output;
+          listingTool = candidate.tool;
           break;
         }
         lastOutput = result.output || lastOutput;
@@ -5130,16 +6138,228 @@ export class FilesApp {
       this.options.notify(`${this.text.archiveListFailed}${detail !== "" ? `: ${detail}` : ""}`);
       return;
     }
-    const preview = archiveListingPreview(listing, 240);
+    const entries =
+      listingTool === undefined
+        ? []
+        : archiveListPaths(listingTool, listing);
+    const preview = archiveListingPreview(
+      entries.length > 0 ? entries.join("\n") : listing,
+      240,
+    );
+    const unsafe =
+      listingTool === undefined
+        ? []
+        : archiveListingUnsafePaths(listingTool, listing, entry.path);
     const content = h(
       "div",
       { class: "files-archive-preview" },
       h("p", { class: "files-archive-hint", text: this.text.archivePreviewHint }),
+      unsafe.length > 0
+        ? h("p", {
+            class: "files-archive-warning",
+            text: this.text.archiveUnsafePaths.replace(
+              "{paths}",
+              unsafe.slice(0, 6).join(", "),
+            ),
+          })
+        : null,
       h("pre", { class: "files-archive-list", text: preview.join("\n") }),
     );
     this.modal(this.text.archiveContents, content, this.text.extractHere, () => {
       void this.extract(entry, dir);
     });
+  }
+
+  private showArchiveProgress(title: string): {
+    update: (text: string, ratio?: number) => void;
+    close: () => void;
+  } {
+    const host = document.querySelector(".desktop") ?? document.body;
+    const status = h("div", {
+      class: "files-archive-progress-text",
+      text: this.text.previewLoading,
+    });
+    const fill = h("div", { class: "files-archive-progress-fill" });
+    const bar = h(
+      "div",
+      { class: "files-archive-progress-bar indeterminate" },
+      fill,
+    );
+    const cancel = h("button", {
+      class: "secondary-button",
+      text: this.text.archiveCancel,
+      attrs: { type: "button" },
+      on: {
+        click: () => {
+          this.archiveCancel = true;
+          status.textContent = this.text.archiveCancelled;
+          cancel.disabled = true;
+          this.archiveJob?.kill();
+        },
+      },
+    }) as HTMLButtonElement;
+    const backdrop = h(
+      "div",
+      { class: "modal-backdrop files-modal files-archive-progress" },
+      h(
+        "div",
+        { class: "modal-card files-archive-progress-card" },
+        h("div", { class: "modal-copy" }, h("h2", { text: title })),
+        status,
+        bar,
+        h("div", { class: "modal-actions" }, cancel),
+      ),
+    );
+    host.append(backdrop);
+    return {
+      update: (text, ratio) => {
+        status.textContent = text;
+        if (ratio === undefined) {
+          bar.classList.add("indeterminate");
+          fill.style.width = "35%";
+        } else {
+          bar.classList.remove("indeterminate");
+          fill.style.width = `${Math.max(2, Math.min(100, Math.round(ratio * 100)))}%`;
+        }
+      },
+      close: () => backdrop.remove(),
+    };
+  }
+
+  private async pathSize(path: string): Promise<number> {
+    const output = await this.options.run([
+      "sh",
+      "-c",
+      `du -sb -- ${shq(path)} 2>/dev/null | cut -f1`,
+    ]);
+    const size = Number(output.trim());
+    return Number.isFinite(size) && size >= 0 ? size : 0;
+  }
+
+  /**
+   * Run one archive command with a progress dialog. When `spawn` exists the
+   * Cancel button kills the process group; otherwise the bounded `timeout` in
+   * the argv still stops it and the flag prevents a partial result from being
+   * treated as success.
+   */
+  private async runArchiveCommand(
+    argv: readonly string[],
+    options: { cwd?: string; progressPath?: string; title: string },
+  ): Promise<{ ok: boolean; output: string; cancelled: boolean }> {
+    const progress = this.showArchiveProgress(options.title);
+    this.archiveCancel = false;
+    const poll = async (): Promise<void> => {
+      if (options.progressPath === undefined) return;
+      const size = await this.pathSize(options.progressPath);
+      progress.update(this.text.archiveProgress.replace("{size}", formatSize(size)));
+    };
+    try {
+      const spawn = this.options.domicile.processes.spawn;
+      if (typeof spawn === "function") {
+        let handle: SearchProcess | null = null;
+        try {
+          handle = resultOr<SearchProcess | null>(
+            await spawn(
+              [...argv],
+              options.cwd === undefined ? undefined : { cwd: options.cwd },
+            ),
+            null,
+          );
+        } catch {
+          handle = null;
+        }
+        if (handle !== null && typeof handle.kill === "function") {
+          this.archiveJob = { kill: () => handle?.kill?.() };
+          let done = false;
+          const exitPromise = (async () => {
+            let result: unknown = null;
+            try {
+              result = await handle?.exited;
+            } catch {
+              result = null;
+            }
+            done = true;
+            return resultOr<{ code?: number }>(result, {});
+          })();
+          const pollPromise = (async () => {
+            let tick = 0;
+            while (!done && !this.archiveCancel) {
+              if (tick % 2 === 0) await poll();
+              tick += 1;
+              await delay(350);
+            }
+          })();
+          const [stdout, stderr, exit] = await Promise.all([
+            readTextStream(handle.stdout),
+            readTextStream(handle.stderr),
+            exitPromise,
+          ]);
+          await pollPromise;
+          const cancelled = this.archiveCancel;
+          const output = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");
+          const code = typeof exit.code === "number" ? exit.code : undefined;
+          return {
+            ok: !cancelled && (code === undefined || code === 0),
+            output,
+            cancelled,
+          };
+        }
+      }
+      const result = await this.runChecked(argv, options.cwd);
+      return { ok: result.ok && !this.archiveCancel, output: result.output, cancelled: this.archiveCancel };
+    } finally {
+      this.archiveJob = null;
+      progress.close();
+    }
+  }
+
+  /** Refuse archives that would write outside the fresh target directory. */
+  private async archiveSafety(
+    entry: Entry,
+    tools: ArchiveTools,
+    password?: string,
+  ): Promise<{ ok: boolean; detail?: string; tool?: ArchiveTool; output?: string; unsafe?: boolean }> {
+    let lastOutput = "";
+    const candidates = archiveListCandidates(entry.path, tools, password);
+    for (const candidate of candidates) {
+      const result = await this.runChecked(candidate.argv);
+      if (!result.ok || result.output.trim() === "") {
+        lastOutput = result.output || lastOutput;
+        continue;
+      }
+      const paths = archiveListPaths(candidate.tool, result.output, entry.path);
+      if (
+        candidate.tool === "7z" &&
+        paths.length === 0 &&
+        !/^Path = /m.test(result.output)
+      ) {
+        lastOutput = result.output;
+        continue;
+      }
+      if (archiveListingHasLinks(result.output)) {
+        return {
+          ok: false,
+          detail: this.text.archiveLinksUnsupported,
+          unsafe: true,
+        };
+      }
+      const unsafe = archiveListingUnsafePaths(candidate.tool, result.output, entry.path);
+      if (unsafe.length > 0) {
+        return {
+          ok: false,
+          detail: this.text.archiveUnsafePaths.replace(
+            "{paths}",
+            unsafe.slice(0, 6).join(", "),
+          ),
+          unsafe: true,
+        };
+      }
+      return { ok: true, tool: candidate.tool, output: result.output };
+    }
+    return {
+      ok: false,
+      detail: `${this.text.archiveListFailed}${lastOutput !== "" ? `: ${lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" ")}` : ""}`,
+    };
   }
 
   private async ensureArchiveTools(): Promise<ArchiveTools> {
@@ -5163,7 +6383,46 @@ export class FilesApp {
   }
 
   private async extract(entry: Entry, dir = this.current): Promise<boolean> {
+    if (this.archiveBusy) {
+      this.options.notify(this.text.archiveCancelled);
+      return false;
+    }
     const tools = await this.ensureArchiveTools();
+    let password: string | undefined;
+    if (await this.archiveNeedsPassword(entry, tools)) {
+      const entered = await this.prompt(
+        this.text.archivePassword,
+        this.text.archivePasswordRequired,
+        "",
+        this.text.extractHere,
+        true,
+      );
+      if (entered === null || entered === "") return false;
+      password = entered;
+    }
+    let safety = await this.archiveSafety(entry, tools, password);
+    if (!safety.ok && password === undefined && archiveLooksEncrypted(safety.detail ?? "")) {
+      const entered = await this.prompt(
+        this.text.archivePassword,
+        this.text.archivePasswordRequired,
+        "",
+        this.text.extractHere,
+        true,
+      );
+      if (entered !== null && entered !== "") {
+        password = entered;
+        safety = await this.archiveSafety(entry, tools, password);
+      }
+    }
+    if (!safety.ok) {
+      const detail = safety.detail ?? this.text.extractFailed;
+      this.options.notify(
+        `${safety.unsafe === true ? this.text.archiveUnsafe : this.text.extractFailed}: ${detail}`,
+      );
+      this.recordHistory("extract", [entry.path], { ok: false, detail });
+      return false;
+    }
+
     const target = await this.uniqueTransferTarget(dir, archiveName(entry.name), true);
     const prepared = await this.runChecked(["mkdir", "-p", "--", target]);
     if (!prepared.ok) {
@@ -5175,54 +6434,65 @@ export class FilesApp {
       });
       return false;
     }
-    let password: string | undefined;
-    if (await this.archiveNeedsPassword(entry, tools)) {
-      const entered = await this.prompt(
-        this.text.archivePassword,
-        this.text.archivePasswordRequired,
-        "",
-        this.text.extractHere,
-        true,
-      );
-      if (entered === null || entered === "") {
-        await this.runChecked(["rm", "-rf", "--", target]);
-        return false;
-      }
-      password = entered;
-    }
+    this.archiveBusy = true;
+    this.archiveCancel = false;
     let extracted = false;
+    let cancelled = false;
     let lastOutput = "";
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const candidates = archiveExtractCandidates(entry.path, target, tools, password);
-      if (candidates.length === 0) {
-        lastOutput = this.text.searchToolUnavailable.replace("{tool}", "7z / bsdtar / unzip / tar");
-        break;
-      }
-      for (const candidate of candidates) {
-        const result = await this.runChecked(candidate.argv);
-        if (result.ok) {
-          extracted = true;
+    let used: ArchiveCommand | null = null;
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const candidates = archiveExtractCandidates(entry.path, target, tools, password);
+        if (candidates.length === 0) {
+          lastOutput = this.text.searchToolUnavailable.replace("{tool}", "7z / bsdtar / unzip / tar");
           break;
         }
-        lastOutput = result.output || lastOutput;
+        for (const candidate of candidates) {
+          const result = await this.runArchiveCommand(candidate.argv, {
+            progressPath: target,
+            title: this.text.archiveExtracting,
+          });
+          if (result.cancelled) {
+            cancelled = true;
+            break;
+          }
+          if (result.ok) {
+            extracted = true;
+            used = candidate;
+            break;
+          }
+          lastOutput = result.output || lastOutput;
+        }
+        if (extracted || cancelled) break;
+        if (attempt === 0 && password === undefined && archiveLooksEncrypted(lastOutput)) {
+          const entered = await this.prompt(
+            this.text.archivePassword,
+            this.text.archivePasswordRequired,
+            "",
+            this.text.extractHere,
+            true,
+          );
+          if (entered === null || entered === "") break;
+          password = entered;
+          continue;
+        }
+        break;
       }
-      if (extracted) break;
-      if (attempt === 0 && password === undefined && archiveLooksEncrypted(lastOutput)) {
-        const entered = await this.prompt(
-          this.text.archivePassword,
-          this.text.archivePasswordRequired,
-          "",
-          this.text.extractHere,
-          true,
-        );
-        if (entered === null || entered === "") break;
-        password = entered;
-        continue;
-      }
-      break;
+    } finally {
+      this.archiveBusy = false;
+      this.archiveCancel = false;
     }
     if (!extracted) {
       await this.runChecked(["rm", "-rf", "--", target]);
+      if (cancelled) {
+        this.options.notify(this.text.archiveCancelled);
+        this.recordHistory("extract", [entry.path], {
+          target,
+          ok: false,
+          detail: this.text.archiveCancelled,
+        });
+        return false;
+      }
       const detail = lastOutput.split(/\r?\n/).filter(Boolean).slice(-2).join(" ");
       this.options.notify(`${this.text.extractFailed}${detail !== "" ? `: ${detail}` : ""}`);
       this.recordHistory("extract", [entry.path], {
@@ -5234,6 +6504,9 @@ export class FilesApp {
     }
     this.changed();
     this.recordHistory("extract", [entry.path], { target });
+    if (used !== null) {
+      this.recordUndo(extractAction(entry.path, target, used.argv, { cwd: used.cwd }));
+    }
     this.options.notify(this.text.archiveExtracted.replace("{target}", target));
     if (this.current === dir) await this.go(dir);
     if (this.dual && this.dualPath === dir) await this.goDual(dir);
@@ -5330,36 +6603,77 @@ export class FilesApp {
 
   private async compress(entries: readonly Entry[]): Promise<void> {
     if (entries.length === 0) return;
+    if (this.archiveBusy) {
+      this.options.notify(this.text.archiveCancelled);
+      return;
+    }
     const dir = this.current;
     const first = entries[0];
     const suggested = first === undefined ? "archive.tar.gz" : `${baseName(first.path)}.tar.gz`;
-    let name = await this.prompt(this.text.compress, this.text.compressPrompt, suggested);
+    const name = await this.prompt(this.text.compress, this.text.compressPrompt, suggested);
     if (name === null) return;
-    name = name.trim();
-    if (name === "") return;
-    const lower = name.toLowerCase();
-    const names = entries.map((entry) => shq(entry.name)).join(" ");
-    let target = join(dir, name);
-    let command: string;
-    if (lower.endsWith(".zip")) {
-      command = `7z a -tzip ${shq(target)} ${names} 2>&1`;
-    } else if (lower.endsWith(".7z")) {
-      command = `7z a -t7z ${shq(target)} ${names} 2>&1`;
-    } else if (lower.endsWith(".tar.gz") || lower.endsWith(".tgz")) {
-      command = `tar -czf ${shq(target)} -C ${shq(dir)} ${names}`;
-    } else if (lower.endsWith(".tar.xz") || lower.endsWith(".txz")) {
-      command = `tar -cJf ${shq(target)} -C ${shq(dir)} ${names}`;
-    } else if (lower.endsWith(".tar.zst") || lower.endsWith(".tzst")) {
-      command = `tar --zstd -cf ${shq(target)} -C ${shq(dir)} ${names}`;
-    } else if (lower.endsWith(".tar")) {
-      command = `tar -cf ${shq(target)} -C ${shq(dir)} ${names}`;
-    } else {
-      name = `${name}.tar.gz`;
-      target = join(dir, name);
-      command = `tar -czf ${shq(target)} -C ${shq(dir)} ${names}`;
-      this.options.notify(this.text.compressFormatFallback.replace("{name}", name));
+    const trimmed = name.trim();
+    if (trimmed === "") return;
+    if (
+      trimmed.includes("/") ||
+      trimmed.includes("\\") ||
+      trimmed === "." ||
+      trimmed === ".."
+    ) {
+      this.options.notify(this.text.nameRequired);
+      return;
     }
-    const result = await this.runChecked(["sh", "-c", command]);
+    const archiveNameValue = normaliseArchiveName(trimmed);
+    if (archiveNameValue !== trimmed) {
+      this.options.notify(
+        this.text.compressFormatFallback.replace("{name}", archiveNameValue),
+      );
+    }
+    const target = join(dir, archiveNameValue);
+    if (await this.pathExists(target)) {
+      this.options.notify(
+        `${this.text.compressFailed}: ${this.text.undoDestinationBusy.replace("{path}", archiveNameValue)}`,
+      );
+      return;
+    }
+    const tools = await this.ensureArchiveTools();
+    const candidates = archiveCompressCandidates(
+      target,
+      dir,
+      entries.map((entry) => entry.name),
+      tools,
+    );
+    if (candidates.length === 0) {
+      this.options.notify(
+        this.text.searchToolUnavailable.replace("{tool}", "7z / zip / tar"),
+      );
+      return;
+    }
+    this.archiveBusy = true;
+    this.archiveCancel = false;
+    let result: { ok: boolean; output: string; cancelled: boolean } = {
+      ok: false,
+      output: this.text.compressFailed,
+      cancelled: false,
+    };
+    let used: ArchiveCommand | null = null;
+    try {
+      for (const candidate of candidates) {
+        result = await this.runArchiveCommand(candidate.argv, {
+          ...(candidate.cwd === undefined ? {} : { cwd: candidate.cwd }),
+          progressPath: target,
+          title: this.text.archiveCompressing,
+        });
+        if (result.cancelled) break;
+        if (result.ok) {
+          used = candidate;
+          break;
+        }
+      }
+    } finally {
+      this.archiveBusy = false;
+      this.archiveCancel = false;
+    }
     this.recordHistory(
       "compress",
       entries.map((entry) => entry.path),
@@ -5369,9 +6683,20 @@ export class FilesApp {
         detail: result.ok ? undefined : result.output || this.text.compressFailed,
       },
     );
+    if (result.cancelled) {
+      await this.runChecked(["rm", "-f", "--", target]);
+      this.options.notify(this.text.archiveCancelled);
+      return;
+    }
     if (!result.ok) {
+      await this.runChecked(["rm", "-f", "--", target]);
       this.options.notify(`${this.text.compressFailed}: ${result.output || this.text.error}`);
       return;
+    }
+    if (used !== null) {
+      this.recordUndo(
+        compressAction(target, used.argv, used.cwd === undefined ? {} : { cwd: used.cwd }),
+      );
     }
     this.changed();
     if (this.current === dir) await this.go(dir);
@@ -5823,6 +7148,31 @@ export class FilesApp {
     return this.current === this.trashDir || this.current.startsWith(`${this.trashDir}/`);
   }
 
+  private async statInfo(path: string): Promise<FileStatInfo | null> {
+    const result = await this.runChecked(statInfoArgv(path));
+    if (!result.ok) return null;
+    return parseStatInfo(result.output);
+  }
+
+  /** Append the read-only mode/owner/kind rows to a Properties dialog. */
+  private renderStatInfo(container: HTMLElement, info: FileStatInfo | null): void {
+    const row = (label: string, value: string): void => {
+      container.append(h("div", { text: `${label}: ${value}` }));
+    };
+    if (info === null) {
+      row(this.text.permissions, this.text.error);
+      return;
+    }
+    row(this.text.permissions, `${info.symbolic} (${info.octal})`);
+    row(this.text.owner, `${info.user} (${info.uid})`);
+    row(this.text.group, `${info.group} (${info.gid})`);
+    row(this.text.fileKind, info.kind);
+    if (info.linkTarget !== undefined) row(this.text.linkTarget, info.linkTarget);
+    container.append(
+      h("div", { class: "files-props-note", text: this.text.readOnlyNote }),
+    );
+  }
+
   private showProperties(): void {
     const entries = this.selectedEntries();
     if (entries.length === 0) return;
@@ -5837,15 +7187,11 @@ export class FilesApp {
       row(this.text.type, entry.directory ? this.text.folder : this.text.file);
       row(this.text.size, entry.directory ? "—" : formatSize(entry.size));
       row(this.text.modified, formatDate(entry.modifiedMs));
-      const permissions = h("div", { text: `${this.text.permissions}: …` });
+      const permissions = h("div", { class: "files-props-perms" });
       content.append(permissions);
-      void this.options
-        .run(["sh", "-c", `stat -c '%A %U:%G' ${shq(entry.path)} 2>/dev/null`])
-        .then((text) => {
-          if (text.trim() !== "") {
-            permissions.textContent = `${this.text.permissions}: ${text.trim()}`;
-          }
-        });
+      void this.statInfo(entry.path).then((info) => {
+        this.renderStatInfo(permissions, info);
+      });
     } else {
       const total = entries.reduce((sum, entry) => sum + (entry.directory ? 0 : entry.size), 0);
       row(this.text.items.replace("{count}", String(entries.length)), "");
@@ -5868,6 +7214,7 @@ export class FilesApp {
       this.options.notify(`${this.text.createFailed}: ${result.output || this.text.error}`);
       return;
     }
+    this.recordUndo(createFolderAction(path));
     this.changed();
     if (this.current === dir) await this.go(dir);
   }
@@ -5882,6 +7229,7 @@ export class FilesApp {
       this.options.notify(`${this.text.createFileFailed}: ${result.output || this.text.error}`);
       return;
     }
+    this.recordUndo(createFileAction(path));
     this.changed();
     if (this.current === dir) await this.go(dir);
   }
@@ -5896,6 +7244,7 @@ export class FilesApp {
       this.options.notify(`${this.text.renameFailed}: ${result.output || this.text.error}`);
       return;
     }
+    this.recordUndo(renameAction(entry.path, target));
     this.changed();
     if (this.current === dir) await this.go(dir);
   }
@@ -5926,7 +7275,7 @@ export class FilesApp {
     }
     const width = String(entries.length).length;
     const failures: string[] = [];
-    let renamedCount = 0;
+    const renames: { source: string; target: string }[] = [];
     for (const [index, entry] of entries.entries()) {
       const extension = /\.[^.]+$/.exec(entry.name)?.[0] ?? "";
       const stem = extension === "" ? entry.name : entry.name.slice(0, -extension.length);
@@ -5936,13 +7285,14 @@ export class FilesApp {
       if (renamed === entry.name || renamed.trim() === "") continue;
       const target = join(parent(entry.path), renamed);
       const result = await this.runChecked(["mv", "--", entry.path, target]);
-      if (result.ok) renamedCount += 1;
+      if (result.ok) renames.push({ source: entry.path, target });
       else failures.push(`${entry.name}: ${result.output || this.text.error}`);
     }
     if (failures.length > 0) {
       this.options.notify(`${this.text.batchRenameFailed}: ${failures.join("; ")}`);
     }
-    if (renamedCount === 0) return;
+    if (renames.length === 0) return;
+    this.recordUndo(renamesAction(renames));
     this.changed();
     if (this.current === dir) {
       this.selection.clear();
@@ -5978,6 +7328,7 @@ export class FilesApp {
     let ok = false;
     let output = "";
     let removed = 0;
+    let trashed: string[] = [];
     if (forever) {
       const result = await this.runChecked(["rm", "-rf", "--", ...paths]);
       ok = result.ok;
@@ -5988,12 +7339,20 @@ export class FilesApp {
       ok = result.ok;
       output = result.output;
       removed = result.done;
+      trashed = result.trashed;
     }
     this.recordHistory(forever ? "delete" : "trash", paths, {
       target: forever ? undefined : this.trashDir,
       ok,
       detail: ok ? undefined : output || this.text.error,
     });
+    if (forever && removed > 0) {
+      // Permanent deletion invalidates every recorded Trash inverse too.
+      this.clearUndoHistory();
+      this.options.notify(this.text.deleteNoUndo);
+    } else if (trashed.length > 0) {
+      this.recordUndo(trashAction(trashed));
+    }
     if (!ok) {
       this.options.notify(
         `${forever ? this.text.deleteFailed : this.text.trashFailed}: ${output || this.text.error}`,
@@ -6013,9 +7372,10 @@ export class FilesApp {
    * integrates with the portal; each failure falls back to the freedesktop
    * Trash layout instead of permanently deleting the file.
    */
-  private async trashWithFallback(paths: readonly string[]): Promise<{ ok: boolean; output: string; done: number }> {
+  private async trashWithFallback(paths: readonly string[]): Promise<{ ok: boolean; output: string; done: number; trashed: string[] }> {
     let done = 0;
     const pending: string[] = [];
+    const trashed: string[] = [];
     const errors: string[] = [];
     for (const path of paths) {
       if (!this.hasGio) {
@@ -6023,14 +7383,16 @@ export class FilesApp {
         continue;
       }
       const result = await this.runChecked(["gio", "trash", "--", path]);
-      if (result.ok) done += 1;
-      else {
+      if (result.ok) {
+        done += 1;
+        trashed.push(path);
+      } else {
         pending.push(path);
         if (result.output !== "") errors.push(result.output);
       }
     }
     if (pending.length === 0) {
-      return { ok: errors.length === 0, output: errors.join("; "), done };
+      return { ok: errors.length === 0, output: errors.join("; "), done, trashed };
     }
     const fallback = await this.trashPaths(pending);
     return {
@@ -6039,11 +7401,12 @@ export class FilesApp {
         ? ""
         : [...errors, fallback.output].filter(Boolean).join("; "),
       done: done + fallback.done,
+      trashed: [...trashed, ...fallback.trashed],
     };
   }
 
   /** Freedesktop Trash fallback: Trash/files/<name> + Trash/info/<name>.trashinfo. */
-  private async trashPaths(paths: readonly string[]): Promise<{ ok: boolean; output: string; done: number }> {
+  private async trashPaths(paths: readonly string[]): Promise<{ ok: boolean; output: string; done: number; trashed: string[] }> {
     const locations: TrashPaths = xdgTrashPaths(this.home);
     this.trashDir = locations.files;
     this.trashInfoDir = locations.info;
@@ -6054,8 +7417,11 @@ export class FilesApp {
       locations.files,
       locations.info,
     ]);
-    if (!prepared.ok) return { ok: false, output: prepared.output, done: 0 };
+    if (!prepared.ok) {
+      return { ok: false, output: prepared.output, done: 0, trashed: [] };
+    }
     const failures: string[] = [];
+    const trashed: string[] = [];
     const taken = new Set<string>();
     let done = 0;
     for (const path of paths) {
@@ -6086,8 +7452,9 @@ export class FilesApp {
         continue;
       }
       done += 1;
+      trashed.push(path);
     }
-    return { ok: failures.length === 0, output: failures.join("; "), done };
+    return { ok: failures.length === 0, output: failures.join("; "), done, trashed };
   }
 
   private async emptyTrash(): Promise<void> {
@@ -6127,6 +7494,9 @@ export class FilesApp {
       );
       return;
     }
+    this.undoStack = dropTrashActions(this.undoStack);
+    this.redoStack = dropTrashActions(this.redoStack);
+    this.syncUndoButtons();
     this.changed();
     if (this.current === dir) {
       this.selection.clear();
@@ -6218,9 +7588,13 @@ export class FilesApp {
    */
   private async runChecked(
     argv: readonly string[],
+    cwd?: string,
   ): Promise<{ ok: boolean; output: string }> {
     try {
-      const result = await this.options.domicile.processes.run(argv);
+      const result = await this.options.domicile.processes.run(
+        argv,
+        cwd === undefined ? undefined : { cwd },
+      );
       const ran = resultOr<{ code?: number; stdout?: string; stderr?: string }>(result, {});
       const known =
         typeof ran.code === "number" ||

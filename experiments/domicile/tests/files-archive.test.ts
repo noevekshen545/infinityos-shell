@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  archiveCompressCandidates,
   archiveExtractCandidates,
   archiveListCandidates,
+  archiveListingHasLinks,
   archiveListingPreview,
+  archiveListingUnsafePaths,
+  archiveListPaths,
   archiveLooksEncrypted,
   archiveManagerArgv,
+  archivePathIsUnsafe,
   archiveStem,
   isArchiveName,
+  normaliseArchiveName,
 } from "../src/files-archive";
 
 const allTools = {
@@ -16,6 +22,7 @@ const allTools = {
   unzip: true,
   tar: true,
   unrar: true,
+  zip: true,
   "file-roller": true,
   ark: true,
 } as const;
@@ -96,4 +103,63 @@ test("listing, encryption detection and previews are tool independent", () => {
   assert.equal(archiveStem("archive.zip"), "archive");
   assert.equal(isArchiveName("file (1).zip"), true);
   assert.equal(isArchiveName("file.txt"), false);
+});
+
+test("archive member paths cannot escape the extraction directory", () => {
+  assert.equal(archivePathIsUnsafe("docs/readme.txt"), false);
+  assert.equal(archivePathIsUnsafe("docs/../readme.txt"), true);
+  assert.equal(archivePathIsUnsafe("../readme.txt"), true);
+  assert.equal(archivePathIsUnsafe("/etc/passwd"), true);
+  assert.equal(archivePathIsUnsafe("C:\\Windows\\win.ini"), true);
+  assert.equal(archivePathIsUnsafe("\\\\server\\share\\file"), true);
+  assert.equal(archivePathIsUnsafe(""), true);
+
+  const sevenZip = [
+    "Path = /tmp/a.7z",
+    "Type = 7z",
+    "----------",
+    "Path = safe/file.txt",
+    "Size = 4",
+    "----------",
+    "Path = ../../escape.txt",
+    "Size = 4",
+  ].join("\n");
+  assert.deepEqual(archiveListPaths("7z", sevenZip), ["safe/file.txt", "../../escape.txt"]);
+  assert.deepEqual(archiveListingUnsafePaths("7z", sevenZip), ["../../escape.txt"]);
+  assert.deepEqual(archiveListingUnsafePaths("tar", "a\n../b\nc"), ["../b"]);
+  assert.equal(archiveListingHasLinks("Path = a\nSymbolic Link = /etc/passwd"), true);
+  assert.equal(archiveListingHasLinks("Path = a\nSize = 1"), false);
+});
+
+test("archive creation uses argv candidates and picks zip or tar tools", () => {
+  assert.equal(normaliseArchiveName("backup"), "backup.tar.gz");
+  assert.equal(normaliseArchiveName("backup.zip"), "backup.zip");
+
+  const zip = archiveCompressCandidates("/tmp/out.zip", "/tmp/work", ["a b.txt", "-odd"], allTools);
+  assert.deepEqual(zip.map((command) => command.tool), ["7z", "zip"]);
+  assert.deepEqual(zip[0]?.argv, ["7z", "a", "-tzip", "/tmp/out.zip", "--", "a b.txt", "-odd"]);
+  assert.equal(zip[0]?.cwd, "/tmp/work");
+  assert.deepEqual(zip[1]?.argv, ["zip", "-r", "/tmp/out.zip", "--", "a b.txt", "-odd"]);
+
+  const tar = archiveCompressCandidates(
+    "/tmp/out.tar.gz",
+    "/tmp/work",
+    ["a b.txt"],
+    { tar: true, bsdtar: true, "7z": true },
+  );
+  assert.deepEqual(tar.map((command) => command.tool), ["tar", "bsdtar"]);
+  assert.deepEqual(tar[0]?.argv, [
+    "tar",
+    "-czf",
+    "/tmp/out.tar.gz",
+    "-C",
+    "/tmp/work",
+    "--",
+    "a b.txt",
+  ]);
+  assert.equal(tar[0]?.cwd, undefined);
+  assert.deepEqual(
+    archiveCompressCandidates("/tmp/out.7z", "/tmp/work", ["a"], { "7z": false }),
+    [],
+  );
 });

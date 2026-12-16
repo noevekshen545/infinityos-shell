@@ -55,6 +55,23 @@ test("file manager menus, search panel, dual bars and history render", async () 
   await app.open();
   await Promise.resolve();
 
+  const undo = app.element().querySelector<HTMLButtonElement>(".files-undo-toggle");
+  const redo = app.element().querySelector<HTMLButtonElement>(".files-redo-toggle");
+  assert.ok(undo);
+  assert.ok(redo);
+  assert.equal(undo.disabled, true);
+  assert.equal(redo.disabled, true);
+  app.element().dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "z",
+      code: "KeyZ",
+      ctrlKey: true,
+      bubbles: true,
+    }),
+  );
+  await Promise.resolve();
+  assert.equal(undo.disabled, true);
+
   const firstRow = app.element().querySelector<HTMLElement>(".files-row");
   assert.ok(firstRow);
   firstRow.dispatchEvent(
@@ -86,5 +103,10 @@ test("file manager menus, search panel, dual bars and history render", async () 
 
   (app as unknown as { showHistory: () => void }).showHistory();
   assert.ok(document.querySelector(".files-history"));
+
+  await (app as unknown as { showServers: () => Promise<void> }).showServers();
+  const servers = document.querySelector<HTMLElement>(".files-servers");
+  assert.ok(servers);
+  assert.match(servers.textContent ?? "", /GVfs/);
   app.close();
 });

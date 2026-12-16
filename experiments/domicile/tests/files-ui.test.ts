@@ -77,12 +77,85 @@ test("search panel uses scope helpers, content search and PDF progress", () => {
   const files = src("files-app.ts");
   const css = src("files-app.css");
   assert.match(files, /SEARCH_SCOPES/);
-  assert.match(files, /contentSearchArgs\(query, root, scope\)/);
-  assert.match(files, /pdfSearchArgs\(root, scope\)/);
+  assert.match(files, /contentSearchCandidates\(\s*query,\s*root,\s*scope/);
+  assert.match(files, /parseGrepOutput/);
+  assert.match(files, /pdfSearchArgs\(root, scope, this\.showHidden\)/);
   assert.match(files, /pdfTextArgs\(pdf\)/);
   assert.match(files, /cancelSearch/);
   assert.match(files, /searchPdfProgress/);
+  assert.match(files, /runSearchCommand/);
   assert.match(css, /\.files-search-panel\.open/);
   assert.match(css, /\.files-search-scope\.active/);
   assert.match(css, /\.files-row \.files-search-match/);
+  assert.match(css, /\.files-row \.files-search-context/);
+});
+
+test("undo and redo are wired to buttons, shortcuts and a confirmation", () => {
+  const files = src("files-app.ts");
+  const css = src("files-app.css");
+  assert.match(files, /this\.undoButton = this\.toolButton\("undo"/);
+  assert.match(files, /this\.redoButton = this\.toolButton\("redo"/);
+  assert.match(files, /control && letter === "z"/);
+  assert.match(files, /control && letter === "y"/);
+  assert.match(files, /void this\.undo\(\)/);
+  assert.match(files, /void this\.redo\(\)/);
+  assert.match(files, /private syncUndoButtons\(/);
+  assert.match(files, /private recordUndo\(/);
+  assert.match(files, /action\.destructiveUndo/);
+  assert.match(files, /private clearUndoHistory\(/);
+  assert.match(files, /dropTrashActions/);
+  assert.match(css, /\.files-tool\.disabled/);
+});
+
+test("properties show read-only mode and owner rows", () => {
+  const files = src("files-app.ts");
+  const props = src("files-props.ts");
+  const css = src("files-app.css");
+  assert.match(files, /statInfoArgv\(path\)/);
+  assert.match(files, /this\.renderStatInfo\(permissions, info\)/);
+  assert.match(files, /this\.text\.readOnlyNote/);
+  assert.match(props, /STAT_FORMAT/);
+  assert.match(props, /parseStatInfo/);
+  assert.match(css, /\.files-props-perms/);
+  assert.match(css, /\.files-props-note/);
+});
+
+test("network dialog gates protocols on detected GVfs modules", () => {
+  const files = src("files-app.ts");
+  const network = src("files-network.ts");
+  const css = src("files-app.css");
+  assert.match(files, /GVFS_PROBE_SCRIPT/);
+  assert.match(files, /private async checkNetwork\(/);
+  assert.match(files, /networkIsUnsupported|available\.length === 0/);
+  assert.match(files, /this\.text\.networkUnavailable/);
+  assert.match(files, /option\.disabled = support\[value\] !== true/);
+  assert.match(network, /gvfsd-/);
+  assert.match(network, /parseGvfsProbe/);
+  assert.match(css, /\.files-server-unavailable/);
+});
+
+test("preview panel degrades through video, office and RAW helpers", () => {
+  const files = src("files-app.ts");
+  const preview = src("files-preview.ts");
+  const css = src("files-app.css");
+  assert.match(files, /isVideoName\(entry\.name\)/);
+  assert.match(files, /ffmpegThumbnailArgv\(entry\.path, target\)/);
+  assert.match(files, /officeConvertArgv\(command, entry\.path, dir, profile\)/);
+  assert.match(files, /rawPreviewCandidates\(entry\.path, target, this\.previewTools\)/);
+  assert.match(files, /this\.text\.previewVideoHint/);
+  assert.match(files, /this\.text\.previewOfficeMissing/);
+  assert.match(files, /this\.text\.previewRawMissing/);
+  assert.match(preview, /VIDEO_STREAM_LIMIT/);
+  assert.match(preview, /officePreviewPath/);
+  assert.match(css, /\.files-preview-video/);
+  assert.match(css, /\.files-preview-hint/);
+});
+
+test("drag and drop documentation states the WebKit window limitation", () => {
+  const docs = readFileSync(path.join(process.cwd(), "docs", "FILE-MANAGER.md"), "utf8");
+  assert.match(docs, /Internal drag and drop is preserved/);
+  assert.match(docs, /External drag and drop is limited by the WebKit window/);
+  assert.match(docs, /Permanent delete and Empty Trash are not undoable/);
+  assert.match(docs, /unindexed and recursive/);
+  assert.match(docs, /no custom network stack/);
 });
