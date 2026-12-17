@@ -1,9 +1,26 @@
 ﻿import { h, icon, replace } from "./dom";
 import type { I18n } from "./i18n";
-import type { SettingsStore } from "./core";
+import type { ExtensionDef, Settings, SettingsStore, WidgetInstance } from "./core";
 import type { PromptOptions } from "./modal";
 import { ShellApi } from "./shell-api";
 import type { ShellApiResult } from "./shell-api";
+import {
+  CATALOG_BADGE_LABELS,
+  CATALOG_GRADIENT_IDS,
+  EXTENSION_CATALOG,
+  WIDGET_CATALOG,
+  catalogExtensionInstallId,
+  catalogWidgetEnabled,
+  catalogWidgetInstalled,
+  createBlankShellExtension,
+  installCatalogExtension,
+  installCatalogWidget,
+  readExtensionMeta,
+  setCatalogWidgetEnabled,
+  setExtensionEnabled,
+  type ExtensionCatalogEntry,
+  type WidgetCatalogEntry,
+} from "./customization";
 import {
   nmcliFields,
   parseWifiList,
@@ -23,6 +40,8 @@ import "./sidebars.css";
 import "./ai-settings.css";
 import "./programs-settings.css";
 import "./sharing-settings.css";
+import "./expansions.css";
+import "./system-settings-redesign.css";
 
 type Tab =
   | "system"
@@ -43,7 +62,8 @@ type Tab =
   | "updates"
   | "models"
   | "peripherals"
-  | "programs";
+  | "programs"
+  | "expansions";
 
 type Options = {
   host: HTMLElement;
@@ -92,6 +112,7 @@ type Options = {
 const TABS: readonly { id: Tab; icon: string }[] = [
   { id: "system", icon: "monitor" },
   { id: "programs", icon: "apps" },
+  { id: "expansions", icon: "grid" },
   { id: "display", icon: "monitor" },
   { id: "sharing", icon: "globe" },
   { id: "network", icon: "wifi" },
@@ -110,6 +131,92 @@ const TABS: readonly { id: Tab; icon: string }[] = [
   { id: "models", icon: "layers" },
   { id: "users", icon: "user" },
 ];
+
+/** Per-tab subtitle shown under the page title in both languages. */
+const TAB_SUBTITLES: Record<Tab, { ru: string; en: string }> = {
+  system: {
+    ru: "Сведения о системе, дата и время, приложения по умолчанию",
+    en: "System information, date & time and default apps",
+  },
+  programs: {
+    ru: "Предустановленные приложения и пакеты, которые можно удалить",
+    en: "Preinstalled apps and packages you can remove",
+  },
+  expansions: {
+    ru: "Горячая загрузка · WASM sandbox · собственные панели, виджеты и даже новый функционал.",
+    en: "Hot reload · WASM sandbox · custom panels, widgets and even new features.",
+  },
+  display: {
+    ru: "Дисплеи, масштаб, ночной свет и цветовые профили",
+    en: "Displays, scaling, Night Light and colour profiles",
+  },
+  sharing: {
+    ru: "Доступ к приложениям и файлам из локальной сети",
+    en: "Share apps and files over your local network",
+  },
+  network: {
+    ru: "Интерфейсы, Wi-Fi, IPv4, VPN и прокси",
+    en: "Interfaces, Wi-Fi, IPv4, VPN and proxies",
+  },
+  bluetooth: {
+    ru: "Адаптер и подключённые устройства",
+    en: "Adapter and paired devices",
+  },
+  sound: {
+    ru: "Громкость, устройства вывода и микрофоны",
+    en: "Volume, output devices and microphones",
+  },
+  power: {
+    ru: "Батарея, профиль питания, таймеры и крышка ноутбука",
+    en: "Battery, power mode, timers and laptop lid",
+  },
+  privacy: {
+    ru: "Ограничения приложений и защита браузера",
+    en: "App lockdown and browser protection",
+  },
+  printers: {
+    ru: "Принтеры и очередь заданий печати",
+    en: "Printers and print queue",
+  },
+  drivers: {
+    ru: "Оборудование, драйверы и прошивки",
+    en: "Hardware, drivers and firmware",
+  },
+  peripherals: {
+    ru: "USB, PCI, камеры, сканеры, геймпады и ИБП",
+    en: "USB, PCI, cameras, scanners, gamepads and UPS",
+  },
+  input: {
+    ru: "Клавиатура, курсор, мышь и тачпад",
+    en: "Keyboard, cursor, mouse and touchpad",
+  },
+  language: {
+    ru: "Язык интерфейса, локаль, время и орфография",
+    en: "Interface language, locale, time and spelling",
+  },
+  ai: {
+    ru: "Провайдер, llama.cpp, речь и база знаний",
+    en: "Provider, llama.cpp, speech and knowledge base",
+  },
+  backends: {
+    ru: "Установка AI-компонентов в один клик",
+    en: "One-click installation of AI components",
+  },
+  updates: {
+    ru: "Системные пакеты, компоненты и журнал обновлений",
+    en: "System packages, components and update log",
+  },
+  models: {
+    ru: "Локальные модели, речь и распознавание",
+    en: "Local models, speech and recognition",
+  },
+  users: {
+    ru: "Учётная запись и активные сеансы",
+    en: "Account and active sessions",
+  },
+};
+
+type ChipTone = "muted" | "ok" | "warn" | "danger" | "info" | "accent";
 
 const SHARING_MODULES: readonly { id: string; ru: string; en: string }[] = [
   { id: "media", ru: "Медиа", en: "Media" },
@@ -365,6 +472,10 @@ export class SystemSettings {
   private tab: Tab = "system";
   private body: HTMLElement | null = null;
   private shellApiInstance: ShellApi | null = null;
+  private fallbackExpansions: { extensions: ExtensionDef[]; widgets: WidgetInstance[] } = {
+    extensions: [],
+    widgets: [],
+  };
 
   constructor(options: Options) {
     this.host = options.host;
@@ -548,40 +659,98 @@ export class SystemSettings {
       },
       icon(collapsed ? "chevronRight" : "chevronLeft", 16),
     );
+    const installedCount = this.expansionExtensions().length;
+    const search = h(
+      "label",
+      { class: "settings-search" },
+      icon("search", 15),
+      h("input", {
+        attrs: {
+          type: "search",
+          placeholder: this.t("expansions.searchSettings"),
+          "aria-label": this.t("expansions.searchSettings"),
+          spellcheck: "false",
+        },
+      }),
+      h("kbd", { text: "Ctrl K" }),
+    );
+    const searchInput = search.querySelector("input") as HTMLInputElement;
+    const navItems: HTMLElement[] = [];
+    const searchEmpty = h("p", {
+      class: "settings-search-empty",
+      text: this.bi("Ничего не найдено", "Nothing found"),
+      attrs: { hidden: "hidden" },
+    });
+    searchInput.addEventListener("input", () => {
+      const needle = searchInput.value.trim().toLowerCase();
+      let visible = 0;
+      for (const item of navItems) {
+        const label = item.dataset.label ?? "";
+        const matches = needle === "" || label.includes(needle);
+        item.classList.toggle("nav-filtered-out", !matches);
+        if (matches) visible += 1;
+      }
+      searchEmpty.hidden = visible > 0;
+    });
+    const nav = h("nav", { class: "custom-nav" });
+    for (const tab of TABS) {
+      const label = this.t(`tab.${tab.id}`);
+      const item = h(
+        "button",
+        {
+          class: `custom-nav-item ${tab.id === this.tab ? "active" : ""}`,
+          dataset: { tab: tab.id, label: label.toLowerCase() },
+          attrs: { title: label },
+          on: {
+            click: () => {
+              this.tab = tab.id;
+              this.render();
+            },
+          },
+        },
+        icon(tab.icon, 18),
+        h("span", { text: label }),
+        tab.id === "expansions" && installedCount > 0
+          ? h("span", { class: "custom-nav-count", text: String(installedCount) })
+          : null,
+      );
+      navItems.push(item);
+      nav.append(item);
+    }
+    nav.append(searchEmpty);
+    const footerLink = h(
+      "button",
+      {
+        class: "settings-sidebar-link",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            this.close();
+            window.dispatchEvent(
+              new CustomEvent("infinityos:open-catalog", { detail: { section: "widgets" } }),
+            );
+          },
+        },
+      },
+      icon("layers", 15),
+      h("span", { text: this.t("expansions.themeEditor") }),
+    );
     sidebar.append(
       h(
         "div",
-        { class: "custom-brand" },
-        icon("settings", 26),
+        { class: "settings-profile" },
+        h("span", { class: "settings-avatar", attrs: { "aria-hidden": "true" } }, icon("infinity", 18)),
         h(
           "div",
-          { class: "custom-brand-text" },
-          h("b", { text: this.t("title") }),
-          h("small", { text: this.t("subtitle") }),
+          { class: "settings-profile-copy" },
+          h("b", { text: "infinity" }),
+          h("small", { text: this.t("expansions.profileSub") }),
         ),
         toggle,
       ),
-      h(
-        "nav",
-        { class: "custom-nav" },
-        ...TABS.map((tab) =>
-          h(
-            "button",
-            {
-              class: `custom-nav-item ${tab.id === this.tab ? "active" : ""}`,
-              attrs: { title: this.t(`tab.${tab.id}`) },
-              on: {
-                click: () => {
-                  this.tab = tab.id;
-                  this.render();
-                },
-              },
-            },
-            icon(tab.icon, 18),
-            h("span", { text: this.t(`tab.${tab.id}`) }),
-          ),
-        ),
-      ),
+      search,
+      nav,
+      h("div", { class: "settings-sidebar-footer" }, footerLink),
     );
     const content = h("main", { class: "custom-content" });
     const body = h("div", { class: "custom-body" });
@@ -589,7 +758,17 @@ export class SystemSettings {
       h(
         "header",
         { class: "custom-header" },
-        h("div", {}, h("h1", { text: this.t(`tab.${this.tab}`) }), h("p", { text: this.t("subtitle") })),
+        h(
+          "div",
+          {},
+          h("h1", { text: this.t(`tab.${this.tab}`) }),
+          h("p", {
+            text:
+              this.tab === "expansions"
+                ? this.t("expansions.subtitle")
+                : this.bi(TAB_SUBTITLES[this.tab].ru, TAB_SUBTITLES[this.tab].en),
+          }),
+        ),
         h(
           "button",
           {
@@ -623,7 +802,13 @@ export class SystemSettings {
       });
     });
     overlay.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") this.close();
+      if (event.key === "Escape") {
+        this.close();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+      }
     });
     overlay.setAttribute("tabindex", "-1");
     overlay.focus();
@@ -632,8 +817,17 @@ export class SystemSettings {
 
   private async load(body: HTMLElement): Promise<void> {
     this.stopProgramsTimer();
-    replace(body, h("p", { class: "empty", text: this.i18n.t("common.loading") }));
     const tab = this.tab;
+    body.dataset.tab = tab;
+    replace(
+      body,
+      h(
+        "div",
+        { class: "ss-loading", attrs: { role: "status", "aria-live": "polite" } },
+        h("span", { class: "ss-spinner", attrs: { "aria-hidden": "true" } }),
+        h("span", { text: this.i18n.t("common.loading") }),
+      ),
+    );
     try {
       switch (tab) {
       case "system":
@@ -693,6 +887,9 @@ export class SystemSettings {
       case "programs":
         await this.loadPrograms(body);
         break;
+      case "expansions":
+        this.loadExpansions(body);
+        break;
       }
     } catch (error) {
       // A failing backend call must not tear down the settings overlay.
@@ -700,22 +897,200 @@ export class SystemSettings {
       if (this.element === null) return;
       replace(
         body,
-        h(
-          "div",
-          { class: "empty" },
-          h("b", { text: this.bi("Не удалось загрузить раздел", "Could not load this section") }),
-          h("p", { text: error instanceof Error ? error.message : String(error) }),
+        this.errorState(
+          this.bi("Не удалось загрузить раздел", "Could not load this section"),
+          error instanceof Error ? error.message : String(error),
+          () => void this.refreshCurrent(),
         ),
       );
     }
   }
 
   private card(title: string, ...children: (Node | string | null)[]): HTMLElement {
-    return h("section", { class: "custom-card" }, h("h2", { text: title }), ...children);
+    return h("section", { class: "custom-card ss-card" }, h("h2", { text: title }), ...children);
+  }
+
+  /** Card with a tinted leading icon next to its heading. */
+  private iconCard(iconName: string, title: string, ...children: (Node | string | null)[]): HTMLElement {
+    return h(
+      "section",
+      { class: "custom-card ss-card" },
+      h(
+        "div",
+        { class: "ss-card-head" },
+        h("span", { class: "ss-card-icon", attrs: { "aria-hidden": "true" } }, icon(iconName, 16)),
+        h("h2", { text: title }),
+      ),
+      ...children,
+    );
+  }
+
+  private chip(text: string, tone: ChipTone = "muted"): HTMLElement {
+    return h("span", { class: `ss-chip ss-chip--${tone}`, text });
+  }
+
+  private kvRow(label: string, value: Node | string, tone?: ChipTone): HTMLElement {
+    const content =
+      tone === undefined
+        ? typeof value === "string"
+          ? h("span", { text: value })
+          : value
+        : typeof value === "string"
+          ? this.chip(value, tone)
+          : value;
+    return h(
+      "div",
+      { class: "ss-kv" },
+      h("span", { class: "ss-kv-label", text: label }),
+      h("div", { class: "ss-kv-value" }, content),
+    );
+  }
+
+  private kvGrid(...rows: (HTMLElement | null)[]): HTMLElement {
+    return h("div", { class: "ss-kv-grid" }, ...rows);
+  }
+
+  private emptyState(
+    iconName: string,
+    title: string,
+    hint?: string,
+    options: { compact?: boolean; action?: HTMLElement | null } = {},
+  ): HTMLElement {
+    const copy = h(
+      "div",
+      { class: "ss-empty-copy" },
+      h("b", { text: title }),
+      hint !== undefined && hint !== "" ? h("p", { text: hint }) : null,
+    );
+    return h(
+      "div",
+      { class: `ss-empty ${options.compact === true ? "ss-empty--compact" : ""}`.trim() },
+      h("span", { class: "ss-empty-icon", attrs: { "aria-hidden": "true" } }, icon(iconName, 18)),
+      options.compact === true
+        ? copy
+        : h("div", { class: "ss-empty-main" }, copy),
+      options.action ?? null,
+    );
+  }
+
+  /** Styled error panel used for failed loads instead of a bare line of text. */
+  private errorState(title: string, detail: string, onRetry?: () => void): HTMLElement {
+    const retry = h(
+      "button",
+      {
+        class: "secondary-button",
+        attrs: { type: "button" },
+        on: { click: () => onRetry?.() },
+      },
+      icon("refresh", 14),
+      h("span", { text: this.bi("Повторить", "Try again") }),
+    );
+    return h(
+      "section",
+      { class: "custom-card ss-card ss-state-card" },
+      h(
+        "div",
+        { class: "ss-state" },
+        h("span", { class: "ss-state-icon ss-state-icon--warn", attrs: { "aria-hidden": "true" } }, icon("warning", 24)),
+        h("h2", { class: "ss-state-title", text: title }),
+        h("p", { class: "ss-state-hint", text: this.humanizeApiError(detail) }),
+        h("div", { class: "ss-state-actions" }, onRetry === undefined ? null : retry),
+        detail.trim() === ""
+          ? null
+          : h(
+              "details",
+              { class: "ss-details ss-details--technical" },
+              h("summary", { text: this.bi("Технические подробности", "Technical details") }),
+              h("pre", { class: "system-output", text: detail }),
+            ),
+      ),
+    );
+  }
+
+  /** Friendly localized text for common ShellApi failures. */
+  private humanizeApiError(message: string): string {
+    const value = message.trim();
+    if (/token is not available|api token|shell server is running/i.test(value)) {
+      return this.bi(
+        "Сервер InfinityOS не запущен или токен API недоступен.",
+        "The InfinityOS server is not running or its API token is unavailable.",
+      );
+    }
+    return value === "" ? this.bi("Неизвестная ошибка", "Unknown error") : value;
+  }
+
+  /**
+   * Full-section fallback when the Shell API is absent: a friendly message,
+   * retry button, short feature overview and collapsible technical details.
+   */
+  private offlineState(
+    body: HTMLElement,
+    options: {
+      icon: string;
+      title: string;
+      hint: string;
+      features: readonly { icon: string; title: string; note: string }[];
+      detail: string;
+    },
+  ): void {
+    const retry = h(
+      "button",
+      {
+        class: "primary-button",
+        attrs: { type: "button" },
+        on: { click: () => void this.refreshCurrent() },
+      },
+      icon("refresh", 14),
+      h("span", { text: this.bi("Повторить", "Try again") }),
+    );
+    const features = h(
+      "div",
+      { class: "ss-feature-grid" },
+      ...options.features.map((item) =>
+        h(
+          "div",
+          { class: "ss-feature" },
+          h("span", { class: "ss-feature-icon", attrs: { "aria-hidden": "true" } }, icon(item.icon, 16)),
+          h("div", { class: "ss-feature-copy" }, h("b", { text: item.title }), h("span", { text: item.note })),
+        ),
+      ),
+    );
+    replace(
+      body,
+      h(
+        "section",
+        { class: "custom-card ss-card ss-state-card ss-offline-card" },
+        h(
+          "div",
+          { class: "ss-state" },
+          h("span", { class: "ss-state-icon", attrs: { "aria-hidden": "true" } }, icon(options.icon, 24)),
+          this.chip(this.bi("API оболочки недоступно", "Shell API unavailable"), "warn"),
+          h("h2", { class: "ss-state-title", text: options.title }),
+          h("p", { class: "ss-state-hint", text: options.hint }),
+          h("div", { class: "ss-state-actions" }, retry),
+          features,
+          h("p", {
+            class: "ss-offline-footnote",
+            text: this.bi(
+              "Раздел заработает автоматически, когда сервер InfinityOS будет запущен в сеансе.",
+              "This section will work automatically once the InfinityOS server is running in the session.",
+            ),
+          }),
+          options.detail.trim() === ""
+            ? null
+            : h(
+                "details",
+                { class: "ss-details ss-details--technical" },
+                h("summary", { text: this.bi("Технические подробности", "Technical details") }),
+                h("pre", { class: "system-output", text: options.detail }),
+              ),
+        ),
+      ),
+    );
   }
 
   private output(text: string): HTMLElement {
-    return h("pre", { class: "system-output", text: text.trim() === "" ? "—" : text.trim() });
+    return h("pre", { class: "system-output", text: text.trim() });
   }
 
   private async command(argv: string[], seconds = 25): Promise<string> {
@@ -851,78 +1226,306 @@ export class SystemSettings {
         const enabled = hidden.trim() !== "true" && hidden.trim() !== "1";
         return h(
           "div",
-          { class: "system-row" },
-          icon("apps", 18),
-          h("b", { text: name || path }),
-          h("span", { text: enabled ? this.t("enable") : this.t("disable") }),
-          h("button", {
-            class: "secondary-button",
-            text: enabled ? this.t("disable") : this.t("enable"),
-            on: {
-              click: async () => {
-                const userFile = path.includes("/.config/autostart/");
-                const target = userFile
-                  ? path
-                  : `$HOME/.config/autostart/${path.split("/").pop() ?? "autostart.desktop"}`;
-                const body = enabled
-                  ? `printf 'Hidden=true\\n' >> "$f"`
-                  : `printf 'X-GNOME-Autostart-enabled=true\\n' >> "$f"`;
-                const command = userFile
-                  ? `f=${shellQuote(path)}; sed -i '/^Hidden=/d;/^X-GNOME-Autostart-enabled=/d' "$f"; ${body}`
-                  : `d="$HOME/.config/autostart"; mkdir -p "$d"; f="${target}"; [ -f "$f" ] || cp ${shellQuote(path)} "$f"; sed -i '/^Hidden=/d;/^X-GNOME-Autostart-enabled=/d' "$f"; ${body}`;
-                await this.command(["sh", "-c", command]);
-                await this.refreshCurrent();
+          { class: "system-row ss-autostart-row" },
+          h("span", { class: "ss-row-icon", attrs: { "aria-hidden": "true" } }, icon("apps", 16)),
+          h(
+            "div",
+            { class: "ss-row-copy" },
+            h("b", { text: name || path }),
+            h("span", { text: path }),
+          ),
+          this.chip(
+            enabled ? this.bi("Включено", "Enabled") : this.bi("Отключено", "Disabled"),
+            enabled ? "ok" : "muted",
+          ),
+          h(
+            "button",
+            {
+              class: "secondary-button",
+              attrs: { type: "button" },
+              on: {
+                click: async () => {
+                  const userFile = path.includes("/.config/autostart/");
+                  const target = userFile
+                    ? path
+                    : `$HOME/.config/autostart/${path.split("/").pop() ?? "autostart.desktop"}`;
+                  const body = enabled
+                    ? `printf 'Hidden=true\\n' >> "$f"`
+                    : `printf 'X-GNOME-Autostart-enabled=true\\n' >> "$f"`;
+                  const command = userFile
+                    ? `f=${shellQuote(path)}; sed -i '/^Hidden=/d;/^X-GNOME-Autostart-enabled=/d' "$f"; ${body}`
+                    : `d="$HOME/.config/autostart"; mkdir -p "$d"; f="${target}"; [ -f "$f" ] || cp ${shellQuote(path)} "$f"; sed -i '/^Hidden=/d;/^X-GNOME-Autostart-enabled=/d' "$f"; ${body}`;
+                  await this.command(["sh", "-c", command]);
+                  await this.refreshCurrent();
+                },
               },
             },
-          }),
+            h("span", { text: enabled ? this.t("disable") : this.t("enable") }),
+          ),
         );
       })
       .filter((row): row is HTMLElement => row !== null);
-    const splashCard = await this.splashCard();
-    replace(
-      body,
-      this.card(this.t("host"), this.output(host)),
-      this.card(this.t("os"), this.output(os)),
-      this.card(this.t("kernel"), this.output(kernel)),
-      this.card(this.t("session"), this.output(session.replace(/domicile/gi, "Infinity"))),
-      this.card(
-        this.t("dateTime"),
-        this.output(time),
+
+    const parseColonMap = (text: string): Map<string, string> => {
+      const map = new Map<string, string>();
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (line === "") continue;
+        const index = line.indexOf(":");
+        if (index <= 0) continue;
+        map.set(line.slice(0, index).trim().toLowerCase(), line.slice(index + 1).trim());
+      }
+      return map;
+    };
+    const hostMap = parseColonMap(host);
+    const timeMap = parseColonMap(time);
+    const hostText = host.trim();
+    const osText = os.trim();
+    const kernelText = kernel.trim();
+    const sessionText = session.trim().replace(/domicile/gi, "Infinity");
+    const hasHost = hostText !== "";
+    const hasOs = osText !== "";
+    const hasKernel = kernelText !== "";
+    const hasSession = sessionText !== "";
+    const missingCore = [hasHost, hasOs, hasKernel, hasSession].filter((value) => !value).length;
+    const hostname = hostMap.get("static hostname") || hostMap.get("hostname") || "infinity";
+    const hardwareModel = hostMap.get("hardware model") || hostMap.get("chassis") || "";
+    const osDisplay = osText !== "" ? osText : "InfinityOS";
+    const kernelRelease =
+      /^Linux\s+\S+\s+(\S+)/.exec(kernelText)?.[1] ?? hostMap.get("kernel") ?? "";
+    const kernelArch =
+      /\b(x86_64|aarch64|arm64|riscv64|i686)\b/.exec(kernelText)?.[1] ?? hostMap.get("architecture") ?? "";
+    const sessionValues = new Map<string, string>();
+    for (const part of sessionText.split(/\s+/)) {
+      const index = part.indexOf("=");
+      if (index > 0) {
+        sessionValues.set(part.slice(0, index), part.slice(index + 1));
+      }
+    }
+    const sessionUser = sessionValues.get("user") || "infinity";
+    const sessionShell = sessionValues.get("shell") || "";
+    const sessionDesktop = sessionValues.get("desktop") || "Infinity";
+    const demoMode = missingCore === 4;
+    const statusChip = demoMode
+      ? this.chip(this.bi("Демо-режим", "Preview mode"), "info")
+      : missingCore > 0
+        ? this.chip(this.bi("Часть данных недоступна", "Partial data"), "warn")
+        : this.chip(this.bi("Система доступна", "System online"), "ok");
+    const infoTile = (
+      iconName: string,
+      label: string,
+      value: string,
+      sub: string,
+      fallback: boolean,
+    ): HTMLElement =>
+      h(
+        "div",
+        { class: "ss-info-tile" },
+        h("span", { class: "ss-info-icon", attrs: { "aria-hidden": "true" } }, icon(iconName, 17)),
         h(
           "div",
-          { class: "system-actions" },
-          this.action(this.t("ntpOn"), ["pkexec", "timedatectl", "set-ntp", "true"], () => void this.refreshCurrent()),
-          this.action(this.t("ntpOff"), ["pkexec", "timedatectl", "set-ntp", "false"], () => void this.refreshCurrent()),
+          { class: "ss-info-copy" },
+          h("span", { class: "ss-info-label", text: label }),
+          h("b", { class: "ss-info-value", text: value }),
+          h("span", { class: "ss-info-sub", text: sub }),
+          fallback ? this.chip(this.bi("по умолчанию", "default"), "muted") : null,
         ),
-        h("div", { class: "system-actions" }, timezone, applyTimezone),
-      ),
-      this.card(
-        this.t("autostart"),
-        h("p", { class: "settings-note", text: this.t("autostartNote") }),
-        ...(autostartRows.length === 0
-          ? [h("p", { class: "empty", text: this.t("autostartEmpty") })]
-          : autostartRows),
-      ),
-      this.card(
-        this.t("updates"),
-        h("p", {
-          class: "settings-note",
-          text:
-            updateLines.length === 0
-              ? this.t("updatesNone")
-              : this.t("updatesAvailable", { count: updateLines.length }),
-        }),
-        ...updateLines.slice(0, 8).map((line) => h("div", { class: "system-row", text: line })),
+      );
+    const rawSystemDump = [
+      hostText,
+      osText,
+      kernelText,
+      sessionText,
+    ].filter((value) => value !== "").join("\n\n");
+    const systemCard = h(
+      "section",
+      { class: "custom-card ss-card ss-hero" },
+      h(
+        "div",
+        { class: "ss-hero-main" },
+        h("span", { class: "ss-hero-icon", attrs: { "aria-hidden": "true" } }, icon("infinity", 26)),
         h(
           "div",
-          { class: "system-actions" },
-          h("button", {
-            class: "secondary-button",
-            text: this.t("checkUpdates"),
-            on: { click: () => void this.refreshCurrent() },
+          { class: "ss-hero-copy" },
+          h("h2", { text: osText !== "" ? osDisplay : "InfinityOS" }),
+          h("p", {
+            text: `${hostname} · ${this.bi("Оболочка Domicile", "Domicile shell")}`,
           }),
-          h("button", {
+        ),
+        h("div", { class: "ss-hero-badges" }, statusChip),
+      ),
+      h(
+        "div",
+        { class: "ss-info-grid" },
+        infoTile(
+          "monitor",
+          this.t("host"),
+          hostname,
+          hardwareModel !== "" ? hardwareModel : this.bi("Рабочая станция", "Workstation"),
+          !hasHost,
+        ),
+        infoTile(
+          "layers",
+          this.t("os"),
+          osDisplay,
+          this.bi("InfinityOS · Domicile", "InfinityOS · Domicile"),
+          !hasOs,
+        ),
+        infoTile(
+          "chip",
+          this.t("kernel"),
+          kernelRelease !== "" ? `Linux ${kernelRelease}` : "Linux",
+          kernelArch !== "" ? kernelArch : this.bi("Ядро системы", "System kernel"),
+          !hasKernel,
+        ),
+        infoTile(
+          "user",
+          this.t("session"),
+          `${sessionUser} · ${sessionDesktop}`,
+          sessionShell !== ""
+            ? `${this.bi("Оболочка", "Shell")}: ${sessionShell}`
+            : this.bi("Графический сеанс", "Graphical session"),
+          !hasSession,
+        ),
+      ),
+      missingCore > 0
+        ? h("p", {
+            class: "ss-hero-note",
+            text: demoMode
+              ? this.bi(
+                  "Системные утилиты не ответили — показаны безопасные значения по умолчанию. Подробности появятся после запуска службы.",
+                  "System utilities did not respond — safe defaults are shown. Live details appear once the service is available.",
+                )
+              : this.bi(
+                  "Часть системных сведений недоступна — отсутствующие поля заполнены значениями по умолчанию.",
+                  "Some system details are unavailable — missing fields show safe defaults.",
+                ),
+          })
+        : null,
+      rawSystemDump === ""
+        ? null
+        : h(
+            "details",
+            { class: "ss-details" },
+            h("summary", { text: this.bi("Системные сведения", "System details") }),
+            h("pre", { class: "system-output", text: rawSystemDump }),
+          ),
+    );
+
+    const now = new Date();
+    const localFallback = `${now.toLocaleDateString()} ${now.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    })}`;
+    let browserTimezone = "UTC";
+    try {
+      browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch {
+      browserTimezone = "UTC";
+    }
+    const timeZoneValue = timeMap.get("time zone") ?? browserTimezone;
+    const localTimeValue = timeMap.get("local time") ?? localFallback;
+    const ntpService = timeMap.get("ntp service") ?? "";
+    const synchronized = timeMap.get("system clock synchronized") ?? "";
+    const syncChip =
+      synchronized === "yes"
+        ? this.chip(this.bi("Синхронизировано", "Synchronised"), "ok")
+        : synchronized === "no"
+          ? this.chip(this.bi("Не синхронизировано", "Not synchronised"), "warn")
+          : ntpService === "active"
+            ? this.chip(this.bi("NTP активен", "NTP active"), "ok")
+            : ntpService !== ""
+              ? this.chip(`NTP: ${ntpService}`, "muted")
+              : this.chip(this.bi("Нет данных", "No data"), "muted");
+    const dateTimeCard = this.iconCard(
+      "clock",
+      this.t("dateTime"),
+      this.kvGrid(
+        this.kvRow(this.bi("Местное время", "Local time"), localTimeValue),
+        this.kvRow(this.bi("Часовой пояс", "Time zone"), timeZoneValue),
+        timeMap.get("universal time") !== undefined
+          ? this.kvRow(this.bi("UTC", "UTC"), timeMap.get("universal time") ?? "")
+          : null,
+        this.kvRow(this.bi("Синхронизация времени", "Time sync"), syncChip),
+      ),
+      time.trim() === ""
+        ? h("p", {
+            class: "settings-note",
+            text: this.bi(
+              "Служба времени недоступна — показано локальное время браузера.",
+              "The time service is unavailable — showing the local browser clock.",
+            ),
+          })
+        : null,
+      this.row(this.t("timezone"), timezone),
+      h(
+        "div",
+        { class: "system-actions ss-action-row" },
+        applyTimezone,
+        this.action(this.t("ntpOn"), ["pkexec", "timedatectl", "set-ntp", "true"], () => void this.refreshCurrent(), "refresh"),
+        this.action(this.t("ntpOff"), ["pkexec", "timedatectl", "set-ntp", "false"], () => void this.refreshCurrent()),
+      ),
+    );
+
+    const autostartCard = this.iconCard(
+      "power",
+      this.t("autostart"),
+      h("p", { class: "settings-note", text: this.t("autostartNote") }),
+      ...(autostartRows.length === 0
+        ? [
+            this.emptyState(
+              "power",
+              this.t("autostartEmpty"),
+              this.bi(
+                "При входе в систему дополнительные программы не запускаются.",
+                "No extra applications start automatically when you sign in.",
+              ),
+              { compact: true },
+            ),
+          ]
+        : autostartRows),
+    );
+
+    const updatesCard = this.iconCard(
+      "download",
+      this.t("updates"),
+      ...(updateLines.length === 0
+        ? [h("div", { class: "ss-inline-status" }, this.chip(this.t("updatesNone"), "ok"))]
+        : [
+            h("p", {
+              class: "settings-note",
+              text: this.t("updatesAvailable", { count: updateLines.length }),
+            }),
+            h(
+              "div",
+              { class: "ss-package-list" },
+              ...updateLines.slice(0, 8).map((line) =>
+                h(
+                  "div",
+                  { class: "ss-package-row" },
+                  h("span", { class: "ss-package-dot", attrs: { "aria-hidden": "true" } }),
+                  h("span", { text: line }),
+                ),
+              ),
+            ),
+          ]),
+      h(
+        "div",
+        { class: "system-actions" },
+        h(
+          "button",
+          {
             class: "secondary-button",
+            attrs: { type: "button" },
+            on: { click: () => void this.refreshCurrent() },
+          },
+          icon("refresh", 14),
+          h("span", { text: this.t("checkUpdates") }),
+        ),
+        h(
+          "button",
+          {
+            class: "primary-button",
             text: this.t("updateNow"),
             attrs: { type: "button" },
             on: {
@@ -931,11 +1534,17 @@ export class SystemSettings {
                 void this.refreshCurrent();
               },
             },
-          }),
+          },
         ),
       ),
-      this.card(
-        this.t("defaultApps"),
+    );
+
+    const defaultAppsCard = this.iconCard(
+      "apps",
+      this.t("defaultApps"),
+      h(
+        "div",
+        { class: "ss-row-stack" },
         this.row(this.t("defaultBrowser"), browserPicker),
         this.row(this.t("defaultFileManager"), filesPicker),
         this.row(this.t("defaultMail"), mailPicker),
@@ -943,16 +1552,21 @@ export class SystemSettings {
         this.row(this.t("defaultAudio"), audioPicker),
         this.row(this.t("defaultImage"), imagePicker),
         this.row(this.t("defaultText"), textPicker),
-        h("div", { class: "system-actions" }, applyDefaults),
       ),
-      this.card(
-        this.t("accessibility"),
+      h("div", { class: "system-actions" }, applyDefaults),
+    );
+
+    const accessibilityCard = this.iconCard(
+      "user",
+      this.t("accessibility"),
+      h(
+        "div",
+        { class: "system-actions ss-action-row" },
         h(
-          "div",
-          { class: "system-actions" },
-          h("button", {
+          "button",
+          {
             class: "secondary-button",
-            text: readerActive ? this.t("stopScreenReader") : this.t("screenReader"),
+            attrs: { type: "button" },
             on: {
               click: async () => {
                 if (readerActive) await this.run(["pkill", "-x", "orca"]);
@@ -960,17 +1574,30 @@ export class SystemSettings {
                 await this.refreshCurrent();
               },
             },
-          }),
-          this.action(this.t("snapshots"), ["timeshift-launcher"]),
-          this.action(this.t("installer"), ["infinityos-launch-installer"]),
-          this.action(this.t("flatpakPermissions"), ["foot", "-e", "flatpak", "permissions"]),
+          },
+          icon("volume", 14),
+          h("span", { text: readerActive ? this.t("stopScreenReader") : this.t("screenReader") }),
         ),
+        this.action(this.t("snapshots"), ["timeshift-launcher"], undefined, "clock"),
+        this.action(this.t("installer"), ["infinityos-launch-installer"], undefined, "download"),
+        this.action(this.t("flatpakPermissions"), ["foot", "-e", "flatpak", "permissions"], undefined, "shield"),
       ),
+    );
+
+    const splashCard = await this.splashCard();
+    replace(
+      body,
+      systemCard,
+      dateTimeCard,
+      autostartCard,
+      updatesCard,
+      defaultAppsCard,
+      accessibilityCard,
       splashCard,
       h(
         "div",
-        { class: "custom-inline-actions" },
-        this.action(this.t("openTerminal"), ["foot"]),
+        { class: "custom-inline-actions ss-footer-actions" },
+        this.action(this.t("openTerminal"), ["foot"], undefined, "terminal"),
       ),
     );
   }
@@ -991,12 +1618,18 @@ export class SystemSettings {
       ? status.themes.filter((item): item is Record<string, unknown> => item !== null && typeof item === "object")
       : [];
     if (themes.length === 0) {
-      return this.card(
+      return this.iconCard(
+        "sun",
         this.bi("Загрузочный экран", "Boot splash"),
-        h("p", { class: "settings-note", text: this.bi(
-          "Темы Plymouth не найдены или helper недоступен.",
-          "Plymouth themes were not found or the helper is unavailable.",
-        ) }),
+        this.emptyState(
+          "sun",
+          this.bi("Темы Plymouth не найдены или helper недоступен.", "Plymouth themes were not found or the helper is unavailable."),
+          this.bi(
+            "Темы загрузки устанавливаются вместе с образом InfinityOS; здесь можно выбрать одну из доступных.",
+            "Boot themes ship with the InfinityOS image; when available you can pick one here.",
+          ),
+          { compact: true },
+        ),
       );
     }
     const live = status.live === true;
@@ -1103,7 +1736,8 @@ export class SystemSettings {
 
     const initial = themes.find((item) => String(item.id) === selected) ?? themes[0];
     if (initial !== undefined) show(initial);
-    return this.card(
+    return this.iconCard(
+      "sun",
       this.bi("Загрузочный экран", "Boot splash"),
       h("p", { class: "settings-note", text: this.bi(
         "Тема Plymouth до входа в систему. Это системная настройка: применение пересобирает initramfs для всех установленных ядер.",
@@ -1131,13 +1765,41 @@ export class SystemSettings {
       api.get<Record<string, unknown>>("/api/updates/keyring"),
     ]);
     if (!result.ok || result.value === null) {
-      replace(
-        body,
-        h("p", {
-          class: "empty",
-          text: `${this.t("updatesError")}: ${result.error || this.t("updatesNoSource")}`,
-        }),
-      );
+      this.offlineState(body, {
+        icon: "download",
+        title: this.bi("Обновления недоступны", "Updates are unavailable"),
+        hint: this.bi(
+          "Не удалось связаться с сервером обновлений InfinityOS. Проверьте, что сервер оболочки запущен, и повторите попытку.",
+          "Could not reach the InfinityOS update server. Make sure the shell server is running and try again.",
+        ),
+        features: [
+          {
+            icon: "download",
+            title: this.bi("Компоненты", "Components"),
+            note: this.bi(
+              "Hermes, llama.cpp и Domicile обновляются с резервной копией настроек.",
+              "Hermes, llama.cpp and Domicile update with settings backups.",
+            ),
+          },
+          {
+            icon: "shield",
+            title: this.bi("Снапшот Timeshift", "Timeshift snapshot"),
+            note: this.bi(
+              "Перед системным обновлением создаётся точка восстановления.",
+              "A restore point is created before system updates.",
+            ),
+          },
+          {
+            icon: "refresh",
+            title: this.bi("Откат", "Rollback"),
+            note: this.bi(
+              "При ошибке можно вернуться к предыдущей версии.",
+              "Roll back to the previous version if something fails.",
+            ),
+          },
+        ],
+        detail: `${this.t("updatesError")}: ${result.error || this.t("updatesNoSource")}`,
+      });
       return;
     }
     const data = asRecord(result.value);
@@ -1149,7 +1811,7 @@ export class SystemSettings {
     const output = this.output(this.updateResult);
     const manifest = this.field(
       asText(asRecord(components.hermes).manifest_url),
-      this.t("updatesManifest"),
+      "https://…/manifest.json",
     );
 
     const run = async (component: string, action: "check" | "apply" | "rollback"): Promise<void> => {
@@ -1244,17 +1906,20 @@ export class SystemSettings {
       await this.refreshCurrent();
     };
 
-    const systemCard = this.card(
+    const pendingCount = asNumber(system.pending_count, systemPending.length);
+    const systemCard = this.iconCard(
+      "layers",
       this.bi("Системные пакеты", "System packages"),
       h("p", { class: "settings-note", text: this.bi(
         "Обновление выполняется только после снапшота Timeshift. Если Timeshift не настроен, обновление отменяется.",
         "The update runs only after a Timeshift snapshot. If Timeshift is not configured, the update is cancelled.",
       ) }),
-      h("div", { class: "system-rows" },
-        this.row(this.bi("Ожидает обновления", "Pending"), h("b", { text: String(system.pending_count ?? systemPending.length) })),
-        this.row(this.bi("Timeshift", "Timeshift"), h("b", { text: system.timeshift === true ? this.bi("готов", "ready") : this.bi("нет", "missing") })),
-        this.row(this.bi("Ключи pacman", "pacman keyring"), h("b", { text: keyring.ok === true ? `${asNumber(keyring.keys, 0)} ${this.bi("ключей", "keys")}` : this.bi("недоступны", "unavailable") })),
-        this.row(this.bi("Live-сеанс", "Live session"), h("b", { text: system.live === true ? this.bi("да", "yes") : this.bi("нет", "no") }))),
+      h("div", { class: "ss-kv-grid ss-kv-grid--rows" },
+        this.row(this.bi("Ожидает обновления", "Pending"), this.chip(String(pendingCount), pendingCount > 0 ? "warn" : "ok")),
+        this.row(this.bi("Timeshift", "Timeshift"), this.chip(system.timeshift === true ? this.bi("готов", "ready") : this.bi("нет", "missing"), system.timeshift === true ? "ok" : "warn")),
+        this.row(this.bi("Ключи pacman", "pacman keyring"), this.chip(keyring.ok === true ? `${asNumber(keyring.keys, 0)} ${this.bi("ключей", "keys")}` : this.bi("недоступны", "unavailable"), keyring.ok === true ? "ok" : "muted")),
+        this.row(this.bi("Live-сеанс", "Live session"), this.chip(system.live === true ? this.bi("да", "yes") : this.bi("нет", "no"), system.live === true ? "warn" : "muted")),
+      ),
       system.live === true
         ? h("p", { class: "settings-note", text: this.bi("В live-сеансе обновление системы отключено.", "System updates are disabled in the live session.") })
         : null,
@@ -1334,18 +1999,29 @@ export class SystemSettings {
         }),
       );
 
-    const componentCard = (title: string, component: string, extra: (Node | string | null)[] = []): HTMLElement => {
+    const componentCard = (
+      iconName: string,
+      title: string,
+      component: string,
+      extra: (Node | string | null)[] = [],
+    ): HTMLElement => {
       const info = asRecord(components[component]);
+      const current = asText(info.current);
+      const latest = asText(info.latest);
       const status = info.error
-        ? h("p", { class: "settings-note", text: `${this.t("updatesError")}: ${asText(info.error)}` })
+        ? h("p", { class: "settings-note ss-warn-note", text: `${this.t("updatesError")}: ${asText(info.error)}` })
         : null;
-      return this.card(
+      return this.iconCard(
+        iconName,
         title,
         h(
           "div",
-          { class: "system-rows" },
-          this.row(this.t("updatesCurrent"), h("b", { text: asText(info.current) || "—" })),
-          this.row(this.t("updatesLatest"), h("b", { text: asText(info.latest) || "—" })),
+          { class: "ss-kv-grid" },
+          this.kvRow(this.t("updatesCurrent"), this.chip(current || "—", current !== "" ? "ok" : "muted")),
+          this.kvRow(
+            this.t("updatesLatest"),
+            this.chip(latest || "—", latest !== "" && latest !== current ? "info" : "muted"),
+          ),
         ),
         ...extra,
         status,
@@ -1355,32 +2031,55 @@ export class SystemSettings {
 
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "download",
         this.t("updatesTitle"),
         h("p", { class: "settings-note", text: this.t("updatesNote") }),
       ),
-      componentCard(this.t("updatesHermes"), "hermes", [
+      componentCard("spark", this.t("updatesHermes"), "hermes", [
         this.row(this.t("updatesManifest"), manifest),
-        h("p", {
-          class: "settings-note",
-          text: `${this.t("updatesRunning")}: ${
-            asRecord(components.hermes).running === true ? this.t("updatesRunning") : this.t("updatesStopped")
-          } · ${this.t("updatesBackups")}: ${Array.isArray(asRecord(components.hermes).backups) ? (asRecord(components.hermes).backups as unknown[]).length : 0}`,
-        }),
+        h("div", { class: "ss-inline-status" },
+          this.chip(
+            `${this.bi("Служба", "Service")}: ${
+              asRecord(components.hermes).running === true ? this.bi("запущена", "running") : this.bi("остановлена", "stopped")
+            }`,
+            asRecord(components.hermes).running === true ? "ok" : "muted",
+          ),
+          this.chip(
+            `${this.t("updatesBackups")}: ${Array.isArray(asRecord(components.hermes).backups) ? (asRecord(components.hermes).backups as unknown[]).length : 0}`,
+            "muted",
+          ),
+        ),
       ]),
-      componentCard(this.t("updatesLlama"), "llama", [
-        h("p", {
-          class: "settings-note",
-          text: `${this.t("updatesRunning")}: ${
-            asRecord(components.llama).running === true ? this.t("updatesRunning") : this.t("updatesStopped")
-          }`,
-        }),
+      componentCard("chip", this.t("updatesLlama"), "llama", [
+        h("div", { class: "ss-inline-status" },
+          this.chip(
+            `${this.bi("Служба", "Service")}: ${
+              asRecord(components.llama).running === true ? this.bi("запущена", "running") : this.bi("остановлена", "stopped")
+            }`,
+            asRecord(components.llama).running === true ? "ok" : "muted",
+          ),
+        ),
       ]),
-      componentCard(this.t("updatesDomicile"), "domicile", [
+      componentCard("layers", this.t("updatesDomicile"), "domicile", [
         h("p", { class: "settings-note", text: this.t("updatesNeedsLogout") }),
       ]),
       systemCard,
-      this.card(this.t("updatesLog"), output),
+      this.iconCard(
+        "file",
+        this.t("updatesLog"),
+        this.updateResult === ""
+          ? this.emptyState(
+              "file",
+              this.bi("Журнал пока пуст", "The log is empty"),
+              this.bi(
+                "Результаты проверок и обновлений появятся здесь.",
+                "Results of checks and updates will appear here.",
+              ),
+              { compact: true },
+            )
+          : output,
+      ),
     );
   }
 
@@ -1388,7 +2087,41 @@ export class SystemSettings {
     const api = this.shellApi();
     const result = await api.get<Record<string, unknown>>("/api/models/status");
     if (!result.ok || result.value === null) {
-      replace(body, h("p", { class: "empty", text: `${result.error}` }));
+      this.offlineState(body, {
+        icon: "database",
+        title: this.bi("Каталог моделей недоступен", "Model catalogue is unavailable"),
+        hint: this.bi(
+          "Сервер InfinityOS не вернул список моделей. Локальные файлы .gguf при этом остаются на диске.",
+          "The InfinityOS server did not return the model catalogue. Local .gguf files stay on disk.",
+        ),
+        features: [
+          {
+            icon: "database",
+            title: this.bi("Каталог моделей", "Model catalogue"),
+            note: this.bi(
+              "Языковые модели для llama.cpp и Hermes с описанием и размером.",
+              "Language models for llama.cpp and Hermes with notes and sizes.",
+            ),
+          },
+          {
+            icon: "cloud",
+            title: this.bi("Загрузка с SHA256", "SHA256-checked downloads"),
+            note: this.bi(
+              "Модели скачиваются в ~/Models с проверкой контрольной суммы.",
+              "Models download into ~/Models with checksum verification.",
+            ),
+          },
+          {
+            icon: "mic",
+            title: this.bi("Речь и распознавание", "Speech and recognition"),
+            note: this.bi(
+              "Голоса Piper и модели Whisper для локальной озвучки и диктовки.",
+              "Piper voices and Whisper models for local speech and dictation.",
+            ),
+          },
+        ],
+        detail: result.error,
+      });
       return;
     }
     const data = asRecord(result.value);
@@ -1499,38 +2232,74 @@ export class SystemSettings {
     };
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "database",
         this.bi("Каталог моделей AI", "AI model catalogue"),
         h("p", { class: "settings-note", text: this.bi(
           "Модели скачиваются с проверкой SHA256 в ~/Models. Выбранная модель используется llama.cpp и Hermes.",
           "Models are downloaded with SHA256 verification into ~/Models. The selected model is used by llama.cpp and Hermes.",
         ) }),
       ),
-      this.card(
+      this.iconCard(
+        "spark",
         this.bi("Языковые модели", "Language models"),
-        ...catalog.map((entry) => modelRow("gguf", entry)),
+        ...(catalog.length === 0
+          ? [
+              this.emptyState(
+                "database",
+                this.bi("Каталог моделей пуст", "The model catalogue is empty"),
+                this.bi(
+                  "Сервер не вернул доступные языковые модели. Попробуйте обновить позже.",
+                  "The server returned no language models. Try refreshing later.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : catalog.map((entry) => modelRow("gguf", entry))),
       ),
-      this.card(
+      this.iconCard(
+        "mic",
         this.bi("Голос и распознавание", "Speech and recognition"),
         h("p", { class: "settings-note", text: `${this.bi("Piper", "Piper")}: ${
           asText(speech.piper_bin) || this.bi("не установлен — скачайте ядро Piper", "not installed — download the Piper core")
         }` }),
-        ...speechModels.map((entry) => modelRow("speech", entry)),
+        ...(speechModels.length === 0
+          ? [
+              this.emptyState(
+                "mic",
+                this.bi("Модели речи не найдены", "No speech models found"),
+                this.bi(
+                  "Установите Piper или Whisper в разделе AI-бекенды.",
+                  "Install Piper or Whisper in the AI backends section.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : speechModels.map((entry) => modelRow("speech", entry))),
       ),
-      this.card(
+      this.iconCard(
+        "folder",
         this.bi("Локальные файлы", "Local files"),
         local.length === 0
-          ? h("p", { class: "empty", text: this.bi("В ~/Models пока нет .gguf", "No .gguf in ~/Models yet") })
+          ? this.emptyState(
+              "folder",
+              this.bi("В ~/Models пока нет .gguf", "No .gguf in ~/Models yet"),
+              this.bi(
+                "Скачанные или скопированные модели появятся в этом списке.",
+                "Downloaded or copied models will appear in this list.",
+              ),
+              { compact: true },
+            )
           : h("div", { class: "model-list" }, ...local.map((item) =>
               h("div", { class: "model-row" },
                 h("div", { class: "model-copy" },
                   h("b", { text: asText(item.name) }),
                   h("small", { text: asText(item.path) })),
-                h("small", { text: size(asNumber(item.size, 0)) })))),
+                this.chip(size(asNumber(item.size, 0)), "muted")))),
       ),
       this.updateResult === ""
         ? null
-        : h("pre", { class: "system-output", text: this.updateResult }),
+        : h("pre", { class: "system-output ss-result-toast", text: this.updateResult }),
     );
   }
 
@@ -1696,22 +2465,31 @@ export class SystemSettings {
         adaptive: adaptiveBox,
         sdrWhite,
       });
+      const enabledState = placement.enabled !== false;
       return h(
         "div",
         { class: "display-card" },
         h(
           "div",
-          { class: "system-row" },
-          icon("monitor", 20),
-          h("b", { text: display.name }),
-          h("span", {
-            text: `${display.width}×${display.height}${display.scale !== undefined ? ` @ ${display.scale}x` : ""}${refresh} (${display.x}, ${display.y})`,
-          }),
+          { class: "display-head" },
+          h("span", { class: "ss-row-icon", attrs: { "aria-hidden": "true" } }, icon("monitor", 18)),
+          h(
+            "div",
+            { class: "ss-row-copy" },
+            h("b", { text: display.name }),
+            h("span", {
+              text: `${display.width}×${display.height}${display.scale !== undefined ? ` @ ${display.scale}x` : ""}${refresh} (${display.x}, ${display.y})`,
+            }),
+          ),
+          this.chip(
+            enabledState ? this.bi("Включён", "Enabled") : this.bi("Отключён", "Disabled"),
+            enabledState ? "ok" : "muted",
+          ),
         ),
         h(
           "div",
           { class: "display-grid" },
-          this.row(this.t("displayPhysical"), h("span", { text: physical })),
+          this.row(this.t("displayPhysical"), h("span", { class: "ss-value-strong", text: physical })),
           this.row(this.t("displayLogical"), logical),
           this.row(this.t("displayScale"), scale),
           this.row(this.t("displayRotation"), rotation),
@@ -1720,14 +2498,16 @@ export class SystemSettings {
           enabled,
           this.row(
             this.bi("HDR", "HDR"),
-            hdr ?? h("span", { class: "empty", text: this.bi("Не поддерживается", "Not supported") }),
+            hdr ??
+              this.chip(this.bi("Не поддерживается", "Not supported"), "muted"),
           ),
           sdrWhite === null
             ? null
             : this.row(this.bi("SDR-белый, нит", "SDR white, nits"), sdrWhite),
           this.row(
             this.bi("Adaptive Sync", "Adaptive sync"),
-            adaptive ?? h("span", { class: "empty", text: this.bi("Не поддерживается", "Not supported") }),
+            adaptive ??
+              this.chip(this.bi("Не поддерживается", "Not supported"), "muted"),
           ),
         ),
       );
@@ -1784,29 +2564,62 @@ export class SystemSettings {
       "-c",
       "colormgr get-devices 2>/dev/null | head -60 || true",
     ]);
-    replace(
-      body,
-      this.card(
-        this.t("monitors"),
-        ...(rows.length === 0 ? [h("p", { class: "empty", text: this.t("noMonitors") })] : rows),
-        h("div", { class: "system-actions" }, save, reset),
-        result,
+    const displaysCard = this.iconCard(
+      "monitor",
+      this.bi("Подключённые дисплеи", "Connected displays"),
+      ...(rows.length === 0
+        ? [
+            this.emptyState(
+              "monitor",
+              this.t("noMonitors"),
+              this.bi(
+                "Подключите монитор или проверьте, что графический сеанс Wayland запущен.",
+                "Connect a display or check that the Wayland graphical session is running.",
+              ),
+            ),
+          ]
+        : rows),
+      h("div", { class: "system-actions ss-action-row" }, save, reset),
+      result,
+      h("div", { class: "ss-note-stack" },
         h("p", { class: "settings-note", text: this.t("displayFixed") }),
         h("p", { class: "settings-note", text: this.t("displayApplyNote") }),
       ),
-      this.card(
+    );
+    replace(
+      body,
+      displaysCard,
+      this.iconCard(
+        "moon",
         this.t("nightLight"),
-        h("div", { class: "system-slider" }, range, value),
+        h(
+          "div",
+          { class: "system-slider ss-slider-row" },
+          h("span", { class: "ss-slider-icon", attrs: { "aria-hidden": "true" } }, icon("sun", 16)),
+          range,
+          value,
+        ),
         h("p", { class: "settings-note", text: this.t("displayNote") }),
       ),
-      this.card(
+      this.iconCard(
+        "eye",
         this.t("colorProfiles"),
-        this.output(colorDevices.trim() === "" ? this.t("noDevices") : colorDevices),
+        colorDevices.trim() === ""
+          ? this.emptyState(
+              "thermometer",
+              this.t("noDevices"),
+              this.bi(
+                "Утилита colormgr не вернула цветовые устройства. Профиль можно откалибровать вручную.",
+                "The colormgr utility returned no colour devices. You can still calibrate a profile manually.",
+              ),
+              { compact: true },
+            )
+          : this.output(colorDevices),
         h(
           "div",
           { class: "system-actions" },
-          this.action(this.t("calibrate"), ["gcm-calibrate"]),
-          this.action(this.t("colorViewer"), ["gcm-viewer"]),
+          this.action(this.t("calibrate"), ["gcm-calibrate"], undefined, "thermometer"),
+          this.action(this.t("colorViewer"), ["gcm-viewer"], undefined, "eye"),
         ),
       ),
     );
@@ -1900,16 +2713,41 @@ export class SystemSettings {
     const api = this.shellApi();
     const result = await api.get<Record<string, unknown>>("/api/sharing/status");
     if (!result.ok || result.value === null) {
-      replace(
-        body,
-        h("p", {
-          class: "empty",
-          text: result.error || this.bi(
-            "Не удалось загрузить общий доступ.",
-            "Could not load sharing.",
-          ),
-        }),
-      );
+      this.offlineState(body, {
+        icon: "globe",
+        title: this.bi("Общий доступ недоступен", "Sharing is unavailable"),
+        hint: this.bi(
+          "Не удалось получить состояние общего доступа от сервера InfinityOS. Локальный API при этом остаётся на 127.0.0.1.",
+          "Could not read the sharing state from the InfinityOS server. The local API stays on 127.0.0.1.",
+        ),
+        features: [
+          {
+            icon: "globe",
+            title: this.bi("Доступ по локальной сети", "LAN access"),
+            note: this.bi(
+              "Отдельный порт с адресами для подключения из браузера.",
+              "A separate port with addresses for browser access.",
+            ),
+          },
+          {
+            icon: "lock",
+            title: this.bi("Код доступа", "Access code"),
+            note: this.bi(
+              "Новый код можно сгенерировать в один клик.",
+              "Generate a fresh access code in one click.",
+            ),
+          },
+          {
+            icon: "layers",
+            title: this.bi("Модули приложений", "App modules"),
+            note: this.bi(
+              "Выбор приложений, доступных с других устройств.",
+              "Choose which apps are reachable from other devices.",
+            ),
+          },
+        ],
+        detail: result.error || this.bi("Не удалось загрузить общий доступ.", "Could not load sharing."),
+      });
       return;
     }
     const status = result.value;
@@ -1937,10 +2775,10 @@ export class SystemSettings {
       wholeShell,
       () => undefined,
     );
-    const allBox = h("input", { attrs: { type: "checkbox" } }) as HTMLInputElement;
+    const allBox = h("input", { class: "checkbox ss-checkbox", attrs: { type: "checkbox" } }) as HTMLInputElement;
     allBox.checked = selected.has("all");
     const moduleRows = SHARING_MODULES.map((module) => {
-      const box = h("input", { attrs: { type: "checkbox" } }) as HTMLInputElement;
+      const box = h("input", { class: "checkbox ss-checkbox", attrs: { type: "checkbox" } }) as HTMLInputElement;
       box.checked = allBox.checked || selected.has(module.id);
       return { module, box };
     });
@@ -1954,6 +2792,13 @@ export class SystemSettings {
         allBox.checked = moduleRows.every((item) => item.box.checked);
       });
     }
+    const checkRow = (label: string, box: HTMLInputElement): HTMLElement =>
+      h(
+        "label",
+        { class: "setting-row ss-check-row" },
+        h("span", { class: "setting-label", text: label }),
+        h("div", { class: "setting-control" }, box),
+      );
     const tokenInput = this.field(token, "");
     tokenInput.readOnly = true;
     const resultLine = h("p", { class: "settings-note", text: error });
@@ -2050,7 +2895,8 @@ export class SystemSettings {
         );
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "globe",
         this.bi("Общий доступ", "Sharing"),
         h("p", {
           class: "settings-note",
@@ -2063,14 +2909,16 @@ export class SystemSettings {
         this.row(this.bi("Порт", "Port"), portInput),
         this.row(
           this.bi("Состояние", "Status"),
-          h("b", {
-            text: running
+          this.chip(
+            running
               ? this.bi("Работает", "Running")
               : this.bi("Выключен", "Stopped"),
-          }),
+            running ? "ok" : "muted",
+          ),
         ),
       ),
-      this.card(
+      this.iconCard(
+        "layers",
         this.bi("Модули", "Modules"),
         h("p", {
           class: "settings-note",
@@ -2079,9 +2927,15 @@ export class SystemSettings {
             "Choose what is available on the LAN. All modules opens the listed apps, not the system commands.",
           ),
         }),
-        this.row(this.bi("Все модули", "All modules"), allBox),
-        ...moduleRows.map((row) =>
-          this.row(this.bi(row.module.ru, row.module.en), row.box),
+        h("div", { class: "ss-check-all" },
+          checkRow(this.bi("Все модули", "All modules"), allBox),
+        ),
+        h(
+          "div",
+          { class: "ss-check-grid" },
+          ...moduleRows.map((row) =>
+            checkRow(this.bi(row.module.ru, row.module.en), row.box),
+          ),
         ),
         wholeToggle,
         h("p", {
@@ -2092,10 +2946,11 @@ export class SystemSettings {
           ),
         }),
       ),
-      this.card(
+      this.iconCard(
+        "lock",
         this.bi("Подключение", "Connection"),
         this.row(this.bi("Код доступа", "Access code"), tokenInput),
-        h("div", { class: "system-actions" }, regenerate, save),
+        h("div", { class: "system-actions" }, save, regenerate),
         ...urlRows,
         resultLine,
       ),
@@ -2162,7 +3017,8 @@ export class SystemSettings {
         h(
           "button",
           {
-            class: "system-row clickable",
+            class: `system-row clickable ss-wifi-row ${network.active ? "selected" : ""}`.trim(),
+            attrs: { type: "button" },
             on: {
               click: () => {
                 if (network.active) return;
@@ -2171,12 +3027,31 @@ export class SystemSettings {
             },
           },
           icon(network.active ? "check" : "wifi", 18),
-          h("b", { text: network.ssid }),
-          h("span", {
-            text: `${network.signal}% ${wifiNeedsPassword(network.security) ? network.security : this.t("network.open")}`,
-          }),
+          h(
+            "div",
+            { class: "ss-row-copy" },
+            h("b", { text: network.ssid }),
+            h("span", {
+              text: wifiNeedsPassword(network.security)
+                ? network.security
+                : this.bi("Открытая сеть", "Open network"),
+            }),
+          ),
+          this.chip(`${network.signal}%`, network.active ? "ok" : "muted"),
         ),
       );
+    const typeLabel = (value: string): string => {
+      const lower = value.toLowerCase();
+      if (lower === "" || lower === "--") return "";
+      if (/802-11-wireless|wireless|wifi/.test(lower)) return "Wi-Fi";
+      if (/802-3-ethernet|ethernet/.test(lower)) return "Ethernet";
+      if (/wireguard/.test(lower)) return "WireGuard";
+      if (/vpn/.test(lower)) return "VPN";
+      if (/bluetooth/.test(lower)) return "Bluetooth";
+      if (/gsm|cdma|wwan|mobile/.test(lower)) return this.bi("Мобильная сеть", "Mobile");
+      if (/loopback/.test(lower)) return "Loopback";
+      return value;
+    };
     const connectionRows = connections
       .split("\n")
       .map((line) => line.trim())
@@ -2228,7 +3103,7 @@ export class SystemSettings {
         });
         return h(
           "div",
-          { class: "system-row" },
+          { class: "system-device ss-device-card" },
           icon(
             type.includes("vpn") || type.includes("wireguard")
               ? "lock"
@@ -2237,22 +3112,34 @@ export class SystemSettings {
                 : "globe",
             18,
           ),
-          h("b", { text: name }),
-          h("span", {
-            text: `${type}${device !== "" ? ` · ${device}` : ""}${isActive ? ` · ${this.t("activeConnection")}` : ""}`,
-          }),
-          h("button", {
-            class: "secondary-button",
-            text: isActive ? this.t("disconnect") : this.t("connect"),
-            on: {
-              click: async () => {
-                await this.command(["nmcli", "connection", isActive ? "down" : "up", name]);
-                await this.refreshCurrent();
+          h(
+            "div",
+            { class: "system-device-text" },
+            h("b", { text: name }),
+            h("span", {
+              text: `${typeLabel(type)}${device !== "" ? ` · ${device}` : ""}`,
+            }),
+            isActive
+              ? h("div", { class: "system-chips" }, this.chip(this.t("activeConnection"), "ok"))
+              : null,
+          ),
+          h(
+            "div",
+            { class: "system-device-actions" },
+            h("button", {
+              class: "secondary-button",
+              attrs: { type: "button" },
+              text: isActive ? this.t("disconnect") : this.t("connect"),
+              on: {
+                click: async () => {
+                  await this.command(["nmcli", "connection", isActive ? "down" : "up", name]);
+                  await this.refreshCurrent();
+                },
               },
-            },
-          }),
-          autoConnect,
-          forget,
+            }),
+            autoConnect,
+            forget,
+          ),
         );
       })
       .filter((row): row is HTMLElement => row !== null);
@@ -2386,26 +3273,38 @@ export class SystemSettings {
       const isActive = activeNames.has(name);
       return h(
         "div",
-        { class: "system-row" },
+        { class: "system-device ss-device-card" },
         icon("lock", 18),
-        h("b", { text: name }),
-        h("span", {
-          text: [asText(item.type), asText(item.device)].filter((part) => part !== "").join(" · "),
-        }),
-        h("button", {
-          class: "secondary-button",
-          text: isActive ? this.t("disconnect") : this.t("connect"),
-          on: {
-            click: async () => {
-              await this.shellApi().post("/api/system/network/extra", {
-                action: "vpn",
-                name,
-                up: !isActive,
-              });
-              await this.refreshCurrent();
+        h(
+          "div",
+          { class: "system-device-text" },
+          h("b", { text: name }),
+          h("span", {
+            text: [typeLabel(asText(item.type)), asText(item.device)].filter((part) => part !== "").join(" · "),
+          }),
+          isActive
+            ? h("div", { class: "system-chips" }, this.chip(this.t("activeConnection"), "ok"))
+            : null,
+        ),
+        h(
+          "div",
+          { class: "system-device-actions" },
+          h("button", {
+            class: "secondary-button",
+            attrs: { type: "button" },
+            text: isActive ? this.t("disconnect") : this.t("connect"),
+            on: {
+              click: async () => {
+                await this.shellApi().post("/api/system/network/extra", {
+                  action: "vpn",
+                  name,
+                  up: !isActive,
+                });
+                await this.refreshCurrent();
+              },
             },
-          },
-        }),
+          }),
+        ),
       );
     });
     const modemItems = networkExtra.ok && networkExtra.value !== null &&
@@ -2416,48 +3315,76 @@ export class SystemSettings {
     const modemRows = modemItems.map((item) => {
       const id = asText(item.id);
       const connected = item.connection === true;
+      const stateRaw = asText(item.state);
+      const stateKey = stateRaw.toLowerCase();
+      const stateLabel =
+        stateKey === "registered"
+          ? this.bi("Зарегистрирован", "Registered")
+          : stateKey === "searching"
+            ? this.bi("Поиск сети", "Searching")
+            : stateKey === "enabled"
+              ? this.bi("Готов", "Ready")
+              : stateKey === "disabled"
+                ? this.bi("Отключён", "Disabled")
+                : stateKey === "connected"
+                  ? this.bi("Подключён", "Connected")
+                  : stateKey === "disconnected"
+                    ? this.bi("Отключён", "Disconnected")
+                    : stateRaw;
       return h(
         "div",
-        { class: "system-row" },
+        { class: "system-device ss-device-card" },
         icon("globe", 18),
-        h("b", { text: asText(item.operator) || `Modem ${id}` }),
-        h("span", {
-          text: [
-            asText(item.state),
-            asText(item.signal) ? `${asText(item.signal)}%` : "",
-            asText(item.access),
-          ].filter((part) => part !== "").join(" · "),
-        }),
-        h("button", {
-          class: "secondary-button",
-          text: connected ? this.t("disconnect") : this.t("connect"),
-          on: {
-            click: async () => {
-              let apn = asText(item.apn);
-              if (!connected) {
-                const answer = this.prompt === undefined
-                  ? window.prompt("APN", apn)
-                  : await this.prompt({
-                      title: this.bi("Мобильная сеть", "Mobile broadband"),
-                      message: this.bi("APN оператора", "Operator APN"),
-                      value: apn,
-                      placeholder: "internet",
-                      confirmText: this.t("connect"),
-                      cancelText: this.t("cancel"),
-                    });
-                if (answer === null || answer.trim() === "") return;
-                apn = answer;
-              }
-              await this.shellApi().post("/api/system/network/extra", {
-                action: "modem",
-                id,
-                modem_action: connected ? "disconnect" : "connect",
-                apn: apn?.trim() ?? "",
-              });
-              await this.refreshCurrent();
+        h(
+          "div",
+          { class: "system-device-text" },
+          h("b", { text: asText(item.operator) || `Modem ${id}` }),
+          h("span", {
+            text: [
+              stateLabel,
+              asText(item.signal) ? `${asText(item.signal)}%` : "",
+              asText(item.access),
+            ].filter((part) => part !== "").join(" · "),
+          }),
+          connected
+            ? h("div", { class: "system-chips" }, this.chip(this.t("connected"), "ok"))
+            : null,
+        ),
+        h(
+          "div",
+          { class: "system-device-actions" },
+          h("button", {
+            class: "secondary-button",
+            attrs: { type: "button" },
+            text: connected ? this.t("disconnect") : this.t("connect"),
+            on: {
+              click: async () => {
+                let apn = asText(item.apn);
+                if (!connected) {
+                  const answer = this.prompt === undefined
+                    ? window.prompt("APN", apn)
+                    : await this.prompt({
+                        title: this.bi("Мобильная сеть", "Mobile broadband"),
+                        message: this.bi("APN оператора", "Operator APN"),
+                        value: apn,
+                        placeholder: "internet",
+                        confirmText: this.t("connect"),
+                        cancelText: this.t("cancel"),
+                      });
+                  if (answer === null || answer.trim() === "") return;
+                  apn = answer;
+                }
+                await this.shellApi().post("/api/system/network/extra", {
+                  action: "modem",
+                  id,
+                  modem_action: connected ? "disconnect" : "connect",
+                  apn: apn?.trim() ?? "",
+                });
+                await this.refreshCurrent();
+              },
             },
-          },
-        }),
+          }),
+        ),
       );
     });
     const mobileRows = connections
@@ -2473,89 +3400,237 @@ export class SystemSettings {
         const isActive = activeNames.has(row.name);
         return h(
           "div",
-          { class: "system-row" },
+          { class: "system-device ss-device-card" },
           icon("globe", 18),
-          h("b", { text: row.name }),
-          h("span", { text: [row.type, row.device].filter((part) => part !== "").join(" · ") }),
-          h("button", {
-            class: "secondary-button",
-            text: isActive ? this.t("disconnect") : this.t("connect"),
-            on: {
-              click: async () => {
-                await this.command(["nmcli", "connection", isActive ? "down" : "up", row.name]);
-                await this.refreshCurrent();
+          h(
+            "div",
+            { class: "system-device-text" },
+            h("b", { text: row.name }),
+            h("span", { text: [row.type, row.device].filter((part) => part !== "").join(" · ") }),
+          ),
+          h(
+            "div",
+            { class: "system-device-actions" },
+            h("button", {
+              class: "secondary-button",
+              attrs: { type: "button" },
+              text: isActive ? this.t("disconnect") : this.t("connect"),
+              on: {
+                click: async () => {
+                  await this.command(["nmcli", "connection", isActive ? "down" : "up", row.name]);
+                  await this.refreshCurrent();
+                },
               },
-            },
-          }),
+            }),
+          ),
         );
       });
     if (this.body !== body) return;
+    const interfaceLines = status
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "");
+    const interfaceRows = interfaceLines
+      .filter((line, index) => !(index === 0 && /^DEVICE\b/i.test(line)))
+      .map((line) => {
+        const parts = line.split(/\s+/);
+        const device = parts[0] ?? "";
+        const type = parts[1] ?? "";
+        const state = parts[2] ?? "";
+        const connection = parts.slice(3).join(" ");
+        const stateKey = state.toLowerCase();
+        const tone: ChipTone =
+          stateKey === "connected"
+            ? "ok"
+            : /connecting|unavailable/.test(stateKey)
+              ? "warn"
+              : "muted";
+        const stateText =
+          stateKey === "connected"
+            ? this.bi("Подключено", "Connected")
+            : stateKey === "disconnected"
+              ? this.bi("Отключено", "Disconnected")
+              : stateKey === "unavailable"
+                ? this.bi("Недоступно", "Unavailable")
+                : stateKey === "unmanaged"
+                  ? this.bi("Не управляется", "Unmanaged")
+                  : stateKey === "connecting"
+                    ? this.bi("Подключение…", "Connecting…")
+                    : state !== ""
+                      ? state
+                      : this.bi("неизвестно", "unknown");
+        const iconName = /wifi|wireless/i.test(type)
+          ? "wifi"
+          : /ethernet/i.test(type)
+            ? "ethernet"
+            : "globe";
+        return h(
+          "div",
+          { class: "system-row ss-interface-row" },
+          h("span", { class: "ss-row-icon", attrs: { "aria-hidden": "true" } }, icon(iconName, 16)),
+          h(
+            "div",
+            { class: "ss-row-copy" },
+            h(
+              "b",
+              { text: type !== "" ? `${device} · ${type === "wifi" ? "Wi-Fi" : type}` : device },
+            ),
+            h("span", {
+              text:
+                connection === "" || connection === "--"
+                  ? this.bi("Без активного подключения", "No active connection")
+                  : connection,
+            }),
+          ),
+          this.chip(stateText, state !== "" ? tone : "muted"),
+        );
+      });
+    const firewallState = firewall.trim();
+    const firewallChip = /^active/i.test(firewallState)
+      ? this.chip(this.bi("Активен", "Active"), "ok")
+      : firewallState === ""
+        ? this.chip(this.bi("Нет данных", "No data"), "muted")
+        : this.chip(this.bi("Выключен", "Inactive"), "muted");
+    const connectivityValue = connectivity.trim().toLowerCase();
+    const connectivityChip =
+      connectivityValue === "full"
+        ? this.chip(this.bi("Полный доступ", "Full access"), "ok")
+        : /limited|portal/.test(connectivityValue)
+          ? this.chip(this.bi("Ограниченный доступ", "Limited access"), "warn")
+          : connectivityValue === "none"
+            ? this.chip(this.bi("Нет подключения", "No connection"), "danger")
+            : this.chip(this.bi("Нет данных", "No data"), "muted");
     replace(
       body,
-      this.card(this.t("interfaces"), this.output(status)),
-      this.card(
-        this.t("savedConnections"),
-        h("p", {
-          class: "settings-note",
-          text:
-            activeName === ""
-              ? this.t("noActiveConnection")
-              : `${this.t("activeConnection")}: ${activeName}`,
-        }),
-        ...connectionRows,
-      ),
-      this.card(
-        this.t("ipv4"),
-        activeName === ""
-          ? h("p", { class: "empty", text: this.t("noActiveConnection") })
+      this.iconCard(
+        "ethernet",
+        this.t("interfaces"),
+        ...(interfaceRows.length === 0
+          ? [
+              this.emptyState(
+                "wifiOff",
+                this.bi("Сетевые интерфейсы не найдены", "No network interfaces found"),
+                this.bi(
+                  "NetworkManager не вернул список устройств. Проверьте службу NetworkManager.",
+                  "NetworkManager returned no devices. Check that the NetworkManager service is running.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : interfaceRows),
+        status.trim() === ""
+          ? null
           : h(
-              "div",
-              {},
+              "details",
+              { class: "ss-details" },
+              h("summary", { text: this.bi("Вывод nmcli", "nmcli output") }),
+              this.output(status),
+            ),
+      ),
+      this.iconCard(
+        "layers",
+        this.t("savedConnections"),
+        activeName === ""
+          ? null
+          : h("p", {
+              class: "settings-note",
+              text: `${this.t("activeConnection")}: ${activeName}`,
+            }),
+        ...(connectionRows.length === 0
+          ? [
+              this.emptyState(
+                "wifiOff",
+                this.t("noActiveConnection"),
+                this.bi(
+                  "Сохранённые подключения появятся здесь после первого подключения к сети.",
+                  "Saved connections will appear here after your first network connection.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : connectionRows),
+      ),
+      this.iconCard(
+        "globe",
+        this.t("ipv4"),
+        ...(activeName === ""
+          ? [
+              this.emptyState(
+                "globe",
+                this.t("noActiveConnection"),
+                this.bi(
+                  "Подключитесь к сети, чтобы изменить метод, адреса, шлюз и DNS.",
+                  "Connect to a network to change the method, addresses, gateway and DNS.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : [
               this.row(this.t("method"), method),
               this.row(this.t("addresses"), addresses),
               this.row(this.t("gateway"), gateway),
               this.row(this.t("dnsServers"), dns),
               h("div", { class: "system-actions" }, applyNetwork),
-            ),
+            ]),
       ),
-      this.card(
+      this.iconCard(
+        "wifi",
         this.t("wifi"),
         h(
           "div",
-          { class: "system-actions" },
-          this.action(this.t("wifiOn"), ["sh", "-c", "rfkill unblock wifi 2>/dev/null; nmcli radio wifi on"], () => void this.loadNetwork(body)),
-          this.action(this.t("wifiOff"), ["nmcli", "radio", "wifi", "off"], () => void this.loadNetwork(body)),
-          h("button", {
-            class: "secondary-button",
-            attrs: { type: "button" },
-            text: this.bi("Сканировать", "Scan"),
-            on: {
-              click: () => {
-                this.wifiScanAt = 0;
-                void this.loadNetwork(body);
+          { class: "system-actions ss-action-row" },
+          this.action(this.t("wifiOn"), ["sh", "-c", "rfkill unblock wifi 2>/dev/null; nmcli radio wifi on"], () => void this.loadNetwork(body), "wifi"),
+          this.action(this.t("wifiOff"), ["nmcli", "radio", "wifi", "off"], () => void this.loadNetwork(body), "wifiOff"),
+          h(
+            "button",
+            {
+              class: "secondary-button",
+              attrs: { type: "button" },
+              on: {
+                click: () => {
+                  this.wifiScanAt = 0;
+                  void this.loadNetwork(body);
+                },
               },
             },
-          }),
+            icon("refresh", 14),
+            h("span", { text: this.bi("Сканировать", "Scan") }),
+          ),
         ),
-        ...(networkRows.length === 0 ? [h("p", { class: "empty", text: this.t("noNetworks") })] : networkRows),
+        ...(networkRows.length === 0
+          ? [
+              this.emptyState(
+                "wifi",
+                this.t("noNetworks"),
+                this.bi(
+                  "Нажмите «Сканировать», чтобы найти сети рядом, или подключитесь к скрытой сети ниже.",
+                  "Press Scan to look for nearby networks, or join a hidden network below.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : networkRows),
         h(
           "div",
-          { class: "rule-add" },
+          { class: "rule-add ss-inline-form" },
           ssid,
           this.passwordField(password),
           h("button", {
             class: "secondary-button",
+            attrs: { type: "button" },
             text: this.t("connect"),
             on: { click: () => void this.connectWifi(ssid.value, password.value) },
           }),
           h("button", {
             class: "secondary-button",
+            attrs: { type: "button" },
             text: this.t("hiddenNetwork"),
             on: { click: () => void this.connectHiddenWifi(ssid.value, password.value) },
           }),
         ),
       ),
-      this.card(
+      this.iconCard(
+        "lock",
         this.t("wifiEnterprise"),
         this.row(this.t("enterpriseSsid"), entSsid),
         this.row(this.t("enterpriseUser"), entUser),
@@ -2565,80 +3640,117 @@ export class SystemSettings {
           "div",
           { class: "system-actions" },
           entConnect,
-          this.action(this.t("networkEditor"), ["nm-connection-editor"]),
+          this.action(this.t("networkEditor"), ["nm-connection-editor"], undefined, "settings"),
         ),
         entResult,
         h("p", { class: "settings-note", text: this.t("enterpriseHint") }),
       ),
-      this.card(
+      this.iconCard(
+        "shield",
         this.t("firewall"),
-        this.output(firewall),
+        this.row(this.bi("Статус", "Status"), firewallChip),
         h(
           "div",
           { class: "system-actions" },
-          this.action(this.t("powerOn"), ["pkexec", "systemctl", "enable", "--now", "nftables"], () => void this.refreshCurrent()),
+          this.action(this.t("powerOn"), ["pkexec", "systemctl", "enable", "--now", "nftables"], () => void this.refreshCurrent(), "shield"),
           this.action(this.t("powerOff"), ["pkexec", "systemctl", "disable", "--now", "nftables"], () => void this.refreshCurrent()),
         ),
       ),
-      this.card(
+      this.iconCard(
+        "globe",
         this.t("connectivity"),
-        this.output(connectivity),
+        this.row(this.bi("Состояние сети", "Network status"), connectivityChip),
         h(
           "div",
           { class: "system-actions" },
           this.action(this.t("captivePortal"), [
             "xdg-open",
             "http://nmcheck.gnome.org/check_network_status.txt",
-          ]),
+          ], undefined, "external"),
         ),
       ),
-      this.card(
+      this.iconCard(
+        "lock",
         this.bi("VPN", "VPN"),
         ...(vpnRows.length === 0
-          ? [h("p", { class: "empty", text: this.bi("VPN-подключений нет.", "No VPN connections.") })]
+          ? [
+              this.emptyState(
+                "lock",
+                this.bi("VPN-подключений нет.", "No VPN connections."),
+                this.bi(
+                  "Импортируйте профиль OpenVPN или WireGuard, чтобы подключиться.",
+                  "Import an OpenVPN or WireGuard profile to connect.",
+                ),
+                { compact: true },
+              ),
+            ]
           : vpnRows),
         h(
           "div",
           { class: "system-actions" },
-          h("button", {
-            class: "secondary-button",
-            text: this.bi("Импортировать VPN…", "Import VPN…"),
-            on: {
-              click: async () => {
-                const picked = (await this.run([
-                  "zenity",
-                  "--file-selection",
-                  "--title=VPN profile",
-                ])).trim();
-                if (picked === "") return;
-                const result = await this.shellApi().post<Record<string, unknown>>(
-                  "/api/system/network/extra",
-                  { action: "vpn-import", path: picked },
-                );
-                if (this.body !== null) {
-                  this.body.prepend(
-                    this.card(
-                      this.bi("Импорт VPN", "VPN import"),
-                      this.output(
-                        result.ok ? JSON.stringify(result.value ?? {}) : result.error,
-                      ),
-                    ),
+          h(
+            "button",
+            {
+              class: "secondary-button",
+              attrs: { type: "button" },
+              on: {
+                click: async () => {
+                  const picked = (await this.run([
+                    "zenity",
+                    "--file-selection",
+                    "--title=VPN profile",
+                  ])).trim();
+                  if (picked === "") return;
+                  const result = await this.shellApi().post<Record<string, unknown>>(
+                    "/api/system/network/extra",
+                    { action: "vpn-import", path: picked },
                   );
-                }
-                await this.refreshCurrent();
+                  if (this.body !== null) {
+                    this.body.prepend(
+                      this.card(
+                        this.bi("Импорт VPN", "VPN import"),
+                        this.output(
+                          result.ok ? JSON.stringify(result.value ?? {}) : result.error,
+                        ),
+                      ),
+                    );
+                  }
+                  await this.refreshCurrent();
+                },
               },
             },
-          }),
+            icon("upload", 14),
+            h("span", { text: this.bi("Импортировать VPN…", "Import VPN…") }),
+          ),
         ),
       ),
-      this.card(
+      this.iconCard(
+        "globe",
         this.t("mobileBroadband"),
         ...(modemRows.length === 0 && mobileRows.length === 0
-          ? [h("p", { class: "empty", text: this.bi("Модемы не найдены.", "No modems found.") })]
+          ? [
+              this.emptyState(
+                "globe",
+                this.bi("Модемы не найдены.", "No modems found."),
+                this.bi(
+                  "Подключите USB-модем или SIM-карту — устройство появится в этом списке.",
+                  "Connect a USB modem or SIM card and it will appear in this list.",
+                ),
+                { compact: true },
+              ),
+            ]
           : [...modemRows, ...mobileRows]),
-        this.output(modems),
+        modems.trim() === ""
+          ? null
+          : h(
+              "details",
+              { class: "ss-details" },
+              h("summary", { text: this.bi("Вывод mmcli", "mmcli output") }),
+              this.output(modems),
+            ),
       ),
-      this.card(
+      this.iconCard(
+        "swap",
         this.t("proxy"),
         this.row(this.t("httpProxy"), httpProxy),
         this.row(this.t("httpsProxy"), httpsProxy),
@@ -2659,12 +3771,12 @@ export class SystemSettings {
     }
     if (this.prompt !== undefined) {
       const answer = await this.prompt({
-        title: this.t("network.passwordTitle"),
-        message: this.t("network.passwordMessage").replace("{name}", ssid),
-        placeholder: this.t("network.password"),
+        title: this.bi("Подключение к Wi-Fi", "Connect to Wi-Fi"),
+        message: this.bi(`Введите пароль для сети «${ssid}»`, `Enter the password for “${ssid}”`),
+        placeholder: this.t("password"),
         password: true,
-        confirmText: this.t("network.connect"),
-        cancelText: this.getLanguage?.() === "ru" ? "Отмена" : "Cancel",
+        confirmText: this.t("connect"),
+        cancelText: this.bi("Отмена", "Cancel"),
       });
       if (answer === null || answer === "") return;
       await this.connectWifi(ssid, answer);
@@ -2880,7 +3992,7 @@ export class SystemSettings {
       );
       return h(
         "div",
-        { class: "system-row system-device" },
+        { class: "system-device ss-device-card" },
         icon("bluetooth", 18),
         h(
           "div",
@@ -2893,59 +4005,109 @@ export class SystemSettings {
       );
     });
     if (this.body !== body) return;
+    const showMap = new Map<string, string>();
+    for (const raw of show.split(/\r?\n/)) {
+      const line = raw.trim();
+      const index = line.indexOf(":");
+      if (index > 0) showMap.set(line.slice(0, index).trim().toLowerCase(), line.slice(index + 1).trim());
+    }
+    const adapterName = showMap.get("alias") || showMap.get("name") || "InfinityOS";
+    const controllerAddress = (showMap.get("controller") ?? "").split(/\s+/)[0] ?? "";
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "bluetooth",
         this.t("adapter"),
-        h(
-          "div",
-          { class: "setting-row" },
-          h("span", { text: this.t("adapter") }),
-          h("b", { text: powered ? this.t("powered") : this.t("bluetoothOff") }),
+        this.kvGrid(
+          this.kvRow(
+            this.bi("Имя адаптера", "Adapter name"),
+            show.trim() === "" || unavailable ? this.bi("Bluetooth-адаптер", "Bluetooth adapter") : adapterName,
+          ),
+          controllerAddress === ""
+            ? null
+            : this.kvRow(this.bi("Адрес", "Address"), controllerAddress),
+          this.kvRow(
+            this.bi("Питание", "Power"),
+            this.chip(
+              powered ? this.t("powered") : this.t("bluetoothOff"),
+              powered ? "ok" : "muted",
+            ),
+          ),
+          show.trim() === ""
+            ? null
+            : this.kvRow(
+                this.bi("Обнаружение", "Discovering"),
+                this.chip(
+                  discovering ? this.bi("Идёт поиск", "Discovering") : this.bi("Выключено", "Off"),
+                  discovering ? "warn" : "muted",
+                ),
+              ),
         ),
-        this.output(show),
+        unavailable
+          ? h("p", {
+              class: "settings-note",
+              text: this.bi(
+                "Адаптер Bluetooth не найден или заблокирован. Проверьте rfkill и подключение модуля.",
+                "No Bluetooth adapter was found, or it is blocked. Check rfkill and the adapter.",
+              ),
+            })
+          : null,
+        powered
+          ? h(
+              "div",
+              { class: "system-actions" },
+              this.action(
+                discovering ? this.t("scanning") : this.t("scan"),
+                ["bluetoothctl", "--timeout", "10", "scan", "on"],
+                () => void this.loadBluetooth(body),
+                "search",
+              ),
+              this.action(
+                this.t("powerOff"),
+                ["bluetoothctl", "power", "off"],
+                () => void this.loadBluetooth(body),
+                "power",
+              ),
+            )
+          : h(
+              "div",
+              { class: "system-actions" },
+              this.action(
+                this.t("powerOn"),
+                ["sh", "-c", "rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on"],
+                () => void this.loadBluetooth(body),
+                "power",
+              ),
+            ),
       ),
-      this.card(
+      this.iconCard(
+        "apps",
         this.t("devices"),
-        ...(powered
+        ...(!powered
           ? [
-              h(
-                "div",
-                { class: "system-actions" },
-                this.action(
-                  discovering ? this.t("scanning") : this.t("scan"),
-                  ["bluetoothctl", "--timeout", "10", "scan", "on"],
-                  () => void this.loadBluetooth(body),
+              this.emptyState(
+                "bluetooth",
+                this.t("bluetoothOffDetail"),
+                this.bi(
+                  "После включения здесь появятся найденные устройства.",
+                  "Discovered devices will appear here once the adapter is on.",
                 ),
-                this.action(this.t("powerOff"), ["bluetoothctl", "power", "off"], () =>
-                  void this.loadBluetooth(body),
-                ),
+                { compact: true },
               ),
-              ...(rows.length === 0
-                ? [h("p", { class: "empty", text: this.t("noDevices") })]
-                : rows),
             ]
-          : [
-              h("p", { class: "empty", text: this.t("bluetoothOffDetail") }),
-              unavailable
-                ? h("p", {
-                    class: "settings-note",
-                    text: this.bi(
-                      "Адаптер Bluetooth не найден или заблокирован. Проверьте rfkill и подключение модуля.",
-                      "No Bluetooth adapter was found, or it is blocked. Check rfkill and the adapter.",
-                    ),
-                  })
-                : null,
-              h(
-                "div",
-                { class: "system-actions" },
-                this.action(
-                  this.t("powerOn"),
-                  ["sh", "-c", "rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on"],
-                  () => void this.loadBluetooth(body),
+          : rows.length === 0
+            ? [
+                this.emptyState(
+                  "bluetooth",
+                  this.t("noDevices"),
+                  this.bi(
+                    "Нажмите «Сканировать» и переведите устройство в режим сопряжения.",
+                    "Press Scan and put your device into pairing mode.",
+                  ),
+                  { compact: true },
                 ),
-              ),
-            ]),
+              ]
+            : rows),
       ),
     );
   }
@@ -2987,8 +4149,8 @@ export class SystemSettings {
       });
       return h(
         "div",
-        { class: "system-row" },
-        icon("volume", 18),
+        { class: "ss-stream-row" },
+        h("span", { class: "ss-row-icon", attrs: { "aria-hidden": "true" } }, icon("volume", 16)),
         h(
           "div",
           { class: "system-device-text" },
@@ -2998,25 +4160,34 @@ export class SystemSettings {
           }),
         ),
         level,
-        h("button", {
-          class: `secondary-button ${item.muted === true ? "danger" : ""}`.trim(),
-          text: this.bi("Без звука", "Mute"),
-          on: {
-            click: () =>
-              void this.shellApi().post("/api/system/audio/streams", {
-                action: "mute",
-                id,
-                muted: !item.muted === true,
-              }).then(() => this.refreshCurrent()),
+        h(
+          "button",
+          {
+            class: "secondary-button",
+            attrs: { type: "button", title: item.muted === true ? this.bi("Включить звук", "Unmute") : this.bi("Без звука", "Mute") },
+            on: {
+              click: () =>
+                void this.shellApi().post("/api/system/audio/streams", {
+                  action: "mute",
+                  id,
+                  muted: item.muted !== true,
+                }).then(() => this.refreshCurrent()),
+            },
           },
-        }),
+          icon(item.muted === true ? "volume" : "volumeMuted", 14),
+          h("span", { text: item.muted === true ? this.bi("Включить звук", "Unmute") : this.bi("Без звука", "Mute") }),
+        ),
       );
     });
     const range = h("input", {
       class: "slider",
-      attrs: { type: "range", min: "0", max: "100", value: "50" },
+      attrs: { type: "range", min: "0", max: "100", value: "50", "aria-label": this.t("sound") },
     }) as HTMLInputElement;
-    range.addEventListener("input", () => this.setVolume?.(Number(range.value)));
+    const rangeValue = h("span", { class: "custom-value ss-slider-value", text: `${range.value}%` });
+    range.addEventListener("input", () => {
+      rangeValue.textContent = `${range.value}%`;
+      this.setVolume?.(Number(range.value));
+    });
     const deviceRows = (
       text: string,
       current: string,
@@ -3027,14 +4198,25 @@ export class SystemSettings {
         .map((line) => line.trim())
         .filter((line) => line !== "")
         .map((line) => {
-          const parts = line.split(/\s+/);
-          const name = parts[1] ?? "";
-          const state = parts[4] ?? "";
+          // `pactl list short` uses tab-separated columns; the sample spec
+          // column contains spaces, so splitting on whitespace breaks state.
+          const parts = line.includes("\t") ? line.split("\t") : line.split(/\s+/);
+          const name = (parts[1] ?? "").trim();
+          const stateRaw = (parts[4] ?? parts[parts.length - 1] ?? "").trim();
+          const stateKey = stateRaw.toUpperCase();
+          const state =
+            stateKey === "RUNNING"
+              ? this.bi("Активно", "Active")
+              : stateKey === "SUSPENDED"
+                ? this.bi("Ожидает", "Suspended")
+                : stateKey === "IDLE"
+                  ? this.bi("Простой", "Idle")
+                  : stateRaw;
           const active = name !== "" && name === current.trim();
           return h(
             "button",
             {
-              class: `system-row clickable ${active ? "selected" : ""}`.trim(),
+              class: `system-row clickable ss-sound-device ${active ? "selected" : ""}`.trim(),
               attrs: {
                 type: "button",
                 title: active ? this.t("defaultDevice") : this.t("setDefault"),
@@ -3050,35 +4232,117 @@ export class SystemSettings {
                 },
               },
             },
-            icon(kind === "sink" ? "volume" : "keyboard", 18),
-            h("b", { text: name }),
-            h("span", { text: active ? this.t("defaultDevice") : state }),
+            h(
+              "span",
+              { class: "ss-row-icon", attrs: { "aria-hidden": "true" } },
+              icon(kind === "sink" ? "volume" : "mic", 16),
+            ),
+            h(
+              "div",
+              { class: "ss-row-copy" },
+              h("b", { text: name || this.bi("Устройство без имени", "Unnamed device") }),
+              h("span", { text: state }),
+            ),
+            active ? this.chip(this.t("defaultDevice"), "ok") : null,
           );
         });
+    const sinkRows = deviceRows(sinks, defaultSink, "sink");
+    const sourceRows = deviceRows(sources, defaultSource, "source");
+    const infoMap = new Map<string, string>();
+    for (const raw of info.split(/\r?\n/)) {
+      const line = raw.trim();
+      const index = line.indexOf(":");
+      if (index > 0) infoMap.set(line.slice(0, index).trim().toLowerCase(), line.slice(index + 1).trim());
+    }
+    const serverRows: HTMLElement[] = [
+      infoMap.get("server name") !== undefined
+        ? this.kvRow(this.bi("Сервер", "Server"), infoMap.get("server name") ?? "")
+        : null,
+      infoMap.get("server version") !== undefined
+        ? this.kvRow(this.bi("Версия", "Version"), infoMap.get("server version") ?? "")
+        : null,
+      infoMap.get("default sink") !== undefined
+        ? this.kvRow(this.bi("Вывод по умолчанию", "Default output"), infoMap.get("default sink") ?? "")
+        : null,
+      infoMap.get("default source") !== undefined
+        ? this.kvRow(this.bi("Ввод по умолчанию", "Default input"), infoMap.get("default source") ?? "")
+        : null,
+    ].filter((row): row is HTMLElement => row !== null);
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "volume",
         this.t("sound"),
         h(
           "div",
-          { class: "system-actions" },
-          h("button", { class: "secondary-button", text: this.t("mute"), on: { click: () => this.toggleMute?.() } }),
+          { class: "system-slider ss-slider-row" },
+          h("span", { class: "ss-slider-icon", attrs: { "aria-hidden": "true" } }, icon("volume", 16)),
+          range,
+          rangeValue,
         ),
-        h("div", { class: "system-slider" }, range),
+        h(
+          "div",
+          { class: "system-actions" },
+          h(
+            "button",
+            {
+              class: "secondary-button",
+              attrs: { type: "button" },
+              on: { click: () => this.toggleMute?.() },
+            },
+            icon("volumeMuted", 14),
+            h("span", { text: this.t("mute") }),
+          ),
+        ),
       ),
-      this.card(this.t("sinks"), ...deviceRows(sinks, defaultSink, "sink")),
-      this.card(this.t("sources"), ...deviceRows(sources, defaultSource, "source")),
-      this.card(
+      this.iconCard(
+        "volume",
+        this.t("sinks"),
+        ...(sinkRows.length === 0
+          ? [
+              this.emptyState(
+                "volume",
+                this.bi("Устройства вывода не найдены", "No output devices found"),
+                this.bi(
+                  "Проверьте PipeWire или PulseAudio и подключённые динамики или наушники.",
+                  "Check PipeWire or PulseAudio and your connected speakers or headphones.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : sinkRows),
+      ),
+      this.iconCard(
+        "mic",
+        this.t("sources"),
+        ...(sourceRows.length === 0
+          ? [
+              this.emptyState(
+                "mic",
+                this.bi("Устройства ввода не найдены", "No input devices found"),
+                this.bi(
+                  "Микрофон не обнаружен. Проверьте подключение или настройки PipeWire.",
+                  "No microphone was found. Check the connection or PipeWire settings.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : sourceRows),
+      ),
+      this.iconCard(
+        "apps",
         this.bi("Громкость приложений", "Application volume"),
         ...(streamRows.length === 0
           ? [
-              h("p", {
-                class: "empty",
-                text: this.bi(
-                  "Нет активных аудиопотоков.",
-                  "No active audio streams.",
+              this.emptyState(
+                "apps",
+                this.bi("Нет активных аудиопотоков.", "No active audio streams."),
+                this.bi(
+                  "Запустите воспроизведение в приложении, чтобы настроить его громкость отдельно.",
+                  "Start playing audio in an app to control its volume separately.",
                 ),
-              }),
+                { compact: true },
+              ),
             ]
           : streamRows),
         h("p", {
@@ -3089,7 +4353,31 @@ export class SystemSettings {
           ),
         }),
       ),
-      this.card(this.t("server"), this.output(info)),
+      this.iconCard(
+        "settings",
+        this.t("server"),
+        info.trim() === ""
+          ? this.emptyState(
+              "volumeMuted",
+              this.bi("Сервер звука недоступен", "Sound server unavailable"),
+              this.bi(
+                "pactl не вернул данные. Убедитесь, что PipeWire или PulseAudio запущен.",
+                "pactl returned no data. Make sure PipeWire or PulseAudio is running.",
+              ),
+              { compact: true },
+            )
+          : serverRows.length > 0
+            ? this.kvGrid(...serverRows)
+            : this.output(info),
+        info.trim() !== "" && serverRows.length > 0
+          ? h(
+              "details",
+              { class: "ss-details" },
+              h("summary", { text: this.bi("Подробности pactl", "pactl details") }),
+              this.output(info),
+            )
+          : null,
+      ),
     );
   }
 
@@ -3176,21 +4464,126 @@ export class SystemSettings {
         },
       },
     });
-    replace(
-      body,
-      this.card(this.t("battery"), this.output(battery)),
-      this.card(
-        this.t("profile"),
-        this.output(profiles),
+    const lidLabels: Record<string, string> = {
+      suspend: this.bi("Сон", "Suspend"),
+      lock: this.bi("Блокировка", "Lock"),
+      ignore: this.bi("Игнорировать", "Ignore"),
+      hibernate: this.bi("Гибернация", "Hibernate"),
+      poweroff: this.bi("Выключение", "Power off"),
+    };
+    const lidLabel = lidLabels[lidValue] ?? (lid.trim() || this.bi("не задано", "not set"));
+    const batteryEntries = battery
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "")
+      .map((line) => {
+        const match = /^(.*?)\s+(\d+)%$/.exec(line);
+        return {
+          label: (match?.[1] ?? line).split(/[\\/]/).filter((part) => part !== "").pop() ?? "BAT",
+          level: match === null ? null : Math.max(0, Math.min(100, Number(match[2]))),
+        };
+      });
+    const batteryRows = batteryEntries.map((entry) =>
+      h(
+        "div",
+        { class: "ss-battery-row" },
+        h("span", { class: "ss-row-icon", attrs: { "aria-hidden": "true" } }, icon("battery", 16)),
         h(
           "div",
-          { class: "system-actions" },
-          this.action(this.bi("Экономия энергии", "Power saver"), ["powerprofilesctl", "set", "power-saver"], () => void this.loadPower(body)),
-          this.action(this.bi("Сбалансированный", "Balanced"), ["powerprofilesctl", "set", "balanced"], () => void this.loadPower(body)),
-          this.action(this.bi("Производительность", "Performance"), ["powerprofilesctl", "set", "performance"], () => void this.loadPower(body)),
+          { class: "ss-row-copy" },
+          h("b", { text: entry.label }),
+          entry.level === null
+            ? h("span", { text: this.bi("Уровень заряда недоступен", "Charge level unavailable") })
+            : h(
+                "div",
+                { class: "ss-meter", attrs: { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(entry.level) } },
+                h("span", { style: { width: `${entry.level}%` } }),
+              ),
         ),
+        entry.level === null
+          ? null
+          : this.chip(`${entry.level}%`, entry.level <= 15 ? "warn" : "ok"),
       ),
-      this.card(
+    );
+    let activeProfile = "";
+    for (const raw of profiles.split(/\r?\n/)) {
+      const line = raw.trim();
+      const match = /^(\*)?\s*(power-saver|balanced|performance)\s*:/.exec(line);
+      if (match === null) continue;
+      const id = match[2] ?? "";
+      if (match[1] === "*" && id !== "") activeProfile = id;
+    }
+    if (activeProfile === "" && profiles.includes("*")) {
+      const star = /\*\s*([a-z-]+)/i.exec(profiles)?.[1] ?? "";
+      if (star !== "") activeProfile = star;
+    }
+    const profileLabels: Record<string, string> = {
+      "power-saver": this.bi("Экономия энергии", "Power saver"),
+      balanced: this.bi("Сбалансированный", "Balanced"),
+      performance: this.bi("Производительность", "Performance"),
+    };
+    const profileButtons = [
+      { id: "power-saver", iconName: "battery" },
+      { id: "balanced", iconName: "activity" },
+      { id: "performance", iconName: "gauge" },
+    ].map((entry) => {
+      const button = this.action(
+        profileLabels[entry.id] ?? entry.id,
+        ["powerprofilesctl", "set", entry.id],
+        () => void this.loadPower(body),
+        entry.iconName,
+      );
+      const active = activeProfile === entry.id;
+      button.classList.toggle("active-profile", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      return button;
+    });
+    replace(
+      body,
+      this.iconCard(
+        "battery",
+        this.t("battery"),
+        ...(batteryRows.length === 0
+          ? [
+              this.emptyState(
+                "battery",
+                this.bi("Батарея не обнаружена", "No battery detected"),
+                this.bi(
+                  "Устройство питается от сети или данные батареи недоступны.",
+                  "The device is running on AC power or battery data is unavailable.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : batteryRows),
+      ),
+      this.iconCard(
+        "gauge",
+        this.t("profile"),
+        this.row(
+          this.bi("Активный профиль", "Active profile"),
+          activeProfile !== ""
+            ? this.chip(profileLabels[activeProfile] ?? activeProfile, "ok")
+            : this.chip(this.bi("Не определён", "Not detected"), "muted"),
+        ),
+        h("div", { class: "ss-profile-actions" }, ...profileButtons),
+        profiles.trim() === ""
+          ? h("p", {
+              class: "settings-note",
+              text: this.bi(
+                "Служба power-profiles-daemon не вернула список профилей. Кнопки ниже попробуют применить профиль напрямую.",
+                "The power-profiles-daemon service returned no profile list. The buttons below will try to apply a profile directly.",
+              ),
+            })
+          : h(
+              "details",
+              { class: "ss-details" },
+              h("summary", { text: this.bi("Доступные профили", "Available profiles") }),
+              this.output(profiles),
+            ),
+      ),
+      this.iconCard(
+        "monitor",
         this.bi("Экран и блокировка", "Screen and lock"),
         this.row(this.bi("Погасить экран, сек (0 — никогда)", "Blank screen, s (0 = never)"), blankAfter),
         this.row(this.bi("Заблокировать, сек (0 — никогда)", "Lock, s (0 = never)"), lockAfter),
@@ -3204,27 +4597,34 @@ export class SystemSettings {
         }),
         idleResult,
       ),
-      this.card(
+      this.iconCard(
+        "power",
         this.bi("Крышка ноутбука", "Laptop lid"),
         this.row(this.bi("Действие", "Action"), lidSelect),
-        h("div", { class: "system-actions" }, applyLid),
+        this.row(this.bi("Текущее значение", "Current value"), this.chip(lidLabel, "info")),
+        h(
+          "div",
+          { class: "system-actions" },
+          applyLid,
+        ),
         h("p", {
           class: "settings-note",
           text: this.bi(
-            `Текущее значение: ${lid.trim() || "не задано"}.`,
-            `Current value: ${lid.trim() || "not set"}.`,
+            "Настройка применяется после перезагрузки или перезапуска systemd-logind.",
+            "The setting takes effect after a reboot or restarting systemd-logind.",
           ),
         }),
         lidResult,
       ),
-      this.card(
+      this.iconCard(
+        "power",
         this.t("session"),
         h(
           "div",
-          { class: "system-actions" },
-          this.action(this.t("suspend"), ["systemctl", "suspend"]),
-          this.action(this.t("reboot"), ["domicile", "reboot"]),
-          this.action(this.t("shutdown"), ["domicile", "power-off"]),
+          { class: "system-actions ss-action-row" },
+          this.action(this.t("suspend"), ["systemctl", "suspend"], undefined, "moon"),
+          this.action(this.t("reboot"), ["domicile", "reboot"], undefined, "restart"),
+          this.action(this.t("shutdown"), ["domicile", "power-off"], undefined, "shutdown", true),
         ),
       ),
     );
@@ -3272,26 +4672,32 @@ export class SystemSettings {
   private async loadPrivacy(body: HTMLElement): Promise<void> {
     const config = await this.readDomicileConfig();
     const lockdown = asRecord(config.lockdown);
-    const labels: Record<LockdownKey, readonly [string, string]> = {
-      disable_application_handlers: ["Обработчики приложений", "Application handlers"],
-      disable_camera: ["Камера", "Camera"],
-      disable_location: ["Геолокация", "Location"],
-      disable_microphone: ["Микрофон", "Microphone"],
-      disable_printing: ["Печать", "Printing"],
-      disable_save_to_disk: ["Сохранение на диск", "Save to disk"],
-      disable_sound_output: ["Звук", "Sound output"],
+    const labels: Record<LockdownKey, { ru: string; en: string; icon: string }> = {
+      disable_application_handlers: { ru: "Обработчики приложений", en: "Application handlers", icon: "apps" },
+      disable_camera: { ru: "Камера", en: "Camera", icon: "camera" },
+      disable_location: { ru: "Геолокация", en: "Location", icon: "globe" },
+      disable_microphone: { ru: "Микрофон", en: "Microphone", icon: "mic" },
+      disable_printing: { ru: "Печать", en: "Printing", icon: "printer" },
+      disable_save_to_disk: { ru: "Сохранение на диск", en: "Save to disk", icon: "folder" },
+      disable_sound_output: { ru: "Звук", en: "Sound output", icon: "volume" },
     };
     const controls = new Map<LockdownKey, HTMLInputElement>();
     const rows = LOCKDOWN_KEYS.map((key) => {
-      const [ru, en] = labels[key];
-      const toggle = this.toggleInput(this.bi(ru, en), lockdown[key] === true, () => undefined);
+      const label = labels[key];
+      const toggle = this.toggleInput(
+        this.bi(label.ru, label.en),
+        lockdown[key] === true,
+        () => undefined,
+        label.icon,
+      );
       controls.set(key, toggle.querySelector("input") as HTMLInputElement);
       return toggle;
     });
     const result = h("pre", { class: "system-output", text: "" });
     const save = h("button", {
-      class: "secondary-button",
+      class: "primary-button",
       text: this.bi("Сохранить ограничения", "Save lockdown"),
+      attrs: { type: "button" },
       on: {
         click: async () => {
           const values: Partial<Record<LockdownKey, boolean>> = {};
@@ -3306,7 +4712,8 @@ export class SystemSettings {
     });
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "shield",
         this.bi("Ограничения приложений", "Application lockdown"),
         h("p", {
           class: "settings-note",
@@ -3315,7 +4722,7 @@ export class SystemSettings {
             "Domicile reports these flags through the org.freedesktop.impl.portal.Lockdown portal. An application that ignores it is not blocked: this is a request, not a sandbox.",
           ),
         }),
-        ...rows,
+        h("div", { class: "ss-toggle-grid" }, ...rows),
         h("div", { class: "custom-inline-actions" }, save),
         result,
       ),
@@ -3340,44 +4747,61 @@ export class SystemSettings {
       const defaultMatch = /^system default destination:\s*(\S+)/.exec(value);
       if (defaultMatch !== null) defaultName = defaultMatch[1] ?? "";
     }
-    const printerRows = [...names.entries()].map(([name, state]) =>
-      h(
+    const printerRows = [...names.entries()].map(([name, state]) => {
+      const idle = /^idle/i.test(state);
+      const stateLabel = idle ? this.bi("Готов", "Idle") : state.split(".")[0] || state;
+      return h(
         "div",
-        { class: "system-row" },
-        icon("layers", 18),
-        h("b", { text: name }),
-        h("span", { text: name === defaultName ? this.t("defaultPrinter") : state }),
-        name === defaultName
-          ? null
-          : h("button", {
-              class: "secondary-button",
-              text: this.t("setDefaultPrinter"),
-              on: {
-                click: async () => {
-                  await this.run(["pkexec", "lpadmin", "-d", name]);
-                  await this.refreshCurrent();
+        { class: "system-device ss-device-card" },
+        icon("printer", 18),
+        h(
+          "div",
+          { class: "system-device-text" },
+          h("b", { text: name }),
+          h(
+            "div",
+            { class: "system-chips" },
+            name === defaultName ? this.chip(this.t("defaultPrinter"), "ok") : null,
+            this.chip(stateLabel, name === defaultName ? "info" : idle ? "ok" : "muted"),
+          ),
+        ),
+        h(
+          "div",
+          { class: "system-device-actions" },
+          name === defaultName
+            ? null
+            : h("button", {
+                class: "secondary-button",
+                attrs: { type: "button" },
+                text: this.t("setDefaultPrinter"),
+                on: {
+                  click: async () => {
+                    await this.run(["pkexec", "lpadmin", "-d", name]);
+                    await this.refreshCurrent();
+                  },
                 },
+              }),
+          h("button", {
+            class: "secondary-button",
+            attrs: { type: "button" },
+            text: this.t("testPage"),
+            on: {
+              click: async () => {
+                const output = await this.run([
+                  "sh",
+                  "-c",
+                  `printf 'InfinityOS test page\\n' | lp -d ${shellQuote(name)}`,
+                ]);
+                if (this.body !== null) {
+                  this.body.prepend(this.card(this.t("result"), this.output(output)));
+                  void this.refreshCurrent();
+                }
               },
-            }),
-        h("button", {
-          class: "secondary-button",
-          text: this.t("testPage"),
-          on: {
-            click: async () => {
-              const output = await this.run([
-                "sh",
-                "-c",
-                `printf 'InfinityOS test page\\n' | lp -d ${shellQuote(name)}`,
-              ]);
-              if (this.body !== null) {
-                this.body.prepend(this.card(this.t("result"), this.output(output)));
-                void this.refreshCurrent();
-              }
             },
-          },
-        }),
-      ),
-    );
+          }),
+        ),
+      );
+    });
     const jobRows = jobsRaw
       .split("\n")
       .map((line) => line.trim())
@@ -3386,42 +4810,94 @@ export class SystemSettings {
         const id = line.split(/\s+/)[0] ?? "";
         return h(
           "div",
-          { class: "system-row" },
+          { class: "system-device ss-device-card" },
           icon("file", 18),
-          h("span", { text: line }),
-          h("button", {
-            class: "secondary-button",
-            text: this.t("cancelJob"),
-            on: {
-              click: async () => {
-                if (id !== "") await this.run(["cancel", id]);
-                await this.refreshCurrent();
+          h(
+            "div",
+            { class: "system-device-text" },
+            h("b", { text: id !== "" ? `${this.bi("Задание", "Job")} ${id}` : this.t("jobs") }),
+            h("span", { text: line }),
+          ),
+          h(
+            "div",
+            { class: "system-device-actions" },
+            h("button", {
+              class: "secondary-button danger",
+              attrs: { type: "button" },
+              text: this.t("cancelJob"),
+              on: {
+                click: async () => {
+                  if (id !== "") await this.run(["cancel", id]);
+                  await this.refreshCurrent();
+                },
               },
-            },
-          }),
+            }),
+          ),
         );
       });
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "printer",
         this.t("printers"),
         ...(printerRows.length === 0
-          ? [h("p", { class: "empty", text: this.t("noDevices") })]
+          ? [
+              this.emptyState(
+                "printer",
+                this.t("noDevices"),
+                this.bi(
+                  "Подключите принтер или добавьте сетевой принтер через настройку.",
+                  "Connect a printer or add a network printer via printer setup.",
+                ),
+                { compact: true },
+              ),
+            ]
           : printerRows),
+        h(
+          "div",
+          { class: "system-actions" },
+          this.action(this.t("configurePrinters"), ["system-config-printer"], undefined, "settings"),
+        ),
+        printersRaw.trim() === ""
+          ? null
+          : h(
+              "details",
+              { class: "ss-details" },
+              h("summary", { text: this.bi("Вывод lpstat", "lpstat output") }),
+              this.output(printersRaw),
+            ),
       ),
-      this.card(
+      this.iconCard(
+        "file",
         this.t("printerJobs"),
         ...(jobRows.length === 0
-          ? [h("p", { class: "empty", text: this.t("jobs") })]
+          ? [
+              this.emptyState(
+                "file",
+                this.bi("Очередь печати пуста", "Print queue is empty"),
+                this.bi(
+                  "Активные задания печати появятся здесь.",
+                  "Active print jobs will appear here.",
+                ),
+                { compact: true },
+              ),
+            ]
           : jobRows),
+        h(
+          "div",
+          { class: "system-actions" },
+          (() => {
+            const cancelAll = this.action(
+              this.t("cancelAllJobs"),
+              ["cancel", "-a"],
+              () => void this.refreshCurrent(),
+              "trash",
+            );
+            if (jobRows.length === 0) cancelAll.setAttribute("disabled", "disabled");
+            return cancelAll;
+          })(),
+        ),
       ),
-      h(
-        "div",
-        { class: "custom-inline-actions" },
-        this.action(this.t("cancelAllJobs"), ["cancel", "-a"], () => void this.refreshCurrent()),
-        this.action(this.t("configurePrinters"), ["system-config-printer"]),
-      ),
-      this.card(this.t("result"), this.output(printersRaw)),
     );
   }
 
@@ -3444,7 +4920,15 @@ export class SystemSettings {
     };
     const detect = async (): Promise<void> => {
       setBusy(true);
-      replace(list, h("p", { class: "empty", text: this.t("driversDetecting") }));
+      replace(
+        list,
+        h(
+          "div",
+          { class: "ss-loading ss-loading--inline", attrs: { role: "status" } },
+          h("span", { class: "ss-spinner", attrs: { "aria-hidden": "true" } }),
+          h("span", { text: this.t("driversDetecting") }),
+        ),
+      );
       const [raw, kernel, machine] = await Promise.all([
         this.run(["sh", "-c", "lspci -nnk 2>/dev/null || true"]),
         this.run(["uname", "-r"]),
@@ -3457,7 +4941,18 @@ export class SystemSettings {
       const devices = parsePciDevices(raw);
       packages = recommendedDriverPackages(devices, kernel, machine);
       if (devices.length === 0) {
-        replace(list, h("p", { class: "empty", text: this.t("driversNoHardware") }));
+        replace(
+          list,
+          this.emptyState(
+            "chip",
+            this.bi("Оборудование не найдено", "No hardware found"),
+            this.bi(
+              "Установите пакет pciutils и нажмите «Проверить снова».",
+              "Install the pciutils package and press “Check again”.",
+            ),
+            { compact: true },
+          ),
+        );
       } else {
         replace(
           list,
@@ -3482,14 +4977,11 @@ export class SystemSettings {
           ),
         );
       }
-      replace(
-        output,
-        this.output(
-          packages.length === 0
-            ? this.t("driversNoPackages")
-            : `${this.t("driversRecommended")}\n${packages.join("\n")}`,
-        ),
-      );
+      output.classList.toggle("ss-driver-ok", packages.length === 0);
+      output.textContent =
+        packages.length === 0
+          ? this.t("driversNoPackages")
+          : `${this.t("driversRecommended")}\n${packages.map((pkg) => `• ${pkg}`).join("\n")}`;
       setBusy(false);
       install.disabled = packages.length === 0;
     };
@@ -3508,6 +5000,7 @@ export class SystemSettings {
               });
         if (!confirmed) return;
         setBusy(true);
+        output.classList.remove("ss-driver-ok");
         output.textContent = this.t("driversInstalling");
         const command = `pacman -Syu --needed --noconfirm ${packages
           .map(shellQuote)
@@ -3549,17 +5042,19 @@ export class SystemSettings {
     firmwareUpdate.addEventListener("click", () => void runFirmware(true));
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "chip",
         this.t("driversTitle"),
         h("p", { class: "settings-note", text: this.t("driversNote") }),
-        h("div", { class: "system-actions" }, refresh, install),
+        h("div", { class: "system-actions ss-action-row" }, refresh, install),
         list,
         output,
       ),
-      this.card(
+      this.iconCard(
+        "download",
         this.t("firmwareTitle"),
         h("p", { class: "settings-note", text: this.t("firmwareNote") }),
-        h("div", { class: "system-actions" }, firmwareCheck, firmwareUpdate),
+        h("div", { class: "system-actions ss-action-row" }, firmwareCheck, firmwareUpdate),
         firmwareOutput,
       ),
     );
@@ -3568,11 +5063,52 @@ export class SystemSettings {
 
   private async loadPrograms(body: HTMLElement): Promise<void> {
     this.stopProgramsTimer();
-    replace(body, h("p", { class: "empty", text: this.bi("Загружаем список программ…", "Loading programs…") }));
+    replace(
+      body,
+      h(
+        "div",
+        { class: "ss-loading", attrs: { role: "status", "aria-live": "polite" } },
+        h("span", { class: "ss-spinner", attrs: { "aria-hidden": "true" } }),
+        h("span", { text: this.bi("Загружаем список программ…", "Loading programs…") }),
+      ),
+    );
     const result = await this.shellApi().get<Record<string, unknown>>("/api/system/programs");
     if (!result.ok) {
-      replace(body, this.card(this.bi("Программы", "Programs"),
-        h("p", { class: "settings-note", text: result.error })));
+      this.offlineState(body, {
+        icon: "apps",
+        title: this.bi("Список программ недоступен", "Programs are unavailable"),
+        hint: this.bi(
+          "Сервер InfinityOS не вернул список установленных программ. Системные компоненты защищены и не будут затронуты.",
+          "The InfinityOS server did not return the installed programs list. System components stay protected.",
+        ),
+        features: [
+          {
+            icon: "apps",
+            title: this.bi("Предустановленные приложения", "Preinstalled apps"),
+            note: this.bi(
+              "Приложения и пакеты, которые можно удалить без вреда для системы.",
+              "Apps and packages that can be removed safely.",
+            ),
+          },
+          {
+            icon: "trash",
+            title: this.bi("Безопасное удаление", "Safe removal"),
+            note: this.bi(
+              "Оболочка, Центры безопасности и оптимизации защищены от удаления.",
+              "The shell, Security and Optimization Centers are protected.",
+            ),
+          },
+          {
+            icon: "gauge",
+            title: this.bi("Освобождение места", "Reclaim space"),
+            note: this.bi(
+              "Показывает объём выбранных программ и прогресс удаления.",
+              "Shows selected size and removal progress.",
+            ),
+          },
+        ],
+        detail: result.error,
+      });
       return;
     }
     const data = asRecord(result.value);
@@ -3629,7 +5165,7 @@ export class SystemSettings {
         on: { click: () => void this.removePrograms(true) },
       }, h("span", { text: this.bi("Удалить всё дополнительное", "Remove all optional") })),
     );
-    const header = this.card(this.bi("Программы", "Programs"),
+    const header = this.iconCard("apps", this.bi("Программы", "Programs"),
       h("p", { class: "settings-note", text: this.bi(
         "Выберите предустановленные приложения и пакеты, которые вам не нужны. Системные компоненты, оболочка, Центры безопасности и оптимизации защищены и не будут удалены.",
         "Select preinstalled applications and packages you do not need. System components, the shell and the Security/Optimization Centers are protected and will never be removed.",
@@ -3780,29 +5316,161 @@ export class SystemSettings {
     }
   }
 
-  private async loadUsers(body: HTMLElement): Promise<void> {    const [id, who, sessions] = await Promise.all([
+  private async loadUsers(body: HTMLElement): Promise<void> {
+    const [id, who, sessions] = await Promise.all([
       this.command(["id"]),
       this.command(["who"]),
       this.command(["loginctl", "list-sessions"]),
     ]);
+    const idText = id.trim();
+    const uidMatch = /uid=(\d+)\(([^)]*)\)/.exec(idText);
+    const gidMatch = /gid=(\d+)\(([^)]*)\)/.exec(idText);
+    const groupsMatch = /groups=([^\n]+)/.exec(idText);
+    const hasId = idText !== "";
+    const userName =
+      uidMatch?.[2]?.trim() ||
+      (/^\S+/.exec(who.trim())?.[0] ?? "") ||
+      "infinity";
+    const groupNames = (groupsMatch?.[1] ?? "")
+      .split(",")
+      .map((part) => /\(([^)]*)\)/.exec(part.trim())?.[1] ?? "")
+      .filter((name) => name !== "");
+    const shownGroups = groupNames.slice(0, 8);
+    const extraGroups = groupNames.length - shownGroups.length;
+    const sessionLines = sessions
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !/^SESSION\b/i.test(line));
+    const whoLines = who
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "");
+    const sessionRows: HTMLElement[] = sessionLines.map((line) => {
+      const parts = line.split(/\s+/);
+      const sid = parts[0] ?? "";
+      const user = parts[2] ?? parts[0] ?? "";
+      return h(
+        "div",
+        { class: "system-row ss-session-row" },
+        h("span", { class: "ss-row-icon", attrs: { "aria-hidden": "true" } }, icon("monitor", 16)),
+        h(
+          "div",
+          { class: "ss-row-copy" },
+          h("b", { text: user }),
+          h("span", { text: [parts[3], parts[4]].filter((value) => value !== undefined && value !== "" && value !== "-").join(" · ") || line }),
+        ),
+        sid !== "" ? this.chip(`#${sid}`, "muted") : null,
+      );
+    });
+    const whoRows: HTMLElement[] = whoLines.map((line) => {
+      const parts = line.split(/\s+/);
+      return h(
+        "div",
+        { class: "system-row ss-session-row" },
+        h("span", { class: "ss-row-icon", attrs: { "aria-hidden": "true" } }, icon("monitor", 16)),
+        h(
+          "div",
+          { class: "ss-row-copy" },
+          h("b", { text: parts[0] ?? line }),
+          h("span", { text: parts.slice(1).join(" ") }),
+        ),
+      );
+    });
+    const onlineRows = sessionRows.length > 0 ? sessionRows : whoRows;
+    const rawDump = [
+      idText,
+      who.trim(),
+      sessions.trim(),
+    ].filter((value) => value !== "").join("\n\n");
     replace(
       body,
-      this.card(this.t("currentUser"), this.output(id)),
-      this.card(this.t("loggedIn"), this.output(who)),
-      this.card(
+      this.iconCard(
+        "user",
+        this.t("currentUser"),
+        h(
+          "div",
+          { class: "ss-account" },
+          h("span", { class: "ss-account-avatar", attrs: { "aria-hidden": "true" } }, icon("user", 26)),
+          h(
+            "div",
+            { class: "ss-account-copy" },
+            h("b", { text: userName }),
+            h("span", {
+              text: hasId
+                ? `UID ${uidMatch?.[1] ?? "—"} · GID ${gidMatch?.[1] ?? "—"}`
+                : this.bi("UID и GID недоступны", "UID and GID unavailable"),
+            }),
+            shownGroups.length > 0
+              ? h(
+                  "div",
+                  { class: "system-chips" },
+                  ...shownGroups.map((group) => this.chip(group, "muted")),
+                  extraGroups > 0 ? this.chip(`+${extraGroups}`, "muted") : null,
+                )
+              : null,
+          ),
+          this.chip(
+            hasId
+              ? this.bi("Локальная учётная запись", "Local account")
+              : this.bi("Демо-значение", "Default value"),
+            hasId ? "ok" : "muted",
+          ),
+        ),
+        !hasId
+          ? h("p", {
+              class: "settings-note",
+              text: this.bi(
+                "Команда id не вернула данные — показано имя по умолчанию.",
+                "The id command returned no data — showing the default user name.",
+              ),
+            })
+          : null,
+      ),
+      this.iconCard(
+        "monitor",
+        this.t("loggedIn"),
+        ...(onlineRows.length === 0
+          ? [
+              this.emptyState(
+                "monitor",
+                this.bi("Активных сеансов не найдено", "No active sessions found"),
+                this.bi(
+                  "Список who и loginctl пуст — возможно, команды недоступны в этой среде.",
+                  "who and loginctl returned nothing — the commands may be unavailable in this environment.",
+                ),
+                { compact: true },
+              ),
+            ]
+          : onlineRows),
+      ),
+      this.iconCard(
+        "lock",
         this.t("accountActions"),
         h(
           "div",
-          { class: "system-actions" },
-          this.action(this.t("changePassword"), ["foot", "-e", "passwd"]),
-          this.action(this.t("lockSession"), ["loginctl", "lock-session"]),
+          { class: "system-actions ss-action-row" },
+          this.action(this.t("changePassword"), ["foot", "-e", "passwd"], undefined, "lock"),
+          this.action(this.t("lockSession"), ["loginctl", "lock-session"], undefined, "logout"),
         ),
+        rawDump === ""
+          ? null
+          : h(
+              "details",
+              { class: "ss-details" },
+              h("summary", { text: this.bi("Вывод id / who / loginctl", "id / who / loginctl output") }),
+              this.output(rawDump),
+            ),
       ),
     );
   }
 
   private row(label: string, control: HTMLElement): HTMLElement {
-    return h("label", { class: "setting-row" }, h("span", { text: label }), control);
+    return h(
+      "div",
+      { class: "setting-row" },
+      h("span", { class: "setting-label", text: label }),
+      h("div", { class: "setting-control" }, control),
+    );
   }
 
   private field(value: string, placeholder: string, onInput?: (value: string) => void): HTMLInputElement {
@@ -3815,23 +5483,25 @@ export class SystemSettings {
   }
 
   private passwordField(input: HTMLInputElement): HTMLElement {
+    const showLabel = this.bi("Показать пароль", "Show password");
+    const hideLabel = this.bi("Скрыть пароль", "Hide password");
     const reveal = h(
       "button",
       {
         class: "password-reveal",
         attrs: {
           type: "button",
-          "aria-label": "Show password",
+          "aria-label": showLabel,
           "aria-pressed": "false",
-          title: "Show password",
+          title: showLabel,
         },
         on: {
           click: () => {
             const showing = input.type === "password";
             input.type = showing ? "text" : "password";
             reveal.replaceChildren(icon(showing ? "eyeOff" : "eye", 17));
-            reveal.setAttribute("aria-label", showing ? "Hide password" : "Show password");
-            reveal.setAttribute("title", showing ? "Hide password" : "Show password");
+            reveal.setAttribute("aria-label", showing ? hideLabel : showLabel);
+            reveal.setAttribute("title", showing ? hideLabel : showLabel);
             reveal.setAttribute("aria-pressed", showing ? "true" : "false");
             input.focus();
           },
@@ -3861,11 +5531,29 @@ export class SystemSettings {
     return select;
   }
 
-  private toggleInput(label: string, checked: boolean, onChange: (checked: boolean) => void): HTMLElement {
+  private toggleInput(
+    label: string,
+    checked: boolean,
+    onChange: (checked: boolean) => void,
+    iconName?: string,
+  ): HTMLElement {
     const checkbox = h("input", { class: "checkbox", attrs: { type: "checkbox" } }) as HTMLInputElement;
     checkbox.checked = checked;
     checkbox.addEventListener("change", () => onChange(checkbox.checked));
-    return h("label", { class: "rule-toggle" }, checkbox, h("span", { text: label }));
+    return h(
+      "label",
+      { class: "rule-toggle" },
+      checkbox,
+      h(
+        "span",
+        { class: "rule-toggle-track", attrs: { "aria-hidden": "true" } },
+        h("span", { class: "rule-toggle-knob" }),
+      ),
+      iconName === undefined
+        ? null
+        : h("span", { class: "rule-toggle-glyph", attrs: { "aria-hidden": "true" } }, icon(iconName, 15)),
+      h("span", { class: "rule-toggle-text", text: label }),
+    );
   }
 
   private async readShellConfig(): Promise<Record<string, unknown>> {
@@ -4097,7 +5785,8 @@ export class SystemSettings {
       },
     });
 
-    return this.card(
+    return this.iconCard(
+      "shield",
       this.bi("Защита браузера", "Browser protection"),
       h("p", {
         class: "settings-note",
@@ -4108,7 +5797,7 @@ export class SystemSettings {
       }),
       this.row(this.bi("Профиль", "Profile"), profileSelect),
       this.row(this.bi("Реклама и трекеры", "Ads and trackers"), mode),
-      h("div", { class: "system-actions" }, ...toggleRows),
+      h("div", { class: "ss-toggle-grid ss-toggle-grid--compact" }, ...toggleRows),
       h("div", { class: "custom-inline-actions" }, notifications, save),
       h("p", {
         class: "settings-note",
@@ -4129,13 +5818,12 @@ export class SystemSettings {
   ): Promise<void> {
     const base = await this.readDomicileConfig();
     const theme = asRecord(base.theme);
-    // The engine's DRM cursor factory consumes the XCursor hotspot as a DIP
-    // value, while XCursor clients consume it in image pixels. Keep two
-    // generated variants: the plain theme for applications, the -Domicile one
-    // (constant DIP hotspots) for the engine.
+    // Domicile's DRM cursor factory consumes XCursor hotspots in image pixels,
+    // like ordinary XCursor clients, so it uses the same base theme as apps.
+    // Fold any legacy -Domicile alias back to the base theme name.
     theme.cursor_theme =
-      name.startsWith("InfinityOS") && !name.endsWith("-Domicile")
-        ? `${name}-Domicile`
+      name.startsWith("InfinityOS") && name.endsWith("-Domicile")
+        ? name.slice(0, -"-Domicile".length)
         : name;
     theme.cursor_size = size;
     theme.cursor_hide_when_typing = hideWhenTyping;
@@ -4154,7 +5842,7 @@ export class SystemSettings {
     const input = this.sectionOf(config, "input");
     const theme = asRecord(domicile.theme);
     const layout = this.field(String(input.kb_layout ?? "us,ru"), "us,ru");
-    const presetRow = h("div", { class: "system-actions" });
+    const presetRow = h("div", { class: "system-actions ss-preset-row" });
     const presetButtons: HTMLButtonElement[] = [];
     const syncPresets = (): void => {
       const current = new Set(
@@ -4166,8 +5854,7 @@ export class SystemSettings {
       for (const button of presetButtons) {
         const active = current.has(button.dataset.code ?? "");
         button.classList.toggle("selected", active);
-        button.style.borderColor = active ? "var(--accent)" : "";
-        button.style.color = active ? "var(--accent)" : "";
+        button.setAttribute("aria-pressed", active ? "true" : "false");
       }
     };
     for (const code of ["us", "ru", "de", "fr", "es", "ua", "pl", "tr", "cn", "jp"]) {
@@ -4494,9 +6181,37 @@ export class SystemSettings {
         },
       },
     });
+    const stateMap = new Map<string, string>();
+    for (const raw of status.split(/\r?\n/)) {
+      const line = raw.trim();
+      const index = line.indexOf(":");
+      if (index > 0) stateMap.set(line.slice(0, index).trim().toLowerCase(), line.slice(index + 1).trim());
+    }
+    const stateRows: (HTMLElement | null)[] = [
+      stateMap.get("system locale") !== undefined
+        ? this.kvRow(this.bi("Системная локаль", "System locale"), stateMap.get("system locale") ?? "")
+        : null,
+      stateMap.get("vc keymap") !== undefined
+        ? this.kvRow(this.bi("Консольная раскладка", "Console keymap"), stateMap.get("vc keymap") ?? "")
+        : null,
+      stateMap.get("x11 layout") !== undefined
+        ? this.kvRow(this.bi("Раскладка X11", "X11 layout"), stateMap.get("x11 layout") ?? "")
+        : null,
+      stateMap.get("x11 model") !== undefined
+        ? this.kvRow(this.bi("Модель X11", "X11 model"), stateMap.get("x11 model") ?? "")
+        : null,
+      stateMap.get("x11 variant") !== undefined
+        ? this.kvRow(this.bi("Вариант X11", "X11 variant"), stateMap.get("x11 variant") ?? "")
+        : null,
+      stateMap.get("x11 options") !== undefined
+        ? this.kvRow(this.bi("Опции X11", "X11 options"), stateMap.get("x11 options") ?? "")
+        : null,
+    ];
+    const visibleStateRows = stateRows.filter((row): row is HTMLElement => row !== null);
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "keyboard",
         this.bi("Раскладка клавиатуры", "Keyboard layout"),
         this.row(this.bi("Раскладки", "Layouts"), layout),
         this.row(this.t("layoutPresets"), presetRow),
@@ -4515,7 +6230,8 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" }, save, apply),
         result,
       ),
-      this.card(
+      this.iconCard(
+        "activity",
         this.bi("Повтор клавиш", "Key repeat"),
         this.row(this.bi("Задержка, мс", "Delay, ms"), repeatDelay),
         this.row(this.bi("Частота, раз/с", "Rate, repeats/s"), repeatRate),
@@ -4529,7 +6245,8 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" }, saveRepeat),
         repeatResult,
       ),
-      this.card(
+      this.iconCard(
+        "pointer",
         this.bi("Курсор", "Cursor"),
         this.row(this.bi("Тема курсора", "Cursor theme"), cursorTheme),
         this.row(this.bi("Размер", "Size"), cursorSize),
@@ -4545,7 +6262,8 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" }, saveCursor),
         cursorResult,
       ),
-      this.card(
+      this.iconCard(
+        "pointer",
         this.bi("Мышь", "Mouse"),
         this.row(this.bi("Скорость (-1…1)", "Speed (-1…1)"), mouseSpeed),
         this.row(this.bi("Ускорение", "Acceleration"), mouseAccel),
@@ -4560,7 +6278,8 @@ export class SystemSettings {
           ),
         }),
       ),
-      this.card(
+      this.iconCard(
+        "grid",
         this.bi("Тачпад", "Touchpad"),
         this.row(this.bi("Скорость (-1…1)", "Speed (-1…1)"), touchSpeed),
         this.row(this.bi("Ускорение", "Acceleration"), touchAccel),
@@ -4587,20 +6306,40 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" }, savePointer),
         pointerResult,
       ),
-      this.card(
+      this.iconCard(
+        "keyboard",
         this.i18n.t("osk.title"),
         h("p", { class: "settings-note", text: this.i18n.t("osk.hint") }),
         h(
           "div",
           { class: "custom-inline-actions" },
-          h("button", {
-            class: "secondary-button",
-            text: this.i18n.t("osk.title"),
-            on: { click: () => this.showKeyboard?.() },
-          }),
+          h(
+            "button",
+            {
+              class: "secondary-button",
+              attrs: { type: "button" },
+              on: { click: () => this.showKeyboard?.() },
+            },
+            icon("keyboard", 14),
+            h("span", { text: this.i18n.t("osk.title") }),
+          ),
         ),
       ),
-      this.card(this.bi("Текущее состояние", "Current state"), this.output(status)),
+      this.iconCard(
+        "info",
+        this.bi("Текущее состояние", "Current state"),
+        visibleStateRows.length === 0
+          ? this.emptyState(
+              "info",
+              this.bi("Состояние ввода недоступно", "Input state is unavailable"),
+              this.bi(
+                "localectl не вернул данные. Настройки выше всё равно можно сохранить в профиль Infinity.",
+                "localectl returned no data. The settings above can still be saved to the Infinity profile.",
+              ),
+              { compact: true },
+            )
+          : this.kvGrid(...visibleStateRows),
+      ),
     );
   }
 
@@ -4801,9 +6540,45 @@ export class SystemSettings {
         },
       },
     });
+    const parseStateMap = (text: string): Map<string, string> => {
+      const map = new Map<string, string>();
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        const index = line.indexOf(":");
+        if (index > 0) map.set(line.slice(0, index).trim().toLowerCase(), line.slice(index + 1).trim());
+      }
+      return map;
+    };
+    const localeMap = parseStateMap(locale);
+    const timeMap = parseStateMap(time);
+    const stateRows: (HTMLElement | null)[] = [
+      localeMap.get("system locale") !== undefined
+        ? this.kvRow(this.bi("Системная локаль", "System locale"), localeMap.get("system locale") ?? "")
+        : null,
+      localeMap.get("vc keymap") !== undefined
+        ? this.kvRow(this.bi("Консольная раскладка", "Console keymap"), localeMap.get("vc keymap") ?? "")
+        : null,
+      localeMap.get("x11 layout") !== undefined
+        ? this.kvRow(this.bi("Раскладка X11", "X11 layout"), localeMap.get("x11 layout") ?? "")
+        : null,
+      timeMap.get("time zone") !== undefined
+        ? this.kvRow(this.bi("Часовой пояс", "Time zone"), timeMap.get("time zone") ?? "")
+        : null,
+      timeMap.get("local time") !== undefined
+        ? this.kvRow(this.bi("Местное время", "Local time"), timeMap.get("local time") ?? "")
+        : null,
+      timeMap.get("ntp service") !== undefined
+        ? this.kvRow(
+            "NTP",
+            this.chip(timeMap.get("ntp service") ?? "", timeMap.get("ntp service") === "active" ? "ok" : "muted"),
+          )
+        : null,
+    ];
+    const visibleStateRows = stateRows.filter((row): row is HTMLElement => row !== null);
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "globe",
         this.bi("Язык интерфейса", "Interface language"),
         this.row(this.bi("Язык Infinity", "Infinity language"), language),
         h("p", {
@@ -4814,14 +6589,16 @@ export class SystemSettings {
           ),
         }),
       ),
-      this.card(
+      this.iconCard(
+        "clock",
         this.bi("Системная локаль и время", "System locale and time"),
         this.row("LANG", localeField),
         this.row(this.bi("Часовой пояс", "Time zone"), timezoneField),
         h("div", { class: "custom-inline-actions" }, applyLocale, applyTimezone),
         result,
       ),
-      this.card(
+      this.iconCard(
+        "doc",
         this.bi("Проверка орфографии", "Spell checking"),
         spellEnabled,
         this.row(this.bi("Языки", "Languages"), spellLanguages),
@@ -4835,7 +6612,21 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" }, saveSpell),
         spellResult,
       ),
-      this.card(this.bi("Текущее состояние", "Current state"), this.output(`${locale}\n\n${time}`)),
+      this.iconCard(
+        "info",
+        this.bi("Текущее состояние", "Current state"),
+        visibleStateRows.length === 0
+          ? this.emptyState(
+              "info",
+              this.bi("Локаль и время недоступны", "Locale and time are unavailable"),
+              this.bi(
+                "localectl и timedatectl не вернули данные. Значения выше можно изменить и применить вручную.",
+                "localectl and timedatectl returned no data. You can still edit and apply the values above manually.",
+              ),
+              { compact: true },
+            )
+          : this.kvGrid(...visibleStateRows),
+      ),
     );
   }
 
@@ -4983,9 +6774,11 @@ export class SystemSettings {
     const globalValue = speechGlobalStatus.ok ? asRecord(speechGlobalStatus.value) : {};
 
     const L = (ru: string, en: string): string => this.bi(ru, en);
+    const aiSections: { node: HTMLElement; title: string }[] = [];
     const aiCard = (title: string, ...children: (Node | string | null)[]): HTMLElement => {
       const section = this.card(title, ...children);
       section.classList.add("ai-card");
+      aiSections.push({ node: section, title });
       return section;
     };
 
@@ -5010,7 +6803,7 @@ export class SystemSettings {
             "Параметры ниже применяются к агенту, заметкам, книгам и ZIM.",
             "The settings below apply to the agent, notes, books and ZIM.",
           )}`
-        : `${L("API оболочки недоступно", "Shell API unavailable")}: ${aiStatus.error}. ${L(
+        : `${L("API оболочки недоступно", "Shell API unavailable")}: ${this.humanizeApiError(aiStatus.error).replace(/\.+$/, "")}. ${L(
             "Показаны значения из shell.json; сохранение и проверки требуют запущенного сервера.",
             "Values from shell.json are shown; saving and checks require the running server.",
           )}`,
@@ -7340,9 +9133,31 @@ export class SystemSettings {
       }),
     );
 
+    const shortSectionTitle = (title: string): string =>
+      title.split("/")[0]?.replace(/\s+—\s+.*$/, "").trim() || title;
+    const aiNav = h(
+      "nav",
+      { class: "ai-section-nav", attrs: { "aria-label": L("Разделы AI", "AI sections") } },
+      ...aiSections.map(({ node, title }) =>
+        h(
+          "button",
+          {
+            class: "ai-nav-chip",
+            attrs: { type: "button", title },
+            on: {
+              click: () => {
+                node.scrollIntoView({ behavior: "smooth", block: "start" });
+              },
+            },
+          },
+          h("span", { text: shortSectionTitle(title) }),
+        ),
+      ),
+    );
     replace(
       body,
       banner,
+      aiNav,
       providerCard,
       engineCard,
       storeCard,
@@ -7738,20 +9553,58 @@ export class SystemSettings {
     };
 
     const statusRow = (label: string, value: string, good = false): HTMLElement =>
-      this.row(
-        label,
-        h("b", { text: value, style: good ? { color: "var(--accent)" } : undefined }),
+      h(
+        "div",
+        { class: "setting-row ss-status-row" },
+        h("span", { class: "setting-label", text: label }),
+        h("div", { class: "setting-control" }, this.chip(value, good ? "ok" : "muted")),
       );
-    const card = (title: string, note: string, ...children: (Node | string | null)[]): HTMLElement =>
-      this.card(
+    const card = (
+      iconName: string,
+      title: string,
+      note: string,
+      ...children: (Node | string | null)[]
+    ): HTMLElement =>
+      this.iconCard(
+        iconName,
         title,
         h("p", { class: "settings-note", text: note }),
-        h("div", { class: "system-rows" }, ...children),
+        h("div", { class: "ss-status-list" }, ...children),
       );
+    const whisperReady = hadWhisper || whisperModel?.installed === true;
+    const summaryChips = h(
+      "div",
+      { class: "ss-summary-chips" },
+      this.chip(
+        `Hermes: ${asText(hermes.current) !== "" ? this.bi("готов", "ready") : this.bi("не установлен", "not installed")}`,
+        asText(hermes.current) !== "" ? "ok" : "muted",
+      ),
+      this.chip(
+        `llama.cpp: ${asText(llama.current) !== "" ? this.bi("готов", "ready") : this.bi("не установлен", "not installed")}`,
+        asText(llama.current) !== "" ? "ok" : "muted",
+      ),
+      this.chip(
+        `Qdrant: ${qdrant.available === true ? this.bi("доступен", "available") : this.bi("не установлен", "not installed")}`,
+        qdrant.available === true ? "ok" : "muted",
+      ),
+      this.chip(
+        `Piper: ${piperReady ? this.bi("готов", "ready") : this.bi("не установлен", "not installed")}`,
+        piperReady ? "ok" : "muted",
+      ),
+      this.chip(
+        `Whisper: ${whisperReady ? this.bi("готов", "ready") : this.bi("не установлен", "not installed")}`,
+        whisperReady ? "ok" : "muted",
+      ),
+      this.chip(
+        `PortProton: ${portproton.installed === true ? this.bi("установлен", "installed") : this.bi("не установлен", "not installed")}`,
+        portproton.installed === true ? "ok" : "muted",
+      ),
+    );
 
     replace(
       body,
-      this.card(
+      this.iconCard(
+        "spark",
         this.bi("AI-бекенды в один клик", "One-click AI backends"),
         h("p", {
           class: "settings-note",
@@ -7760,8 +9613,10 @@ export class SystemSettings {
             "Only backend components are installed: Hermes without GUI, llama.cpp, Qdrant, Piper and Whisper. Afterwards the knowledge base indexes notes, books, ZIM and settings.",
           ),
         }),
+        summaryChips,
       ),
       card(
+        "spark",
         "Hermes Agent (backend)",
         this.bi("Только серверная часть Hermes, десктопное приложение не устанавливается.", "Hermes server side only; the desktop app is not installed."),
         statusRow(this.bi("Версия", "Version"), asText(hermes.current) || this.bi("не установлен", "not installed"), asText(hermes.current) !== ""),
@@ -7769,6 +9624,7 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" }, button(this.bi("Установить / обновить Hermes", "Install / update Hermes"), true, installHermes)),
       ),
       card(
+        "chip",
         "llama.cpp + модель",
         this.bi("Vulkan-сборка upstream, выбранная модель и запуск llama-server. Модель скачивается с SHA256.", "Upstream Vulkan build, a selected model and llama-server startup. The model is downloaded with SHA256 verification."),
         statusRow(this.bi("Движок", "Engine"), asText(llama.current) || this.bi("не установлен", "not installed"), asText(llama.current) !== ""),
@@ -7777,6 +9633,7 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" }, button(this.bi("Установить llama.cpp + модель", "Install llama.cpp + model"), true, installLlama)),
       ),
       card(
+        "database",
         "Qdrant + модель эмбеддингов",
         this.bi("Пакет Qdrant уже в образе; установщик проверяет SHA256, поднимает qdrant.service, скачивает модель и индексирует знания.", "The Qdrant package is in the image; the installer verifies SHA256, starts qdrant.service, downloads the model and indexes knowledge."),
         statusRow(this.bi("Пакет в образе", "Package in image"), qdrantPkg ? this.bi("есть", "present") : this.bi("нет", "missing"), qdrantPkg),
@@ -7784,16 +9641,18 @@ export class SystemSettings {
         h("div", { class: "custom-inline-actions" }, button(this.bi("Установить Qdrant + модель", "Install Qdrant + model"), true, installQdrant)),
       ),
       card(
+        "mic",
         "Piper + Whisper",
         this.bi("Piper — нейронный TTS с русским голосом; Whisper — локальное распознавание речи. Оба работают без облака.", "Piper is neural TTS with a Russian voice; Whisper is local speech recognition. Both work without the cloud."),
         statusRow("Piper", piperReady ? this.bi("готов", "ready") : this.bi("не установлен", "not installed"), piperReady),
-        statusRow("Whisper", hadWhisper || whisperModel?.installed === true ? this.bi("готов", "ready") : this.bi("не установлен", "not installed"), hadWhisper || whisperModel?.installed === true),
+        statusRow("Whisper", whisperReady ? this.bi("готов", "ready") : this.bi("не установлен", "not installed"), whisperReady),
         h("div", { class: "custom-inline-actions" },
           button(this.bi("Установить Piper + русский голос", "Install Piper + Russian voice"), false, installPiper),
           button(this.bi("Установить Whisper + модель", "Install Whisper + model"), false, installWhisper),
         ),
       ),
       card(
+        "play",
         this.bi("Игры: PortProton + GE-Proton", "Games: PortProton + GE-Proton"),
         this.bi(
           "PortProton — Wine/Proton-лаунчер для Windows-игр; GE-Proton — свежая сборка GloriousEggroll. Пакет PortProton и multilib ставятся по кнопке, GE-Proton скачивается отдельно.",
@@ -7806,7 +9665,8 @@ export class SystemSettings {
           button(this.bi("Установить GE-Proton", "Install GE-Proton"), false, installGeProton),
         ),
       ),
-      this.card(
+      this.iconCard(
+        "layers",
         this.bi("Всё сразу", "Install everything"),
         h("p", {
           class: "settings-note",
@@ -7820,9 +9680,11 @@ export class SystemSettings {
           h("button", {
             class: "secondary-button",
             attrs: { type: "button" },
-            text: this.bi("Обновить статус", "Refresh status"),
             on: { click: () => void this.refreshCurrent() },
-          }),
+          },
+          icon("refresh", 14),
+          h("span", { text: this.bi("Обновить статус", "Refresh status") }),
+          ),
         ),
         output,
       ),
@@ -7842,63 +9704,619 @@ export class SystemSettings {
         "for d in $(upower -e 2>/dev/null | grep -i ups); do upower -i \"$d\" | sed -n '1,14p'; done",
       ]),
     ]);
-    const empty = (text: string): string => (text.trim() === "" ? this.t("noDevices") : text);
+    const splitLines = (text: string): string[] =>
+      text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line !== "");
+    const usbLines = splitLines(usb);
+    const pciLines = splitLines(pci);
+    const cameraLines = splitLines(cameras);
+    const scannerLines = splitLines(scanners);
+    const gamepadLines = splitLines(gamepads);
+    const upsLines = splitLines(ups);
+    const codeList = (lines: string[]): HTMLElement =>
+      h(
+        "div",
+        { class: "ss-code-lines" },
+        ...lines.map((line) => h("div", { class: "ss-code-line", text: line })),
+      );
+    const deviceCard = (
+      iconName: string,
+      title: string,
+      lines: string[],
+      emptyTitle: string,
+      emptyHint: string,
+    ): HTMLElement =>
+      this.iconCard(
+        iconName,
+        title,
+        lines.length === 0
+          ? this.emptyState(iconName, emptyTitle, emptyHint, { compact: true })
+          : codeList(lines),
+      );
     replace(
       body,
-      this.card("USB", this.output(usb)),
-      this.card("PCI", this.output(pci)),
-      this.card(this.bi("Камеры", "Cameras"), this.output(empty(cameras))),
-      this.card(this.bi("Сканеры", "Scanners"), this.output(empty(scanners))),
-      this.card(this.bi("Геймпады и джойстики", "Gamepads and joysticks"), this.output(empty(gamepads))),
-      this.card(this.bi("ИБП / UPS", "UPS"), this.output(empty(ups))),
-      this.card(
+      deviceCard(
+        "layers",
+        "USB",
+        usbLines,
+        this.bi("USB-устройства не найдены", "No USB devices found"),
+        this.bi(
+          "Подключите устройство или проверьте, что утилита lsusb доступна.",
+          "Connect a device or make sure the lsusb utility is available.",
+        ),
+      ),
+      deviceCard(
+        "chip",
+        "PCI",
+        pciLines,
+        this.bi("PCI-устройства не найдены", "No PCI devices found"),
+        this.bi(
+          "Список PCI пуст — возможно, утилита lspci недоступна в этой среде.",
+          "The PCI list is empty — lspci may be unavailable in this environment.",
+        ),
+      ),
+      deviceCard(
+        "camera",
+        this.bi("Камеры", "Cameras"),
+        cameraLines,
+        this.bi("Камеры не найдены", "No cameras found"),
+        this.bi(
+          "Подключите веб-камеру или проверьте устройства v4l2.",
+          "Connect a webcam or check the v4l2 devices.",
+        ),
+      ),
+      deviceCard(
+        "doc",
+        this.bi("Сканеры", "Scanners"),
+        scannerLines,
+        this.bi("Сканеры не найдены", "No scanners found"),
+        this.bi(
+          "Подключите сканер или проверьте поддержку SANE.",
+          "Connect a scanner or check SANE support.",
+        ),
+      ),
+      deviceCard(
+        "play",
+        this.bi("Геймпады и джойстики", "Gamepads and joysticks"),
+        gamepadLines,
+        this.bi("Геймпады не найдены", "No gamepads found"),
+        this.bi(
+          "Подключите контроллер — он появится в /dev/input.",
+          "Connect a controller and it will appear in /dev/input.",
+        ),
+      ),
+      deviceCard(
+        "battery",
+        this.bi("ИБП / UPS", "UPS"),
+        upsLines,
+        this.bi("ИБП не найден", "No UPS found"),
+        this.bi(
+          "Источник бесперебойного питания не обнаружен через upower.",
+          "No uninterruptible power supply was found via upower.",
+        ),
+      ),
+      this.iconCard(
+        "spark",
         this.bi("Быстрые действия", "Quick actions"),
         h(
           "div",
-          { class: "custom-inline-actions" },
-          this.action(this.bi("Принтеры", "Printers"), ["system-config-printer"]),
-          this.action(this.bi("Сканирование", "Scanning"), ["simple-scan"]),
-          this.action("Bluetooth", ["blueman-manager"]),
-          this.action(this.bi("Диски", "Disks"), ["gnome-disks"]),
+          { class: "ss-quick-grid" },
+          this.action(this.bi("Принтеры", "Printers"), ["system-config-printer"], undefined, "printer"),
+          this.action(this.bi("Сканирование", "Scanning"), ["simple-scan"], undefined, "doc"),
+          this.action("Bluetooth", ["blueman-manager"], undefined, "bluetooth"),
+          this.action(this.bi("Диски", "Disks"), ["gnome-disks"], undefined, "database"),
           this.action(this.t("cameraTest"), [
             "sh",
             "-c",
             "timeout 20 mpv --no-audio --really-quiet av://v4l2:/dev/video0 2>/dev/null || true",
-          ]),
+          ], undefined, "camera"),
           this.action(this.t("micTest"), [
             "sh",
             "-c",
             "arecord -d 3 -f cd /tmp/infinity-mic.wav 2>/dev/null && mpv --really-quiet /tmp/infinity-mic.wav 2>/dev/null; rm -f /tmp/infinity-mic.wav",
-          ]),
+          ], undefined, "mic"),
         ),
       ),
     );
   }
 
-  private action(label: string, argv: string[], after?: () => void): HTMLElement {
-    return h("button", {
-      class: "secondary-button",
-      text: label,
-      on: {
-        click: () => {
-          void this.command(argv)
-            .then((text) => {
-              if (this.body !== null && text.trim() !== "") {
-                this.body.prepend(this.card(this.t("result"), this.output(text)));
-              }
-            })
-            .catch((error) => {
-              if (this.body !== null) {
-                this.body.prepend(this.card(
-                  this.t("result"),
-                  this.output(error instanceof Error ? error.message : String(error)),
-                ));
-              }
-            })
-            .finally(() => after?.());
+  private action(
+    label: string,
+    argv: string[],
+    after?: () => void,
+    iconName?: string,
+    danger = false,
+  ): HTMLElement {
+    const button = h(
+      "button",
+      {
+        class: `secondary-button${danger ? " danger" : ""}`,
+        attrs: { type: "button" },
+        ...(iconName === undefined ? { text: label } : {}),
+        on: {
+          click: () => {
+            void this.command(argv)
+              .then((text) => {
+                if (this.body !== null && text.trim() !== "") {
+                  this.body.prepend(this.card(this.t("result"), this.output(text)));
+                }
+              })
+              .catch((error) => {
+                if (this.body !== null) {
+                  this.body.prepend(this.card(
+                    this.t("result"),
+                    this.output(error instanceof Error ? error.message : String(error)),
+                  ));
+                }
+              })
+              .finally(() => after?.());
+          },
         },
       },
-    });
+      iconName === undefined ? null : icon(iconName, 14),
+      iconName === undefined ? null : h("span", { text: label }),
+    );
+    return button;
+  }
+
+  private expansionLanguage(): "ru" | "en" {
+    const language = this.settings?.get().language ?? this.getLanguage?.() ?? "ru";
+    return language === "ru" ? "ru" : "en";
+  }
+
+  private expansionStore(): SettingsStore {
+    if (this.settings !== undefined) return this.settings;
+    const self = this;
+    return {
+      get: () =>
+        ({
+          extensions: self.fallbackExpansions.extensions,
+          widgets: self.fallbackExpansions.widgets,
+          language: self.expansionLanguage(),
+        }) as unknown as Settings,
+      set: (patch: Partial<Settings>) => {
+        if (patch.extensions !== undefined) self.fallbackExpansions.extensions = patch.extensions;
+        if (patch.widgets !== undefined) self.fallbackExpansions.widgets = patch.widgets;
+      },
+    } as unknown as SettingsStore;
+  }
+
+  private expansionExtensions(): ExtensionDef[] {
+    return this.expansionStore().get().extensions;
+  }
+
+  private updateExpansionsNavBadge(): void {
+    const item = this.element?.querySelector<HTMLElement>(
+      '.custom-nav-item[data-tab="expansions"]',
+    );
+    if (item === null || item === undefined) return;
+    const count = this.expansionExtensions().length;
+    const existing = item.querySelector<HTMLElement>(".custom-nav-count");
+    if (count <= 0) {
+      existing?.remove();
+      return;
+    }
+    if (existing === null || existing === undefined) {
+      item.append(h("span", { class: "custom-nav-count", text: String(count) }));
+    } else {
+      existing.textContent = String(count);
+    }
+  }
+
+  private redrawExpansions(): void {
+    this.updateExpansionsNavBadge();
+    if (this.element !== null && this.body !== null && this.tab === "expansions") {
+      this.loadExpansions(this.body);
+    }
+  }
+
+  private hashExpansionId(value: string): number {
+    let hash = 0;
+    for (let index = 0; index < value.length; index += 1) {
+      hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
+    }
+    return hash;
+  }
+
+  private loadExpansions(body: HTMLElement): void {
+    const store = this.expansionStore();
+    const lang = this.expansionLanguage();
+    const extensions = store.get().extensions;
+    const metaMap = readExtensionMeta();
+    const curatedByInstallId = new Map<string, ExtensionCatalogEntry>();
+    for (const entry of EXTENSION_CATALOG) {
+      curatedByInstallId.set(catalogExtensionInstallId(entry.id), entry);
+    }
+    const activeCount = extensions.filter((extension) => extension.enabled).length;
+
+    const bannerButton = h(
+      "button",
+      {
+        class: "exp-primary-btn",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            const extension = createBlankShellExtension(store, lang);
+            this.report(this.bi("Расширение создано", "Extension created"));
+            this.updateExpansionsNavBadge();
+            this.close();
+            window.dispatchEvent(
+              new CustomEvent("infinityos:open-catalog", {
+                detail: { section: "extensions", detailId: extension.id },
+              }),
+            );
+          },
+        },
+      },
+      icon("plus", 14),
+      h("span", { text: this.t("expansions.create") }),
+    );
+    const banner = h(
+      "section",
+      { class: "exp-banner" },
+      h(
+        "div",
+        { class: "exp-banner-copy" },
+        h(
+          "div",
+          { class: "exp-banner-title" },
+          h("h2", { text: this.t("expansions.hotReload") }),
+          h("span", { class: "exp-live-pill", text: "Live" }),
+        ),
+        h("p", { text: this.t("expansions.hotReloadHint") }),
+      ),
+      bannerButton,
+    );
+
+    const rows: HTMLElement[] = [];
+    for (const extension of extensions) {
+      const curated = curatedByInstallId.get(extension.id);
+      const meta = metaMap[extension.id];
+      const description =
+        curated !== undefined
+          ? curated.description[lang]
+          : meta?.description !== undefined && meta.description !== ""
+            ? meta.description
+            : this.bi(
+                "Пользовательское расширение оболочки",
+                "Custom shell extension",
+              );
+      const gradient =
+        curated?.gradient ??
+        CATALOG_GRADIENT_IDS[
+          this.hashExpansionId(extension.id) % CATALOG_GRADIENT_IDS.length
+        ] ??
+        "blue";
+      const iconName = curated?.icon ?? "spark";
+      const title = curated !== undefined ? curated.name[lang] : extension.name;
+      const badge =
+        curated?.badge !== undefined
+          ? CATALOG_BADGE_LABELS[curated.badge][lang]
+          : `v${meta?.version !== undefined && meta.version !== "" ? meta.version : "1.0.0"}`;
+      const toggle = h(
+        "button",
+        {
+          class: `exp-toggle ${extension.enabled ? "on" : ""}`.trim(),
+          attrs: {
+            type: "button",
+            role: "switch",
+            "aria-checked": extension.enabled ? "true" : "false",
+            "aria-label": this.bi("Включено", "Enabled"),
+            title: this.bi("Включено", "Enabled"),
+          },
+          on: {
+            click: () => {
+              setExtensionEnabled(store, extension.id, !extension.enabled);
+              this.redrawExpansions();
+            },
+          },
+        },
+        h("span", { class: "exp-toggle-knob" }),
+      );
+      rows.push(
+        h(
+          "div",
+          { class: "exp-ext-row" },
+          h("span", { class: `exp-ext-icon grad-${gradient}` }, icon(iconName, 17)),
+          h(
+            "div",
+            { class: "exp-ext-copy" },
+            h(
+              "div",
+              { class: "exp-ext-title" },
+              h("b", { text: title }),
+              h("span", { class: "exp-ext-badge", text: badge }),
+            ),
+            h("small", { text: description }),
+          ),
+          h("div", { class: "exp-ext-action" }, toggle),
+        ),
+      );
+    }
+    const maxRows = 4;
+    if (extensions.length < maxRows) {
+      const uninstalled = EXTENSION_CATALOG.filter(
+        (entry) =>
+          !extensions.some(
+            (extension) => extension.id === catalogExtensionInstallId(entry.id),
+          ),
+      ).slice(0, maxRows - extensions.length);
+      for (const entry of uninstalled) {
+        const install = h(
+          "button",
+          {
+            class: "exp-install-btn",
+            attrs: { type: "button" },
+            text: this.i18n.t("catalog.install"),
+            on: {
+              click: () => {
+                installCatalogExtension(store, entry);
+                this.report(
+                  this.bi(
+                    `Расширение «${entry.name.ru}» установлено`,
+                    `Extension “${entry.name.en}” installed`,
+                  ),
+                );
+                this.redrawExpansions();
+              },
+            },
+          },
+        );
+        rows.push(
+          h(
+            "div",
+            { class: "exp-ext-row" },
+            h(
+              "span",
+              { class: `exp-ext-icon grad-${entry.gradient}` },
+              icon(entry.icon, 17),
+            ),
+            h(
+              "div",
+              { class: "exp-ext-copy" },
+              h(
+                "div",
+                { class: "exp-ext-title" },
+                h("b", { text: entry.name[lang] }),
+                h("span", {
+                  class: "exp-ext-badge",
+                  text:
+                    entry.badge !== undefined
+                      ? CATALOG_BADGE_LABELS[entry.badge][lang]
+                      : `v${entry.version}`,
+                }),
+              ),
+              h("small", { text: entry.description[lang] }),
+            ),
+            h("div", { class: "exp-ext-action" }, install),
+          ),
+        );
+      }
+    }
+    const totalCatalog =
+      EXTENSION_CATALOG.length +
+      extensions.filter((extension) => !curatedByInstallId.has(extension.id)).length;
+    const showAll = h(
+      "button",
+      {
+        class: "exp-more-btn",
+        attrs: { type: "button" },
+        text: this.t("expansions.showAll", { count: totalCatalog }),
+        on: {
+          click: () => {
+            this.close();
+            window.dispatchEvent(
+              new CustomEvent("infinityos:open-catalog", {
+                detail: { section: "extensions" },
+              }),
+            );
+          },
+        },
+      },
+    );
+    const leftPanel = h(
+      "section",
+      { class: "exp-panel exp-installed-panel" },
+      h(
+        "div",
+        { class: "exp-panel-head" },
+        h("h2", { text: this.t("expansions.installedExtensions") }),
+        h("span", {
+          class: "exp-panel-badge",
+          text: `${activeCount} ${this.t("expansions.active")}`,
+        }),
+      ),
+      h("div", { class: "exp-ext-list" }, ...rows),
+      showAll,
+    );
+
+    const miniCard = (entry: WidgetCatalogEntry | undefined, art: HTMLElement): HTMLElement | null => {
+      if (entry === undefined) return null;
+      const installed = catalogWidgetInstalled(store, entry);
+      const enabled = catalogWidgetEnabled(store, entry);
+      return h(
+        "button",
+        {
+          class: `exp-widget-card grad-${entry.gradient} ${installed && enabled ? "installed" : ""}`.trim(),
+          attrs: { type: "button", title: entry.name[lang] },
+          on: {
+            click: () => {
+              if (installed && enabled) {
+                this.report(
+                  this.bi("Виджет уже на рабочем столе", "Widget is already on the desktop"),
+                );
+                return;
+              }
+              if (installed && !enabled) setCatalogWidgetEnabled(store, entry, true);
+              else installCatalogWidget(store, entry);
+              this.report(
+                this.bi(
+                  `Виджет «${entry.name.ru}» добавлен`,
+                  `Widget “${entry.name.en}” added`,
+                ),
+              );
+              this.redrawExpansions();
+            },
+          },
+        },
+        art,
+        installed && enabled
+          ? h("span", { class: "exp-widget-check" }, icon("check", 12))
+          : null,
+      );
+    };
+    const widgetLabel = (entry: WidgetCatalogEntry | undefined, iconName: string): HTMLElement =>
+      h(
+        "span",
+        { class: "exp-widget-label" },
+        icon(iconName, 12),
+        h("span", { text: entry?.name[lang] ?? "" }),
+      );
+    const findWidget = (id: string): WidgetCatalogEntry | undefined =>
+      WIDGET_CATALOG.find((entry) => entry.id === id);
+
+    const clockEntry = findWidget("catalog-clock");
+    const weatherEntry = findWidget("catalog-weather");
+    const systemEntry = findWidget("catalog-system");
+    const calendarEntry = findWidget("catalog-calendar");
+    const musicEntry = findWidget("catalog-music");
+
+    const clockArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(clockEntry, "clock"),
+      h("b", { class: "exp-widget-clock", text: "14:32" }),
+      h("small", { class: "exp-widget-sub", text: this.bi("Чт · 17 дек", "Thu · Dec 17") }),
+    );
+    const weatherArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(weatherEntry, "sun"),
+      h(
+        "div",
+        { class: "exp-widget-weather" },
+        h("b", { class: "exp-widget-temp", text: "21°" }),
+        h("div", { class: "exp-widget-weather-copy" },
+          h("span", { text: this.bi("Ясно", "Clear") }),
+          h("small", { text: this.bi("Москва", "Moscow") }),
+        ),
+      ),
+    );
+    const barRow = (label: string, value: number): HTMLElement =>
+      h(
+        "div",
+        { class: "exp-bar-row" },
+        h("span", { text: label }),
+        h(
+          "div",
+          { class: "exp-bar-track" },
+          h("i", { style: { width: `${value}%` } }),
+        ),
+        h("b", { text: `${value}%` }),
+      );
+    const systemArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(systemEntry, "monitor"),
+      barRow("CPU", 34),
+      barRow("RAM", 62),
+      barRow(this.bi("Диск", "Disk"), 48),
+    );
+    const calendarDots = h("div", { class: "exp-cal-dots" });
+    for (let index = 0; index < 21; index += 1) {
+      calendarDots.append(
+        h("span", {
+          class: `exp-cal-dot ${[1, 2, 6, 9, 10, 15, 18].includes(index) ? "on" : ""}`.trim(),
+        }),
+      );
+    }
+    const calendarArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(calendarEntry, "calendar"),
+      h("b", { class: "exp-widget-month", text: "Dec 2026" }),
+      calendarDots,
+    );
+    const musicArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(musicEntry, "volume"),
+      h(
+        "div",
+        { class: "exp-widget-music" },
+        h("span", { class: "exp-album-art", attrs: { "aria-hidden": "true" } }),
+        h(
+          "div",
+          { class: "exp-widget-music-copy" },
+          h("b", { text: "Afterglow" }),
+          h("small", { text: "Now Playing" }),
+        ),
+        h(
+          "span",
+          { class: "exp-eq", attrs: { "aria-hidden": "true" } },
+          h("i", {}),
+          h("i", {}),
+          h("i", {}),
+          h("i", {}),
+        ),
+      ),
+    );
+    const createTile = h(
+      "button",
+      {
+        class: "exp-widget-card exp-widget-create",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            this.close();
+            window.dispatchEvent(
+              new CustomEvent("infinityos:open-catalog", {
+                detail: { section: "widgets" },
+              }),
+            );
+          },
+        },
+      },
+      h("span", { class: "exp-widget-create-icon" }, icon("plus", 16)),
+      h("b", { text: this.t("expansions.createWidget") }),
+      h("small", { text: this.t("expansions.createWidgetHint") }),
+    );
+    const galleryCards = [
+      miniCard(clockEntry, clockArt),
+      miniCard(weatherEntry, weatherArt),
+      miniCard(systemEntry, systemArt),
+      miniCard(calendarEntry, calendarArt),
+      miniCard(musicEntry, musicArt),
+      createTile,
+    ].filter((card): card is HTMLElement => card !== null);
+    const rightPanel = h(
+      "section",
+      { class: "exp-panel exp-gallery-panel" },
+      h(
+        "div",
+        { class: "exp-panel-head" },
+        h("h2", { text: this.t("expansions.widgetGallery") }),
+        h("span", {
+          class: "exp-panel-badge",
+          text: `${WIDGET_CATALOG.length} ${this.t("expansions.available")}`,
+        }),
+      ),
+      h("div", { class: "exp-widget-grid" }, ...galleryCards),
+      h(
+        "p",
+        { class: "exp-gallery-note" },
+        icon("info", 12),
+        h("span", { text: this.t("expansions.galleryNote") }),
+      ),
+    );
+
+    replace(
+      body,
+      h("div", { class: "exp-page" }, banner, h("div", { class: "exp-columns" }, leftPanel, rightPanel)),
+    );
+    this.updateExpansionsNavBadge();
   }
 
   private async refreshCurrent(): Promise<void> {

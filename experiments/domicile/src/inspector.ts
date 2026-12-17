@@ -22,6 +22,20 @@ import { collectPartRules, saveDesignPart } from "./design-parts";
 import { ShellConstructor } from "./shell-constructor";
 import type { ConstructorLiveBridge } from "./constructor-live";
 import {
+  angleDeltaDeg,
+  composeTransform,
+  defaultTransform,
+  pointerAngleDeg,
+  resizeRect,
+  snapAngleDeg,
+  splitTransformString,
+  type ResizeHandle,
+  type TransformState,
+} from "./inspector-geometry";
+import { setEditorScope } from "./inspector-editor-model";
+import { renderPersistedEditorLayers } from "./inspector-editor-runtime";
+import { VisualEditorController, type VisualEditorBridge } from "./inspector-visual-editor";
+import {
   listenersForElement,
   listenerTargetLabel,
   type ListenerRecord,
@@ -40,6 +54,7 @@ let activeInspectorScope = "default";
 /** Inspector edits are scoped to one shell design. */
 export const setInspectorScope = (scope: string): void => {
   activeInspectorScope = /^[a-z0-9-]{1,40}$/.test(scope) ? scope : "default";
+  setEditorScope(activeInspectorScope);
 };
 
 const inspectorStorageKey = (): string =>
@@ -60,16 +75,18 @@ export type InspectorState = {
   rules: Record<string, InspectorRule>;
 };
 
-type InspectorTab = "style" | "element" | "events" | "text" | "tree";
+type InspectorTab = "design" | "style" | "element" | "events" | "text" | "tree";
 
 type VisualDrag = {
-  mode: "move" | "resize";
-  edge: string;
+  mode: "move" | "resize" | "rotate";
+  handle: string;
   startX: number;
   startY: number;
-  width: number;
-  height: number;
-  transform: string;
+  rect: { x: number; y: number; width: number; height: number };
+  transform: TransformState;
+  base: string;
+  center?: { x: number; y: number };
+  startAngle?: number;
 };
 
 type Snapshot = {
@@ -473,6 +490,7 @@ export const applyInspectorStyles = (state: InspectorState = readInspectorState(
   style.textContent = stateStylesheet(state);
   applyDomOverrides(state);
   ensureObserver();
+  renderPersistedEditorLayers();
 };
 
 const uniqueSelector = (selector: string): boolean => {
@@ -764,7 +782,11 @@ export class ShellInspector {
   private visualMode = false;
   private inspecting = true;
   private visualDrag: VisualDrag | null = null;
+  private pendingDrag: { startX: number; startY: number } | null = null;
   private visualButton: HTMLButtonElement | null = null;
+  private visualEditor: VisualEditorController | null = null;
+  private designButton: HTMLButtonElement | null = null;
+  private customSelectionActive = false;
   private original: Baseline | null = null;
   private draft: Draft = {
     style: {},
@@ -842,6 +864,7 @@ export class ShellInspector {
     window.addEventListener("resize", this.boundReposition);
     window.addEventListener("scroll", this.boundReposition, true);
     document.body.classList.add("inspector-active");
+    document.body.classList.remove("inspector-inspect-off");
     this.say(this.t("Режим редактирования включён", "Edit mode enabled"));
   }
 
@@ -861,7 +884,13 @@ export class ShellInspector {
     window.removeEventListener("keydown", this.boundKey, true);
     window.removeEventListener("resize", this.boundReposition);
     window.removeEventListener("scroll", this.boundReposition, true);
-    document.body.classList.remove("inspector-active");
+    document.body.classList.remove("inspector-active", "inspector-inspect-off");
+    this.visualEditor?.onHostStopped();
+    this.visualEditor?.destroy();
+    this.visualEditor = null;
+    this.designButton = null;
+    this.customSelectionActive = false;
+    this.pendingDrag = null;
     this.panelHeader?.removeEventListener("pointerdown", this.boundHeaderDown, true);
     this.floating?.destroy();
     this.floating = null;
@@ -914,6 +943,14 @@ export class ShellInspector {
   /** Alias used by hosts that expose "close inspector". */
   close(): void {
     this.stop();
+  }
+
+  /** Open the inspector directly in the visual canvas mode. */
+  openVisualEditor(): void {
+    if (!this.active) this.start();
+    this.visualEditor?.activate();
+    this.syncWorkspaceButton();
+    this.syncSelectionBoxMode();
   }
 
   /** Close the constructor even when the inspector itself is not active. */
@@ -973,6 +1010,24 @@ export class ShellInspector {
       on: { click: () => this.toggleInspectMode() },
     }) as HTMLButtonElement;
     this.inspectButton = inspect;
+    const design = h("button", {
+      class: "inspector-constructor inspector-design-toggle",
+      attrs: {
+        type: "button",
+        title: this.t(
+          "Визуальный редактор: холст, фигуры, изображения PNG/SVG",
+          "Visual editor: canvas, shapes, PNG/SVG images",
+        ),
+        "aria-label": this.t("Визуальный редактор", "Visual editor"),
+        "aria-pressed": "false",
+      },
+      on: { click: () => this.toggleVisualEditor() },
+    }) as HTMLButtonElement;
+    design.append(
+      icon("star", 14),
+      h("span", { class: "inspector-constructor-label", text: this.t("Редактор", "Editor") }),
+    );
+    this.designButton = design;
     const constructor = h("button", {
       class: "inspector-constructor",
       attrs: {
@@ -1000,7 +1055,7 @@ export class ShellInspector {
     const save = h("button", {
       class: "inspector-save",
       text: this.t("Сохранить", "Save"),
-      on: { click: () => this.save() },
+      on: { click: () => this.saveFromHeader() },
     });
     const exit = h("button", {
       class: "inspector-icon-button",
@@ -1026,6 +1081,7 @@ export class ShellInspector {
       collapse,
       undo,
       inspect,
+      design,
       constructor,
       reset,
       save,
@@ -1037,6 +1093,7 @@ export class ShellInspector {
     selectorBar.dataset.role = "selector";
     const tabs = h("nav", { class: "inspector-tabs", attrs: { role: "tablist" } });
     const tabsList: readonly [InspectorTab, string, string][] = [
+      ["design", "Дизайн", "Design"],
       ["style", "Стиль", "Style"],
       ["element", "Элемент", "Element"],
       ["events", "События", "Events"],
@@ -1105,7 +1162,7 @@ export class ShellInspector {
     this.highlight = highlight;
 
     const selection = h("div", { class: "inspector-selection-box" });
-    for (const edge of ["e", "s", "se"] as const) {
+    for (const edge of ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const) {
       selection.append(
         h("span", {
           class: `inspector-visual-handle inspector-visual-${edge}`,
@@ -1114,11 +1171,78 @@ export class ShellInspector {
         }),
       );
     }
+    selection.append(
+      h("span", {
+        class: "inspector-visual-rotate",
+        dataset: { visualHandle: "rotate" },
+        text: "↻",
+        attrs: { "aria-hidden": "true", title: this.t("Повернуть", "Rotate") },
+      }),
+    );
     selection.addEventListener("pointerdown", (event) => this.beginVisualDrag(event));
     this.host.append(selection);
     this.selectionBox = selection;
 
+    this.visualEditor = new VisualEditorController(this.createVisualBridge());
+    this.visualEditor.mount();
+
     this.refreshPanel();
+  }
+
+  private saveFromHeader(): void {
+    if (this.visualEditor?.hasCustomSelection() === true) {
+      this.say(this.t("Слои холста сохраняются автоматически", "Canvas layers are saved automatically"));
+      return;
+    }
+    this.save();
+  }
+
+  private toggleVisualEditor(): void {
+    const editor = this.visualEditor;
+    if (editor === null) return;
+    if (editor.isWorkspaceActive()) editor.deactivate();
+    else editor.activate();
+    this.syncWorkspaceButton();
+    this.syncSelectionBoxMode();
+  }
+
+  private syncWorkspaceButton(): void {
+    const button = this.designButton;
+    if (button === null) return;
+    const active = this.visualEditor?.isWorkspaceActive() === true;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+    const label = active
+      ? this.t("Редактор включён", "Visual editor is on")
+      : this.t("Открыть визуальный редактор", "Open the visual editor");
+    button.title = label;
+    button.setAttribute("aria-label", label);
+  }
+
+  private realVisualHandlesEnabled(): boolean {
+    return (
+      this.visualMode ||
+      this.visualEditor?.isWorkspaceActive() === true ||
+      this.tab === "design"
+    );
+  }
+
+  private syncSelectionBoxMode(): void {
+    const handlesActive = this.realVisualHandlesEnabled();
+    this.selectionBox?.classList.toggle("is-visual", handlesActive);
+    if (!handlesActive) this.pendingDrag = null;
+  }
+
+  private showDesignTab(): void {
+    if (this.tab !== "design") {
+      this.tab = "design";
+      for (const [id, button] of this.tabButtons) {
+        button.classList.toggle("active", id === "design");
+        button.setAttribute("aria-selected", id === "design" ? "true" : "false");
+      }
+    }
+    this.syncSelectionBoxMode();
+    this.renderTab();
   }
 
   private toggleCollapsed(): void {
@@ -1180,10 +1304,31 @@ export class ShellInspector {
 
   private onKey(event: KeyboardEvent): void {
     if (!this.active || this.constructorIsOpen()) return;
+    const target = event.target;
+    const editable =
+      target instanceof Element &&
+      (target.closest("input, textarea, select, [contenteditable='true']") !== null ||
+        (target.closest("[contenteditable]") !== null &&
+          target.closest("[contenteditable]")?.getAttribute("contenteditable") !== "false"));
+    if (editable) {
+      if (event.key === "Escape") {
+        (target as HTMLElement).blur();
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
+    if (this.visualEditor?.handleKey(event) === true) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       this.stop();
+      return;
+    }
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && event.key.toLowerCase() === "z" && event.shiftKey !== true) {
+      event.preventDefault();
+      this.undo();
     }
   }
 
@@ -1196,17 +1341,26 @@ export class ShellInspector {
     if (element === document.documentElement) return null;
     if (element.closest(PANEL_SELECTOR) !== null) return null;
     if (element.closest(".shell-constructor") !== null) return null;
+    if (
+      element.closest(
+        ".inspector-layer-host, .inspector-editor-workspace, .inspector-editor-overlay, .inspector-selection-box, .inspector-highlight, .inspector-hintbar, [data-inspector-ui]",
+      ) !== null
+    ) {
+      return null;
+    }
     if (element.closest(IGNORED) !== null) return null;
     return element;
   }
 
   private toggleInspectMode(): void {
     this.inspecting = !this.inspecting;
+    document.body.classList.toggle("inspector-inspect-off", !this.inspecting);
     if (!this.inspecting) {
       this.visualDrag = null;
+      this.pendingDrag = null;
       if (this.highlight !== null) this.highlight.style.display = "none";
       if (this.selectionBox !== null) this.selectionBox.style.display = "none";
-    } else if (this.selected !== null) {
+    } else if (this.selected !== null && !this.customSelectionActive) {
       this.positionSelectionBox(this.selected);
     }
     const label = this.inspecting
@@ -1223,35 +1377,44 @@ export class ShellInspector {
   }
 
   private onPointerMove(event: PointerEvent): void {
-    if (!this.active || !this.inspecting || this.constructorIsOpen()) return;
+    if (!this.active || this.constructorIsOpen()) return;
     if (
       this.panel?.classList.contains("is-dragging") === true ||
       this.panel?.classList.contains("is-resizing") === true
     ) {
       return;
     }
+    if (this.visualEditor?.handleHover(event) === true) return;
+    if (!this.inspecting) return;
     const target = this.pick(event.clientX, event.clientY);
     if (target === null) return;
     this.showHighlight(target);
   }
 
   private onPointerDown(event: PointerEvent): void {
-    if (!this.active || !this.inspecting || this.constructorIsOpen() || event.button !== 0) return;
+    if (!this.active || this.constructorIsOpen() || event.button !== 0) return;
     const raw = event.target;
     if (raw instanceof Element && raw.closest(PANEL_SELECTOR) !== null) return;
     if (raw instanceof Element && raw.closest(".inspector-selection-box") !== null) return;
+    if (this.visualEditor?.handlePointerDown(event) === true) return;
+    if (!this.inspecting) return;
     const target = this.pick(event.clientX, event.clientY);
     if (target === null) return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
     this.select(target);
+    if (this.realVisualHandlesEnabled()) {
+      this.pendingDrag = { startX: event.clientX, startY: event.clientY };
+    }
   }
 
   private onClick(event: MouseEvent): void {
-    if (!this.active || !this.inspecting || this.constructorIsOpen() || event.button !== 0) return;
+    if (!this.active || this.constructorIsOpen() || event.button !== 0) return;
     const raw = event.target;
     if (raw instanceof Element && raw.closest(PANEL_SELECTOR) !== null) return;
+    if (this.visualEditor?.shouldIgnoreClick(event) === true) return;
+    if (!this.inspecting) return;
     const target = this.pick(event.clientX, event.clientY);
     if (target === null) return;
     // The pointerdown already selected; swallowing click prevents the app
@@ -1263,8 +1426,11 @@ export class ShellInspector {
 
   private toggleVisualMode(): void {
     this.visualMode = !this.visualMode;
-    this.selectionBox?.classList.toggle("is-visual", this.visualMode);
-    if (!this.visualMode) this.visualDrag = null;
+    this.syncSelectionBoxMode();
+    if (!this.realVisualHandlesEnabled()) {
+      this.visualDrag = null;
+      this.pendingDrag = null;
+    }
     if (this.visualButton !== null) {
       this.visualButton.textContent = this.visualMode
         ? this.t("Мышь: вкл", "Mouse: on")
@@ -1273,13 +1439,225 @@ export class ShellInspector {
     }
     this.say(
       this.visualMode
-        ? this.t("Тяните выделение, чтобы двигать; угол — размер", "Drag the selection to move; a corner to resize")
+        ? this.t(
+            "Тяните выделение, чтобы двигать; 8 маркеров — размер, верхний — поворот",
+            "Drag the selection to move; 8 handles to resize, top handle to rotate",
+          )
         : this.t("Визуальное редактирование выключено", "Visual editing off"),
     );
   }
 
+  private createVisualBridge(): VisualEditorBridge {
+    return {
+      host: this.host,
+      language: this.language,
+      notify: (message) => this.say(message),
+      selectedElement: () => this.selected,
+      selectElement: (element) => {
+        this.select(element);
+      },
+      clearElementSelection: () => this.clearRealElementSelection(),
+      isInspecting: () => this.inspecting,
+      pushUndo: () => this.pushUndo(),
+      setElementStyle: (property, value) => this.setStyle(property, value),
+      getElementStyle: (property) => this.getSelectedStyleValue(property),
+      getElementTransform: () => this.readSelectedTransform().state,
+      setElementTransform: (state) => this.applySelectedTransform(state),
+      saveElement: (silent) => this.save(silent === true),
+      resetElement: () => this.resetElement(),
+      toggleElementHidden: (hidden) => this.toggleHidden(hidden),
+      isElementHidden: () => this.draft.hidden,
+      toggleHiddenForElement: (element) => this.toggleHiddenForElement(element),
+      showDesignTab: () => this.showDesignTab(),
+      refreshInspector: () => {
+        this.refreshPanel();
+        this.syncWorkspaceButton();
+        this.syncSelectionBoxMode();
+      },
+      setCustomSelectionActive: (active) => this.handleCustomSelectionActive(active),
+      syncWorkspaceState: () => {
+        this.syncWorkspaceButton();
+        this.syncSelectionBoxMode();
+      },
+      exportRules: () => readInspectorState(),
+      importRules: (raw, mode) => this.importRules(raw, mode),
+      nudgeElement: (dx, dy) => this.nudgeSelectedElement(dx, dy),
+    };
+  }
+
+  private getSelectedStyleValue(property: string): string {
+    const element = this.selected;
+    if (element === null) return "";
+    if (Object.prototype.hasOwnProperty.call(this.draft.style, property)) {
+      return this.draft.style[property] ?? "";
+    }
+    return styleValue(element, property);
+  }
+
+  private readSelectedTransform(): { state: TransformState; base: string } {
+    const element = this.selected;
+    if (element === null) return { state: defaultTransform(), base: "" };
+    const draftTransform = this.draft.style.transform;
+    if (draftTransform !== undefined) {
+      return splitTransformString(draftTransform);
+    }
+    const inline = element.style.getPropertyValue("transform");
+    if (inline !== "" && inline !== "none") {
+      return splitTransformString(inline);
+    }
+    let computed = "none";
+    try {
+      computed = getComputedStyle(element).transform;
+    } catch {
+      computed = "none";
+    }
+    const base =
+      computed !== "" && computed !== "none" && computed !== "matrix(1, 0, 0, 1, 0, 0)"
+        ? computed
+        : "";
+    return { state: defaultTransform(), base };
+  }
+
+  private applySelectedTransform(state: TransformState): void {
+    const element = this.requireSelected();
+    if (element === null) return;
+    const { base } = this.readSelectedTransform();
+    this.setStyle("transform", composeTransform(state, base));
+  }
+
+  private applyLiveStyle(property: string, value: string): void {
+    const element = this.selected;
+    if (element === null) return;
+    this.draft.style[property] = value;
+    try {
+      element.style.setProperty(property, value, "important");
+    } catch {
+      // Ignore properties the browser rejects while dragging.
+    }
+    if (this.dirty !== true) {
+      this.dirty = true;
+      if (this.undoButton !== null) this.undoButton.disabled = this.undoStack.length === 0;
+      this.statusText(this.t("Несохранённые изменения", "Unsaved changes"));
+    }
+  }
+
+  private applyLiveTransform(css: string): void {
+    const element = this.selected;
+    if (element === null) return;
+    if (css.trim() === "") {
+      delete this.draft.style.transform;
+      element.style.removeProperty("transform");
+      if (this.dirty !== true) {
+        this.dirty = true;
+        if (this.undoButton !== null) this.undoButton.disabled = this.undoStack.length === 0;
+        this.statusText(this.t("Несохранённые изменения", "Unsaved changes"));
+      }
+      return;
+    }
+    this.applyLiveStyle("transform", css);
+  }
+
+  private clearRealElementSelection(skipSave = false): void {
+    if (this.selected === null) {
+      if (this.selectionBox !== null) this.selectionBox.style.display = "none";
+      return;
+    }
+    if (!skipSave && this.dirty) this.save(true);
+    liveTargets.delete(this.selected);
+    this.selected = null;
+    this.selector = "";
+    this.original = null;
+    this.draft = {
+      style: {},
+      addClasses: new Set(),
+      removeClasses: new Set(),
+      attrs: new Map(),
+      text: undefined,
+      hidden: false,
+    };
+    this.dirty = false;
+    this.textChanged = false;
+    if (this.selectionBox !== null) this.selectionBox.style.display = "none";
+    if (this.highlight !== null) this.highlight.style.display = "none";
+    if (this.resetButton !== null) this.resetButton.disabled = true;
+    if (this.undoButton !== null) this.undoButton.disabled = this.undoStack.length === 0;
+  }
+
+  private handleCustomSelectionActive(active: boolean): void {
+    this.customSelectionActive = active;
+    if (this.selectionBox !== null) {
+      if (active) this.selectionBox.style.display = "none";
+      else if (this.inspecting && this.selected !== null) this.positionSelectionBox(this.selected);
+    }
+    if (active && this.highlight !== null) this.highlight.style.display = "none";
+    if (this.resetButton !== null) {
+      this.resetButton.disabled = this.selected === null || !this.selected.isConnected;
+    }
+  }
+
+  private toggleHiddenForElement(element: HTMLElement): void {
+    if (this.selected !== element) this.select(element);
+    if (!element.isConnected) return;
+    const next = !this.draft.hidden;
+    this.toggleHidden(next);
+    this.save(true);
+    this.refreshPanel();
+  }
+
+  private importRules(raw: unknown, mode: "replace" | "merge"): boolean {
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return false;
+    const source = raw as Record<string, unknown>;
+    const mapRaw =
+      source.rules !== null &&
+      typeof source.rules === "object" &&
+      !Array.isArray(source.rules)
+        ? (source.rules as Record<string, unknown>)
+        : source;
+    const clean: Record<string, InspectorRule> = {};
+    for (const [selector, value] of Object.entries(mapRaw)) {
+      if (!safeSelector(selector)) continue;
+      const rule = sanitiseRule(value);
+      if (rule !== null) clean[selector] = rule;
+    }
+    const previous = readInspectorState();
+    if (mode === "replace") {
+      for (const selector of Object.keys(previous.rules)) {
+        if (Object.prototype.hasOwnProperty.call(clean, selector)) continue;
+        try {
+          for (const node of document.querySelectorAll(selector)) {
+            if (node instanceof HTMLElement) restoreAppliedBaseline(node);
+          }
+        } catch {
+          // The rule may target a subtree that is already gone.
+        }
+      }
+    }
+    const rules = mode === "merge" ? { ...previous.rules, ...clean } : clean;
+    const state: InspectorState = { version: 1, rules };
+    this.clearRealElementSelection(true);
+    if (this.panelBody !== null) this.refreshPanel();
+    if (!writeInspectorState(state)) return false;
+    applyInspectorStyles(state);
+    return true;
+  }
+
+  private nudgeSelectedElement(dx: number, dy: number): void {
+    const element = this.selected;
+    if (element === null) return;
+    this.pushUndo();
+    const { state } = this.readSelectedTransform();
+    this.applySelectedTransform({
+      ...state,
+      translateX: state.translateX + dx,
+      translateY: state.translateY + dy,
+    });
+    this.positionSelectionBox(element);
+    if (this.tab === "style" || this.tab === "design") this.renderTab();
+  }
+
   private beginVisualDrag(event: PointerEvent): void {
-    if (!this.inspecting || !this.visualMode || event.button !== 0) return;
+    if (!this.inspecting || event.button !== 0) return;
+    if (!this.realVisualHandlesEnabled()) return;
     const element = this.reattachSelected();
     if (element === null) return;
     const target = event.target;
@@ -1290,22 +1668,59 @@ export class ShellInspector {
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
+    const handleName = handle?.dataset.visualHandle ?? "se";
+    this.beginVisualDragAt(
+      handle === null ? "move" : handleName === "rotate" ? "rotate" : "resize",
+      handleName,
+      event.clientX,
+      event.clientY,
+    );
+  }
+
+  private beginVisualDragAt(
+    mode: VisualDrag["mode"],
+    handle: string,
+    startX: number,
+    startY: number,
+  ): void {
+    const element = this.reattachSelected();
+    if (element === null) return;
     const rect = element.getBoundingClientRect();
-    const style = getComputedStyle(element);
+    const { state, base } = this.readSelectedTransform();
     this.pushUndo();
+    const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     this.visualDrag = {
-      mode: handle === null ? "move" : "resize",
-      edge: handle?.dataset.visualHandle ?? "se",
-      startX: event.clientX,
-      startY: event.clientY,
-      width: rect.width,
-      height: rect.height,
-      transform: style.transform === "none" ? "" : style.transform,
+      mode,
+      handle,
+      startX,
+      startY,
+      rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+      transform: state,
+      base,
+      ...(mode === "rotate"
+        ? { center, startAngle: pointerAngleDeg(center, { x: startX, y: startY }) }
+        : {}),
     };
-    box.classList.add("is-dragging");
+    this.selectionBox?.classList.add("is-dragging");
   }
 
   private onVisualMove(event: PointerEvent): void {
+    if (this.visualDrag === null && this.pendingDrag !== null) {
+      if (!this.inspecting) {
+        this.pendingDrag = null;
+        return;
+      }
+      if (!this.realVisualHandlesEnabled()) {
+        this.pendingDrag = null;
+        return;
+      }
+      const start = this.pendingDrag;
+      const distance = Math.hypot(event.clientX - start.startX, event.clientY - start.startY);
+      if (distance < 3) return;
+      this.pendingDrag = null;
+      event.preventDefault();
+      this.beginVisualDragAt("move", "se", start.startX, start.startY);
+    }
     const drag = this.visualDrag;
     if (drag === null) return;
     const element = this.reattachSelected();
@@ -1314,22 +1729,68 @@ export class ShellInspector {
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
     if (drag.mode === "move") {
-      const base = drag.transform === "" ? "" : ` ${drag.transform}`;
-      this.setStyle("transform", `translate(${Math.round(dx)}px, ${Math.round(dy)}px)${base}`);
+      let moveX = Math.round(dx);
+      let moveY = Math.round(dy);
+      const snapped = this.visualEditor?.snapElementDelta(moveX, moveY);
+      if (snapped !== undefined) {
+        moveX = snapped.dx;
+        moveY = snapped.dy;
+      }
+      this.applyLiveTransform(
+        composeTransform(
+          {
+            ...drag.transform,
+            translateX: drag.transform.translateX + moveX,
+            translateY: drag.transform.translateY + moveY,
+          },
+          drag.base,
+        ),
+      );
+    } else if (drag.mode === "rotate") {
+      if (drag.center === undefined || drag.startAngle === undefined) return;
+      const angle = pointerAngleDeg(drag.center, { x: event.clientX, y: event.clientY });
+      const delta = angleDeltaDeg(drag.startAngle, angle);
+      let rotation = drag.transform.rotation + delta;
+      rotation = event.shiftKey
+        ? snapAngleDeg(rotation, 15)
+        : Math.round(rotation * 10) / 10;
+      this.applyLiveTransform(composeTransform({ ...drag.transform, rotation }, drag.base));
     } else {
-      const width = drag.edge.includes("e") ? Math.max(24, Math.round(drag.width + dx)) : drag.width;
-      const height = drag.edge.includes("s") ? Math.max(24, Math.round(drag.height + dy)) : drag.height;
-      this.setStyle("width", `${width}px`);
-      this.setStyle("height", `${height}px`);
+      const handle = (
+        ["n", "s", "e", "w", "ne", "nw", "se", "sw"].includes(drag.handle)
+          ? drag.handle
+          : "se"
+      ) as ResizeHandle;
+      const next = resizeRect(drag.rect, handle, dx, dy, { minSize: 12 });
+      const movesX = handle.includes("e") || handle.includes("w");
+      const movesY = handle.includes("n") || handle.includes("s");
+      if (movesX) this.applyLiveStyle("width", `${Math.max(12, Math.round(next.width))}px`);
+      if (movesY) this.applyLiveStyle("height", `${Math.max(12, Math.round(next.height))}px`);
+      const shiftX = Math.round(next.x - drag.rect.x);
+      const shiftY = Math.round(next.y - drag.rect.y);
+      if (shiftX !== 0 || shiftY !== 0) {
+        this.applyLiveTransform(
+          composeTransform(
+            {
+              ...drag.transform,
+              translateX: drag.transform.translateX + shiftX,
+              translateY: drag.transform.translateY + shiftY,
+            },
+            drag.base,
+          ),
+        );
+      }
     }
     this.positionSelectionBox(this.selected ?? element);
   }
 
   private onVisualUp(): void {
-    if (this.visualDrag === null) return;
+    const wasDragging = this.visualDrag !== null;
+    this.pendingDrag = null;
+    if (!wasDragging) return;
     this.visualDrag = null;
     this.selectionBox?.classList.remove("is-dragging");
-    if (this.tab === "style") this.renderTab();
+    if (this.tab === "style" || this.tab === "design") this.renderTab();
   }
 
   private showHighlight(element: HTMLElement): void {
@@ -1348,6 +1809,7 @@ export class ShellInspector {
   private reposition(): void {
     if (!this.active || !this.inspecting) return;
     if (this.collapsed) this.applyCollapsedLayout();
+    if (this.visualEditor?.isWorkspaceActive() === true) return;
     const element = this.reattachSelected();
     if (element !== null) {
       this.positionSelectionBox(element);
@@ -1356,6 +1818,10 @@ export class ShellInspector {
 
   private positionSelectionBox(element: HTMLElement): void {
     if (this.selectionBox === null) return;
+    if (this.customSelectionActive) {
+      this.selectionBox.style.display = "none";
+      return;
+    }
     const rect = element.getBoundingClientRect();
     const box = this.selectionBox;
     box.style.display = "block";
@@ -1363,11 +1829,16 @@ export class ShellInspector {
     box.style.top = `${rect.top}px`;
     box.style.width = `${Math.max(1, rect.width)}px`;
     box.style.height = `${Math.max(1, rect.height)}px`;
+    box.classList.toggle("is-near-top", rect.top < 46);
   }
 
   private select(element: HTMLElement): void {
     if (!element.isConnected) return;
-    if (element === this.selected) return;
+    this.visualEditor?.onExternalElementSelected();
+    if (element === this.selected) {
+      if (!this.customSelectionActive) this.positionSelectionBox(element);
+      return;
+    }
     // Saving was per selected element, so moving to another element silently
     // dropped the previous element's color/style draft. Commit it first.
     if (this.selected !== null && this.dirty) this.save(true);
@@ -1380,6 +1851,7 @@ export class ShellInspector {
     this.dirty = false;
     this.textChanged = false;
     this.styleQuery = "";
+    this.pendingDrag = null;
     this.positionSelectionBox(element);
     this.refreshPanel();
     this.statusText(this.t("Элемент выбран", "Element selected"));
@@ -1505,6 +1977,7 @@ export class ShellInspector {
       button.classList.toggle("active", id === tab);
       button.setAttribute("aria-selected", id === tab ? "true" : "false");
     }
+    this.syncSelectionBoxMode();
     this.renderTab();
   }
 
@@ -1522,6 +1995,20 @@ export class ShellInspector {
   }
 
   private selectorBar(): HTMLElement[] {
+    const layerLabel = this.visualEditor?.selectionLabel() ?? null;
+    if (layerLabel !== null) {
+      return [
+        h(
+          "div",
+          { class: "inspector-selector-row" },
+          h("code", { class: "inspector-selector", text: layerLabel }),
+          h("span", {
+            class: "inspector-muted",
+            text: this.t("Слой холста", "Canvas layer"),
+          }),
+        ),
+      ];
+    }
     if (this.selected === null) {
       return [h("span", { class: "inspector-muted", text: this.t("Элемент не выбран", "No element selected") })];
     }
@@ -1629,6 +2116,20 @@ export class ShellInspector {
     }
     if (this.resetButton !== null) {
       this.resetButton.disabled = this.selected === null || !this.selected.isConnected;
+    }
+    if (this.tab === "design") {
+      if (this.visualEditor !== null) {
+        replace(body, this.visualEditor.renderDesignTab());
+      } else {
+        replace(
+          body,
+          h("p", {
+            class: "inspector-empty-line",
+            text: this.t("Визуальный редактор недоступен", "The visual editor is unavailable"),
+          }),
+        );
+      }
+      return;
     }
     if (this.tab === "tree") {
       replace(body, this.treeTab());
@@ -1975,6 +2476,10 @@ export class ShellInspector {
       }),
     );
     const tree = h("div", { class: "inspector-tree" });
+    const skipOwnNode = (child: Element): boolean =>
+      child.closest(
+        ".inspector-layer-host, .inspector-editor-workspace, .inspector-editor-overlay, .inspector-selection-box, .inspector-highlight, .inspector-hintbar, [data-inspector-ui]",
+      ) !== null;
     const build = (element: HTMLElement, depth: number): HTMLElement => {
       const row = h("div", {
         class: `inspector-tree-row ${this.selected === element ? "selected" : ""}`,
@@ -1985,8 +2490,7 @@ export class ShellInspector {
           child instanceof HTMLElement &&
           !child.matches(IGNORED) &&
           child.closest(PANEL_SELECTOR) === null &&
-          !child.classList.contains("inspector-highlight") &&
-          !child.classList.contains("inspector-selection-box"),
+          !skipOwnNode(child),
       );
       const childrenBox = h("div", { class: "inspector-tree-children" });
       let loaded = false;
@@ -2007,12 +2511,7 @@ export class ShellInspector {
                     if (!(child instanceof HTMLElement)) continue;
                     if (child.matches(IGNORED)) continue;
                     if (child.closest(PANEL_SELECTOR) !== null) continue;
-                    if (
-                      child.classList.contains("inspector-highlight") ||
-                      child.classList.contains("inspector-selection-box")
-                    ) {
-                      continue;
-                    }
+                    if (skipOwnNode(child)) continue;
                     childrenBox.append(build(child, depth + 1));
                     count += 1;
                   }

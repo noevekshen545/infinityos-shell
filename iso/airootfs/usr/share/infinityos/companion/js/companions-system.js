@@ -201,20 +201,30 @@
     return items.map(([a, b]) => `• ${a} — ${b}`).join("\n");
   }
 
+  function usableMacros(list) {
+    return list.filter((macro) =>
+      macro &&
+      macro.enabled !== false &&
+      typeof macro.command === "string" &&
+      macro.command.trim() !== "" &&
+      Array.isArray(macro.triggers) &&
+      macro.triggers.length > 0
+    );
+  }
+
   function readMacros() {
+    // The desktop shell forwards its macro list in the configure message.
+    // This works both same-origin (shared localStorage) and when the scene
+    // falls back to the cross-origin HTTP mirror.
+    if (Array.isArray(window.__LUMEN_MACROS__)) {
+      return usableMacros(window.__LUMEN_MACROS__);
+    }
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (!raw) return FALLBACK_MACROS;
       const data = JSON.parse(raw);
       if (!Array.isArray(data.companionMacros)) return FALLBACK_MACROS;
-      return data.companionMacros.filter((macro) =>
-        macro &&
-        macro.enabled !== false &&
-        typeof macro.command === "string" &&
-        macro.command.trim() !== "" &&
-        Array.isArray(macro.triggers) &&
-        macro.triggers.length > 0
-      );
+      return usableMacros(data.companionMacros);
     } catch (error) {
       return FALLBACK_MACROS;
     }
@@ -764,9 +774,8 @@
     const app = window.LUMEN_APP;
     const chat = app && app.CHAT;
     if (window.__LUMEN_FLAGS?.quiet && app && app.S) {
-      app.S.thoughts = false;
-      app.S.emotes = false;
-      app.S.links = false;
+      // Quiet mode suppresses event popups/toasts (CSS) and sound; thoughts,
+      // emotes and friendship links are core creature visuals and stay on.
       app.S.sound = false;
     }
     if (!chat) return;
@@ -873,9 +882,6 @@
       }
       settings.count = app.clamp(Math.round(settings.count) || 8, 1, app.MAX_PETS);
       if (window.__LUMEN_FLAGS?.quiet) {
-        settings.thoughts = false;
-        settings.emotes = false;
-        settings.links = false;
         settings.sound = false;
       }
 

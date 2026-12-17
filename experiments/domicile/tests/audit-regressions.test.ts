@@ -215,10 +215,10 @@ test("tiling mode removes window controls and macOS keeps a chrome-free menu bar
   assert.match(wm, /classList\.toggle\(\s*"tiling-frame"/);
   assert.match(
     macos,
-    /\.panel\.panel-top \{[\s\S]*?background: transparent !important[\s\S]*?box-shadow: none !important/,
+    /\.panel\.panel-top \{[\s\S]*?background: transparent !important[\s\S]*?box-shadow: none !important[\s\S]*?backdrop-filter: none !important/,
   );
   assert.match(macos, /\.dock-bottom[\s\S]*?overflow: visible !important/);
-  assert.match(macos, /transform 220ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
+  assert.match(macos, /transform 240ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/);
 });
 
 test("HTML and website wallpapers stay sandboxed and opt-in", () => {
@@ -336,14 +336,16 @@ test("markdown never emits markup inside link attributes", () => {
   assert.match(renderMarkdown("**bold**"), /<strong>bold<\/strong>/);
 });
 
-test("Domicile maps InfinityOS cursors to the DIP-hotspot twin", () => {
+test("Domicile and XCursor clients share one pixel-hotspot cursor theme", () => {
   const system = iso(path.join("usr", "lib", "infinityos", "shell", "system.py"));
   const sync = iso(path.join("usr", "lib", "infinityos", "shell", "theme_sync.py"));
   assert.match(system, /def _engine_cursor_theme/);
   assert.match(system, /cursor_theme.*_engine_cursor_theme/);
   assert.match(system, /endswith\("-Domicile"\)/);
+  assert.doesNotMatch(system, /return value \+ "-Domicile"/);
   assert.match(sync, /def engine_cursor_name/);
   assert.match(sync, /"cursor_theme": engine_cursor_name\(cursor\)/);
+  assert.match(sync, /or cfg\.get\("cursor_theme"\) or "InfinityOS"/);
 });
 
 test("legacy custom themes resolve to a pack's real light or dark palette", () => {

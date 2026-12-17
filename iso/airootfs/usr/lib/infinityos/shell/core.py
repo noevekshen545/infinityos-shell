@@ -128,7 +128,6 @@ DEFAULTS = {
         "text_scale": 1.0,
         "qt_theme_engine": "qt6ct",
         "icon_theme": "Adwaita",
-        "cursor_theme": "Adwaita",
         "cursor_size": 24,
         "wallpaper": "/usr/share/backgrounds/infinityos/space/10-black-hole-jet.jpg",
         "wallpaper_mode": "fill",
@@ -140,7 +139,7 @@ DEFAULTS = {
         # Если в выбранном паке есть folder/text-x-generic/... — использовать
         # их для значков рабочего стола. Если нет, остаются встроенные SVG.
         "icon_pack_files": True,
-        "cursor_theme": "",
+        "cursor_theme": "InfinityOS",
         "cursor_size": 24,
         "slideshow": {
             "enabled": False,

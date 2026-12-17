@@ -1,11 +1,18 @@
 import type { DisplayLike, Settings } from "./core";
 import {
+  COMPANION_FALLBACK_SPECIES,
+  COMPANION_HTTP_URL,
+  companionConfigurePayload,
+  companionDesktopParams,
   companionEmbedUrl,
   companionFrameBox,
   companionOrigin,
+  companionPageCandidates,
+  companionPageUrl,
   parseCompanionPetState,
 } from "./companion-protocol";
 import { h } from "./dom";
+import "./companion.css";
 
 /**
  * Native desktop shell for the LUMEN companion.
@@ -104,6 +111,11 @@ type FrameBox = {
   height: number;
 };
 
+const companionLocation = (): { protocol?: string; href?: string } =>
+  typeof location === "undefined"
+    ? { protocol: "http:", href: "http://127.0.0.1:8787/" }
+    : location;
+
 /**
  * The shell runs on the `domicile://shell` origin.  A cross-origin localhost
  * iframe is transparent and, on the software renderer used by the CPU
@@ -113,30 +125,35 @@ type FrameBox = {
  * renderer composites it like the rest of the shell.  The build copies
  * `/usr/share/infinityos/companion` into the shell root for this URL.
  */
-const defaultCompanionUrl = (): string => {
-  try {
-    if (typeof location !== "undefined" && location.protocol === "domicile:") {
-      return new URL("/companion/companions.html", location.href).toString();
-    }
-  } catch {
-    // fall through to the local HTTP mirror
-  }
-  return "http://127.0.0.1:8787/companion/companions.html";
+const companionOverride = (): string | undefined => {
+  const value = (globalThis as { __INFINITY_COMPANION_URL__?: unknown })
+    .__INFINITY_COMPANION_URL__;
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
 };
 
-export const COMPANION_URL =
-  (globalThis as { __INFINITY_COMPANION_URL__?: string }).__INFINITY_COMPANION_URL__ ??
-  defaultCompanionUrl();
+export const COMPANION_URL = companionPageUrl(
+  companionOverride(),
+  companionLocation(),
+);
+
+/** Local HTTP mirror; also used as the second load candidate on Domicile. */
+export const companionFallbackUrl = (): string => COMPANION_HTTP_URL;
 
 /** Origin allowed to send Companion commands to the shell. */
 export const companionApiOrigin = (): string =>
-  companionOrigin(
-    COMPANION_URL,
-    typeof location === "undefined" ? "http://127.0.0.1:8787/" : location.href,
-  );
+  companionOrigin(COMPANION_URL, companionLocation().href ?? "http://127.0.0.1:8787/");
+
+/** Origin of the local HTTP companion mirror (fallback candidate). */
+export const companionFallbackOrigin = (): string =>
+  companionOrigin(COMPANION_HTTP_URL, companionLocation().href ?? "http://127.0.0.1:8787/");
+
+/** Candidates tried in order if the same-origin page is missing or stuck. */
+export const companionPageUrlCandidates = (): string[] =>
+  companionPageCandidates(companionOverride(), companionLocation());
 
 const CHAT_WIDTH = 354;
 const CHAT_HEIGHT = 500;
+const FALLBACK_DELAY = 5000;
 
 export class CompanionDesktopLayer {
   private readonly options: CompanionDesktopOptions;
@@ -147,7 +164,6 @@ export class CompanionDesktopLayer {
   private chatObserver: ResizeObserver | null = null;
   private chatTimer: number | null = null;
   private readonly hitButtons = new Map<number, HTMLButtonElement>();
-  private signature = "";
   private raf: number | null = null;
   private timer: number | null = null;
   private lastSync = 0;
@@ -171,14 +187,25 @@ export class CompanionDesktopLayer {
   private remoteHeight = 0;
   private speciesNames = new Map<number, string>();
   private ready = false;
-  private readyRepairs = 0;
-  private hideTimer: number | null = null;
   private reloadTimer: number | null = null;
   private backendWarm: Promise<void> | null = null;
   private enabled = false;
   private fallback: HTMLElement | null = null;
   private fallbackTimer: number | null = null;
   private display: DisplayLike | undefined;
+  private settings: Settings | null = null;
+  private displayKey = "";
+  private fallbackSignature = "";
+  private readonly candidates: string[] = companionPageUrlCandidates();
+  private activeBaseUrl = COMPANION_URL;
+  private candidateIndex = 0;
+  private retryCount = 0;
+  private loadSeq = 0;
+  private frameRuntimeSignature = "";
+  private lastConfigureSignature = "";
+  private announced = false;
+  private lastStateAt = 0;
+  private optimistic = new Map<number, { x: number; y: number; until: number }>();
 
   private readonly outside = (event: PointerEvent): void => {
     if (this.chatPetId === 0) return;
@@ -215,14 +242,17 @@ export class CompanionDesktopLayer {
   };
 
   private readonly onVisibilityChange = (): void => {
-    if (document.visibilityState !== "visible") this.releasePointerState();
+    if (document.visibilityState === "visible") {
+      // Documents stop posting state while hidden. Give the scene a fresh
+      // watchdog window instead of treating the hidden interval as a stall.
+      this.lastStateAt = performance.now();
+      return;
+    }
+    this.releasePointerState();
   };
 
   private readonly onMessage = (event: MessageEvent): void => {
     if (!this.ownsSource(event.source)) return;
-    // A chat frame also announces itself. It must never be mistaken for a
-    // broken desktop scene and trigger a desktop reload.
-    if (this.chatFrame !== null && event.source === this.chatFrame.contentWindow) return;
     const data = event.data as {
       type?: unknown;
       embed?: unknown;
@@ -231,14 +261,34 @@ export class CompanionDesktopLayer {
       pets?: unknown;
     } | null;
     if (data === null || typeof data !== "object") return;
+    // A chat frame has its own small protocol. It must never be mistaken for
+    // a broken desktop scene and trigger a desktop reload.
+    if (this.chatFrame !== null && event.source === this.chatFrame.contentWindow) {
+      if (data.type === "infinity-companion-chat-size") {
+        this.applyChatHeight(Number(data.height));
+      } else if (data.type === "infinity-companion-chat-close") {
+        if (this.chatPetId !== 0) this.closeChat();
+      }
+      return;
+    }
     if (data.type === "infinity-companion-ready") {
-      if (data.embed === "desktop") this.markReady();
-      else this.reloadFrame();
+      if (data.embed === "desktop") {
+        // The ready message only proves the embed mode was parsed. The frame
+        // becomes visible after the first real state frame so a scene whose
+        // scripts failed cannot leave an empty transparent layer.
+        this.announced = true;
+      } else {
+        // Parameters were lost or a stale/wrong page loaded; retry with a
+        // fresh URL instead of showing the wrong mode.
+        this.scheduleRetry();
+      }
       return;
     }
     if (data.type === "infinity-companion-state" && data.embed === "desktop") {
-      this.markReady();
+      this.announced = true;
+      this.lastStateAt = performance.now();
       this.applyRemoteState(data);
+      this.markReady();
     }
   };
 
@@ -260,6 +310,21 @@ export class CompanionDesktopLayer {
   sync(settings: Settings, display?: DisplayLike): void {
     if (this.destroyed) return;
     this.display = display;
+    this.settings = settings;
+    const displayKey = display === undefined
+      ? ""
+      : `${display.x}:${display.y}:${display.width}:${display.height}`;
+    if (displayKey !== this.displayKey) {
+      this.displayKey = displayKey;
+      this.frameBox = null;
+      this.remoteWidth = 0;
+      this.remoteHeight = 0;
+      this.applyFrameBounds();
+      if (this.chatPetId !== 0) {
+        const pet = this.findPet(this.chatPetId);
+        if (pet !== null) this.positionChatFor(pet);
+      }
+    }
     this.popups = settings.companionPopups;
     this.ai = settings.companionAi;
     this.agent = settings.companionAgent;
@@ -277,12 +342,14 @@ export class CompanionDesktopLayer {
       this.ensureFrame(settings);
       this.ensureLayers();
       this.start();
-      this.scheduleFallback(settings);
+      this.scheduleFallback();
+      // Keep a visible offline fallback in sync with species/count changes.
+      if (this.fallback !== null) this.renderFallback();
     } catch (error) {
       // The Domicile webview can refuse a cross-origin companion frame.  Keep
       // the rest of the shell alive and leave a diagnostic in the console.
       console.warn("infinity-domicile: companion frame not created", error);
-      this.scheduleFallback(settings);
+      this.scheduleFallback();
     }
   }
 
@@ -297,32 +364,65 @@ export class CompanionDesktopLayer {
 
   /**
    * If the iframe cannot load (backend not bootstraped, cross-origin frame
-   * blocked, or a GPU-less engine that never paints it), draw a small CPU-only
-   * set of orbs so the feature is never an empty layer. The real scene replaces
-   * them as soon as its ready message arrives.
+   * blocked, or a GPU-less engine that never paints it), draw a CPU-only CSS
+   * set of creatures so the feature is never an empty layer. The real scene
+   * replaces them as soon as its first state frame arrives.
    */
-  private scheduleFallback(settings: Settings): void {
+  private scheduleFallback(): void {
     if (this.fallback !== null || this.fallbackTimer !== null) return;
     this.fallbackTimer = window.setTimeout(() => {
       this.fallbackTimer = null;
-      if (this.destroyed || this.ready || !this.enabled || this.fallback !== null) return;
-      const layer = h("div", {
-        class: "companion-fallback",
-        attrs: { "aria-hidden": "true" },
-      });
-      const count = Math.max(1, Math.min(16, Math.round(settings.companionCount) || 8));
-      for (let index = 0; index < count; index += 1) {
-        const orb = h("span", { class: "companion-fallback-orb" });
-        orb.style.left = `${8 + ((index * 37) % 84)}%`;
-        orb.style.top = `${12 + ((index * 29) % 70)}%`;
-        orb.style.setProperty("--orb-hue", String((index * 47) % 360));
-        orb.style.animationDelay = `${-index * 1.7}s`;
-        layer.append(orb);
-      }
-      this.fallback = layer;
-      this.options.desktop.insertBefore(layer, this.options.hitBefore);
-      this.applyFrameBounds();
-    }, 5000);
+      this.showFallback();
+    }, FALLBACK_DELAY);
+  }
+
+  private showFallback(): void {
+    if (this.destroyed || this.ready || !this.enabled || this.fallback !== null) return;
+    const layer = h("div", {
+      class: "companion-fallback",
+      attrs: { "aria-hidden": "true", "data-companion-fallback": "true" },
+    });
+    this.fallback = layer;
+    this.renderFallback();
+    this.options.desktop.insertBefore(layer, this.options.hitBefore);
+    this.applyFrameBounds();
+  }
+
+  private renderFallback(): void {
+    const layer = this.fallback;
+    if (layer === null) return;
+    const settings = this.settings;
+    const count = Math.max(
+      1,
+      Math.min(16, Math.round(Number(settings?.companionCount) || 8)),
+    );
+    const speciesId = (settings?.companionSpecies ?? "mix").trim() || "mix";
+    const signature = `${speciesId}:${count}`;
+    if (this.fallbackSignature === signature && layer.childElementCount > 0) return;
+    this.fallbackSignature = signature;
+    const baseHue = 190;
+    const nodes: HTMLElement[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const meta =
+        speciesId === "mix"
+          ? COMPANION_FALLBACK_SPECIES[(index * 5) % COMPANION_FALLBACK_SPECIES.length]!
+          : COMPANION_FALLBACK_SPECIES.find((item) => item.id === speciesId) ?? {
+            id: speciesId,
+            name: speciesId,
+            off: (index * 37) % 360,
+          };
+      const hue = (((baseHue + meta.off) % 360) + 360) % 360;
+      // Minimal abstract LUMEN energy aura placeholder. Never draw fake
+      // eyes/species labels here: the original canvas scene is the real UI,
+      // and this layer only signals that it could not be reached yet.
+      const orb = h("span", { class: "companion-fallback-orb" });
+      orb.style.left = `${10 + ((index * 37) % 80)}%`;
+      orb.style.top = `${16 + ((index * 29) % 66)}%`;
+      orb.style.setProperty("--orb-hue", String(hue));
+      orb.style.animationDelay = `${-index * 1.1}s`;
+      nodes.push(orb);
+    }
+    layer.replaceChildren(...nodes);
   }
 
   private clearFallback(): void {
@@ -332,6 +432,7 @@ export class CompanionDesktopLayer {
     }
     this.fallback?.remove();
     this.fallback = null;
+    this.fallbackSignature = "";
   }
 
   /** Rectangle of the selected monitor in shell CSS pixels. */
@@ -373,22 +474,9 @@ export class CompanionDesktopLayer {
    * monitor instead of keeping an off-screen position from a previous layout.
    */
   recenter(): void {
-    const frame = this.frame;
-    if (frame === null || this.signature === "") return;
-    this.ready = false;
-    this.readyRepairs = 0;
-    this.remotePets = [];
-    this.remoteWidth = 0;
-    this.remoteHeight = 0;
-    this.speciesNames.clear();
-    frame.classList.remove("ready");
-    const params = new URLSearchParams(this.signature);
-    params.set("_", String(Date.now()));
-    frame.src = this.companionUrl(params);
-    this.frameBox = null;
-    this.applyFrameBounds();
-    this.resetHits();
-    this.scheduleHide();
+    if (this.frame === null || this.settings === null) return;
+    this.retryCount = 0;
+    this.startFrameLoad();
   }
 
   /** Pet a creature by id; used by the context menu. */
@@ -473,29 +561,30 @@ export class CompanionDesktopLayer {
    */
   private companionUrl(params: URLSearchParams): string {
     return companionEmbedUrl(
-      COMPANION_URL,
+      this.activeBaseUrl,
       params,
-      typeof location === "undefined" ? "http://127.0.0.1:8787/" : location.href,
+      companionLocation().href ?? "http://127.0.0.1:8787/",
     );
   }
 
-  private ensureFrame(settings: Settings): void {
-    const params = new URLSearchParams({
-      embed: "desktop",
-      quiet: settings.companionPopups ? "0" : "1",
-      ai: settings.companionAi ? "1" : "0",
-      agent: settings.companionAgent ? "1" : "0",
-      species: settings.companionSpecies,
-      count: String(settings.companionCount),
+  private runtimeSignature(settings: Settings): string {
+    return JSON.stringify({
+      quiet: settings.companionPopups === true,
+      ai: settings.companionAi === true,
+      agent: settings.companionAgent === true,
     });
-    const signature = params.toString();
-    const loadParams = new URLSearchParams(params);
-    // A fresh URL defeats bfcache on re-enable: a restored page keeps the old
-    // timers and may never announce itself, which made the companion frame
-    // invisible on every other toggle.
-    loadParams.set("_", String(Date.now()));
-    const url = this.companionUrl(loadParams);
+  }
 
+  private configSignature(settings: Settings): string {
+    return JSON.stringify({
+      species: settings.companionSpecies,
+      count: settings.companionCount,
+      macros: settings.companionMacros,
+    });
+  }
+
+  private ensureFrame(settings: Settings): void {
+    const runtime = this.runtimeSignature(settings);
     if (this.frame === null) {
       const frame = h("iframe", {
         class: "companion-desktop-frame",
@@ -506,95 +595,170 @@ export class CompanionDesktopLayer {
           allow: "autoplay",
         },
       }) as HTMLIFrameElement;
-      frame.addEventListener("load", () => {
-        this.resetHits();
-        this.syncHits();
-        // Same-origin previews stop the page from painting a black island
-        // even if an old page does not send the ready message.
-        window.setTimeout(() => {
-          if (this.ready) return;
-          try {
-            const doc = frame.contentDocument;
-            if (doc?.documentElement.classList.contains("embed-desktop") === true) {
-              this.markReady();
-            }
-          } catch {
-            // Cross-origin frames rely on the postMessage handshake.
-          }
-        }, 120);
-        // The load event means the page exists even if its ready message was
-        // lost (cached page, a busy main thread).  Reload it once with a fresh
-        // URL instead of showing a frame whose embed mode may be wrong.
-        window.setTimeout(() => {
-          if (this.frame !== frame || this.ready) return;
-          this.reloadFrame();
-        }, 1200);
-      });
+      frame.addEventListener("load", () => this.onFrameLoad(frame));
       this.frame = frame;
       this.options.desktop.insertBefore(frame, this.options.hitBefore);
       this.applyFrameBounds();
+      this.frameRuntimeSignature = runtime;
+      this.startFrameLoad();
+      return;
     }
 
-    if (signature !== this.signature) {
-      this.signature = signature;
-      if (this.reloadTimer !== null) {
-        window.clearTimeout(this.reloadTimer);
-        this.reloadTimer = null;
-      }
-      this.ready = false;
-      this.readyRepairs = 0;
-      this.remotePets = [];
-      this.remoteWidth = 0;
-      this.remoteHeight = 0;
-      this.speciesNames.clear();
-      this.frame.classList.remove("ready");
-      this.frame.src = url;
-      this.resetHits();
-      this.clearHits();
-      this.scheduleHide();
+    if (runtime !== this.frameRuntimeSignature) {
+      // Popup/AI/agent flags change the page bootstrap/CSS classes; reload
+      // with the latest parameters rather than leaving stale behaviour.
+      this.frameRuntimeSignature = runtime;
+      this.startFrameLoad();
+      return;
     }
+
+    if (this.ready) {
+      // Species/count are applied live over postMessage; reloading the whole
+      // scene on every picker change caused flicker and lost positions.
+      this.configureFrame(settings);
+    } else if (this.configSignature(settings) !== this.lastConfigureSignature) {
+      // The loading frame will apply the URL params; make sure the latest
+      // selection wins once its first state frame arrives.
+      this.configureFrame(settings, true);
+    }
+  }
+
+  private configureFrame(settings: Settings, force = false): void {
+    const signature = this.configSignature(settings);
+    if (!force && signature === this.lastConfigureSignature) return;
+    if (this.frame === null || !this.ready) return;
+    try {
+      const payload = companionConfigurePayload(settings, settings.companionMacros);
+      this.frame.contentWindow?.postMessage(payload, "*");
+      this.lastConfigureSignature = signature;
+    } catch {
+      // The scene may be navigating; a later state/config pass retries.
+    }
+  }
+
+  private onFrameLoad(frame: HTMLIFrameElement): void {
+    if (this.frame !== frame || this.ready) return;
+    const seq = this.loadSeq;
+    this.resetHits();
+    this.syncHits();
+    window.setTimeout(() => this.afterFrameLoad(seq, 0), 150);
+    window.setTimeout(() => this.afterFrameLoad(seq, 1), 1800);
+  }
+
+  private afterFrameLoad(seq: number, phase: 0 | 1): void {
+    const frame = this.frame;
+    if (this.destroyed || frame === null || this.loadSeq !== seq || this.ready) return;
+    let sameOriginDoc: Document | null = null;
+    try {
+      sameOriginDoc = frame.contentDocument;
+    } catch {
+      sameOriginDoc = null;
+    }
+    if (sameOriginDoc !== null) {
+      const readyClass = sameOriginDoc.documentElement?.classList.contains("embed-desktop") === true;
+      if (!readyClass) {
+        if (phase === 0) {
+          // A same-origin 404/error page or the wrong embed mode. Show the
+          // fallback immediately and move to the next candidate quickly
+          // (e.g. same-origin preview route unavailable -> local HTTP mirror).
+          this.showFallback();
+          this.scheduleRetry(true, true);
+        }
+        return;
+      }
+    }
+    if (phase === 0) {
+      // Same-origin page finished parsing; wait for its first state frame.
+      return;
+    }
+    if (document.visibilityState !== "visible") return;
+    // The page either never announced itself or announced but its scripts did
+    // not manage to post a state frame. Both cases deserve a fallback and a
+    // fresh reload.
+    this.showFallback();
+    this.scheduleRetry();
+  }
+
+  /**
+   * Retry with backoff when the page loaded without a state handshake.
+   * `switchCandidate` advances to the next URL immediately after a definitive
+   * same-origin load error so the HTTP mirror is tried within ~250 ms.
+   */
+  private scheduleRetry(immediate = false, switchCandidate = false): void {
+    if (this.frame === null || this.destroyed || !this.enabled || this.ready) return;
+    if (this.reloadTimer !== null) return;
+    const attempt = this.retryCount;
+    this.retryCount += 1;
+    let switched = false;
+    if (this.candidates.length > 1) {
+      if (switchCandidate) {
+        this.candidateIndex = (this.candidateIndex + 1) % this.candidates.length;
+        switched = true;
+      } else if (this.retryCount % 2 === 0) {
+        // If the same-origin installation is incomplete, alternate to the
+        // local HTTP mirror after two failures and back again if it recovers.
+        this.candidateIndex = (this.candidateIndex + 1) % this.candidates.length;
+        switched = true;
+      }
+    }
+    const delay = immediate && (switched || !switchCandidate)
+      ? 250
+      : [1500, 3000, 6000, 10000, 15000][Math.min(attempt, 4)] ?? 15000;
+    this.reloadTimer = window.setTimeout(() => {
+      this.reloadTimer = null;
+      if (this.frame === null || this.ready || this.destroyed || !this.enabled) return;
+      this.startFrameLoad();
+    }, delay);
+  }
+
+  private startFrameLoad(): void {
+    const frame = this.frame;
+    const settings = this.settings;
+    if (frame === null || settings === null) return;
+    if (this.reloadTimer !== null) {
+      window.clearTimeout(this.reloadTimer);
+      this.reloadTimer = null;
+    }
+    this.loadSeq += 1;
+    this.ready = false;
+    this.announced = false;
+    this.lastStateAt = 0;
+    this.lastConfigureSignature = "";
+    this.remotePets = [];
+    this.remoteWidth = 0;
+    this.remoteHeight = 0;
+    this.speciesNames.clear();
+    this.optimistic.clear();
+    frame.classList.remove("ready");
+    this.resetHits();
+    this.activeBaseUrl = this.candidates[this.candidateIndex] ?? COMPANION_URL;
+    const loadParams = companionDesktopParams(settings);
+    // A fresh URL defeats bfcache on re-enable: a restored page keeps the old
+    // timers and may never announce itself, which made the companion frame
+    // invisible on every other toggle.
+    loadParams.set("_", String(Date.now()));
+    frame.src = this.companionUrl(loadParams);
+    this.frameBox = null;
+    this.applyFrameBounds();
   }
 
   private markReady(): void {
     if (this.ready || this.frame === null) return;
     this.ready = true;
+    this.retryCount = 0;
     this.frameBox = null;
-    if (this.hideTimer !== null) window.clearTimeout(this.hideTimer);
-    this.hideTimer = null;
+    if (this.reloadTimer !== null) {
+      window.clearTimeout(this.reloadTimer);
+      this.reloadTimer = null;
+    }
     this.clearFallback();
-    this.frame?.classList.add("ready");
+    this.frame.classList.add("ready");
     // Reduced motion or a frame that finished loading after `start()` may not
     // have hit circles yet; refresh them once the scene is known.
     this.syncHits();
-  }
-
-  /** Retry with backoff when the page loaded without its ready handshake. */
-  private reloadFrame(): void {
-    if (this.frame === null || this.signature === "" || this.readyRepairs >= 4) {
-      return;
-    }
-    if (this.reloadTimer !== null) return;
-    const attempt = this.readyRepairs;
-    this.readyRepairs += 1;
-    const delay = [1200, 2500, 5000, 10000][attempt] ?? 10000;
-    this.reloadTimer = window.setTimeout(() => {
-      this.reloadTimer = null;
-      if (this.frame === null || this.ready || this.destroyed) return;
-      const params = new URLSearchParams(this.signature);
-      params.set("_", String(Date.now()));
-      this.ready = false;
-      this.frame.classList.remove("ready");
-      this.frame.src = this.companionUrl(params);
-      this.scheduleHide();
-    }, delay);
-  }
-
-  private scheduleHide(): void {
-    if (this.hideTimer !== null) window.clearTimeout(this.hideTimer);
-    this.hideTimer = window.setTimeout(() => {
-      this.hideTimer = null;
-      if (!this.ready) this.frame?.classList.remove("ready");
-    }, 8000);
+    // Sync macros/config for cross-origin candidates whose localStorage is not
+    // shared with the shell (same-origin gains no-op checks in the page).
+    if (this.settings !== null) this.configureFrame(this.settings, true);
   }
 
   private applyRemoteState(data: {
@@ -607,8 +771,22 @@ export class CompanionDesktopLayer {
     if (Number.isFinite(width) && width > 0) this.remoteWidth = width;
     if (Number.isFinite(height) && height > 0) this.remoteHeight = height;
     const pets: LumenPet[] = [];
+    const now = performance.now();
     for (const item of parseCompanionPetState(data.pets)) {
       if (item.species !== "") this.speciesNames.set(item.id, item.species);
+      let drawX = item.drawX;
+      let drawY = item.drawY;
+      const optimistic = this.optimistic.get(item.id);
+      if (optimistic !== undefined) {
+        if (now > optimistic.until) {
+          this.optimistic.delete(item.id);
+        } else {
+          // A fresh state frame from the scene can lag one interval behind a
+          // drag message; keep the local drag position until it catches up.
+          drawX = optimistic.x;
+          drawY = optimistic.y;
+        }
+      }
       pets.push({
         id: item.id,
         name: item.name,
@@ -616,11 +794,11 @@ export class CompanionDesktopLayer {
         hue: item.hue,
         state: item.state,
         sleeping: item.sleeping,
-        drawX: item.drawX,
-        drawY: item.drawY,
+        drawX,
+        drawY,
         rCur: item.rCur,
-        pos: { x: item.drawX, y: item.drawY },
-        target: { x: item.drawX, y: item.drawY },
+        pos: { x: drawX, y: drawY },
+        target: { x: drawX, y: drawY },
         vel: { x: 0, y: 0 },
         joy: item.joy,
         energy: item.energy,
@@ -698,18 +876,23 @@ export class CompanionDesktopLayer {
     this.raf = null;
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
-    if (this.hideTimer !== null) window.clearTimeout(this.hideTimer);
-    this.hideTimer = null;
     if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer);
     this.reloadTimer = null;
     this.clearFallback();
     this.enabled = false;
     this.ready = false;
-    this.readyRepairs = 0;
+    this.announced = false;
+    this.lastStateAt = 0;
+    this.retryCount = 0;
+    this.candidateIndex = 0;
+    this.loadSeq += 1;
+    this.frameRuntimeSignature = "";
+    this.lastConfigureSignature = "";
     this.remotePets = [];
     this.remoteWidth = 0;
     this.remoteHeight = 0;
     this.speciesNames.clear();
+    this.optimistic.clear();
     this.lastSync = 0;
     this.lastFrameTick = 0;
     this.closeChat();
@@ -720,7 +903,6 @@ export class CompanionDesktopLayer {
     this.chatLayer = null;
     this.frame?.remove();
     this.frame = null;
-    this.signature = "";
     this.drag = null;
     this.hoveredId = 0;
   }
@@ -770,9 +952,25 @@ export class CompanionDesktopLayer {
     return box;
   }
 
+  private checkWatchdog(): void {
+    if (!this.ready || this.lastStateAt === 0) return;
+    if (document.visibilityState !== "visible") return;
+    if (performance.now() - this.lastStateAt < 4500) return;
+    if (this.chatPetId !== 0) this.closeChat();
+    // The frame became ready but stopped posting state (crashed scene, blocked
+    // loop, or a blank/GPU-less frame). Reveal the fallback and reload.
+    this.ready = false;
+    this.announced = false;
+    this.frame?.classList.remove("ready");
+    this.resetHits();
+    this.showFallback();
+    this.scheduleRetry();
+  }
+
   private syncHits(): void {
     const frame = this.frame;
     if (frame === null) return;
+    this.checkWatchdog();
     const app = this.lumen();
     const pets = (app?.WORLD?.pets ?? this.remotePets).filter(
       (pet) => pet.preview !== true,
@@ -817,11 +1015,23 @@ export class CompanionDesktopLayer {
     const scaleX = box.width / Math.max(1, innerWidth);
     const scaleY = box.height / Math.max(1, innerHeight);
     const seen = new Set<number>();
+    const now = performance.now();
 
     for (const pet of pets) {
       seen.add(pet.id);
-      const x = box.left + pet.drawX * scaleX;
-      const y = box.top + pet.drawY * scaleY;
+      let drawX = pet.drawX;
+      let drawY = pet.drawY;
+      const optimistic = this.optimistic.get(pet.id);
+      if (optimistic !== undefined) {
+        if (now > optimistic.until) {
+          this.optimistic.delete(pet.id);
+        } else {
+          drawX = optimistic.x;
+          drawY = optimistic.y;
+        }
+      }
+      const x = box.left + drawX * scaleX;
+      const y = box.top + drawY * scaleY;
       const diameter = Math.round(Math.max(60, Math.min(160, pet.rCur * 2.5)));
       let hit = this.hitButtons.get(pet.id);
       if (hit === undefined) {
@@ -905,6 +1115,7 @@ export class CompanionDesktopLayer {
 
   private resetHits(): void {
     this.clearHits();
+    this.optimistic.clear();
     if (this.chatPetId !== 0) this.closeChat();
   }
 
@@ -945,7 +1156,6 @@ export class CompanionDesktopLayer {
     } catch {
       // Synthetic pointers and older engines may not support capture.
     }
-    this.closeChat();
     this.drag = {
       petId,
       pointerId: event.pointerId,
@@ -968,6 +1178,9 @@ export class CompanionDesktopLayer {
       Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 4
     ) {
       drag.moved = true;
+      // Dragging is not a click: close an open chat as soon as the gesture
+      // becomes a drag (closing on pointerdown would break click-to-toggle).
+      if (this.chatPetId !== 0) this.closeChat();
     }
     if (!drag.moved) return;
     // Coalesce to one update per display frame.  Raw pointermove can fire at
@@ -1013,6 +1226,11 @@ export class CompanionDesktopLayer {
     pet.state = "idle";
     pet.stateT = 1;
     pet.stateAge = 0;
+    this.optimistic.set(petId, {
+      x: pet.pos.x,
+      y: pet.pos.y,
+      until: performance.now() + 600,
+    });
     this.emitPet(petId, "move", { x: pet.pos.x, y: pet.pos.y });
     const hit = this.hitButtons.get(petId);
     if (hit !== undefined) {
@@ -1176,6 +1394,25 @@ export class CompanionDesktopLayer {
       }
     } catch {
       // The chat document may still be loading.
+    }
+  }
+
+  /**
+   * Cross-origin chat frames cannot be measured through contentDocument.
+   * The chat page reports its card height instead, and the native frame is
+   * resized so the composer is never clipped at the bottom.
+   */
+  private applyChatHeight(cardHeight: number): void {
+    const frame = this.chatFrame;
+    if (frame === null || this.chatPetId === 0) return;
+    if (!Number.isFinite(cardHeight) || cardHeight < 80) return;
+    const display = this.displayBox();
+    const maxHeight = Math.max(160, Math.min(display.height - 24, window.innerHeight - 24));
+    const next = Math.min(maxHeight, Math.max(160, Math.ceil(cardHeight) + 24));
+    if (Math.abs(frame.offsetHeight - next) > 1) {
+      frame.style.height = `${next}px`;
+      const pet = this.findPet(this.chatPetId);
+      if (pet !== null) this.positionChatFor(pet);
     }
   }
 

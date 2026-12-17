@@ -101,13 +101,13 @@ def _gsettings(key, value):
 def engine_cursor_name(name):
     """The cursor theme the Domicile engine must load.
 
-    Its DRM cursor factory treats the XCursor hotspot as a DIP value, so the
-    generated InfinityOS themes have a -Domicile twin with constant DIP
-    hotspots. Clients keep the ordinary theme name.
+    Domicile's DRM cursor factory uses XCursor hotspots in image pixels,
+    like ordinary XCursor clients, so the engine and apps share the base
+    theme.  Older configs may still carry a -Domicile alias; fold it back.
     """
-    value = str(name or "")
-    if value.startswith("InfinityOS") and not value.endswith("-Domicile"):
-        return value + "-Domicile"
+    value = str(name or "").strip()
+    if value.startswith("InfinityOS") and value.endswith("-Domicile"):
+        return value[:-len("-Domicile")]
     return value
 
 
@@ -181,7 +181,7 @@ def apply(theme=None, force=False):
     except (TypeError, ValueError):
         cursor_size = 24
     icon = str(look.get("icon_theme") or cfg.get("icon_theme") or "Adwaita")
-    cursor = str(look.get("cursor_theme") or cfg.get("cursor_theme") or "Adwaita")
+    cursor = str(look.get("cursor_theme") or cfg.get("cursor_theme") or "InfinityOS")
     engine = str(look.get("qt_theme_engine") or "qt6ct")
     if engine not in ("qt6ct", "qt5ct", "kvantum", "kde"):
         engine = "qt6ct"

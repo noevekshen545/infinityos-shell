@@ -29,8 +29,24 @@ const CUSTOM_ICONS_KEY = "infinityos.domicile.desktop.icons.v1";
 
 export type DesktopSettings = Pick<
   Settings,
-  "language" | "desktopAllowModify" | "desktopIconSize" | "desktopSort"
->;
+  "language" | "desktopAllowModify" | "desktopIconSize" | "desktopSort" | "shellDesign"
+> &
+  Partial<
+    Pick<
+      Settings,
+      | "panelPosition"
+      | "panelHeight"
+      | "panelSideWidth"
+      | "panelAutoHide"
+      | "panelDesign"
+      | "dock"
+      | "dockSize"
+      | "dockOffset"
+      | "dockAutoHide"
+      | "dockDesign"
+      | "gaps"
+    >
+  >;
 
 export type DesktopMenuItem = {
   label: string;
@@ -102,6 +118,10 @@ export type DesktopIconsOptions = {
 };
 
 const POSITIONS_KEY = "infinityos.domicile.desktop.positions.v1";
+// One-time migration flag: older macOS builds saved left-anchored grid slots
+// for sorted desktops because CSS pushed the icons to the right edge. Reflow
+// those saved slots into the real right-anchored grid once.
+const ANCHOR_MIGRATION_KEY = "infinityos.domicile.desktop.anchor.v1";
 const FILES_MIME = "application/x-infinity-files";
 const DESKTOP_MIME = "application/x-infinity-desktop-files";
 const SORT_VALUES = ["name", "size", "type", "date", "none"] as const;
@@ -292,22 +312,21 @@ export class DesktopIcons {
     this.settingsSignature = signature;
     const sizeChanged = previous[2] !== next[2];
     const sortChanged = previous[3] !== next[3];
+    const designChanged = previous[4] !== next[4];
+    const layoutChanged = previous[5] !== next[5];
     const sort = this.settings().desktopSort;
     if (sortChanged) this.sortEntries(this.entries);
-    if (sortChanged && sort !== "none") {
-      // Choosing a sort command rearranges the grid once, like Windows.
-      // Refreshes afterwards honour the saved positions.
+    if (sort !== "none" && (sortChanged || designChanged || layoutChanged || sizeChanged)) {
+      // Choosing a sort command, switching packs or moving the panel/dock
+      // rearranges the grid once, like Windows. Refreshes afterwards honour
+      // the saved positions.
       this.reconcilePositions(true);
       this.savePositions();
-    } else if (sizeChanged) {
-      if (sort !== "none") {
-        this.reconcilePositions(true);
-      } else {
-        for (const [path, point] of this.positions) {
-          this.positions.set(path, this.clampPosition(point));
-        }
-        this.reconcilePositions(false);
+    } else if (sizeChanged || layoutChanged) {
+      for (const [path, point] of this.positions) {
+        this.positions.set(path, this.clampPosition(point));
       }
+      this.reconcilePositions(false);
       this.savePositions();
     }
     this.render();
@@ -345,7 +364,13 @@ export class DesktopIcons {
     const live = new Set(entries.map((entry) => entry.path));
     for (const path of [...this.selected]) if (!live.has(path)) this.selected.delete(path);
     if (this.anchorPath !== null && !live.has(this.anchorPath)) this.anchorPath = null;
-    this.reconcilePositions(false);
+    const sort = this.settings().desktopSort;
+    if (sort !== "none" && this.rightAnchoredIcons() && !this.anchorMigrationDone()) {
+      this.reconcilePositions(true);
+      this.markAnchorMigrationDone();
+    } else {
+      this.reconcilePositions(false);
+    }
     this.savePositions();
     this.render();
   }
@@ -445,14 +470,30 @@ export class DesktopIcons {
     return { area, tile, pad, columns, rows };
   }
 
+  /** macOS mirrors the desktop grid to the right edge; other packs fill left. */
+  private rightAnchoredIcons(): boolean {
+    return this.settings().shellDesign === "macos";
+  }
+
   private gridSlots(): Point[] {
     const layout = this.gridLayout();
     const slots: Point[] = [];
-    // Windows fills a column top-to-bottom, then moves to the next column.
+    // Every pack fills a column top-to-bottom, then moves to the next column;
+    // macOS starts at the right edge and flows left, keeping all computed
+    // columns inside the measured work area without overlapping.
+    const rightAnchored = this.rightAnchoredIcons();
+    const firstX = rightAnchored
+      ? Math.max(
+          layout.area.x + layout.pad,
+          layout.area.x + layout.area.width - layout.pad - layout.tile.width,
+        )
+      : layout.area.x + layout.pad;
+    const stepX = rightAnchored ? -layout.tile.width : layout.tile.width;
     for (let column = 0; column < layout.columns; column += 1) {
+      const x = firstX + column * stepX;
       for (let row = 0; row < layout.rows; row += 1) {
         slots.push({
-          x: layout.area.x + layout.pad + column * layout.tile.width,
+          x,
           y: layout.area.y + layout.pad + row * layout.tile.height,
         });
       }
@@ -551,6 +592,22 @@ export class DesktopIcons {
         if (point !== undefined) plain[entry.path] = { x: Math.round(point.x), y: Math.round(point.y) };
       }
       localStorage.setItem(POSITIONS_KEY, JSON.stringify(plain));
+    } catch {
+      // Ignore quota or disabled storage.
+    }
+  }
+
+  private anchorMigrationDone(): boolean {
+    try {
+      return localStorage.getItem(ANCHOR_MIGRATION_KEY) === "1";
+    } catch {
+      return true;
+    }
+  }
+
+  private markAnchorMigrationDone(): void {
+    try {
+      localStorage.setItem(ANCHOR_MIGRATION_KEY, "1");
     } catch {
       // Ignore quota or disabled storage.
     }
@@ -2216,6 +2273,21 @@ export class DesktopIcons {
       settings.desktopAllowModify,
       settings.desktopIconSize,
       settings.desktopSort,
+      settings.shellDesign,
+      // Geometry inputs that change the measured panel/dock work area.
+      [
+        settings.panelPosition,
+        settings.panelHeight,
+        settings.panelSideWidth,
+        settings.panelAutoHide,
+        settings.panelDesign,
+        settings.dock,
+        settings.dockSize,
+        settings.dockOffset,
+        settings.dockAutoHide,
+        settings.dockDesign,
+        settings.gaps,
+      ],
     ]);
   }
 

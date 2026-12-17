@@ -651,6 +651,16 @@
     box-shadow var(--fast) var(--ease);
 }
 
+/* The horizontal dock is centered with left: 50%, which leaves only half the
+   viewport as the shrink-to-fit width. Without an explicit max-content width
+   the wrapped flex row broke onto a second line once enough apps were pinned
+   (the launcher dropped below the icons), so keep the bottom shelf on one row
+   and let the base overflow-x rule scroll it on narrow displays. */
+[data-shell-design="liquid-glass"] .dock-bottom {
+  flex-wrap: nowrap;
+  width: max-content;
+}
+
 [data-shell-design="liquid-glass"] .dock::before {
   content: "";
   position: absolute;

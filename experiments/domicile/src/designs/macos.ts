@@ -8,9 +8,9 @@ export const design: ShellDesign = {
   nameRu: "macOS 27",
   nameEn: "macOS 27",
   descriptionRu:
-    "macOS 27 Golden Gate: тёмное жидкое стекло, прозрачное меню приложений, окна с крупными скруглениями, Spotlight и плавающий док.",
+    "macOS 27 Golden Gate: светлое «жидкое стекло», тёплый волновой обои, тонкое меню-стекло, плавающий док, стеклянные окна и Spotlight (есть тёмная тема).",
   descriptionEn:
-    "macOS 27 Golden Gate: dark liquid glass, a translucent app menu, large-radius windows, Spotlight and a floating dock.",
+    "macOS 27 Golden Gate: light Liquid Glass, warm wave wallpaper, a thin glass menu bar, floating dock, glass windows and Spotlight (with a dark theme).",
   accent: "#0a84ff",
-  dark: true,
+  dark: false,
 };

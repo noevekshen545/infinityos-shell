@@ -36,8 +36,13 @@ import { h, icon, replace } from "./dom";
 import { CustomizationCenter } from "./customization";
 import { applyInspectorStyles, setInspectorScope } from "./inspector";
 import { applyShellDesign, designThemeMode, MANUAL_SHELL_DESIGNS, SHELL_DESIGNS_META } from "./design-packs";
-import { CompanionDesktopLayer, companionApiOrigin, type CompanionPet } from "./companion-desktop";
-import { isAllowedCompanionOrigin } from "./companion-protocol";
+import {
+  CompanionDesktopLayer,
+  companionApiOrigin,
+  companionFallbackOrigin,
+  type CompanionPet,
+} from "./companion-desktop";
+import { companionPostTargetOrigin, isAllowedCompanionOrigin } from "./companion-protocol";
 import { monitorPathsForUid, resolveMonitorUid, type MonitorPaths } from "./monitor-paths";
 import { DesktopIcons, type DesktopMenuItem } from "./desktop-icons";
 import { DictationOverlay, SpeechController } from "./dictation";
@@ -376,30 +381,6 @@ const ANSWER = {
   Refused: 19,
   DynamicLauncher: 11,
 } as const;
-
-/**
- * Colours of the generated InfinityOS XCursor themes. The shell paints the
- * same arrow in CSS so a choice is visible at once, without restarting the
- * compositor or the webview.
- */
-const CURSOR_PALETTES: Record<string, { fill: string; outline: string }> = {
-  InfinityOS: { fill: "#f6f6fc", outline: "#0c0c14" },
-  "InfinityOS-Light": { fill: "#161820", outline: "#f8f9ff" },
-  "InfinityOS-Neon": { fill: "#00f0ff", outline: "#020a10" },
-  "InfinityOS-Mint": { fill: "#7fe3c8", outline: "#081816" },
-  "InfinityOS-Rose": { fill: "#ff8abe", outline: "#200814" },
-  "InfinityOS-Gold": { fill: "#ffbe50", outline: "#1e1404" },
-  "InfinityOS-Ocean": { fill: "#5aaaff", outline: "#040c1c" },
-  "InfinityOS-Mono": { fill: "#babec8", outline: "#0a0a0c" },
-  "InfinityOS-Pixel": { fill: "#eeeeee", outline: "#000000" },
-  "InfinityOS-Shadow": { fill: "#ffffff", outline: "rgba(0, 0, 0, 0.75)" },
-  "InfinityOS-Ice": { fill: "#c8f5ff", outline: "#04202a" },
-  "InfinityOS-Crimson": { fill: "#ff5a64", outline: "#2a0408" },
-  Adwaita: { fill: "#2e3436", outline: "#ffffff" },
-};
-
-const CURSOR_ARROW =
-  "M4 2 L4 17.6 L8.3 13.7 L11.4 20.9 L14.3 19.6 L11.2 12.7 L16.9 12.4 Z";
 
 export class InfinityShell {
   private readonly domicile: DomicileLike;
@@ -964,6 +945,11 @@ export class InfinityShell {
         this.closeConstructorOverlays();
         this.inspector.start();
       },
+      onOpenVisualEditor: () => {
+        this.customization.close();
+        this.closeConstructorOverlays();
+        this.inspector.openVisualEditor();
+      },
       onOpenConstructor: () => {
         if (this.domicile.session.locked === true) return;
         this.customization.close();
@@ -1203,6 +1189,18 @@ export class InfinityShell {
           desktopAllowModify: settings.desktopAllowModify,
           desktopIconSize: settings.desktopIconSize,
           desktopSort: settings.desktopSort,
+          shellDesign: settings.shellDesign,
+          panelPosition: settings.panelPosition,
+          panelHeight: settings.panelHeight,
+          panelSideWidth: settings.panelSideWidth,
+          panelAutoHide: settings.panelAutoHide,
+          panelDesign: settings.panelDesign,
+          dock: settings.dock,
+          dockSize: settings.dockSize,
+          dockOffset: settings.dockOffset,
+          dockAutoHide: settings.dockAutoHide,
+          dockDesign: settings.dockDesign,
+          gaps: settings.gaps,
         };
       },
       setSettings: (patch) => this.settings.set(patch),
@@ -1229,12 +1227,55 @@ export class InfinityShell {
         const width = display?.width ?? globalThis.innerWidth;
         const height = display?.height ?? globalThis.innerHeight;
         const position = effectivePanelPosition(settings);
-        let left = position === "left" ? settings.panelSideWidth : 0;
-        let right = position === "right" ? settings.panelSideWidth : 0;
-        let top = position === "top" ? settings.panelHeight : 0;
-        let bottom = position === "bottom" ? settings.panelHeight : 0;
-        if (settings.dock === "left") left = Math.max(left, settings.dockSize + 12);
-        if (settings.dock === "bottom") bottom = Math.max(bottom, settings.dockSize + 12);
+        const panelDesign =
+          settings.panelDesign === "inherit" ? settings.shellDesign : settings.panelDesign;
+        const panelAutoHide =
+          settings.panelAutoHide || (panelDesign === "windows11" && settings.dockAutoHide);
+        // Measure the painted panel and dock whenever possible so design-pack
+        // overrides (macOS' 30px menu bar and floating dock, slim bars, …)
+        // reserve the real chrome instead of the raw settings fallback.
+        const chrome = this.measuredWorkAreaChrome(display);
+        const panelRect = chrome?.panel;
+        const dockRect = chrome?.dock;
+        const valid = (rect: Box | null | undefined): rect is Box =>
+          rect !== null &&
+          rect !== undefined &&
+          Number.isFinite(rect.x) &&
+          Number.isFinite(rect.y) &&
+          Number.isFinite(rect.width) &&
+          Number.isFinite(rect.height) &&
+          rect.width > 0 &&
+          rect.height > 0;
+        let left = 0;
+        let right = 0;
+        let top = 0;
+        let bottom = 0;
+        if (!panelAutoHide) {
+          if (valid(panelRect)) {
+            if (position === "top") top = Math.max(top, panelRect.y + panelRect.height - y);
+            else if (position === "bottom") bottom = Math.max(bottom, y + height - panelRect.y);
+            else if (position === "left") left = Math.max(left, panelRect.x + panelRect.width - x);
+            else if (position === "right") right = Math.max(right, x + width - panelRect.x);
+          } else if (position === "left") {
+            left = settings.panelSideWidth;
+          } else if (position === "right") {
+            right = settings.panelSideWidth;
+          } else if (position === "top") {
+            top = settings.panelHeight;
+          } else {
+            bottom = settings.panelHeight;
+          }
+        }
+        if (settings.dock !== "off" && !settings.dockAutoHide) {
+          if (valid(dockRect) && (settings.dock === "left" || settings.dock === "bottom")) {
+            if (settings.dock === "left") left = Math.max(left, dockRect.x + dockRect.width - x);
+            else bottom = Math.max(bottom, y + height - dockRect.y);
+          } else if (settings.dock === "left") {
+            left = Math.max(left, settings.dockSize + 12);
+          } else {
+            bottom = Math.max(bottom, settings.dockSize + 12);
+          }
+        }
         return {
           x: x + left,
           y: y + top,
@@ -1635,6 +1676,7 @@ export class InfinityShell {
           event.origin,
           location.origin,
           companionApiOrigin(),
+          companionFallbackOrigin(),
         )
       ) {
         return;
@@ -1650,7 +1692,7 @@ export class InfinityShell {
       if (data === null || data.type !== "infinity-companion-command") return;
       const command = typeof data.command === "string" ? data.command.trim() : "";
       if (command === "") return;
-      void this.runCompanionCommand(command, data, event.source);
+      void this.runCompanionCommand(command, data, event.source, event.origin);
     };
     const decentralizationMessage = (event: MessageEvent): void => {
       if (event.origin !== location.origin) return;
@@ -3801,13 +3843,14 @@ html.theme-wipe-running::view-transition-new(root) {
   }
 
   /**
-   * Cursor, icon and font choices used to be written to session.env only, so
-   * they appeared after a logout at best.  The styles below change the shell's
-   * own pointer at once, and the debounced API call applies the theme to GTK,
-   * Qt, XSETTINGS and the Domicile config for new clients and the next login.
+   * Cursor, icon and font choices are written to session.env and the
+   * debounced API call applies the theme to GTK, Qt, XSETTINGS and the
+   * Domicile config for new clients and the next login.  Cursor shapes are
+   * left to the single XCursor theme: overriding only the default arrow with
+   * a CSS image made every arrow <-> hand transition switch between the
+   * browser image-cursor path and Domicile's theme-cursor path.
    */
   private applyAppearance(settings: Settings): void {
-    this.applyShellCursor(settings.cursorTheme, settings.cursorSize);
     const next = {
       cursorTheme: settings.cursorTheme,
       cursorSize: settings.cursorSize,
@@ -3936,35 +3979,6 @@ html.theme-wipe-running::view-transition-new(root) {
     await api.post("/api/system/theme-sync", {});
     if (this.destroyed) return;
     if (reloadIconsAfter) this.catalog.reloadIcons();
-  }
-
-  private applyShellCursor(theme: string, size: number): void {
-    const palette = CURSOR_PALETTES[theme];
-    if (palette === undefined) {
-      document.documentElement.style.removeProperty("cursor");
-      this.desktop.style.removeProperty("cursor");
-      return;
-    }
-    const px = Math.round(Math.max(16, Math.min(64, size)));
-    const canvas = document.createElement("canvas");
-    canvas.width = px;
-    canvas.height = px;
-    const context = canvas.getContext("2d");
-    if (context === null) return;
-    context.clearRect(0, 0, px, px);
-    context.scale(px / 24, px / 24);
-    const arrow = new Path2D(CURSOR_ARROW);
-    context.fillStyle = palette.fill;
-    context.strokeStyle = palette.outline;
-    context.lineWidth = 1.25;
-    context.lineJoin = "round";
-    context.fill(arrow);
-    context.stroke(arrow);
-    const hotspotX = Math.round((px * 4) / 24);
-    const hotspotY = Math.round((px * 2) / 24);
-    const value = `url("${canvas.toDataURL("image/png")}") ${hotspotX} ${hotspotY}, auto`;
-    document.documentElement.style.setProperty("cursor", value, "important");
-    this.desktop.style.setProperty("cursor", value, "important");
   }
 
   private applyWallpaper(settings: Settings): void {
@@ -7963,15 +7977,32 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   private appIconFallback(app: AppRecord, size: number): HTMLElement {
     const iconKey = (): string => {
-      const name = `${app.icon ?? ""} ${app.key} ${app.name}`.toLowerCase();
-      if (/vault|password|secret|keepass/.test(name)) return "lock";
-      if (/security|firewall|shield|antivirus/.test(name)) return "lock";
-      if (/zen|browser|firefox|chrom|web/.test(name)) return "globe";
-      if (/file|folder|nautilus|dolphin/.test(name)) return "folder";
-      if (/monitor|task|process|cpu/.test(name)) return "layers";
-      if (/terminal|foot|console|shell/.test(name)) return "terminal";
-      if (/setting|control|preference/.test(name)) return "settings";
-      if (/ai|assistant|infinity/.test(name)) return "infinity";
+      // Prefer the app's icon name / localized title before generic key
+      // fragments: shell app keys all start with "infinity-", which used to
+      // collapse every fallback tile to the same infinity glyph in the dock
+      // and launcher.
+      const raw = app.icon ?? "";
+      const name = `${raw} ${app.key} ${app.name}`.toLowerCase();
+      if (/vault|password|secret|keepass|хранилищ|парол/.test(name)) return "lock";
+      if (/security|firewall|antivirus|безопасн/.test(name)) return "shield";
+      if (/zen|browser|firefox|chrom|web|браузер/.test(name)) return "globe";
+      if (/file|folder|nautilus|dolphin|файл|проводник/.test(name)) return "folder";
+      if (/monitor|task|process|cpu|монитор|процесс|ресурс/.test(name)) return "layers";
+      if (/terminal|foot|console|shell|терминал/.test(name)) return "terminal";
+      if (/setting|control|preference|настрой/.test(name)) return "settings";
+      if (/notepad|notes|заметк|блокнот/.test(name)) return "doc";
+      if (/media|music|player|audio|музык|плеер/.test(name)) return "play";
+      if (/photo|image|gallery|paint|фото|изображ/.test(name)) return "camera";
+      if (/mail|thunderbird|почт/.test(name)) return "mail";
+      if (/calendar|календар/.test(name)) return "calendar";
+      if (/calculator|калькулятор/.test(name)) return "calculator";
+      if (/clock|timer|stopwatch|час|таймер|секунд/.test(name)) return "clock";
+      if (/extension|widget|plugin|расширен|виджет/.test(name)) return "layers";
+      if (/wallpaper|обои|theme|тема/.test(name)) return "spark";
+      if (/torrent|download|загрузк/.test(name)) return "download";
+      if (/store|магазин/.test(name)) return "apps";
+      if (/infinity-ai|\bai\b|assistant|ассистент/.test(name)) return "infinity";
+      if (raw === "infinity") return "infinity";
       return "apps";
     };
     return h(
@@ -12512,6 +12543,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       | "inspector",
   ): void {
     this.companionDesktop.emit("settings:open", { section: section ?? "" });
+    if (this.systemSettings.isOpen) this.systemSettings.close();
     this.shortcutSheet.close();
     this.closePopover();
     this.closeConstructorOverlays();
@@ -12530,6 +12562,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openSystemSettings(): void {
+    if (this.customization.isOpen) this.customization.close();
     this.shortcutSheet.close();
     this.closePopover();
     this.closeConstructorOverlays();
@@ -12567,12 +12600,16 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     command: string,
     data: { action?: string; macroId?: string; confirm?: boolean },
     source: MessageEventSource | null,
+    origin = "",
   ): Promise<void> {
     const reply = (ok: boolean, message: string): void => {
       try {
         const target = source as unknown as {
           postMessage?: (payload: unknown, targetOrigin: string) => void;
         } | null;
+        const targetOrigin = companionPostTargetOrigin(
+          origin || companionApiOrigin() || location.origin,
+        );
         target?.postMessage?.(
           {
             type: "infinity-companion-command-result",
@@ -12580,7 +12617,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
             message,
             macroId: data.macroId ?? "",
           },
-          companionApiOrigin() || location.origin,
+          targetOrigin,
         );
       } catch {
         // The chat may have been closed while the command was running.

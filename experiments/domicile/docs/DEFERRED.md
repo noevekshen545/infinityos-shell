@@ -1,70 +1,56 @@
 # Deferred work
 
-## 2026-12-02 — Normalize XCursor hotspots for third-party cursor themes
+## 2026-12-17 - XCursor hotspots and the shell cursor pipeline
 
-**Status:** deferred until after final9 hardware validation  
-**Priority:** P3 (visual correctness on HiDPI; built-in themes are already safe)
+**Status:** resolved in the shell/ISO tree  
+**Area:** cursor themes, settings sync, Domicile DRM pointer
 
-### Problem
+### What was wrong
 
-Domicile's `DrmCursorFactory` passes an XCursor file's hotspot to Chromium as a
-DIP value without dividing it by the image scale:
+An earlier note assumed Domicile's `DrmCursorFactory` treated an XCursor
+hotspot as a DIP value. It does not:
 
-- `ui/ozone/platform/drm/domicile/drm_cursor_factory.cc`
-- `GetTurnedDefaultCursor()` computes `image_scale = loaded_size / theme_size`
-  but passes the raw XCursor `hotspot` to `CreateImageCursor` /
-  `CreateAnimatedCursor`.
+- `ui/ozone/platform/drm/domicile/drm_cursor_factory.cc` passes the XCursor
+  file's `hotspot` to `CreateImageCursor` / `CreateAnimatedCursor` unchanged.
+- `BitmapCursorFactory::CreateImageCursor` stores that point unchanged, and
+  `DrmCursor::GetBitmapLocationLocked()` subtracts it from the pointer's panel
+  pixels before calling `drmModeSetCursor2`. The engine unit test expects the
+  raw `(3, 4)` hotspot at scale 2.0.
 
-The built-in cursors are generated twice by
-`experiments/domicile/packaging/mkcursors.py` (and the ISO copy in
-`iso/airootfs/usr/lib/infinityos/mkcursors.py`):
+The generated `InfinityOS*-Domicile` themes therefore had half-size hotspots
+at 2x (for example `4,2` in a 48 px arrow instead of `8,4`), so arrow, hand
+and text transitions jumped away from the pointer on HiDPI displays.
 
-- `InfinityOS*` — pixel hotspots for ordinary XCursor clients;
-- `InfinityOS*-Domicile` — constant DIP hotspots for the Domicile engine.
+At the same time the shell painted only the default arrow as a CSS data URL
+(`applyShellCursor`). Moving over a button switched from Chromium's custom
+image-cursor path to Domicile's native XCursor theme path, mixing sizes,
+hotspots and cursor-plane updates on every arrow -> hand transition.
 
-`/etc/infinityos/domicile.json` selects `InfinityOS-Domicile`.
+### Fix
 
-A third-party XCursor theme (for example a KDE/Breeze cursor pack) still stores
-pixel hotspots, so at 1.5x/2x the engine can place the arrow/hand/text cursor
-away from the real pointer. Switching shape over the panel, dock or a button
-then looks like the cursor jumps.
+- `mkcursors.py` generates pixel-scaled hotspots for every nominal size, and
+  both copies in the shell and ISO trees are identical. The `-Domicile`
+  directories remain as byte-identical compatibility aliases for older user
+  configs rather than a second hotspot format.
+- `/etc/infinityos/domicile*.json`, `system.py`, `theme_sync.py`,
+  `system-settings.ts` and `theme_sync.engine_cursor_name()` select the base
+  theme (`InfinityOS`) for Domicile and fold legacy `-Domicile` names back to
+  it. GTK/Qt, XSETTINGS, session.env and the engine now share one pixel-hotspot
+  theme.
+- `shell.ts` no longer overrides root/desktop with a CSS cursor image; all
+  pointer shapes come from the same XCursor theme as native windows. Cursor
+  theme/size changes persist through the settings API and session.env and
+  apply when the session next starts (the settings UI already says so).
 
-### Preferred fix
+### Remaining engine work
 
-Fix the engine once, upstream of the shell:
-
-```text
-dip_hotspot = round(pixel_hotspot / image_scale)
-```
-
-Pass `dip_hotspot` to `CreateImageCursor` / `CreateAnimatedCursor` and add an
-engine unit test with a theme whose 48 px image has hotspot `(8, 4)` at 2x,
-expecting the drawn hotspot to be `(4, 2)` DIP.
-
-This requires rebuilding the Chromium/Domicile engine, so it is not part of a
-normal shell/ISO iteration.
-
-### Shell/ISO fallback while the engine is unchanged
-
-When a third-party cursor theme is installed or selected:
-
-1. Copy the theme into `~/.local/share/icons/<name>-Domicile`.
-2. Rewrite every XCursor image chunk's `xhot`/`yhot` to the DIP hotspot for its
-   shape (`pointer` -> `4,2`, `hand` point -> `8,2`, others -> `12,12`).
-3. Write `theme.cursor_theme = "<name>-Domicile"` for the engine while keeping
-   the plain `<name>` in `session.env` for XCursor clients.
-4. Preserve the original theme so uninstalling/reverting works.
-
-The existing `mkcursors.py` already has the DIP-hotspot mode; the fallback is a
-normalizer for external themes, not a new cursor format.
-
-### Acceptance
-
-- KDE/Breeze cursor at 1.5x and 2x: arrow -> hand -> text -> resize transitions
-  keep the visual tip on the pointer; no sideways/vertical jump.
-- `domicile status --json` remains healthy; no extra engine crashes.
-- Verifier parses an external 48 px cursor and expects `4,2` DIP.
-- Built-in `InfinityOS-Domicile` continues to pass existing checks.
+Domicile's `DrmCursorFactory::GetTurnedDefaultCursor()` returns a fresh
+`BitmapCursor` for every native cursor request and `CursorLoader` does not
+cache platform cursors on unrotated outputs. A shape change therefore still
+uploads a cursor bitmap and calls `drmModeSetCursor2`; on NVIDIA 620 that path
+can block the DRM thread. That needs an engine change (cache platform cursors
+or amortize cursor-plane updates) and hardware verification, not a shell
+rebuild.
 
 ### Related deferred UI gap
 
@@ -72,4 +58,4 @@ The Customization Center's cursor/icon pickers list installed themes from
 `/api/appearance/themes`, but there is no in-UI "install from file/URL" control
 even though `/api/appearance/theme/upload` and
 `/api/appearance/theme/download` exist in `server.py`. A small install button
-could reuse those routes; keep it separate from the hotspot normalization.
+could reuse those routes.

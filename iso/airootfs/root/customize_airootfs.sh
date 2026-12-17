@@ -297,7 +297,7 @@ fi
 if [ -f /usr/lib/infinityos/mkcursors.py ]; then
     if python3 /usr/lib/infinityos/mkcursors.py \
             --all /usr/share/icons; then
-        echo "cursors: 20 themes ok"
+        echo "cursors: 24 themes ok"
     else
         echo "WARN: С‚РµРјС‹ РєСѓСЂСЃРѕСЂРѕРІ РЅРµ СЃРѕР±СЂР°РЅС‹" >&2
     fi
@@ -591,6 +591,14 @@ if command -v pacman-key >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
         echo "WARN: pacman keyring pre-population failed" >&2
     fi
     rm -rf "$_keyring_dir"
+fi
+
+# Stage the LUMEN companion page next to shell.js so the shell's same-origin
+# domicile://shell/companion/companions.html frame resolves on every ISO build
+# path (regular and build-fast).
+if [ -d /usr/share/infinityos/companion ] && [ -d /usr/share/infinityos/domicile ]; then
+    rm -rf /usr/share/infinityos/domicile/companion
+    cp -a /usr/share/infinityos/companion /usr/share/infinityos/domicile/companion
 fi
 
 chmod 0755 /usr/local/bin/infinity-domicile-session 2>/dev/null || true

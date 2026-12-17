@@ -1,0 +1,1337 @@
+/* =========================================================================
+   Shell Settings (CustomizationCenter) polish.
+   Scoped away from the full-screen catalog and System Settings overlay so
+   the other settings surfaces keep their own layout.
+   ========================================================================= */
+
+.customization:not(.catalog-mode):not(.system-settings) {
+  --ss-surface: var(--macos-card-bg, color-mix(in srgb, var(--surface-soft) 46%, transparent));
+  --ss-border: var(--macos-card-border, var(--border));
+  --ss-hairline: var(--macos-hairline, color-mix(in srgb, var(--border) 72%, transparent));
+  --ss-ink: var(--text, #1b1f28);
+  --ss-ink-dim: var(--text-dim, #4d5a75);
+  --ss-ink-faint: var(--text-faint, #5f6b84);
+  --ss-chip: var(--macos-chip, color-mix(in srgb, var(--surface-soft) 65%, transparent));
+  --ss-chip-hover: var(--macos-chip-hover, var(--surface-hover));
+}
+
+.customization:not(.catalog-mode):not(.system-settings) ::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sidebar                                                             */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar {
+  width: 250px;
+  height: min(860px, 92vh);
+  padding: 16px 10px 10px;
+  gap: 10px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-content {
+  width: min(1040px, calc(94vw - 250px));
+  height: min(860px, 92vh);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed + .custom-content {
+  width: min(1040px, calc(94vw - 64px));
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-brand {
+  gap: 10px;
+  padding: 2px 6px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ss-hairline) 70%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-brand > .ico {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  flex: none;
+  border-radius: 9px;
+  color: #fff;
+  background: linear-gradient(135deg, #2bc6ff, #4c86ff 55%, #7b66ff);
+  box-shadow:
+    0 5px 14px rgba(46, 130, 255, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-brand-text {
+  min-width: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-brand b {
+  font-size: 12.5px;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  color: var(--ss-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-brand small {
+  margin-top: 1px;
+  font-size: 9.5px;
+  color: var(--ss-ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-search {
+  height: 36px;
+  padding: 0 9px 0 11px;
+  gap: 8px;
+  border-radius: 11px;
+  background: var(--ss-chip);
+  border: 1px solid var(--ss-hairline);
+  color: var(--ss-ink-faint);
+  transition:
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease),
+    background var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--ss-chip-hover);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-search input {
+  font-size: 11.5px;
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-search input::placeholder {
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-search kbd {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--ss-hairline);
+  background: color-mix(in srgb, var(--ss-surface) 80%, transparent);
+  color: var(--ss-ink-faint);
+  font-family: "JetBrains Mono", "Cascadia Code", monospace;
+  font-size: 8px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+  padding: 0 4px 12px 0;
+  margin-right: -2px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ss-ink-faint) 40%, transparent) transparent;
+  overscroll-behavior: contain;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav::-webkit-scrollbar {
+  width: 6px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ss-ink-faint) 34%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-group + .custom-nav-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ss-hairline) 52%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-group[hidden] {
+  display: none;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-group-label {
+  padding: 3px 10px 5px;
+  font-size: 9px;
+  font-weight: 680;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ss-ink-faint);
+  user-select: none;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item {
+  min-height: 34px;
+  padding: 0 10px;
+  gap: 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  font-weight: 520;
+  color: var(--ss-ink-dim);
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item > span:not(.ico) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item .ico {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ss-ink-faint);
+  opacity: 0.9;
+  transition: color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item:hover {
+  background: var(--ss-chip);
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item:hover .ico {
+  color: var(--ss-ink-dim);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item.active {
+  color: var(--ss-ink);
+  font-weight: 620;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 20%, transparent),
+    color-mix(in srgb, var(--accent) 8%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item.active .ico {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-item.nav-filtered-out {
+  display: none;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-empty {
+  margin: 18px 8px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-nav-empty[hidden] {
+  display: none;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar-toggle {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar-toggle:hover {
+  background: var(--ss-chip);
+  color: var(--ss-ink);
+}
+
+/* Collapsed rail: group labels become thin separators. */
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed {
+  width: 64px;
+  padding: 14px 8px 10px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed .custom-brand {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed .custom-nav {
+  padding: 0;
+  margin: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed .custom-nav-group + .custom-nav-group {
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed .custom-nav-group-label {
+  height: 1px;
+  margin: 4px 12px 6px;
+  padding: 0;
+  overflow: hidden;
+  font-size: 0;
+  color: transparent;
+  background: color-mix(in srgb, var(--ss-hairline) 90%, transparent);
+  border-radius: 1px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed .custom-nav-item {
+  min-height: 36px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Page header                                                         */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-header {
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px 16px;
+  border-bottom: 1px solid var(--ss-hairline);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-header-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-header-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--accent);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 17%, transparent),
+    color-mix(in srgb, var(--accent) 7%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--ss-border));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 4px 12px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-header-copy {
+  min-width: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-header h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 720;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-header p {
+  margin: 4px 0 0;
+  max-width: 68ch;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ss-ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-close {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  color: var(--ss-ink-dim);
+  background: transparent;
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-close:hover {
+  background: var(--ss-chip);
+  border-color: var(--ss-hairline);
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-close:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Body & cards                                                        */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-body {
+  padding: 16px 24px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ss-ink-faint) 36%, transparent) transparent;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  background-color: color-mix(in srgb, var(--ss-ink-faint) 36%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-card {
+  padding: 16px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  border: 1px solid var(--ss-border);
+  background: var(--ss-surface);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 6px 18px rgba(14, 23, 48, 0.04);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-card:last-child {
+  margin-bottom: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-card h2 {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-card .design-gallery-hint,
+.customization:not(.catalog-mode):not(.system-settings) .custom-card > .settings-note:first-of-type {
+  margin: 0 0 10px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .settings-note {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--ss-ink-faint);
+}
+
+/* Grouped settings list card (appearance, panel, dock, windows, ...) */
+.customization:not(.catalog-mode):not(.system-settings) .settings-group-card {
+  padding: 2px 16px 6px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .settings-group-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 2px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ss-hairline) 82%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .settings-group-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .settings-group-copy {
+  min-width: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .settings-group-copy h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .settings-group-copy .settings-note {
+  margin: 3px 0 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .settings-group-card > .custom-row,
+.customization:not(.catalog-mode):not(.system-settings) .custom-search-group > .custom-row {
+  min-height: 48px;
+  padding: 9px 2px;
+  gap: 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ss-hairline) 58%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .settings-group-card > .custom-row:last-child,
+.customization:not(.catalog-mode):not(.system-settings) .custom-search-group > .custom-row:last-child {
+  border-bottom: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-row {
+  border-bottom-color: color-mix(in srgb, var(--ss-hairline) 58%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-label {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-value {
+  min-width: 48px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-search-group {
+  padding: 13px 16px 6px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-search-group > .custom-group-title,
+.customization:not(.catalog-mode):not(.system-settings) .custom-group-title {
+  margin: 0 0 4px;
+  font-size: 9.5px;
+  font-weight: 680;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-empty {
+  padding: 24px 14px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-card > .custom-empty {
+  border: 1px dashed color-mix(in srgb, var(--ss-border) 85%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ss-chip) 45%, transparent);
+}
+
+/* Reset footer */
+.customization:not(.catalog-mode):not(.system-settings) .custom-section-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--ss-hairline) 45%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-reset-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ss-hairline);
+  background: color-mix(in srgb, var(--ss-chip) 55%, transparent);
+  color: var(--ss-ink-dim);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-reset-button:hover {
+  background: var(--ss-chip-hover);
+  border-color: var(--ss-border);
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-reset-button .ico {
+  width: 13px;
+  height: 13px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Form controls                                                       */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .switch {
+  width: 40px;
+  height: 23px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ss-ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ss-ink) 17%, transparent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+  transition:
+    background var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .switch.on {
+  background: var(--accent);
+  border-color: color-mix(in srgb, #000 8%, var(--accent));
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.12),
+    0 2px 6px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .switch-knob {
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.28),
+    0 0 0 0.5px rgba(0, 0, 0, 0.06);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .switch.on .switch-knob {
+  transform: translateX(17px);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .switch:focus-visible,
+.customization:not(.catalog-mode):not(.system-settings) .select:focus-visible,
+.customization:not(.catalog-mode):not(.system-settings) input:focus-visible,
+.customization:not(.catalog-mode):not(.system-settings) textarea:focus-visible,
+.customization:not(.catalog-mode):not(.system-settings) .secondary-button:focus-visible,
+.customization:not(.catalog-mode):not(.system-settings) .text-button:focus-visible,
+.customization:not(.catalog-mode):not(.system-settings) .icon-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 58%, transparent);
+  outline-offset: 2px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .select {
+  min-height: 32px;
+  padding: 0 30px 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--ss-hairline);
+  background-color: color-mix(in srgb, var(--ss-chip) 80%, transparent);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ss-ink-dim) 50%),
+    linear-gradient(135deg, var(--ss-ink-dim) 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) calc(50% - 2px),
+    calc(100% - 9px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  color: var(--ss-ink);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color var(--fast) var(--ease),
+    background-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .select:hover {
+  border-color: var(--ss-border);
+  background-color: var(--ss-chip-hover);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) select.select:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-app-search,
+.customization:not(.catalog-mode):not(.system-settings) .custom-text-input,
+.customization:not(.catalog-mode):not(.system-settings) .rule-workspace,
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-input {
+  border-radius: 9px;
+  border: 1px solid var(--ss-hairline);
+  background: color-mix(in srgb, var(--ss-chip) 78%, transparent);
+  color: var(--ss-ink);
+  font-size: 11.5px;
+  outline: none;
+  transition:
+    border-color var(--fast) var(--ease),
+    background var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-app-search {
+  height: 36px;
+  padding: 0 12px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-app-search::placeholder {
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-app-search:hover,
+.customization:not(.catalog-mode):not(.system-settings) .custom-text-input:hover,
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-input:hover {
+  border-color: var(--ss-border);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-app-search:focus,
+.customization:not(.catalog-mode):not(.system-settings) .custom-text-input:focus,
+.customization:not(.catalog-mode):not(.system-settings) .rule-workspace:focus,
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-input:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--ss-chip-hover) 86%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .slider {
+  accent-color: var(--accent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .color-input {
+  width: 36px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--ss-hairline);
+  background: var(--ss-chip);
+  cursor: pointer;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .checkbox {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--ss-ink) 26%, transparent);
+  background: color-mix(in srgb, var(--ss-chip) 90%, transparent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+  cursor: pointer;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .checkbox:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--ss-ink) 20%);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .checkbox:checked {
+  border-color: color-mix(in srgb, #000 8%, var(--accent));
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .checkbox:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 58%, transparent);
+  outline-offset: 2px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .secondary-button {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid var(--ss-hairline);
+  background: color-mix(in srgb, var(--ss-chip) 85%, transparent);
+  color: var(--ss-ink);
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .secondary-button:hover {
+  background: var(--ss-chip-hover);
+  border-color: var(--ss-border);
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .secondary-button.danger {
+  color: var(--status-danger, #c0392b);
+  border-color: color-mix(in srgb, var(--status-danger, #c0392b) 28%, transparent);
+  background: color-mix(in srgb, var(--status-danger, #c0392b) 8%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .text-button {
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ss-ink-dim);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .text-button:hover {
+  background: var(--ss-chip);
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .text-button.danger {
+  color: var(--status-danger, #c0392b);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--ss-ink-faint);
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .icon-button:hover {
+  background: color-mix(in srgb, var(--status-danger, #c0392b) 12%, transparent);
+  color: var(--status-danger, #c0392b);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 40px;
+  padding: 4px 0;
+  font-size: 11.5px;
+  color: var(--ss-ink-dim);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .setting-row > span {
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .letter-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--ss-border));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 22%, var(--surface-soft)),
+    color-mix(in srgb, var(--accent) 8%, var(--surface-soft))
+  );
+  color: var(--ss-ink);
+  font-size: 11.5px;
+  font-weight: 680;
+  line-height: 1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* ------------------------------------------------------------------ */
+/* Applications                                                        */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .pinned-list {
+  gap: 3px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .pinned-row {
+  min-height: 46px;
+  padding: 0 8px;
+  gap: 10px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .pinned-row:hover {
+  background: var(--ss-chip);
+  border-color: color-mix(in srgb, var(--ss-hairline) 70%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .pinned-row img,
+.customization:not(.catalog-mode):not(.system-settings) .pinned-row .letter-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .pinned-name {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .pinned-row .icon-button {
+  opacity: 0.72;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .pinned-row:hover .icon-button {
+  opacity: 1;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .app-picker {
+  gap: 4px;
+  max-height: 280px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ss-ink-faint) 36%, transparent) transparent;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .app-pick-row {
+  min-height: 42px;
+  padding: 0 9px;
+  gap: 10px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  color: var(--ss-ink-dim);
+  font-size: 11.5px;
+  transition:
+    background var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .app-pick-row:hover {
+  background: var(--ss-chip);
+  border-color: color-mix(in srgb, var(--ss-hairline) 70%, transparent);
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .app-pick-row .ico {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .app-pick-row:hover .ico {
+  color: var(--accent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .app-pick-row img,
+.customization:not(.catalog-mode):not(.system-settings) .app-pick-row .letter-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+/* ------------------------------------------------------------------ */
+/* App rules                                                           */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-add {
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-add .custom-app-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  height: 36px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-add .secondary-button {
+  flex: none;
+  align-self: stretch;
+  white-space: nowrap;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-list {
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-card {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--ss-border) 92%, transparent);
+  background: color-mix(in srgb, var(--ss-chip) 46%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-head {
+  gap: 10px;
+  padding-bottom: 10px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-title {
+  gap: 10px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-head b,
+.customization:not(.catalog-mode):not(.system-settings) .rule-title b {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 660;
+  letter-spacing: -0.01em;
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-title code {
+  margin-top: 1px;
+  font-size: 9.5px;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-title .app-icon,
+.customization:not(.catalog-mode):not(.system-settings) .rule-title .letter-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top-color: color-mix(in srgb, var(--ss-hairline) 75%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-block h3 {
+  margin: 0 0 8px;
+  font-size: 9px;
+  font-weight: 680;
+  letter-spacing: 0.12em;
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-block .setting-row > span,
+.customization:not(.catalog-mode):not(.system-settings) .rule-extra .setting-row > span {
+  flex: 0 0 auto;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-block .setting-row > :not(span),
+.customization:not(.catalog-mode):not(.system-settings) .rule-extra .setting-row > :not(span) {
+  min-width: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-field {
+  min-height: 34px;
+  font-size: 11px;
+  color: var(--ss-ink-dim);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-grid {
+  gap: 8px 16px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-toggle {
+  gap: 7px;
+  font-size: 11px;
+  color: var(--ss-ink-dim);
+  cursor: pointer;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .rule-workspace {
+  width: 52px;
+  height: 28px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-field .shortcut-input {
+  width: 178px;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------------ */
+/* Shortcuts                                                           */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-list {
+  gap: 0;
+  margin-top: 10px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-row {
+  min-height: 40px;
+  padding: 0 2px;
+  gap: 18px;
+  font-size: 11.5px;
+  color: var(--ss-ink-dim);
+  border-bottom: 1px solid color-mix(in srgb, var(--ss-hairline) 55%, transparent);
+  transition: color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-row:hover {
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-row:last-child {
+  border-bottom: 0;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-input {
+  width: 176px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ss-chip) 86%, transparent);
+  border: 1px solid var(--ss-hairline);
+  color: var(--ss-ink);
+  font-family: "JetBrains Mono", "Cascadia Code", monospace;
+  font-size: 10.5px;
+  text-align: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 1px 0 color-mix(in srgb, var(--ss-border) 70%, transparent);
+  cursor: text;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .shortcut-input[aria-invalid="true"] {
+  border-color: var(--status-danger, #ff7b86) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-danger, #ff7b86) 25%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sounds                                                              */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-grid {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-event {
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ss-hairline) 85%, transparent);
+  background: color-mix(in srgb, var(--ss-chip) 48%, transparent);
+  transition: border-color var(--fast) var(--ease);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-event:hover {
+  border-color: var(--ss-border);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-event-head b {
+  font-size: 12px;
+  font-weight: 640;
+  color: var(--ss-ink);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-event-controls {
+  gap: 7px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-pick {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 10.5px;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-test {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-test:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .sound-file-name {
+  font-size: 10px;
+  color: var(--ss-ink-faint);
+}
+
+/* ------------------------------------------------------------------ */
+/* Animations / code / advanced / backup shared bits                   */
+/* ------------------------------------------------------------------ */
+
+.customization:not(.catalog-mode):not(.system-settings) .code-area,
+.customization:not(.catalog-mode):not(.system-settings) .json-area,
+.customization:not(.catalog-mode):not(.system-settings) .widget-builder-area {
+  border-radius: 12px;
+  border: 1px solid var(--ss-hairline);
+  background: color-mix(in srgb, var(--surface-strong, var(--surface)) 58%, transparent);
+  color: var(--ss-ink);
+  font-family: "JetBrains Mono", "Cascadia Code", monospace;
+  font-size: 10.5px;
+  line-height: 1.5;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .code-area:focus,
+.customization:not(.catalog-mode):not(.system-settings) .json-area:focus,
+.customization:not(.catalog-mode):not(.system-settings) .widget-builder-area:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .code-block {
+  border-radius: 13px;
+  border-color: var(--ss-hairline);
+  background: color-mix(in srgb, var(--ss-chip) 45%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .code-block summary:hover {
+  background: var(--ss-chip);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .code-chevron {
+  color: var(--ss-ink-faint);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .backup-row {
+  padding: 10px 12px;
+  border-radius: 11px;
+  border-color: var(--ss-hairline);
+  background: color-mix(in srgb, var(--ss-chip) 50%, transparent);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .about-logo {
+  background: linear-gradient(145deg, #2bc6ff, #4c86ff 55%, #7b66ff);
+  color: #fff;
+  box-shadow:
+    0 14px 32px rgba(46, 130, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.customization:not(.catalog-mode):not(.system-settings) .custom-about code {
+  margin-top: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ss-hairline);
+  background: var(--ss-chip);
+  font-family: "JetBrains Mono", "Cascadia Code", monospace;
+  font-size: 9.5px;
+  color: var(--ss-ink-dim);
+}
+
+/* Lock design & other small galleries */
+.customization:not(.catalog-mode):not(.system-settings) .lock-design-card .custom-text-input {
+  min-height: 34px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                          */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 900px) {
+  .customization:not(.catalog-mode):not(.system-settings) .custom-sidebar {
+    width: 210px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-content {
+    width: min(1040px, calc(94vw - 210px));
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed + .custom-content {
+    width: min(1040px, calc(94vw - 64px));
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-brand b {
+    font-size: 11.5px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-nav-item {
+    min-height: 33px;
+    padding: 0 8px;
+    gap: 8px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-header {
+    padding: 16px 18px 14px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-body {
+    padding: 14px 18px 20px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-card {
+    padding: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .customization:not(.catalog-mode):not(.system-settings) .custom-content {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-header {
+    padding: 14px 16px 12px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-header-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-header h1 {
+    font-size: 18px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .custom-body {
+    padding: 12px 16px 20px;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .rule-add {
+    flex-direction: column;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .rule-add .secondary-button {
+    width: 100%;
+  }
+
+  .customization:not(.catalog-mode):not(.system-settings) .shortcut-input {
+    width: 140px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .customization:not(.catalog-mode):not(.system-settings) *,
+  .customization:not(.catalog-mode):not(.system-settings) *::before,
+  .customization:not(.catalog-mode):not(.system-settings) *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

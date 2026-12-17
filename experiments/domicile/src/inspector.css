@@ -494,3 +494,112 @@ body.inspector-active .shell-inspector.is-collapsed .inspector-head button {
 .inspector-preset-remove:hover {
   color: var(--danger, #ff8d6b);
 }
+
+/* ------------------------------------------------------------------ */
+/* Visual editor additions                                            */
+/* ------------------------------------------------------------------ */
+
+.shell-inspector .inspector-tabs {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.shell-inspector .inspector-tab {
+  padding: 0 3px;
+  font-size: 9.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-inspector .inspector-design-toggle.is-active {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+}
+
+.shell-inspector .inspector-design-toggle {
+  color: var(--accent);
+}
+
+/* 8 resize handles + rotation handle for live shell elements */
+.inspector-visual-nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.inspector-visual-n {
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.inspector-visual-ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.inspector-visual-w {
+  top: 50%;
+  left: -6px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.inspector-visual-sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.inspector-selection-box.is-visual .inspector-visual-rotate {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.inspector-visual-rotate {
+  position: absolute;
+  left: 50%;
+  top: -32px;
+  width: 18px;
+  height: 18px;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  border: 2px solid #0b1020;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #0b1020;
+  font: 700 11px/1 sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  cursor: grab;
+  z-index: 3;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.inspector-visual-rotate::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1.5px;
+  height: 12px;
+  transform: translateX(-50%);
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.inspector-selection-box.is-visual {
+  touch-action: none;
+}
+
+.inspector-selection-box.is-near-top .inspector-visual-rotate {
+  top: 4px;
+}
+
+.inspector-selection-box.is-near-top .inspector-visual-rotate::after {
+  display: none;
+}

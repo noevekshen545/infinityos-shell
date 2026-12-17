@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  COMPANION_FALLBACK_SPECIES,
+  COMPANION_HTTP_URL,
+  companionConfigurePayload,
+  companionDesktopParams,
   companionEmbedUrl,
   companionFrameBox,
   companionOrigin,
+  companionPageCandidates,
+  companionPageUrl,
+  companionPostTargetOrigin,
   isAllowedCompanionOrigin,
   parseCompanionPetState,
 } from "../src/companion-protocol";
@@ -73,6 +80,110 @@ test("the companion frame is clamped to one display, not the virtual desktop", (
     { width: 1280, height: 720 },
   );
   assert.deepEqual(invalid, { left: 0, top: 0, width: 1280, height: 720 });
+});
+
+test("the companion page shares http(s), Domicile and preview origins and keeps the HTTP mirror", () => {
+  assert.equal(
+    companionPageUrl(undefined, { protocol: "http:", href: "http://127.0.0.1:8917/" }),
+    "http://127.0.0.1:8917/companion/companions.html",
+  );
+  assert.equal(
+    companionPageUrl(undefined, {
+      protocol: "https:",
+      href: "https://shell.example/preview/",
+    }),
+    "https://shell.example/companion/companions.html",
+  );
+  assert.equal(
+    companionPageUrl(undefined, {
+      protocol: "domicile:",
+      href: "domicile://shell/index.html",
+    }),
+    "domicile://shell/companion/companions.html",
+  );
+  assert.equal(
+    companionPageUrl(undefined, { protocol: "file:", href: "file:///tmp/shell.html" }),
+    COMPANION_HTTP_URL,
+  );
+  assert.equal(
+    companionPageUrl("/custom/companions.html", { protocol: "domicile:", href: "domicile://shell/" }),
+    "/custom/companions.html",
+  );
+  assert.deepEqual(
+    companionPageCandidates(undefined, {
+      protocol: "domicile:",
+      href: "domicile://shell/index.html",
+    }),
+    ["domicile://shell/companion/companions.html", COMPANION_HTTP_URL],
+  );
+  assert.deepEqual(
+    companionPageCandidates(undefined, { protocol: "http:", href: "http://127.0.0.1:8899/" }),
+    ["http://127.0.0.1:8899/companion/companions.html", COMPANION_HTTP_URL],
+  );
+  assert.deepEqual(
+    companionPageCandidates(undefined, { protocol: "http:", href: "http://127.0.0.1:8787/" }),
+    [COMPANION_HTTP_URL],
+  );
+});
+
+test("desktop embed parameters encode mix and configure payloads live", () => {
+  const mix = companionDesktopParams({
+    companionSpecies: "mix",
+    companionCount: 5,
+    companionPopups: false,
+    companionAi: true,
+    companionAgent: false,
+  });
+  assert.equal(mix.get("embed"), "desktop");
+  assert.equal(mix.get("mix"), "1");
+  assert.equal(mix.get("species"), "mix");
+  assert.equal(mix.get("count"), "5");
+  assert.equal(mix.get("quiet"), "1");
+  assert.equal(mix.get("ai"), "1");
+  assert.equal(mix.get("agent"), "0");
+
+  const single = companionDesktopParams({ companionSpecies: "plasma", companionCount: 99 });
+  assert.equal(single.get("mix"), "0");
+  assert.equal(single.get("species"), "plasma");
+  assert.equal(single.get("count"), "16");
+
+  const configure = companionConfigurePayload(
+    {
+      companionSpecies: "crystal",
+      companionCount: 3,
+      companionPopups: true,
+      companionAgent: true,
+    },
+    [{ id: "m1", command: "firefox", triggers: ["браузер"], enabled: true }],
+  );
+  assert.equal(configure.type, "infinity-companion-configure");
+  assert.equal(configure.mix, false);
+  assert.equal(configure.species, "crystal");
+  assert.equal(configure.count, 3);
+  assert.equal(configure.quiet, false);
+  assert.equal(configure.agent, true);
+  assert.equal(Array.isArray(configure.macros), true);
+  assert.equal(companionConfigurePayload({ companionSpecies: "mix", companionCount: 2 }).mix, true);
+  assert.equal(companionPostTargetOrigin("null"), "*");
+  assert.equal(companionPostTargetOrigin(""), "*");
+  assert.equal(companionPostTargetOrigin("http://127.0.0.1:8787"), "http://127.0.0.1:8787");
+});
+
+test("the fallback species table names every selectable companion", () => {
+  const ids = new Set(COMPANION_FALLBACK_SPECIES.map((item) => item.id));
+  assert.equal(ids.size, COMPANION_FALLBACK_SPECIES.length);
+  for (const id of ["plasma", "ion", "aurora", "reactor", "infinity", "crystal", "fox"]) {
+    assert.equal(ids.has(id), true, id);
+  }
+  assert.equal(
+    isAllowedCompanionOrigin(
+      "http://127.0.0.1:8787",
+      "domicile://shell",
+      "null",
+      "http://127.0.0.1:8787",
+    ),
+    true,
+  );
 });
 
 test("remote pet state drops malformed entries and fills defaults", () => {

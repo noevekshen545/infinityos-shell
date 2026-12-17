@@ -23,9 +23,9 @@ for (const name of ["domicile.json", "domicile-lite.json"]) {
     } else {
       assert.equal(typeof config.shell_options, "object");
     }
-    // The engine reads the XCursor hotspot as DIPs, so it gets the variant
-    // generated with constant DIP hotspots; applications keep the normal one.
-    assert.equal(config.theme.cursor_theme, "InfinityOS-Domicile");
+    // Domicile consumes XCursor hotspots in image pixels like every XCursor
+    // client, so the engine and applications use the same base theme.
+    assert.equal(config.theme.cursor_theme, "InfinityOS");
     // The live profiles must never blank or lock on an idle timer: a black
     // screen after a few minutes looked like a crash. An empty idle object is
     // Domicile's "never"; zero seconds is rejected by the config schema.

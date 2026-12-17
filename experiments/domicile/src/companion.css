@@ -1,0 +1,60 @@
+/* Companion-only overrides.  The base frame/hit/chrome layout stays in
+   style.css; this file keeps companion-specific polish isolated so concurrent
+   style changes cannot clobber it. */
+
+/* The chat card is opened from pets that float above normal windows.  It used
+   to sit at z-index 0, so with any window, the dock or the panel visible the
+   chat opened behind them (or had its composer covered by the dock).  Keep it
+   above windows, pets, panel and dock, but below popovers/menus, the overlay
+   layer and dialogs. */
+.desktop .companion-chat-layer {
+  z-index: 60;
+}
+
+/* Offline placeholder shown only when the real LUMEN page cannot load or
+   stops posting state.  It is intentionally a minimal abstract energy aura
+   (no eyes, species names or invented creatures): the original LUMEN canvas
+   scene in companions.html is the actual companion UI. */
+.companion-fallback {
+  isolation: isolate;
+  contain: layout paint;
+}
+
+.companion-fallback-orb {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 40% 38%,
+    hsl(var(--orb-hue, 190) 95% 86% / 0.75) 0%,
+    hsl(var(--orb-hue, 190) 92% 66% / 0.42) 38%,
+    hsl(var(--orb-hue, 190) 90% 55% / 0.14) 64%,
+    transparent 76%
+  );
+  box-shadow:
+    0 0 22px hsl(var(--orb-hue, 190) 95% 62% / 0.3),
+    0 0 48px hsl(var(--orb-hue, 190) 95% 58% / 0.14);
+  filter: blur(0.5px);
+  opacity: 0.72;
+  animation: companion-fallback-pulse 5.5s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+@keyframes companion-fallback-pulse {
+  from {
+    transform: translate3d(0, 0, 0) scale(0.92);
+    opacity: 0.55;
+  }
+  to {
+    transform: translate3d(14px, -10px, 0) scale(1.08);
+    opacity: 0.82;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .companion-fallback-orb {
+    animation: none;
+  }
+}

@@ -23,6 +23,7 @@
     quiet: flag("quiet") === "1",
     ai: flag("ai") === "1",
     agent: flag("agent") === "1",
+    mix: flag("mix"),
     species: flag("species"),
     count: flag("count"),
   };
@@ -381,9 +382,9 @@ html.embed-desktop .topbar,
 html.embed-desktop .hud,
 html.embed-desktop .panel,
 html.embed-desktop .fab,
-html.embed-desktop .chat,
-html.embed-desktop .toast,
-html.embed-desktop .event-card { display: none !important; }
+html.embed-desktop .chat { display: none !important; }
+html.embed-desktop.companion-quiet .toast,
+html.embed-desktop.companion-quiet .event-card { display: none !important; }
 html.embed-desktop #scene { z-index: 0; background: transparent !important; }
 html.embed-settings .bg,
 html.embed-settings .topbar,
@@ -515,7 +516,7 @@ html.companion-quiet .toast { display: none !important; }
 (() => {
   const flags = window.__LUMEN_FLAGS || (() => {
     const q = new URLSearchParams(location.search);
-    return { embed: q.get('embed') || '', quiet: q.get('quiet') === '1', ai: q.get('ai') === '1', agent: q.get('agent') === '1' };
+    return { embed: q.get('embed') || '', quiet: q.get('quiet') === '1', ai: q.get('ai') === '1', agent: q.get('agent') === '1', mix: q.get('mix') || '', species: q.get('species') || '', count: q.get('count') || '' };
   })();
   const embed = window.__LUMEN_EMBED__ || flags.embed || '';
   if (embed) document.body.classList.add('embed-' + embed);
@@ -713,7 +714,11 @@ const MEM={userName:null,visits:0};
 try{const m=JSON.parse(localStorage.getItem(LS+'-mem')||'{}');if(m.userName)MEM.userName=String(m.userName).slice(0,20);MEM.visits=m.visits||0;}catch(e){}
 MEM.visits++;
 let saveT=null;
-const save=()=>{if(window.__LUMEN_APPLYING_REMOTE||window.__LUMEN_CHAT_EMBED__)return;clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(LS,JSON.stringify(S));localStorage.setItem(LS+'-mem',JSON.stringify(MEM));}catch(e){}},250);};
+const notifyParentSettings=()=>{
+  if(EMBED_MODE!=='settings'||window.parent===window)return;
+  try{window.parent.postMessage({type:'infinity-companion-settings',mix:!!S.mix,species:S.species,count:S.count},'*');}catch(e){}
+};
+const save=()=>{if(window.__LUMEN_APPLYING_REMOTE||window.__LUMEN_CHAT_EMBED__)return;clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(LS,JSON.stringify(S));localStorage.setItem(LS+'-mem',JSON.stringify(MEM));}catch(e){}notifyParentSettings();},250);};
 save();
 
 /* ============ 2 · холсты ============ */
@@ -729,7 +734,11 @@ function resize(){
   for(const c of [cv,trailCv]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR);}
   cv.style.width=W+'px';cv.style.height=H+'px';
   ctx.setTransform(DPR,0,0,DPR,0,0);trailCtx.setTransform(DPR,0,0,DPR,0,0);
-  B.l=14;B.t=88;B.r=W-(isDesktop()?328:14);B.b=H-16;
+  const isDesktopEmbed=document.documentElement.classList.contains('embed-desktop');
+  B.l=isDesktopEmbed?10:14;
+  B.t=isDesktopEmbed?10:88;
+  B.r=W-(isDesktopEmbed?10:(isDesktop()?328:14));
+  B.b=H-(isDesktopEmbed?10:16);
   if(WORLD)for(const p of WORLD.pets){p.pos.x=clamp(p.pos.x,B.l+40,B.r-40);p.pos.y=clamp(p.pos.y,B.t+40,B.b-40);p.target.x=clamp(p.target.x,B.l+40,B.r-40);p.target.y=clamp(p.target.y,B.t+40,B.b-40);}
   if(CHAT&&CHAT.pet)CHAT.place();
 }
@@ -852,11 +861,14 @@ const SP=Object.fromEntries(SPECIES.map(s=>[s.id,s]));
 /* The native shell writes the chosen species/count into the embed URL so the
    desktop scene opens with the same creatures even when the settings panel
    is unavailable. */
-if(EMBED_MODE==='desktop'){
+if(EMBED_MODE==='desktop'||EMBED_MODE==='settings'){
   const boot=window.__LUMEN_FLAGS||{};
-  if(typeof boot.species==='string'&&SP[boot.species]){S.mix=false;S.species=boot.species;}
-  const bootCount=Number(boot.count);
-  if(Number.isFinite(bootCount))S.count=clamp(Math.round(bootCount),1,MAX_PETS);
+  if(boot.mix==='1'||boot.mix===true||boot.species==='mix'){S.mix=true;}
+  else if(typeof boot.species==='string'&&SP[boot.species]){S.mix=false;S.species=boot.species;}
+  if(boot.count!=null&&boot.count!==''){
+    const bootCount=Number(boot.count);
+    if(Number.isFinite(bootCount))S.count=clamp(Math.round(bootCount),1,MAX_PETS);
+  }
   save();
 }
 let mixOrder=shuffle(SPECIES.map(s=>s.id));
@@ -1251,7 +1263,8 @@ class Pet{
       ['dance',this.joy>.68?this.joy*.55*this.playfulness*rand(1):0],
       ['meditate',this.gentleness>.55&&this.energy>.35&&this.boredom<.5?this.gentleness*.5*rand(1):0],
     ];
-    let tot=0;const ws=opts.map(o=>{const w=Math.exp(Math.max(0,o[1])*2.3);tot+=w;return w;});
+    let tot=0;const ws=opts.map(o=>{if(!(o[1]>0))return 0;const w=Math.exp(Math.max(0,o[1])*2.3);tot+=w;return w;});
+    if(!(tot>0)){this.setState('idle',rand(1.2,3),this.pos);return;}
     let r=Math.random()*tot,idx=0;
     for(let i=0;i<ws.length;i++){r-=ws[i];if(r<=0){idx=i;break;}}
     const st=opts[idx][0];
@@ -1260,11 +1273,16 @@ class Pet{
       case 'idle':this.setState('idle',rand(1.2,3),this.pos);break;
       case 'curious':{
         if(ev){this.investigated.add(ev.id);if(this.investigated.size>40)this.investigated.clear();this.setState('curious',rand(2,3.5),{x:ev.x+rand(-40,40),y:ev.y+rand(-40,40)});}
-        else{const a=rand(TAU),d=rand(70,130);this.setState('curious',rand(2,4),{x:pointer.x+Math.cos(a)*d,y:pointer.y+Math.sin(a)*d});}
+        else{
+          const a=rand(TAU),d=rand(70,130);
+          const px=pointer.active?pointer.x:clamp(this.pos.x+rand(-60,60),B.l+70,B.r-70);
+          const py=pointer.active?pointer.y:clamp(this.pos.y+rand(-50,50),B.t+70,B.b-70);
+          this.setState('curious',rand(2,4),{x:px+Math.cos(a)*d,y:py+Math.sin(a)*d});
+        }
         this.boredom=clamp(this.boredom-.2,0,1);break;}
       case 'avoid':{const dx=this.pos.x-pointer.x,dy=this.pos.y-pointer.y,l=Math.max(1,hyp(dx,dy));this.setState('avoid',1.2,{x:this.pos.x+dx/l*220,y:this.pos.y+dy/l*220});break;}
       case 'hide':this.setState('hide',rand(1.5,3));break;
-      case 'social':this.setState('social',rand(2.5,4),{x:(this.pos.x+socPeer.pos.x)/2,y:(this.pos.y+socPeer.pos.y)/2});this.socId=socPeer.id;break;
+      case 'social':if(!socPeer){this.setState('idle',1.2,this.pos);break;}this.setState('social',rand(2.5,4),{x:(this.pos.x+socPeer.pos.x)/2,y:(this.pos.y+socPeer.pos.y)/2});this.socId=socPeer.id;break;
       case 'play':this.setState('play',rand(3,4.5));this.chaseId=(friend&&fd<380?friend:nearest).id;this.playCd=rand(6,10);this.emote('♪');this.boredom=clamp(this.boredom-.4,0,1);break;
       case 'zoom':this.setState('zoom',2.4);this.playCd=rand(7,12);this.boredom=clamp(this.boredom-.5,0,1);break;
       case 'nap':this.setState('nap',1e9);break;
@@ -2037,6 +2055,9 @@ CHAT={
     if(p.state==='attentive')p.stateT=0;
     this.el.classList.remove('open');
     setTimeout(()=>{if(!this.pet)this.el.hidden=true;},220);
+    if(document.documentElement.classList.contains('embed-chat')&&window.parent!==window){
+      try{window.parent.postMessage({type:'infinity-companion-chat-close'},'*');}catch(e){}
+    }
   },
   clearTimers(){this.timers.forEach(clearTimeout);this.timers=[];},
   place(){
@@ -2433,10 +2454,14 @@ function setupEmbeddedSettings(){
 
 function setupEmbeddedChat(){
   if(!document.documentElement.classList.contains('embed-chat'))return;
-  const q=new URLSearchParams(location.search);
-  const name=q.get('pet')||'';
-  const species=q.get('species')||'';
-  const hue=Number(q.get('hue'));
+  const q=new URLSearchParams(location.search||'');
+  const hashRaw=String(location.hash||'').replace(/^#\/?/,'');
+  const hashQ=hashRaw.includes('=')?new URLSearchParams(hashRaw):null;
+  const param=(key)=>q.get(key)??hashQ?.get(key)??'';
+  const name=param('pet')||'';
+  const species=param('species')||'';
+  const hueRaw=param('hue');
+  const hue=hueRaw===''?NaN:Number(hueRaw);
   const validSpecies=species&&SP[species]?species:'';
   let pet=WORLD.pets.find(p=>p.name===name);
   if(!pet&&validSpecies)pet=WORLD.pets.find(p=>p.sp===validSpecies);
@@ -2453,6 +2478,21 @@ function setupEmbeddedChat(){
   CHAT.open(pet);
   const top=()=>{try{window.scrollTo(0,0);}catch(e){}};
   requestAnimationFrame(top);setTimeout(top,200);setTimeout(top,900);
+  const reportSize=()=>{
+    if(window.parent===window)return;
+    const el=$('#chat');if(!el)return;
+    const height=Math.ceil(el.getBoundingClientRect().height);
+    if(!(height>0))return;
+    try{window.parent.postMessage({type:'infinity-companion-chat-size',height},'*');}catch(e){}
+  };
+  requestAnimationFrame(reportSize);
+  setTimeout(reportSize,120);setTimeout(reportSize,360);setTimeout(reportSize,900);
+  addEventListener('resize',reportSize);
+  try{
+    const el=$('#chat');
+    new ResizeObserver(reportSize).observe(el);
+    new MutationObserver(reportSize).observe(el,{attributes:true,attributeFilter:['class','style','hidden']});
+  }catch(e){}
 }
 
 /* ============ 10 · запуск + единый цикл ============ */
@@ -2525,26 +2565,47 @@ addEventListener('message',(event)=>{
   const data=event.data;
   if(!data||typeof data!=='object')return;
   if(data.type==='infinity-companion-configure'){
+    if(Array.isArray(data.macros))window.__LUMEN_MACROS__=data.macros;
+    if(typeof data.ai==='boolean'||typeof data.agent==='boolean'||typeof data.quiet==='boolean'){
+      window.__LUMEN_FLAGS=Object.assign({},window.__LUMEN_FLAGS||{},
+        typeof data.ai==='boolean'?{ai:data.ai}:{},
+        typeof data.agent==='boolean'?{agent:data.agent}:{},
+        typeof data.quiet==='boolean'?{quiet:data.quiet}:{});
+    }
     let changed=false;
-    if(data.mix===true){S.mix=true;WORLD.applyMix();changed=true;}
-    else if(typeof data.species==='string'&&SP[data.species]){
-      S.mix=false;S.species=data.species;WORLD.applyOne(data.species);changed=true;
+    if(data.mix===true){
+      if(!S.mix){S.mix=true;WORLD.applyMix();changed=true;}
+    } else if(typeof data.species==='string'&&SP[data.species]){
+      if(S.mix||S.species!==data.species){S.mix=false;S.species=data.species;WORLD.applyOne(data.species);changed=true;}
     }
     if(Number.isFinite(data.count)){
       const next=clamp(Math.round(data.count),1,MAX_PETS);
-      const sp=S.mix?mixOrder[WORLD.pets.length%mixOrder.length]:S.species;
-      while(WORLD.pets.length<next)WORLD.spawn(sp,true);
-      while(WORLD.pets.length>next)WORLD.removeLast();
-      WORLD.syncCount();changed=true;
+      if(WORLD.pets.length!==next){
+        while(WORLD.pets.length<next){
+          const sp=S.mix?mixOrder[WORLD.pets.length%mixOrder.length]:S.species;
+          WORLD.spawn(sp,true);
+        }
+        while(WORLD.pets.length>next)WORLD.removeLast();
+        WORLD.syncCount();changed=true;
+      }
     }
     if(Number.isFinite(data.hue)){
-      S.hue=((Math.round(data.hue)%360)+360)%360;WORLD.clearOverrides();changed=true;
+      const hue=((Math.round(data.hue)%360)+360)%360;
+      if(S.hue!==hue){S.hue=hue;WORLD.clearOverrides();changed=true;}
     }
     if(changed){
       syncUI();save();
       if(CHAT.pet)CHAT.updateMeta();
-      toast('Настройки компаньона обновлены');
+      if(!window.__LUMEN_FLAGS?.quiet)toast('Настройки компаньона обновлены');
     }
+    return;
+  }
+  if(data.type==='infinity-companion-reset'){
+    for(const p of WORLD.pets){
+      p.pos.x=clamp(p.pos.x,B.l+40,B.r-40);p.pos.y=clamp(p.pos.y,B.t+40,B.b-40);
+      p.target.x=p.pos.x;p.target.y=p.pos.y;p.vel.x=0;p.vel.y=0;p.drawX=p.pos.x;p.drawY=p.pos.y;
+    }
+    if(WORLD.feed)WORLD.feed('Компаньоны вернулись на экран');
     return;
   }
   if(data.type==='infinity-companion-pet'){

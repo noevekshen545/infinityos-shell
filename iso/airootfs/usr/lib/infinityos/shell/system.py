@@ -1707,7 +1707,7 @@ THEME_ROOTS = [
     Path("/usr/local/share/icons"),
     Path("/usr/share/icons"),
 ]
-CURSOR_FALLBACKS = ("Adwaita", "breeze_cursors", "default")
+CURSOR_FALLBACKS = ("InfinityOS", "Adwaita", "breeze_cursors", "default")
 
 
 def _read_theme_index(path):
@@ -1777,23 +1777,28 @@ def _theme_packs(kind):
 
 
 def _engine_cursor_theme(name):
-    value = str(name or "")
-    if value.startswith("InfinityOS") and not value.endswith("-Domicile"):
-        return value + "-Domicile"
+    """The cursor theme name Domicile should read from config.
+
+    Domicile's DrmCursorFactory consumes XCursor hotspots in image pixels,
+    just like ordinary XCursor clients, so the engine and apps share one
+    theme.  Older configs may still name a generated -Domicile alias; fold it
+    back to its base theme.
+    """
+    value = str(name or "").strip()
+    if value.startswith("InfinityOS") and value.endswith("-Domicile"):
+        return value[:-len("-Domicile")]
     return value
 
 
 def appearance_themes():
     cfg = core.load_config().get("appearance", {})
     icons = _theme_packs("icon")
-    # The -Domicile twins exist only for the engine's DIP hotspots; the picker
-    # offers the ordinary themes and maps the choice when saving.
+    # The -Domicile directories are compatibility aliases for older configs;
+    # the picker offers the base themes.
     cursors = [x for x in _theme_packs("cursor")
                if not x["id"].endswith("-Domicile")]
     icon_current = cfg.get("icon_theme") or ""
-    cursor_current = cfg.get("cursor_theme") or ""
-    if cursor_current.endswith("-Domicile"):
-        cursor_current = cursor_current[:-len("-Domicile")]
+    cursor_current = _engine_cursor_theme(cfg.get("cursor_theme") or "")
     if not icon_current and icons:
         icon_current = icons[0]["id"]
     if not cursor_current:

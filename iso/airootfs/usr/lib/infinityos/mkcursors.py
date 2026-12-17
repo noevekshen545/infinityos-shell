@@ -159,11 +159,11 @@ def _arrow(size, angle=0.0, four_way=False, fill=FILL, outline=OUTLINE, pixelate
 def _pointer(size, fill=FILL, outline=OUTLINE, pixelated=False):
     """A single-tipped arrow, its hotspot at the tip (4, 2) on a 24 px grid.
 
-    The path and hotspot match `CURSOR_ARROW` in the shell, so the CSS arrow
-    the shell paints and the XCursor the engine loads are the same shape.
-    Resize cursors are symmetric and their hotspot is the middle.  The plain
-    pointer is not: centring it puts the visible arrow eight pixels up and
-    left of the point that actually receives the click.
+    The shell uses this XCursor theme for every pointer shape, so the arrow
+    and the hand come from the same artwork.  Resize cursors are symmetric
+    and their hotspot is the middle.  The plain pointer is not: centring it
+    puts the visible arrow eight pixels up and left of the point that
+    actually receives the click.
     """
     ss = 8
     side = size * ss
@@ -422,18 +422,13 @@ def _cursor_image(shape, param, four_way, size, fill, outline, pixelated):
     raise ValueError("unknown cursor shape %r" % (shape,))
 
 
-def _hotspot(shape, param, size, dip=False):
-    # Domicile's DrmCursorFactory passes the XCursor hotspot to Chromium as a
-    # DIP value, without dividing it by the image scale.  A theme used by the
-    # engine therefore needs the same DIP hotspot at every nominal size; the
-    # normal theme keeps pixel hotspots for XCursor clients.  Mixing the two
-    # makes the arrow and hand jump when the shape changes at 1.5x/2x.
-    if dip:
-        if shape == "pointer":
-            return (4, 2)
-        if shape == "hand" and param == "point":
-            return (8, 2)
-        return (12, 12)
+def _hotspot(shape, param, size):
+    # XCursor hotspots are in image pixels.  Domicile's DrmCursorFactory passes
+    # the XCursor hotspot straight through to Chromium and DrmCursor subtracts
+    # it from the pointer's panel pixels, so the engine consumes pixel hotspots
+    # exactly like ordinary XCursor clients.  Scaling the hotspot with the
+    # nominal size keeps the arrow tip and hand point under the real pointer at
+    # every display scale.
     if shape == "pointer":
         return (round(4 * size / 24), round(2 * size / 24))
     if shape == "hand" and param == "point":
@@ -480,8 +475,7 @@ def write_xcursor(path, images):
         fh.write(b"".join(body))
 
 
-def build(out_dir, fill=FILL, outline=OUTLINE, pixelated=False, name="InfinityOS",
-          dip_hotspots=False):
+def build(out_dir, fill=FILL, outline=OUTLINE, pixelated=False, name="InfinityOS"):
     cursors = os.path.join(out_dir, "cursors")
     os.makedirs(cursors, exist_ok=True)
 
@@ -522,14 +516,13 @@ def build(out_dir, fill=FILL, outline=OUTLINE, pixelated=False, name="InfinityOS
     cache = {}
     first_path = {}
     for cursor_name, (shape, param, four_way) in drawings.items():
-        key = (shape, str(param), four_way, fill, outline, pixelated, dip_hotspots)
+        key = (shape, str(param), four_way, fill, outline, pixelated)
         if key not in cache:
             images = []
             for size in SIZES:
                 image = _cursor_image(
                     shape, param, four_way, size, fill, outline, pixelated)
-                images.append((size, image,
-                               _hotspot(shape, param, size, dip_hotspots)))
+                images.append((size, image, _hotspot(shape, param, size)))
             cache[key] = images
         path = os.path.join(cursors, cursor_name)
         if key in first_path:
@@ -576,11 +569,13 @@ def main():
         for name, (fill, outline, pixelated) in THEMES.items():
             total += build(
                 os.path.join(args.all, name), fill, outline, pixelated, name)
-            # Domicile's DRM cursor factory consumes the hotspot as DIPs.
+            # Keep the old -Domicile directory as an identical compatibility
+            # alias: earlier configs may still name it, and the engine uses
+            # pixel hotspots just like XCursor clients.
             engine_name = name + "-Domicile"
             total += build(
                 os.path.join(args.all, engine_name), fill, outline, pixelated,
-                engine_name, dip_hotspots=True)
+                engine_name)
         print("cursors: %d themes, %d files -> %s"
               % (len(THEMES) * 2, total, args.all))
         return

@@ -45,7 +45,12 @@ import {
   readConstructorThemes,
   type SavedConstructorTheme,
 } from "./constructor-themes";
-import { companionEmbedUrl } from "./companion-protocol";
+import {
+  COMPANION_HTTP_URL,
+  companionConfigurePayload,
+  companionEmbedUrl,
+  companionPageUrl,
+} from "./companion-protocol";
 import { h, icon, replace, shellIcon } from "./dom";
 import {
   MANUAL_SHELL_DESIGNS,
@@ -102,6 +107,8 @@ import {
   widgetHasRepositoryOrigin,
 } from "./repositories";
 import "./sidebars.css";
+import "./expansions.css";
+import "./shell-settings.css";
 
 const GRADIENT_PALETTES: readonly { id: string; colors: readonly [string, string] }[] = [
   { id: "aurora", colors: ["#5ee7df", "#7aa2ff"] },
@@ -280,7 +287,7 @@ const emptyExtensionMeta = (): ExtensionMeta => ({
   icon: "✦",
 });
 
-const readExtensionMeta = (): Record<string, ExtensionMeta> => {
+export const readExtensionMeta = (): Record<string, ExtensionMeta> => {
   try {
     if (typeof localStorage === "undefined") return {};
     const raw = localStorage.getItem(EXTENSION_META_KEY);
@@ -397,6 +404,1595 @@ const EXTENSION_TEMPLATES: readonly {
   },
 ];
 
+/* ------------------------------------------------------------------ */
+/* Curated extensions and widgets catalog                              */
+/* ------------------------------------------------------------------ */
+
+export type LocalizedCopy = { ru: string; en: string };
+export type CatalogGradientId =
+  | "blue"
+  | "purple"
+  | "red"
+  | "magenta"
+  | "orange"
+  | "yellow"
+  | "green"
+  | "teal";
+export type CatalogBadgeId = "live" | "wasm" | "mcp" | "new" | "popular" | "pro";
+export type ExtensionCatalogCategory = "interface" | "system" | "media" | "productivity";
+export type WidgetCatalogCategory =
+  | "time"
+  | "weather"
+  | "system"
+  | "media"
+  | "productivity"
+  | "finance"
+  | "quick";
+
+export type ExtensionCatalogEntry = {
+  id: string;
+  name: LocalizedCopy;
+  description: LocalizedCopy;
+  paragraphs: { ru: readonly string[]; en: readonly string[] };
+  vendor: string;
+  version: string;
+  category: ExtensionCatalogCategory;
+  gradient: CatalogGradientId;
+  badge?: CatalogBadgeId;
+  icon: string;
+  sizeKb: number;
+  rating: number;
+  downloads: LocalizedCopy;
+  permissions: readonly LocalizedCopy[];
+  shotCaptions: { ru: readonly string[]; en: readonly string[] };
+  apiPermissions?: readonly ExtensionPermission[];
+  templateId?: string;
+  code?: { css?: string; html?: string; js?: string };
+};
+
+export type WidgetCatalogEntry = {
+  id: string;
+  name: LocalizedCopy;
+  description: LocalizedCopy;
+  paragraphs: { ru: readonly string[]; en: readonly string[] };
+  category: WidgetCatalogCategory;
+  gradient: CatalogGradientId;
+  badge?: CatalogBadgeId;
+  icon: string;
+  metric?: LocalizedCopy;
+  vendor: string;
+  version: string;
+  sizeKb: number;
+  rating: number;
+  downloads: LocalizedCopy;
+  permissions: readonly LocalizedCopy[];
+  shotCaptions: { ru: readonly string[]; en: readonly string[] };
+  type: WidgetType;
+  width: number;
+  height: number;
+  color: string;
+  value?: string;
+  city?: string;
+  text?: string;
+  expanded?: boolean;
+  presetId?: string;
+  customCode?: CustomWidgetCode;
+};
+
+const loc = (ru: string, en: string): LocalizedCopy => ({ ru, en });
+
+export const CATALOG_GRADIENT_IDS: readonly CatalogGradientId[] = [
+  "blue",
+  "purple",
+  "red",
+  "magenta",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+];
+
+export const CATALOG_EXTENSION_CATEGORIES: readonly {
+  id: ExtensionCatalogCategory | "all";
+  label: LocalizedCopy;
+}[] = [
+  { id: "all", label: loc("Все", "All") },
+  { id: "interface", label: loc("Интерфейс", "Interface") },
+  { id: "system", label: loc("Система", "System") },
+  { id: "media", label: loc("Медиа", "Media") },
+  { id: "productivity", label: loc("Продуктивность", "Productivity") },
+];
+
+export const CATALOG_WIDGET_CATEGORIES: readonly {
+  id: WidgetCatalogCategory | "all";
+  label: LocalizedCopy;
+}[] = [
+  { id: "all", label: loc("Все", "All") },
+  { id: "time", label: loc("Время", "Time") },
+  { id: "weather", label: loc("Погода", "Weather") },
+  { id: "system", label: loc("Система", "System") },
+  { id: "media", label: loc("Медиа", "Media") },
+  { id: "productivity", label: loc("Продуктивность", "Productivity") },
+  { id: "finance", label: loc("Финансы", "Finance") },
+  { id: "quick", label: loc("Быстрый доступ", "Quick access") },
+];
+
+export const CATALOG_BADGE_LABELS: Record<CatalogBadgeId, LocalizedCopy> = {
+  live: loc("Live", "Live"),
+  wasm: loc("WASM", "WASM"),
+  mcp: loc("MCP", "MCP"),
+  new: loc("Новое", "New"),
+  popular: loc("Популярное", "Popular"),
+  pro: loc("Pro", "Pro"),
+};
+
+export const formatCatalogSize = (sizeKb: number, lang: "ru" | "en"): string => {
+  if (sizeKb >= 1024) {
+    const value = (sizeKb / 1024).toFixed(1).replace(".", lang === "ru" ? "," : ".");
+    return `${value} ${lang === "ru" ? "МБ" : "MB"}`;
+  }
+  return `${sizeKb} ${lang === "ru" ? "КБ" : "KB"}`;
+};
+
+export const catalogExtensionInstallId = (entryId: string): string => `catalog-${entryId}`;
+
+export const EXTENSION_CATALOG: readonly ExtensionCatalogEntry[] = [
+  {
+    id: "media-control",
+    name: loc("Управление медиа", "Media control"),
+    description: loc(
+      "Плеер, обложка и горячие клавиши прямо на панели и рабочем столе.",
+      "Player, album art and media keys right on the panel and desktop.",
+    ),
+    paragraphs: {
+      ru: [
+        "Управляйте воспроизведением прямо с рабочего стола: карточка показывает обложку, исполнителя и текущий трек, а панель — громкость и переключение.",
+        "Расширение поддерживает MPRIS-совместимые плееры, реагирует на мультимедиа-клавиши и отправляет уведомления при смене трека.",
+        "Лёгкий WASM-модуль работает в песочнице, не запрашивает доступ к файлам и автоматически подхватывает активный плеер.",
+      ],
+      en: [
+        "Control playback from the desktop: the card shows album art, artist and the current track, while the panel exposes volume and skip controls.",
+        "The extension supports MPRIS-compatible players, responds to media keys and sends a notification when the track changes.",
+        "A lightweight WASM module runs sandboxed, never requests file access and picks up the active player automatically.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "2.1.0",
+    category: "media",
+    gradient: "magenta",
+    badge: "live",
+    icon: "play",
+    sizeKb: 720,
+    rating: 4.7,
+    downloads: loc("22,8 тыс. загрузок", "22.8k downloads"),
+    permissions: [
+      loc("Медиа-плееры", "Media players"),
+      loc("Горячие клавиши", "Media keys"),
+      loc("Уведомления", "Notifications"),
+    ],
+    shotCaptions: {
+      ru: ["Панель управления", "Полноэкранный плеер", "Мини-плеер"],
+      en: ["Control panel", "Fullscreen player", "Mini player"],
+    },
+  },
+  {
+    id: "live-wallpapers",
+    name: loc("Динамические обои", "Live wallpapers"),
+    description: loc(
+      "Живые обои с параллаксом и бережным расходом батареи.",
+      "Live wallpapers with parallax and careful battery usage.",
+    ),
+    paragraphs: {
+      ru: [
+        "Оживите рабочий стол: плавные градиенты, частицы и видеофоны с адаптацией под освещение и активное окно.",
+        "Движение останавливается в полноэкранных играх и при работе от батареи, а любимые сцены можно закрепить в профилях.",
+      ],
+      en: [
+        "Bring the desktop to life with smooth gradients, particles and video backdrops that adapt to lighting and the focused window.",
+        "Motion pauses in fullscreen games and on battery, and favourite scenes can be pinned to profiles.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "1.8.2",
+    category: "interface",
+    gradient: "blue",
+    badge: "pro",
+    icon: "layers",
+    sizeKb: 1434,
+    rating: 4.6,
+    downloads: loc("18,2 тыс. загрузок", "18.2k downloads"),
+    permissions: [
+      loc("Файлы обоев", "Wallpaper files"),
+      loc("Анимация", "Animation"),
+      loc("Энергосбережение", "Power saver"),
+    ],
+    shotCaptions: {
+      ru: ["Живые обои", "Параллакс", "Настройки"],
+      en: ["Live scene", "Parallax", "Settings"],
+    },
+  },
+  {
+    id: "desktop-widgets",
+    name: loc("Конструктор виджетов", "Widget studio"),
+    description: loc(
+      "Собственные виджеты из HTML и CSS с живым предпросмотром.",
+      "Custom widgets from HTML and CSS with a live preview.",
+    ),
+    paragraphs: {
+      ru: [
+        "Создавайте карточки для рабочего стола в знакомом редакторе HTML, CSS и JavaScript с изолированным предпросмотром.",
+        "Готовые шаблоны, сетка выравнивания и быстрый экспорт помогают собрать полезный виджет за несколько минут.",
+      ],
+      en: [
+        "Build desktop cards in a familiar HTML, CSS and JavaScript editor with an isolated live preview.",
+        "Starter templates, alignment guides and quick export help you ship a useful widget in minutes.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "3.0.1",
+    category: "interface",
+    gradient: "purple",
+    badge: "wasm",
+    icon: "grid",
+    sizeKb: 980,
+    rating: 4.8,
+    downloads: loc("31,4 тыс. загрузок", "31.4k downloads"),
+    permissions: [
+      loc("Виджеты", "Widgets"),
+      loc("Память", "Storage"),
+      loc("Уведомления", "Notifications"),
+    ],
+    shotCaptions: {
+      ru: ["Рабочий стол", "Галерея", "Конструктор"],
+      en: ["Desktop", "Gallery", "Builder"],
+    },
+  },
+  {
+    id: "dock-pro",
+    name: loc("Док Pro", "Dock Pro"),
+    description: loc(
+      "Плавающий док с эффектами увеличения и профилями приложений.",
+      "Floating dock with magnification effects and app profiles.",
+    ),
+    paragraphs: {
+      ru: [
+        "Настройте форму, отступы и поведение дока: скрытие, увеличение значков и отдельные профили для работы и игр.",
+        "Индикаторы запущенных окон, закреплённые действия и плавные переходы делают док центром управления сеансом.",
+      ],
+      en: [
+        "Tune dock shape, spacing and behaviour: auto-hide, icon magnification and separate work and gaming profiles.",
+        "Running-window indicators, pinned actions and fluid transitions turn the dock into a session control centre.",
+      ],
+    },
+    vendor: "Domicile Team",
+    version: "1.5.0",
+    category: "interface",
+    gradient: "teal",
+    badge: "popular",
+    icon: "apps",
+    sizeKb: 410,
+    rating: 4.5,
+    downloads: loc("12,1 тыс. загрузок", "12.1k downloads"),
+    permissions: [
+      loc("Док", "Dock"),
+      loc("Анимации", "Animations"),
+      loc("Значки", "Icons"),
+    ],
+    shotCaptions: {
+      ru: ["Док", "Настройки", "Эффекты"],
+      en: ["Dock", "Settings", "Effects"],
+    },
+  },
+  {
+    id: "notification-hub",
+    name: loc("Центр уведомлений", "Notification hub"),
+    description: loc(
+      "История уведомлений, тихие часы и умная группировка.",
+      "Notification history, quiet hours and smart grouping.",
+    ),
+    paragraphs: {
+      ru: [
+        "Все уведомления собираются в одном месте: поиск по истории, повторные напоминания и группировка по приложениям.",
+        "Расписание «не беспокоить» и отдельные правила для каждого приложения помогают сохранить концентрацию.",
+      ],
+      en: [
+        "Every notification lands in one place with searchable history, snoozed reminders and grouping by app.",
+        "Do-not-disturb schedules and per-app rules help keep your focus intact.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "2.0.4",
+    category: "system",
+    gradient: "orange",
+    badge: "live",
+    icon: "bell",
+    sizeKb: 540,
+    rating: 4.4,
+    downloads: loc("9,8 тыс. загрузок", "9.8k downloads"),
+    permissions: [
+      loc("Уведомления", "Notifications"),
+      loc("История", "History"),
+      loc("Не беспокоить", "Do not disturb"),
+    ],
+    shotCaptions: {
+      ru: ["Центр уведомлений", "Баннер", "История"],
+      en: ["Notification centre", "Banner", "History"],
+    },
+  },
+  {
+    id: "resource-monitor",
+    name: loc("Монитор ресурсов", "Resource monitor"),
+    description: loc(
+      "Процессор, память и температура в компактной панели.",
+      "CPU, memory and temperatures in a compact panel.",
+    ),
+    paragraphs: {
+      ru: [
+        "Следите за нагрузкой на процессор, памятью, дисками и температурой датчиков в реальном времени.",
+        "Расширение показывает самые активные процессы и умеет предупреждать, когда система приближается к перегрузке.",
+      ],
+      en: [
+        "Watch CPU load, memory, disks and sensor temperatures in real time.",
+        "The extension highlights the busiest processes and warns when the system approaches overload.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "1.3.7",
+    category: "system",
+    gradient: "green",
+    badge: "mcp",
+    icon: "activity",
+    sizeKb: 860,
+    rating: 4.8,
+    downloads: loc("16,5 тыс. загрузок", "16.5k downloads"),
+    permissions: [
+      loc("Мониторинг", "Telemetry"),
+      loc("Процессы", "Processes"),
+      loc("Датчики", "Sensors"),
+    ],
+    shotCaptions: {
+      ru: ["Графики", "Процессы", "Температуры"],
+      en: ["Graphs", "Processes", "Temperatures"],
+    },
+  },
+  {
+    id: "window-tiling",
+    name: loc("Оконные раскладки", "Window tiling"),
+    description: loc(
+      "Готовые сетки, зоны привязки и быстрые сочетания окон.",
+      "Ready-made grids, snap zones and quick window chords.",
+    ),
+    paragraphs: {
+      ru: [
+        "Раскладывайте окна по сетке одним сочетанием клавиш или перетаскиванием к краю экрана.",
+        "Настраиваемые зоны запоминают любимые пропорции для каждого рабочего стола и приложения.",
+      ],
+      en: [
+        "Arrange windows on a grid with a single chord or by dragging them to a screen edge.",
+        "Configurable zones remember favourite proportions for each workspace and application.",
+      ],
+    },
+    vendor: "Domicile Team",
+    version: "1.2.0",
+    category: "system",
+    gradient: "yellow",
+    badge: "wasm",
+    icon: "columns",
+    sizeKb: 670,
+    rating: 4.6,
+    downloads: loc("14,2 тыс. загрузок", "14.2k downloads"),
+    permissions: [
+      loc("Окна", "Windows"),
+      loc("Рабочие столы", "Workspaces"),
+      loc("Горячие клавиши", "Hotkeys"),
+    ],
+    shotCaptions: {
+      ru: ["Сетка", "Зоны", "Раскладка"],
+      en: ["Grid", "Zones", "Layout"],
+    },
+  },
+  {
+    id: "clipboard-manager",
+    name: loc("Менеджер буфера", "Clipboard manager"),
+    description: loc(
+      "История копирований с поиском и быстрой вставкой.",
+      "Clipboard history with search and quick paste.",
+    ),
+    paragraphs: {
+      ru: [
+        "Храните текст, ссылки и изображения из буфера обмена и находите нужное мгновенным поиском.",
+        "Закрепляйте часто используемые фрагменты и вставляйте их по горячей клавише в любое приложение.",
+      ],
+      en: [
+        "Keep copied text, links and images in a searchable clipboard history.",
+        "Pin frequently used snippets and paste them into any app with a hotkey.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "2.2.1",
+    category: "productivity",
+    gradient: "red",
+    badge: "mcp",
+    icon: "clipboard",
+    sizeKb: 480,
+    rating: 4.7,
+    downloads: loc("19,6 тыс. загрузок", "19.6k downloads"),
+    permissions: [
+      loc("Буфер обмена", "Clipboard"),
+      loc("История", "History"),
+      loc("Горячие клавиши", "Hotkeys"),
+    ],
+    apiPermissions: ["clipboard"],
+    shotCaptions: {
+      ru: ["История", "Поиск", "Быстрая вставка"],
+      en: ["History", "Search", "Quick paste"],
+    },
+  },
+  {
+    id: "glass-notes",
+    name: loc("Заметки на стекле", "Glass notes"),
+    description: loc(
+      "Быстрые заметки в Markdown, которые всегда под рукой.",
+      "Quick Markdown notes that are always within reach.",
+    ),
+    paragraphs: {
+      ru: [
+        "Создавайте заметки на стеклянных карточках, оформляйте их в Markdown и держите важное на виду.",
+        "Заметки синхронизируются между рабочими столами и открываются по глобальной горячей клавише.",
+      ],
+      en: [
+        "Create notes on glass cards, format them in Markdown and keep what matters in sight.",
+        "Notes follow you across workspaces and open from a global hotkey.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "1.0.9",
+    category: "productivity",
+    gradient: "yellow",
+    badge: "new",
+    icon: "doc",
+    sizeKb: 320,
+    rating: 4.5,
+    downloads: loc("6,3 тыс. загрузок", "6.3k downloads"),
+    permissions: [
+      loc("Заметки", "Notes"),
+      loc("Хранение", "Storage"),
+      loc("Markdown", "Markdown"),
+    ],
+    shotCaptions: {
+      ru: ["Заметка", "Список", "Настройки"],
+      en: ["Note", "List", "Settings"],
+    },
+  },
+  {
+    id: "focus-timer",
+    name: loc("Таймер фокуса", "Focus timer"),
+    description: loc(
+      "Помодоро-сессии с уведомлениями и статистикой дня.",
+      "Pomodoro sessions with notifications and daily stats.",
+    ),
+    paragraphs: {
+      ru: [
+        "Работайте короткими сессиями с перерывами: таймер подскажет, когда сделать паузу, и напомнит о завершении.",
+        "Расширение ведёт простую статистику фокус-сессий и не мешает во время работы.",
+      ],
+      en: [
+        "Work in focused sprints with breaks: the timer tells you when to rest and notifies you at the end.",
+        "The extension keeps simple focus statistics and stays out of the way.",
+      ],
+    },
+    vendor: "Domicile Team",
+    version: "1.4.3",
+    category: "productivity",
+    gradient: "purple",
+    badge: "live",
+    icon: "clock",
+    sizeKb: 290,
+    rating: 4.9,
+    downloads: loc("24,1 тыс. загрузок", "24.1k downloads"),
+    permissions: [
+      loc("Таймер", "Timer"),
+      loc("Уведомления", "Notifications"),
+      loc("Звуки", "Sounds"),
+    ],
+    templateId: "pomodoro",
+    shotCaptions: {
+      ru: ["Сессия", "Перерыв", "Статистика"],
+      en: ["Session", "Break", "Statistics"],
+    },
+  },
+  {
+    id: "panel-weather",
+    name: loc("Погода на панели", "Panel weather"),
+    description: loc(
+      "Текущая погода и прогноз в компактной пилюле на панели.",
+      "Current weather and forecast in a compact panel pill.",
+    ),
+    paragraphs: {
+      ru: [
+        "Компактный индикатор показывает температуру и состояние погоды рядом с часами.",
+        "Нажмите на пилюлю, чтобы открыть подробный прогноз на несколько дней вперёд.",
+      ],
+      en: [
+        "A compact indicator shows temperature and conditions next to the clock.",
+        "Click the pill to open a detailed multi-day forecast.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "1.1.2",
+    category: "system",
+    gradient: "blue",
+    badge: "new",
+    icon: "sun",
+    sizeKb: 230,
+    rating: 4.3,
+    downloads: loc("7,4 тыс. загрузок", "7.4k downloads"),
+    permissions: [
+      loc("Интернет", "Internet"),
+      loc("Геолокация", "Location"),
+      loc("Панель", "Panel"),
+    ],
+    apiPermissions: ["http"],
+    shotCaptions: {
+      ru: ["Пилюля", "Прогноз", "Настройки"],
+      en: ["Pill", "Forecast", "Settings"],
+    },
+  },
+  {
+    id: "audio-equalizer",
+    name: loc("Аудиоэквалайзер", "Audio equalizer"),
+    description: loc(
+      "10-полосный эквалайзер и готовые звуковые профили.",
+      "10-band equalizer and ready-made sound profiles.",
+    ),
+    paragraphs: {
+      ru: [
+        "Настраивайте звучание музыки и фильмов десятью полосами или выбирайте готовые профили.",
+        "Профили переключаются автоматически в зависимости от активного приложения или наушников.",
+      ],
+      en: [
+        "Shape music and movie audio with ten bands or pick a ready-made preset.",
+        "Profiles switch automatically based on the active app or connected headphones.",
+      ],
+    },
+    vendor: "Domicile Team",
+    version: "1.6.0",
+    category: "media",
+    gradient: "teal",
+    badge: "wasm",
+    icon: "volume",
+    sizeKb: 780,
+    rating: 4.6,
+    downloads: loc("11,9 тыс. загрузок", "11.9k downloads"),
+    permissions: [
+      loc("Аудио", "Audio"),
+      loc("Эквалайзер", "Equalizer"),
+      loc("Профили", "Profiles"),
+    ],
+    shotCaptions: {
+      ru: ["Эквалайзер", "Профили", "Мини-плеер"],
+      en: ["Equalizer", "Profiles", "Mini player"],
+    },
+  },
+  {
+    id: "hotkey-overlay",
+    name: loc("Подсказки клавиш", "Hotkey overlay"),
+    description: loc(
+      "Шпаргалка по сочетаниям клавиш по двойному нажатию Mod.",
+      "A shortcut cheat sheet on a double-tap of Mod.",
+    ),
+    paragraphs: {
+      ru: [
+        "Забудьте, какая комбинация отвечает за действие: нажмите Mod дважды и увидите подсказки для текущего приложения.",
+        "Список сочетаний строится автоматически из настроек оболочки и активного окна.",
+      ],
+      en: [
+        "Forget which chord does what: double-tap Mod to see the shortcuts available in the current app.",
+        "The overlay builds its list automatically from shell settings and the focused window.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "1.3.0",
+    category: "productivity",
+    gradient: "orange",
+    badge: "popular",
+    icon: "keyboard",
+    sizeKb: 350,
+    rating: 4.4,
+    downloads: loc("10,7 тыс. загрузок", "10.7k downloads"),
+    permissions: [
+      loc("Клавиатура", "Keyboard"),
+      loc("Подсказки", "Hints"),
+      loc("Горячие клавиши", "Hotkeys"),
+    ],
+    shotCaptions: {
+      ru: ["Подсказки", "Поиск", "Настройки"],
+      en: ["Hints", "Search", "Settings"],
+    },
+  },
+  {
+    id: "ambient-glow",
+    name: loc("Акцентное свечение", "Ambient glow"),
+    description: loc(
+      "Мягкий цветной ореол вокруг активного окна и панели.",
+      "A soft colour halo around the focused window and panel.",
+    ),
+    paragraphs: {
+      ru: [
+        "Добавьте интерфейсу глубины: активное окно получает тонкое свечение в цвет акцента.",
+        "Эффект лёгкий, отключается в режиме экономии и автоматически адаптируется к светлой теме.",
+      ],
+      en: [
+        "Add depth to the interface: the focused window gets a subtle glow in the accent colour.",
+        "The effect is lightweight, turns off in battery saver and adapts to light themes.",
+      ],
+    },
+    vendor: "Domicile Team",
+    version: "1.0.5",
+    category: "interface",
+    gradient: "green",
+    badge: "live",
+    icon: "spark",
+    sizeKb: 190,
+    rating: 4.5,
+    downloads: loc("8,9 тыс. загрузок", "8.9k downloads"),
+    permissions: [
+      loc("Окна", "Windows"),
+      loc("Акцент", "Accent"),
+      loc("Свечение", "Glow"),
+    ],
+    templateId: "accent-glow",
+    shotCaptions: {
+      ru: ["Свечение окна", "Акцент", "Настройки"],
+      en: ["Window glow", "Accent", "Settings"],
+    },
+  },
+  {
+    id: "quick-actions",
+    name: loc("Быстрые команды", "Quick actions"),
+    description: loc(
+      "Плавающая панель кнопок для запуска приложений и команд.",
+      "A floating button strip for launching apps and actions.",
+    ),
+    paragraphs: {
+      ru: [
+        "Соберите самые нужные приложения и действия в компактную плавающую панель.",
+        "Кнопки вызывают приложения оболочки и не требуют опасных прав доступа.",
+      ],
+      en: [
+        "Collect the apps and actions you use most in a compact floating strip.",
+        "Buttons launch shell applications and never request dangerous permissions.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "1.2.8",
+    category: "productivity",
+    gradient: "blue",
+    badge: "mcp",
+    icon: "terminal",
+    sizeKb: 260,
+    rating: 4.2,
+    downloads: loc("5,6 тыс. загрузок", "5.6k downloads"),
+    permissions: [
+      loc("Приложения", "Applications"),
+      loc("Команды", "Actions"),
+      loc("Панель", "Panel"),
+    ],
+    templateId: "quick-actions",
+    shotCaptions: {
+      ru: ["Панель", "Кнопки", "Настройки"],
+      en: ["Strip", "Buttons", "Settings"],
+    },
+  },
+  {
+    id: "capture-tools",
+    name: loc("Скриншоты и запись", "Capture tools"),
+    description: loc(
+      "Снимки экрана, разметка и запись видео в один клик.",
+      "Screenshots, markup and video capture in one click.",
+    ),
+    paragraphs: {
+      ru: [
+        "Снимайте область, окно или весь экран, добавляйте стрелки и подписи и сразу копируйте результат.",
+        "Режим записи поддерживает паузу, выбор микрофона и сохранение в выбранную папку.",
+      ],
+      en: [
+        "Capture a region, window or the whole screen, add arrows and captions, then copy the result right away.",
+        "Recording mode supports pausing, microphone selection and saving to a chosen folder.",
+      ],
+    },
+    vendor: "Infinity Labs",
+    version: "1.7.4",
+    category: "system",
+    gradient: "magenta",
+    badge: "pro",
+    icon: "camera",
+    sizeKb: 920,
+    rating: 4.7,
+    downloads: loc("13,4 тыс. загрузок", "13.4k downloads"),
+    permissions: [
+      loc("Экран", "Screen"),
+      loc("Микрофон", "Microphone"),
+      loc("Файлы", "Files"),
+    ],
+    shotCaptions: {
+      ru: ["Захват области", "Разметка", "Запись"],
+      en: ["Region capture", "Markup", "Recording"],
+    },
+  },
+];
+
+export const WIDGET_CATALOG: readonly WidgetCatalogEntry[] = [
+  {
+    id: "catalog-clock",
+    name: loc("Часы", "Clock"),
+    description: loc(
+      "Крупные часы с датой и секундами на стеклянной карточке.",
+      "Large clock with date and seconds on a glass card.",
+    ),
+    paragraphs: {
+      ru: [
+        "Минималистичные часы с крупной типографикой, датой и необязательными секундами.",
+        "Поддерживают 12- и 24-часовой формат, плавно подстраивают размер и наследуют акцент темы.",
+      ],
+      en: [
+        "A minimal clock with large typography, date and optional seconds.",
+        "Supports 12- and 24-hour formats, scales smoothly and inherits the theme accent.",
+      ],
+    },
+    category: "time",
+    gradient: "blue",
+    icon: "clock",
+    metric: loc("14:32", "14:32"),
+    vendor: "Infinity Labs",
+    version: "1.5.0",
+    sizeKb: 64,
+    rating: 4.8,
+    downloads: loc("28,4 тыс. загрузок", "28.4k downloads"),
+    permissions: [loc("Время", "Clock"), loc("Дата", "Date")],
+    shotCaptions: {
+      ru: ["Часы сейчас", "Секунды", "Настройки виджета"],
+      en: ["Clock now", "Seconds", "Widget settings"],
+    },
+    type: "clock",
+    width: 260,
+    height: 150,
+    color: "#63a4ff",
+    value: "seconds",
+    presetId: "clock-minimal",
+  },
+  {
+    id: "catalog-weather",
+    name: loc("Погода", "Weather"),
+    description: loc(
+      "Текущая погода, прогноз на 5 дней и предупреждения.",
+      "Current conditions, 5-day forecast and alerts.",
+    ),
+    paragraphs: {
+      ru: [
+        "Погода в вашем городе на стеклянной карточке: температура, ощущения, ветер и влажность обновляются автоматически.",
+        "Прогноз на пять дней, почасовой график и мягкие предупреждения о дожде или сильном ветре помогают спланировать день.",
+        "Данные берутся из открытого сервиса Open-Meteo; город и единицы измерения можно изменить в настройках виджета.",
+      ],
+      en: [
+        "Weather for your city on a glass card: temperature, feels-like, wind and humidity update automatically.",
+        "A five-day forecast, hourly chart and gentle rain or wind alerts help you plan the day.",
+        "Data comes from the open Open-Meteo service; city and units can be changed in widget settings.",
+      ],
+    },
+    category: "weather",
+    gradient: "orange",
+    icon: "sun",
+    metric: loc("21°", "21°"),
+    vendor: "Infinity Labs",
+    version: "1.4.0",
+    sizeKb: 96,
+    rating: 4.8,
+    downloads: loc("18,4 тыс. загрузок", "18.4k downloads"),
+    permissions: [loc("Интернет", "Internet"), loc("Геолокация", "Location")],
+    shotCaptions: {
+      ru: ["Погода сейчас", "Прогноз на 5 дней", "Настройки виджета"],
+      en: ["Weather now", "5-day forecast", "Widget settings"],
+    },
+    type: "weather",
+    width: 260,
+    height: 180,
+    color: "#ff9f43",
+    city: "Москва",
+    value: "55.75,37.62",
+    presetId: "weather-now",
+  },
+  {
+    id: "catalog-system",
+    name: loc("Система", "System"),
+    description: loc(
+      "Процессор, память и диск в реальном времени.",
+      "CPU, memory and disk in real time.",
+    ),
+    paragraphs: {
+      ru: [
+        "Компактная панель состояния показывает загрузку процессора, оперативной памяти и накопителя.",
+        "При расширении карточка превращается в подробный монитор с графиками и списком активных процессов.",
+      ],
+      en: [
+        "A compact status panel shows CPU load, memory usage and disk space.",
+        "Expand the card for a detailed monitor with graphs and the busiest processes.",
+      ],
+    },
+    category: "system",
+    gradient: "teal",
+    icon: "monitor",
+    metric: loc("34 · 62%", "34 · 62%"),
+    vendor: "Infinity Labs",
+    version: "1.6.0",
+    sizeKb: 128,
+    rating: 4.7,
+    downloads: loc("21,3 тыс. загрузок", "21.3k downloads"),
+    permissions: [loc("Система", "System"), loc("Мониторинг", "Telemetry")],
+    shotCaptions: {
+      ru: ["Нагрузка", "Память", "Диск"],
+      en: ["System load", "Memory", "Disk"],
+    },
+    type: "system",
+    width: 280,
+    height: 230,
+    color: "#2dd4bf",
+    presetId: "system-load",
+  },
+  {
+    id: "catalog-calendar",
+    name: loc("Календарь", "Calendar"),
+    description: loc(
+      "Месяц, события и ближайшие встречи.",
+      "Month grid, events and upcoming meetings.",
+    ),
+    paragraphs: {
+      ru: [
+        "Календарь на текущий месяц с выделенным сегодняшним днём и отметками событий.",
+        "В развёрнутом виде показывает расписание на неделю и ближайшие напоминания.",
+      ],
+      en: [
+        "A month calendar with today highlighted and dots for scheduled events.",
+        "Expanded, it shows the week agenda and the next reminders.",
+      ],
+    },
+    category: "productivity",
+    gradient: "red",
+    icon: "calendar",
+    metric: loc("Dec 2026", "Dec 2026"),
+    vendor: "Infinity Labs",
+    version: "1.3.0",
+    sizeKb: 88,
+    rating: 4.6,
+    downloads: loc("15,7 тыс. загрузок", "15.7k downloads"),
+    permissions: [loc("Календарь", "Calendar"), loc("Дата", "Date")],
+    shotCaptions: {
+      ru: ["Месяц", "События", "Настройки виджета"],
+      en: ["Month view", "Events", "Widget settings"],
+    },
+    type: "calendar",
+    width: 270,
+    height: 250,
+    color: "#ef5b6b",
+    presetId: "calendar-month",
+  },
+  {
+    id: "catalog-music",
+    name: loc("Музыка", "Music"),
+    description: loc(
+      "Обложка, трек и управление воспроизведением.",
+      "Album art, current track and playback controls.",
+    ),
+    paragraphs: {
+      ru: [
+        "Виджет показывает обложку, исполнителя и трек из активного медиаплеера.",
+        "Кнопки воспроизведения и переключения работают прямо с карточки.",
+      ],
+      en: [
+        "The widget shows album art, artist and track from the active media player.",
+        "Play, pause and skip controls work right from the card.",
+      ],
+    },
+    category: "media",
+    gradient: "purple",
+    icon: "volume",
+    metric: loc("Now Playing", "Now Playing"),
+    vendor: "Infinity Labs",
+    version: "1.2.0",
+    sizeKb: 112,
+    rating: 4.7,
+    downloads: loc("20,1 тыс. загрузок", "20.1k downloads"),
+    permissions: [loc("Медиа-плееры", "Media players"), loc("Уведомления", "Notifications")],
+    shotCaptions: {
+      ru: ["Сейчас играет", "Плейлист", "Мини-плеер"],
+      en: ["Now playing", "Playlist", "Mini player"],
+    },
+    type: "media",
+    width: 280,
+    height: 160,
+    color: "#b58cff",
+    presetId: "media-player",
+  },
+  {
+    id: "catalog-netspeed",
+    name: loc("Спидометр сети", "Network meter"),
+    description: loc(
+      "Скорость загрузки и отдачи в реальном времени.",
+      "Real-time download and upload throughput.",
+    ),
+    paragraphs: {
+      ru: [
+        "Спидометр сети показывает текущую скорость загрузки и отдачи и активное подключение.",
+        "График за последнюю минуту помогает заметить всплески трафика и просадки соединения.",
+      ],
+      en: [
+        "The network meter shows current download and upload speed and the active connection.",
+        "A one-minute graph makes traffic spikes and connection drops easy to spot.",
+      ],
+    },
+    category: "system",
+    gradient: "blue",
+    badge: "new",
+    icon: "gauge",
+    metric: loc("128 Мбит/с", "128 Mbps"),
+    vendor: "Domicile Team",
+    version: "1.1.0",
+    sizeKb: 72,
+    rating: 4.5,
+    downloads: loc("9,2 тыс. загрузок", "9.2k downloads"),
+    permissions: [loc("Сеть", "Network"), loc("Мониторинг", "Telemetry")],
+    shotCaptions: {
+      ru: ["Скорость", "График", "Интерфейсы"],
+      en: ["Throughput", "Graph", "Interfaces"],
+    },
+    type: "network",
+    width: 240,
+    height: 160,
+    color: "#4f9dff",
+    presetId: "network-status",
+  },
+  {
+    id: "catalog-battery",
+    name: loc("Батарея", "Battery"),
+    description: loc(
+      "Заряд, время работы и потребление.",
+      "Charge level, remaining time and power draw.",
+    ),
+    paragraphs: {
+      ru: [
+        "Кольцевой индикатор показывает уровень заряда и оставшееся время работы.",
+        "При подключении питания виджет сообщает, сколько времени осталось до полной зарядки.",
+      ],
+      en: [
+        "A ring gauge shows charge level and remaining battery life.",
+        "When plugged in, the widget shows the estimated time to full charge.",
+      ],
+    },
+    category: "system",
+    gradient: "green",
+    icon: "battery",
+    metric: loc("86%", "86%"),
+    vendor: "Infinity Labs",
+    version: "1.2.4",
+    sizeKb: 68,
+    rating: 4.7,
+    downloads: loc("13,8 тыс. загрузок", "13.8k downloads"),
+    permissions: [loc("Батарея", "Battery"), loc("Система", "System")],
+    shotCaptions: {
+      ru: ["Заряд", "История", "Настройки виджета"],
+      en: ["Charge", "History", "Widget settings"],
+    },
+    type: "battery",
+    width: 220,
+    height: 160,
+    color: "#48d597",
+    presetId: "battery-ring",
+  },
+  {
+    id: "catalog-note",
+    name: loc("Заметка", "Note"),
+    description: loc(
+      "Быстрая заметка на стеклянной карточке.",
+      "A quick note on a glass card.",
+    ),
+    paragraphs: {
+      ru: [
+        "Держите короткие мысли, списки и напоминания прямо на рабочем столе.",
+        "Текст сохраняется автоматически и доступен для редактирования по двойному клику.",
+      ],
+      en: [
+        "Keep short thoughts, lists and reminders right on the desktop.",
+        "Text saves automatically and can be edited with a double click.",
+      ],
+    },
+    category: "productivity",
+    gradient: "yellow",
+    icon: "doc",
+    metric: loc("Заметка", "Note"),
+    vendor: "Domicile Team",
+    version: "1.0.8",
+    sizeKb: 54,
+    rating: 4.4,
+    downloads: loc("7,6 тыс. загрузок", "7.6k downloads"),
+    permissions: [loc("Заметки", "Notes"), loc("Хранение", "Storage")],
+    shotCaptions: {
+      ru: ["Заметка", "Список", "Настройки виджета"],
+      en: ["Note", "List", "Widget settings"],
+    },
+    type: "notes",
+    width: 280,
+    height: 200,
+    color: "#f5c451",
+    presetId: "notes-glass",
+  },
+  {
+    id: "catalog-worldclock",
+    name: loc("Мировые часы", "World clock"),
+    description: loc(
+      "Время в выбранных часовых поясах.",
+      "Time across selected time zones.",
+    ),
+    paragraphs: {
+      ru: [
+        "Следите за временем в нескольких городах одновременно.",
+        "Выберите часовой пояс в настройках виджета — карточка обновится мгновенно.",
+      ],
+      en: [
+        "Keep an eye on the time in several cities at once.",
+        "Pick a time zone in widget settings and the card updates instantly.",
+      ],
+    },
+    category: "time",
+    gradient: "teal",
+    icon: "globe",
+    metric: loc("UTC +3", "UTC +3"),
+    vendor: "Infinity Labs",
+    version: "1.0.6",
+    sizeKb: 58,
+    rating: 4.3,
+    downloads: loc("4,9 тыс. загрузок", "4.9k downloads"),
+    permissions: [loc("Время", "Clock"), loc("Часовые пояса", "Time zones")],
+    shotCaptions: {
+      ru: ["Часовые пояса", "Настройки виджета", "Секунды"],
+      en: ["Time zones", "Widget settings", "Seconds"],
+    },
+    type: "worldclock",
+    width: 240,
+    height: 150,
+    color: "#2dd4bf",
+    value: "UTC",
+    presetId: "world-clock",
+  },
+  {
+    id: "catalog-timer",
+    name: loc("Таймер", "Timer"),
+    description: loc(
+      "Обратный отсчёт и интервалы фокуса.",
+      "Countdown timer and focus intervals.",
+    ),
+    paragraphs: {
+      ru: [
+        "Запускайте быстрый обратный отсчёт от одной до 25 минут.",
+        "По завершении таймер показывает уведомление и возвращает карточку в исходное состояние.",
+      ],
+      en: [
+        "Start a quick countdown from one to 25 minutes.",
+        "When time is up the timer notifies you and resets the card.",
+      ],
+    },
+    category: "time",
+    gradient: "red",
+    icon: "clock",
+    metric: loc("25:00", "25:00"),
+    vendor: "Domicile Team",
+    version: "1.1.3",
+    sizeKb: 62,
+    rating: 4.5,
+    downloads: loc("6,8 тыс. загрузок", "6.8k downloads"),
+    permissions: [loc("Таймер", "Timer"), loc("Уведомления", "Notifications")],
+    shotCaptions: {
+      ru: ["Таймер", "Интервалы", "Звук"],
+      en: ["Timer", "Intervals", "Sound"],
+    },
+    type: "timer",
+    width: 240,
+    height: 170,
+    color: "#ff8f6b",
+    value: "25",
+    presetId: "timer-pomodoro",
+  },
+  {
+    id: "catalog-todo",
+    name: loc("Задачи", "To-do"),
+    description: loc(
+      "Список дел с отметками выполнения.",
+      "A task list with completion marks.",
+    ),
+    paragraphs: {
+      ru: [
+        "Записывайте задачи по одной на строку и отмечайте выполненные одним кликом.",
+        "Список сохраняется в настройках оболочки и доступен после перезапуска.",
+      ],
+      en: [
+        "Write one task per line and mark items done with a single click.",
+        "The list is stored in shell settings and survives restarts.",
+      ],
+    },
+    category: "productivity",
+    gradient: "magenta",
+    icon: "list",
+    metric: loc("3 задачи", "3 tasks"),
+    vendor: "Infinity Labs",
+    version: "1.2.1",
+    sizeKb: 76,
+    rating: 4.5,
+    downloads: loc("8,4 тыс. загрузок", "8.4k downloads"),
+    permissions: [loc("Задачи", "Tasks"), loc("Хранение", "Storage")],
+    shotCaptions: {
+      ru: ["Список", "Новая задача", "Настройки виджета"],
+      en: ["List", "New task", "Widget settings"],
+    },
+    type: "todo",
+    width: 280,
+    height: 220,
+    color: "#e879f9",
+    text: "Design review\nUpdate roadmap\nShip it",
+    presetId: "todo-list",
+  },
+  {
+    id: "catalog-disk",
+    name: loc("Диск", "Disk"),
+    description: loc(
+      "Свободное место и занятость разделов.",
+      "Free space and volume usage.",
+    ),
+    paragraphs: {
+      ru: [
+        "Показывает, сколько места занято и сколько осталось на корневом разделе.",
+        "Полоса заполнения меняет цвет, когда свободного места становится мало.",
+      ],
+      en: [
+        "Shows how much space is used and free on the root volume.",
+        "The usage bar changes colour when free space runs low.",
+      ],
+    },
+    category: "system",
+    gradient: "yellow",
+    icon: "database",
+    metric: loc("48%", "48%"),
+    vendor: "Domicile Team",
+    version: "1.0.9",
+    sizeKb: 70,
+    rating: 4.4,
+    downloads: loc("5,1 тыс. загрузок", "5.1k downloads"),
+    permissions: [loc("Диск", "Disk"), loc("Система", "System")],
+    shotCaptions: {
+      ru: ["Разделы", "График", "Настройки виджета"],
+      en: ["Volumes", "Graph", "Widget settings"],
+    },
+    type: "disk",
+    width: 260,
+    height: 190,
+    color: "#fbbf24",
+    presetId: "disk-space",
+  },
+  {
+    id: "catalog-miniplayer",
+    name: loc("Мини-плеер", "Mini player"),
+    description: loc(
+      "Компактный плеер для панели и рабочего стола.",
+      "A compact player for the panel and desktop.",
+    ),
+    paragraphs: {
+      ru: [
+        "Узкая карточка с обложкой, названием трека и кнопками переключения.",
+        "Идеально подходит для небольшого свободного места на рабочем столе.",
+      ],
+      en: [
+        "A narrow card with album art, track title and skip controls.",
+        "Perfect for a small free spot on the desktop.",
+      ],
+    },
+    category: "media",
+    gradient: "magenta",
+    icon: "play",
+    metric: loc("Afterglow", "Afterglow"),
+    vendor: "Infinity Labs",
+    version: "1.3.2",
+    sizeKb: 104,
+    rating: 4.6,
+    downloads: loc("11,2 тыс. загрузок", "11.2k downloads"),
+    permissions: [loc("Медиа-плееры", "Media players"), loc("Горячие клавиши", "Media keys")],
+    shotCaptions: {
+      ru: ["Мини-плеер", "Обложка", "Управление"],
+      en: ["Mini player", "Album art", "Controls"],
+    },
+    type: "media",
+    width: 280,
+    height: 150,
+    color: "#ff6b8b",
+  },
+  {
+    id: "catalog-rates",
+    name: loc("Курсы валют", "Exchange rates"),
+    description: loc(
+      "Курсы валют и динамика за день.",
+      "Currency rates and daily movement.",
+    ),
+    paragraphs: {
+      ru: [
+        "Небольшая карточка с курсами основных валют и изменением за день.",
+        "Оформлена как декларативный HTML/CSS-виджет и не выполняет скрипты на рабочем столе.",
+      ],
+      en: [
+        "A small card with major currency rates and daily change.",
+        "Built as a declarative HTML/CSS widget and runs no scripts on the desktop.",
+      ],
+    },
+    category: "finance",
+    gradient: "green",
+    icon: "swap",
+    metric: loc("USD 92,4", "USD 92.4"),
+    vendor: "Domicile Team",
+    version: "1.0.4",
+    sizeKb: 48,
+    rating: 4.2,
+    downloads: loc("3,7 тыс. загрузок", "3.7k downloads"),
+    permissions: [loc("Интернет", "Internet"), loc("Финансы", "Finance")],
+    shotCaptions: {
+      ru: ["Курсы", "Динамика", "Настройки виджета"],
+      en: ["Rates", "Movement", "Widget settings"],
+    },
+    type: "custom",
+    width: 240,
+    height: 180,
+    color: "#34d399",
+    customCode: {
+      html: '<div class="rates"><span class="eyebrow">КУРСЫ ВАЛЮТ</span><div class="row"><b>USD</b><span>92,40 ₽</span><i>+0,3%</i></div><div class="row"><b>EUR</b><span>99,80 ₽</span><i>−0,1%</i></div><div class="row"><b>CNY</b><span>12,65 ₽</span><i>+0,2%</i></div></div>',
+      css:
+        ".rates{display:flex;flex-direction:column;gap:8px;height:100%;padding:14px;box-sizing:border-box;border-radius:14px;background:linear-gradient(145deg,rgba(52,211,153,.18),rgba(20,25,39,.5));border:1px solid rgba(255,255,255,.14);font-family:inherit}.eyebrow{font-size:9px;letter-spacing:.16em;color:#8ee8c4}.row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:baseline;font-size:12px}.row b{font-weight:600;letter-spacing:.04em}.row span{font-variant-numeric:tabular-nums}.row i{font-style:normal;font-size:9.5px;color:#8ee8c4}",
+      js: "",
+      python: "",
+    },
+  },
+  {
+    id: "catalog-quicklaunch",
+    name: loc("Быстрый запуск", "Quick launch"),
+    description: loc(
+      "Избранные приложения и команды в один клик.",
+      "Favourite apps and commands in one click.",
+    ),
+    paragraphs: {
+      ru: [
+        "Компактная панель с избранными приложениями, которые всегда под рукой.",
+        "Порядок и состав кнопок настраиваются в параметрах виджета.",
+      ],
+      en: [
+        "A compact panel with favourite apps that are always within reach.",
+        "Button order and content are configured in the widget settings.",
+      ],
+    },
+    category: "quick",
+    gradient: "purple",
+    icon: "apps",
+    metric: loc("Запуск", "Launch"),
+    vendor: "Infinity Labs",
+    version: "1.2.0",
+    sizeKb: 66,
+    rating: 4.6,
+    downloads: loc("10,3 тыс. загрузок", "10.3k downloads"),
+    permissions: [loc("Приложения", "Applications"), loc("Быстрый доступ", "Quick access")],
+    shotCaptions: {
+      ru: ["Панель запуска", "Настройки виджета", "Иконки"],
+      en: ["Launch strip", "Widget settings", "Icons"],
+    },
+    type: "launcher",
+    width: 260,
+    height: 150,
+    color: "#7c9cff",
+  },
+];
+
+const CATALOG_WIDGET_STORAGE_KEY = "infinityos.domicile.catalog-widgets.v1";
+
+const readCatalogWidgetMap = (): Record<string, string> => {
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const raw = localStorage.getItem(CATALOG_WIDGET_STORAGE_KEY);
+    if (raw === null) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed === null || typeof parsed !== "object") return {};
+    const result: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (key.length === 0 || key.length > 80 || typeof value !== "string" || value.length > 120) {
+        continue;
+      }
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+      result[key] = value;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+};
+
+const writeCatalogWidgetMap = (map: Record<string, string>): void => {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(CATALOG_WIDGET_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Storage is optional; the catalog still works for this session.
+  }
+};
+
+const settingsLanguage = (settings: SettingsStore): "ru" | "en" =>
+  settings.get().language === "ru" ? "ru" : "en";
+
+const widgetMatchesCatalogEntry = (widget: WidgetInstance, entry: WidgetCatalogEntry): boolean => {
+  if (widget.type !== entry.type) return false;
+  const title = widget.title ?? "";
+  if (title === entry.name.ru || title === entry.name.en) return true;
+  return false;
+};
+
+const createCatalogWidgetInstance = (
+  entry: WidgetCatalogEntry,
+  id: string | undefined,
+  index: number,
+  lang: "ru" | "en",
+): WidgetInstance => {
+  const widget = createWidget(entry.type, index);
+  if (id !== undefined) widget.id = id;
+  widget.width = entry.width;
+  widget.height = entry.height;
+  widget.color = entry.color;
+  widget.title = entry.name[lang];
+  const preset =
+    entry.presetId === undefined
+      ? undefined
+      : WIDGET_PRESETS.find((item) => item.id === entry.presetId);
+  if (preset !== undefined) {
+    if (preset.radius !== undefined) widget.radius = preset.radius;
+    if (preset.opacity !== undefined) widget.opacity = preset.opacity;
+    if (preset.text !== undefined) widget.text = preset.text;
+    if (preset.city !== undefined) widget.city = preset.city;
+    if (preset.value !== undefined) widget.value = preset.value;
+  }
+  if (entry.text !== undefined) widget.text = entry.text;
+  if (entry.city !== undefined) widget.city = entry.city;
+  if (entry.value !== undefined) widget.value = entry.value;
+  if (entry.expanded !== undefined) widget.expanded = entry.expanded;
+  if (entry.customCode !== undefined) writeWidgetCode(widget.id, entry.customCode);
+  return widget;
+};
+
+export const catalogWidgetInstalled = (
+  settings: SettingsStore,
+  entry: WidgetCatalogEntry,
+): boolean => {
+  const map = readCatalogWidgetMap();
+  const mapped = map[entry.id];
+  if (mapped !== undefined && mapped !== "") return true;
+  return settings.get().widgets.some((widget) => widgetMatchesCatalogEntry(widget, entry));
+};
+
+export const catalogWidgetEnabled = (
+  settings: SettingsStore,
+  entry: WidgetCatalogEntry,
+): boolean => {
+  const widgets = settings.get().widgets;
+  const map = readCatalogWidgetMap();
+  const mapped = map[entry.id];
+  if (mapped !== undefined && mapped !== "") {
+    return widgets.some((widget) => widget.id === mapped);
+  }
+  return widgets.some((widget) => widgetMatchesCatalogEntry(widget, entry));
+};
+
+export const installCatalogWidget = (
+  settings: SettingsStore,
+  entry: WidgetCatalogEntry,
+): void => {
+  const lang = settingsLanguage(settings);
+  const widgets = settings.get().widgets;
+  const map = readCatalogWidgetMap();
+  const existingId = map[entry.id];
+  const existing =
+    existingId !== undefined
+      ? widgets.find((widget) => widget.id === existingId)
+      : widgets.find((widget) => widgetMatchesCatalogEntry(widget, entry));
+  if (existing !== undefined) {
+    if (map[entry.id] !== existing.id) {
+      map[entry.id] = existing.id;
+      writeCatalogWidgetMap(map);
+    }
+    return;
+  }
+  const widget = createCatalogWidgetInstance(entry, existingId, widgets.length, lang);
+  if (existingId === undefined || existingId === "") map[entry.id] = widget.id;
+  writeCatalogWidgetMap(map);
+  settings.set({ widgets: [...widgets, widget] });
+};
+
+export const setCatalogWidgetEnabled = (
+  settings: SettingsStore,
+  entry: WidgetCatalogEntry,
+  enabled: boolean,
+): void => {
+  const widgets = settings.get().widgets;
+  const map = readCatalogWidgetMap();
+  const mapped = map[entry.id];
+  if (enabled) {
+    if (mapped !== undefined && mapped !== "" && widgets.some((widget) => widget.id === mapped)) {
+      return;
+    }
+    if (
+      mapped === undefined &&
+      widgets.some((widget) => widgetMatchesCatalogEntry(widget, entry))
+    ) {
+      return;
+    }
+    const widget = createCatalogWidgetInstance(
+      entry,
+      mapped !== undefined && mapped !== "" ? mapped : undefined,
+      widgets.length,
+      settingsLanguage(settings),
+    );
+    if (mapped === undefined || mapped === "") {
+      map[entry.id] = widget.id;
+      writeCatalogWidgetMap(map);
+    }
+    settings.set({ widgets: [...widgets, widget] });
+    return;
+  }
+  let target = mapped !== undefined && mapped !== "" ? mapped : undefined;
+  if (target === undefined || !widgets.some((widget) => widget.id === target)) {
+    target = widgets.find((widget) => widgetMatchesCatalogEntry(widget, entry))?.id;
+  }
+  if (target === undefined) return;
+  if (mapped === undefined || mapped === "") {
+    map[entry.id] = target;
+    writeCatalogWidgetMap(map);
+  }
+  settings.set({ widgets: widgets.filter((widget) => widget.id !== target) });
+};
+
+export const uninstallCatalogWidget = (
+  settings: SettingsStore,
+  entry: WidgetCatalogEntry,
+): void => {
+  const map = readCatalogWidgetMap();
+  const mapped = map[entry.id];
+  if (map[entry.id] !== undefined) {
+    delete map[entry.id];
+    writeCatalogWidgetMap(map);
+  }
+  const widgets = settings.get().widgets;
+  const next = widgets.filter(
+    (widget) =>
+      (mapped === undefined || widget.id !== mapped) &&
+      !widgetMatchesCatalogEntry(widget, entry),
+  );
+  if (next.length !== widgets.length) settings.set({ widgets: next });
+  if (mapped !== undefined && mapped !== "") removeWidgetCode(mapped);
+};
+
+const templateForCatalogExtension = (
+  entry: ExtensionCatalogEntry,
+): (typeof EXTENSION_TEMPLATES)[number] | undefined =>
+  entry.templateId === undefined
+    ? undefined
+    : EXTENSION_TEMPLATES.find((template) => template.id === entry.templateId);
+
+export const catalogExtensionInstalled = (
+  settings: SettingsStore,
+  entry: ExtensionCatalogEntry,
+): boolean =>
+  settings
+    .get()
+    .extensions.some((extension) => extension.id === catalogExtensionInstallId(entry.id));
+
+export const installCatalogExtension = (
+  settings: SettingsStore,
+  entry: ExtensionCatalogEntry,
+): ExtensionDef => {
+  const id = catalogExtensionInstallId(entry.id);
+  const existing = settings.get().extensions.find((extension) => extension.id === id);
+  if (existing !== undefined) return existing;
+  const template = templateForCatalogExtension(entry);
+  const lang = settingsLanguage(settings);
+  const extension: ExtensionDef = {
+    id,
+    name: entry.name[lang],
+    enabled: true,
+    css: template?.css ?? entry.code?.css ?? "",
+    html: template?.html ?? entry.code?.html ?? "",
+    js: template?.js ?? entry.code?.js ?? "",
+    python: "",
+    pythonEnabled: false,
+    permissions:
+      template?.permissions !== undefined
+        ? [...template.permissions]
+        : [...(entry.apiPermissions ?? [])],
+  };
+  const meta = readExtensionMeta();
+  meta[id] = {
+    version: entry.version,
+    author: entry.vendor,
+    description: entry.description[lang],
+    icon: "✦",
+  };
+  writeExtensionMeta(meta);
+  settings.set({ extensions: [...settings.get().extensions, extension] });
+  return extension;
+};
+
+export const setExtensionEnabled = (
+  settings: SettingsStore,
+  extensionId: string,
+  enabled: boolean,
+): void => {
+  const extensions = settings.get().extensions;
+  if (!extensions.some((extension) => extension.id === extensionId)) return;
+  settings.set({
+    extensions: extensions.map((extension) =>
+      extension.id === extensionId ? { ...extension, enabled } : extension,
+    ),
+  });
+};
+
+export const setCatalogExtensionEnabled = (
+  settings: SettingsStore,
+  entry: ExtensionCatalogEntry,
+  enabled: boolean,
+): void => {
+  setExtensionEnabled(settings, catalogExtensionInstallId(entry.id), enabled);
+};
+
+export const removeCatalogExtension = (
+  settings: SettingsStore,
+  entry: ExtensionCatalogEntry,
+): void => {
+  const id = catalogExtensionInstallId(entry.id);
+  const meta = readExtensionMeta();
+  if (meta[id] !== undefined) {
+    delete meta[id];
+    writeExtensionMeta(meta);
+  }
+  settings.set({
+    extensions: settings.get().extensions.filter((extension) => extension.id !== id),
+  });
+};
+
+export const createBlankShellExtension = (
+  settings: SettingsStore,
+  language: "ru" | "en",
+): ExtensionDef => {
+  const id = `ext-${Date.now().toString(36)}`;
+  const extension: ExtensionDef = {
+    id,
+    name: loc("Новое расширение", "New extension")[language],
+    enabled: true,
+    css: "",
+    html: "",
+    js: "",
+    python: "",
+    pythonEnabled: false,
+    permissions: [],
+  };
+  const meta = readExtensionMeta();
+  meta[id] = {
+    version: "1.0.0",
+    author: "infinity",
+    description: loc("Собственное расширение оболочки", "Custom shell extension")[language],
+    icon: "✦",
+  };
+  writeExtensionMeta(meta);
+  settings.set({ extensions: [...settings.get().extensions, extension] });
+  return extension;
+};
+
 const gradientCss = (style: GradientStyle, angle: number, from: string, to: string): string => {
   if (style === "radial") {
     const positions = ["50% 0%", "100% 0%", "100% 50%", "100% 100%", "50% 100%", "0% 100%", "0% 50%", "0% 0%"];
@@ -487,6 +2083,307 @@ const SECTIONS: readonly { id: SectionId; icon: string }[] = [
 ];
 
 const sectionKey = (section: SectionId): string => `custom.tab.${section}`;
+
+type SectionGroupId = "look" | "behaviour" | "extensions" | "system";
+
+const SECTION_GROUPS: readonly { id: SectionGroupId; label: LocalizedCopy }[] = [
+  { id: "look", label: loc("Оформление", "Look & feel") },
+  { id: "behaviour", label: loc("Поведение", "Behaviour") },
+  { id: "extensions", label: loc("Расширения", "Extensions") },
+  { id: "system", label: loc("Система", "System") },
+];
+
+const SECTION_META: Record<
+  SectionId,
+  { subtitle: LocalizedCopy; group: SectionGroupId }
+> = {
+  appearance: {
+    subtitle: loc(
+      "Тема, обои, шрифты и общий стиль оболочки.",
+      "Theme, wallpapers, fonts and the overall shell look.",
+    ),
+    group: "look",
+  },
+  design: {
+    subtitle: loc(
+      "Готовые наборы оформления и живой макет конструктора.",
+      "Ready-made design packs and the live constructor layout.",
+    ),
+    group: "look",
+  },
+  panel: {
+    subtitle: loc(
+      "Положение, форма, стекло и переключатели верхней панели.",
+      "Position, shape, glass and toggles for the top panel.",
+    ),
+    group: "look",
+  },
+  control: {
+    subtitle: loc(
+      "Быстрые переключатели и кнопки в центре управления.",
+      "Quick toggles and buttons in Control Center.",
+    ),
+    group: "look",
+  },
+  popovers: {
+    subtitle: loc(
+      "Общий стиль поповеров и поведение панелей.",
+      "Shared popover styling and panel behaviour.",
+    ),
+    group: "look",
+  },
+  desktop: {
+    subtitle: loc(
+      "Значки, сетка и действия на рабочем столе.",
+      "Desktop icons, grid and actions.",
+    ),
+    group: "look",
+  },
+  dock: {
+    subtitle: loc(
+      "Размер, положение, анимация и скрытие дока.",
+      "Dock size, placement, motion and auto-hide.",
+    ),
+    group: "look",
+  },
+  windows: {
+    subtitle: loc(
+      "Заголовки, кнопки, тени и поведение окон.",
+      "Window chrome, buttons, shadows and behaviour.",
+    ),
+    group: "look",
+  },
+  animations: {
+    subtitle: loc(
+      "Длительность переходов, эффекты и пользовательский JS.",
+      "Transition timings, effects and custom JS.",
+    ),
+    group: "look",
+  },
+  sounds: {
+    subtitle: loc(
+      "Звуки событий, громкость и собственные аудиофайлы.",
+      "Event sounds, volume and custom audio files.",
+    ),
+    group: "look",
+  },
+  tiling: {
+    subtitle: loc(
+      "Раскладка окон, доли и ширина в режиме тайлинга.",
+      "Window tiling layout, ratios and strip width.",
+    ),
+    group: "behaviour",
+  },
+  workspaces: {
+    subtitle: loc(
+      "Переключение, количество и обзор рабочих столов.",
+      "Switching, count and overview for workspaces.",
+    ),
+    group: "behaviour",
+  },
+  launcher: {
+    subtitle: loc(
+      "Меню приложений: вид, размер, поиск и недавние.",
+      "Application menu: layout, size, search and recents.",
+    ),
+    group: "behaviour",
+  },
+  notifications: {
+    subtitle: loc(
+      "Время показа, позиция, лимит и режим «Не беспокоить».",
+      "Timeout, position, limit and Do Not Disturb.",
+    ),
+    group: "behaviour",
+  },
+  osd: {
+    subtitle: loc(
+      "Индикаторы громкости, яркости и других действий.",
+      "Indicators for volume, brightness and other actions.",
+    ),
+    group: "behaviour",
+  },
+  clock: {
+    subtitle: loc(
+      "Секунды, формат времени и первый день недели.",
+      "Seconds, clock format and the first day of the week.",
+    ),
+    group: "behaviour",
+  },
+  lock: {
+    subtitle: loc(
+      "Экран блокировки, обои, виджеты и параметры размытия.",
+      "Lock screen, wallpaper, widgets and blur options.",
+    ),
+    group: "behaviour",
+  },
+  apps: {
+    subtitle: loc(
+      "Закреплённые приложения и быстрый выбор новых.",
+      "Pinned applications and a quick app picker.",
+    ),
+    group: "behaviour",
+  },
+  rules: {
+    subtitle: loc(
+      "Запуск, сочетания клавиш и поведение конкретных приложений.",
+      "Launch, shortcuts and window rules per application.",
+    ),
+    group: "behaviour",
+  },
+  shortcuts: {
+    subtitle: loc(
+      "Глобальные сочетания клавиш оболочки.",
+      "Global shell keyboard shortcuts.",
+    ),
+    group: "behaviour",
+  },
+  widgets: {
+    subtitle: loc(
+      "Каталог виджетов и размещение на рабочем столе.",
+      "Widget catalog and desktop placement.",
+    ),
+    group: "extensions",
+  },
+  companion: {
+    subtitle: loc(
+      "Компаньон на рабочем столе, макросы и внешний вид.",
+      "Desktop companion, macros and appearance.",
+    ),
+    group: "extensions",
+  },
+  extensions: {
+    subtitle: loc(
+      "Установка, включение и управление расширениями оболочки.",
+      "Install, enable and manage shell extensions.",
+    ),
+    group: "extensions",
+  },
+  inspector: {
+    subtitle: loc(
+      "Точечное редактирование интерфейса и конструктор оболочки.",
+      "Inspect and edit interface elements, or open the constructor.",
+    ),
+    group: "system",
+  },
+  code: {
+    subtitle: loc(
+      "Пользовательские CSS, HTML и JavaScript оболочки.",
+      "Custom shell CSS, HTML and JavaScript.",
+    ),
+    group: "system",
+  },
+  backups: {
+    subtitle: loc(
+      "Резервные копии настроек, обоев и расширений.",
+      "Backups of settings, wallpapers and extensions.",
+    ),
+    group: "system",
+  },
+  advanced: {
+    subtitle: loc(
+      "Режим разработчика, iPlay 2.0 и импорт JSON настроек.",
+      "Developer mode, iPlay 2.0 and settings JSON import/export.",
+    ),
+    group: "system",
+  },
+  about: {
+    subtitle: loc(
+      "Сведения о версии и среде оболочки.",
+      "Shell version and environment details.",
+    ),
+    group: "system",
+  },
+};
+
+/** Leading card for sections whose controls come straight from DEFINITIONS. */
+const SECTION_LIST_META: Partial<
+  Record<SectionId, { title: LocalizedCopy; hint: LocalizedCopy }>
+> = {
+  appearance: {
+    title: loc("Оформление", "Appearance"),
+    hint: loc(
+      "Основные параметры внешнего вида. Изменения применяются сразу.",
+      "Core look options. Changes apply instantly.",
+    ),
+  },
+  panel: {
+    title: loc("Форма и материалы панели", "Panel shape & materials"),
+    hint: loc(
+      "Геометрия, прозрачность и элементы верхней панели.",
+      "Geometry, transparency and top-panel elements.",
+    ),
+  },
+  desktop: {
+    title: loc("Рабочий стол", "Desktop"),
+    hint: loc(
+      "Значки, сортировка и действия на рабочем столе.",
+      "Icons, sorting and actions on the desktop.",
+    ),
+  },
+  dock: {
+    title: loc("Параметры дока", "Dock options"),
+    hint: loc(
+      "Геометрия, стекло и поведение дока.",
+      "Dock geometry, glass and behaviour.",
+    ),
+  },
+  windows: {
+    title: loc("Поведение окон", "Window behaviour"),
+    hint: loc(
+      "Отступы, тени, анимации и перекрытие окон.",
+      "Insets, shadows, animations and window overlap.",
+    ),
+  },
+  tiling: {
+    title: loc("Раскладка окон", "Window tiling"),
+    hint: loc(
+      "Настройте поведение окон при тайлинге.",
+      "Tune how windows behave while tiled.",
+    ),
+  },
+  workspaces: {
+    title: loc("Рабочие столы", "Workspaces"),
+    hint: loc(
+      "Кнопки переключения и параметры обзора.",
+      "Switcher buttons and overview options.",
+    ),
+  },
+  launcher: {
+    title: loc("Параметры лаунчера", "Launcher options"),
+    hint: loc(
+      "Поведение и внешний вид меню приложений.",
+      "Behaviour and look of the application menu.",
+    ),
+  },
+  notifications: {
+    title: loc("Уведомления", "Notifications"),
+    hint: loc(
+      "Как и где показывать всплывающие уведомления.",
+      "How and where to show notification toasts.",
+    ),
+  },
+  osd: {
+    title: loc("Экранные индикаторы", "On-screen indicators"),
+    hint: loc(
+      "Положение, время показа и стиль индикаторов.",
+      "Position, timeout and style of indicators.",
+    ),
+  },
+  clock: {
+    title: loc("Часы и календарь", "Clock & calendar"),
+    hint: loc(
+      "Отображение времени в панели и календаре.",
+      "Time display in the panel and calendar.",
+    ),
+  },
+  lock: {
+    title: loc("Параметры блокировки", "Lock options"),
+    hint: loc(
+      "Размытие, затемнение и элементы экрана блокировки.",
+      "Blur, dim and lock-screen elements.",
+    ),
+  },
+};
 
 /**
  * Settings that a ready-made shell design supplies itself. Once one of those
@@ -1457,6 +3354,8 @@ type CustomizationOptions = {
   onNotify?: (message: string) => void;
   /** Host hook for the shell edit mode. Absent hosts get an explanatory note. */
   onOpenInspector?: () => void;
+  /** Host hook for the inspector's visual canvas editor. */
+  onOpenVisualEditor?: () => void;
   /** Host hook for the full-screen shell constructor. */
   onOpenConstructor?: () => void;
   onOpenWallpaperPicker?: () => void;
@@ -1478,6 +3377,7 @@ export class CustomizationCenter {
   private readonly onClose: (() => void) | undefined;
   private readonly onNotify: ((message: string) => void) | undefined;
   private readonly onOpenInspector: (() => void) | undefined;
+  private readonly onOpenVisualEditor: (() => void) | undefined;
   private readonly onOpenConstructor: (() => void) | undefined;
   private readonly onOpenWallpaperPicker: (() => void) | undefined;
   private readonly onOpenFractalis: (() => void) | undefined;
@@ -1486,13 +3386,72 @@ export class CustomizationCenter {
   private appearanceThemesPromise: Promise<{ icons: AppearanceTheme[]; cursors: AppearanceTheme[] }> | null = null;
   private appearanceFonts: string[] | null = null;
   private element: HTMLElement | null = null;
+  private header: HTMLElement | null = null;
   private section: SectionId = "appearance";
+  /** Last non-catalog section, restored when the catalog closes or settings reopen. */
+  private lastSettingsSection: SectionId = "appearance";
   private query = "";
   private appQuery = "";
   private widgetQuery = "";
   private widgetCategory: WidgetCategoryId | "all" = "all";
+  private catalogQuery = "";
+  private catalogCategory = "all";
+  private catalogDetail: { kind: "extension" | "widget"; id: string } | null = null;
+  private catalogSelected: string | null = null;
+  private catalogListScroll = 0;
   private readonly onConstructorThemesChanged = (): void => {
     if (this.element !== null) this.renderContent();
+  };
+  private readonly onGlobalKeydown = (event: KeyboardEvent): void => {
+    const element = this.element;
+    if (element === null || event.defaultPrevented) return;
+    if (event.key === "Escape") {
+      if (this.host.querySelector(".modal-backdrop") !== null) return;
+      const backdrops = this.host.querySelectorAll<HTMLElement>(".code-help-backdrop");
+      if (backdrops.length > 0) {
+        event.preventDefault();
+        backdrops[backdrops.length - 1]?.remove();
+        return;
+      }
+      if (this.wallpaperPicker !== null && this.host.querySelector(".wallpaper-picker-overlay") !== null) {
+        event.preventDefault();
+        this.wallpaperPicker.close();
+        return;
+      }
+      event.preventDefault();
+      if (this.catalogDetail !== null) this.closeCatalogDetail();
+      else this.close();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      const input =
+        this.isCatalogSection() && this.query.trim() === ""
+          ? element.querySelector<HTMLInputElement>(".catalog-search input")
+          : element.querySelector<HTMLInputElement>(".custom-search input");
+      if (input === null || input === undefined) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    }
+  };
+  private readonly onOpenCatalogRequest = (event: Event): void => {
+    const detail = (event as CustomEvent<{ section?: string; detailId?: string } | undefined>).detail;
+    this.section = detail?.section === "widgets" ? "widgets" : "extensions";
+    this.query = "";
+    this.catalogQuery = "";
+    this.catalogCategory = "all";
+    this.catalogSelected = null;
+    this.catalogDetail = null;
+    this.catalogListScroll = 0;
+    this.render();
+    this.element?.classList.add("visible");
+    if (typeof detail?.detailId === "string" && detail.detailId !== "") {
+      const item = this.extensionCatalogItems().find(
+        (entry) => entry.extension?.id === detail.detailId || entry.key === detail.detailId,
+      );
+      if (item !== undefined) this.openCatalogDetail("extension", item.key);
+    }
+    this.element?.querySelector<HTMLInputElement>(".catalog-search input")?.focus();
   };
 
   constructor(options: CustomizationOptions) {
@@ -1507,10 +3466,13 @@ export class CustomizationCenter {
     this.onClose = options.onClose;
     this.onNotify = options.onNotify;
     this.onOpenInspector = options.onOpenInspector;
+    this.onOpenVisualEditor = options.onOpenVisualEditor;
     this.onOpenConstructor = options.onOpenConstructor;
     this.onOpenWallpaperPicker = options.onOpenWallpaperPicker;
     this.onOpenFractalis = options.onOpenFractalis;
     window.addEventListener("infinity-constructor-themes-changed", this.onConstructorThemesChanged);
+    window.addEventListener("infinityos:open-catalog", this.onOpenCatalogRequest);
+    window.addEventListener("keydown", this.onGlobalKeydown);
   }
 
   get isOpen(): boolean {
@@ -1518,20 +3480,32 @@ export class CustomizationCenter {
   }
 
   open(section?: SectionId): void {
-    const requested = section ?? this.section;
-    if (!this.developerEnabled() && (requested === "code" || requested === "extensions")) {
+    // A generic "open settings" request must never land back in the full-screen
+    // catalog: it hides the section rail, so resuming it after close would
+    // leave the user with no way back to the rest of the shell settings.
+    let target =
+      section ?? (this.isCatalogSection(this.section) ? this.lastSettingsSection : this.section);
+    if (!this.developerEnabled() && target === "code") {
       this.onNotify?.(
         this.bi(
           "Раздел доступен в режиме разработчика. Включите его в «Дополнительно».",
           "This section requires developer mode. Enable it in Advanced.",
         ),
       );
-      section = "advanced";
+      target = "advanced";
     }
-    this.section = section ?? this.section;
+    this.section = target;
+    if (!this.isCatalogSection(target)) this.lastSettingsSection = target;
     this.query = "";
+    this.catalogQuery = "";
+    this.catalogCategory = "all";
+    this.catalogDetail = null;
+    this.catalogSelected = null;
+    this.catalogListScroll = 0;
     this.render();
-    this.element?.querySelector<HTMLInputElement>(".custom-search input")?.focus();
+    const catalogSearch = this.element?.querySelector<HTMLInputElement>(".catalog-search input");
+    if (catalogSearch !== null && catalogSearch !== undefined) catalogSearch.focus();
+    else this.element?.querySelector<HTMLInputElement>(".custom-search input")?.focus();
   }
 
   close(): void {
@@ -1540,9 +3514,14 @@ export class CustomizationCenter {
     this.wallpaperPicker = null;
     this.soundTester?.destroy();
     this.soundTester = null;
+    this.host.querySelectorAll(".code-help-backdrop").forEach((element) => element.remove());
     this.element?.remove();
     this.element = null;
+    this.header = null;
     this.body = null;
+    this.catalogDetail = null;
+    this.catalogSelected = null;
+    if (this.isCatalogSection(this.section)) this.section = this.lastSettingsSection;
     this.onClose?.();
   }
 
@@ -1797,10 +3776,19 @@ export class CustomizationCenter {
 
   private render(): void {
     const previous = this.element;
-    if (!this.developerEnabled() && (this.section === "code" || this.section === "extensions")) {
+    if (!this.developerEnabled() && this.section === "code") {
       this.section = "advanced";
     }
-    const overlay = h("div", { class: "customization", attrs: { role: "dialog", "aria-modal": "true" } });
+    const overlay = h("div", {
+      class: "customization",
+      attrs: {
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": this.isCatalogSection()
+          ? this.bi("Каталог расширений и виджетов", "Extension and widget catalog")
+          : this.bi("Настройки оболочки", "Shell settings"),
+      },
+    });
     const collapsed = this.settings.get().customNavCollapsed;
     const sidebar = h("aside", {
       class: `custom-sidebar ${collapsed ? "sidebar-collapsed" : ""}`.trim(),
@@ -1831,7 +3819,10 @@ export class CustomizationCenter {
       icon("infinity", 26),
       h(
         "div",
-        { class: "custom-brand-text" },
+        {
+          class: "custom-brand-text",
+          attrs: { title: `${this.t("custom.title")} · ${this.t("app.tagline")}` },
+        },
         h("b", { text: this.t("custom.title") }),
         h("small", { text: this.t("app.tagline") }),
       ),
@@ -1840,133 +3831,445 @@ export class CustomizationCenter {
     const search = h(
       "label",
       { class: "custom-search" },
-      icon("search", 16),
+      icon("search", 15),
       h("input", {
         attrs: {
           type: "search",
           placeholder: this.t("custom.search"),
           value: this.query,
           "aria-label": this.t("custom.search"),
+          spellcheck: "false",
         },
       }),
+      h("kbd", { text: "Ctrl K", attrs: { "aria-hidden": "true" } }),
     );
     const searchInput = search.querySelector("input") as HTMLInputElement;
-    searchInput.addEventListener("input", () => {
-      this.query = searchInput.value;
-      this.renderContent();
+    const nav = h("nav", {
+      class: "custom-nav",
+      attrs: { "aria-label": this.bi("Разделы настроек", "Settings sections") },
     });
-    const nav = h("nav", { class: "custom-nav" });
-    for (const section of SECTIONS) {
-      if (
-        !this.developerEnabled() &&
-        (section.id === "code" || section.id === "extensions")
-      ) {
-        continue;
-      }
-      nav.append(
-        h(
+    const navItems: HTMLElement[] = [];
+    const navEmpty = h("p", { class: "custom-nav-empty", text: this.t("custom.noMatches") });
+    navEmpty.hidden = true;
+    for (const group of SECTION_GROUPS) {
+      const groupSections = SECTIONS.filter(
+        (section) =>
+          SECTION_META[section.id].group === group.id &&
+          (this.developerEnabled() || section.id !== "code"),
+      );
+      if (groupSections.length === 0) continue;
+      const groupEl = h(
+        "div",
+        { class: "custom-nav-group", dataset: { group: group.id } },
+        h("div", { class: "custom-nav-group-label", text: this.biCopy(group.label) }),
+      );
+      for (const section of groupSections) {
+        const label = this.sectionLabel(section.id);
+        const subtitle = this.biCopy(SECTION_META[section.id].subtitle);
+        const active = section.id === this.section;
+        const item = h(
           "button",
           {
-            class: `custom-nav-item ${section.id === this.section ? "active" : ""}`,
-            dataset: { section: section.id },
-            attrs: { title: this.sectionLabel(section.id) },
+            class: `custom-nav-item ${active ? "active" : ""}`.trim(),
+            dataset: { section: section.id, label: `${label} ${subtitle}`.toLowerCase() },
+            attrs: {
+              type: "button",
+              title: label,
+              "aria-current": active ? "page" : "false",
+            },
             on: {
               click: () => this.selectSection(section.id),
             },
           },
           icon(section.icon, 18),
-          h("span", { text: this.sectionLabel(section.id) }),
-        ),
-      );
+          h("span", { text: label }),
+        );
+        navItems.push(item);
+        groupEl.append(item);
+      }
+      nav.append(groupEl);
     }
+    nav.append(navEmpty);
+    searchInput.addEventListener("input", () => {
+      this.query = searchInput.value;
+      const needle = this.query.trim().toLowerCase();
+      for (const item of navItems) {
+        const label = item.dataset.label ?? "";
+        item.classList.toggle("nav-filtered-out", needle !== "" && !label.includes(needle));
+      }
+      let anyVisible = false;
+      for (const groupEl of nav.querySelectorAll<HTMLElement>(".custom-nav-group")) {
+        const visible = [...groupEl.querySelectorAll<HTMLElement>(".custom-nav-item")].some(
+          (item) => !item.classList.contains("nav-filtered-out"),
+        );
+        groupEl.hidden = !visible;
+        if (visible) anyVisible = true;
+      }
+      navEmpty.hidden = anyVisible;
+      this.refreshHeader();
+      this.renderContent();
+    });
     sidebar.append(brand, search, nav);
     const content = h("main", { class: "custom-content" });
-    const header = h(
-      "header",
-      { class: "custom-header" },
-      h(
-        "div",
-        {},
-        h("h1", { text: this.sectionLabel(this.section) }),
-        h("p", { text: this.t("custom.subtitle") }),
-      ),
-      h(
-        "button",
-        {
-          class: "custom-close",
-          attrs: { "aria-label": this.t("custom.close"), title: this.t("custom.close") },
-          html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-          on: {
-            click: (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              this.close();
-            },
-          },
-        },
-      ),
-    );
+    const header = h("header", { class: "custom-header" });
     const body = h("div", { class: "custom-body" });
     content.append(header, body);
     overlay.append(sidebar, content);
     overlay.addEventListener("pointerdown", (event) => {
       if (event.target === overlay) this.close();
     });
+    const catalogMode = this.isCatalogSection() && this.query.trim() === "";
+    overlay.classList.toggle("catalog-mode", catalogMode);
+    overlay.classList.toggle("catalog-detail-mode", catalogMode && this.catalogDetail !== null);
     this.host.append(overlay);
     this.element = overlay;
+    this.header = header;
     this.body = body;
+    this.fillHeader(header);
     this.renderContent();
     // A throttled compositor may never deliver the first animation frame.
     // A microtask makes the overlay visible even then, while the frame keeps
     // the normal fade-in when it does run.
     queueMicrotask(() => this.element?.classList.add("visible"));
     requestAnimationFrame(() => this.element?.classList.add("visible"));
-    this.element?.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        this.close();
-      }
-    });
     this.element?.setAttribute("tabindex", "-1");
     this.element?.focus();
+    this.revealActiveNav();
     previous?.remove();
+  }
+
+  /** Keep the current section visible when the rail has its own scroll. */
+  private revealActiveNav(): void {
+    const active = this.element?.querySelector<HTMLElement>(".custom-nav-item.active");
+    if (active === null || active === undefined || typeof active.scrollIntoView !== "function") {
+      return;
+    }
+    try {
+      active.scrollIntoView({ block: "nearest" });
+    } catch {
+      // Older hosts do not implement scrollIntoView options.
+    }
   }
 
   private body: HTMLElement | null = null;
 
-  private selectSection(section: SectionId): void {
-    if (!this.developerEnabled() && (section === "code" || section === "extensions")) {
-      section = "advanced";
+  private closeButton(extraClass = ""): HTMLButtonElement {
+    return h(
+      "button",
+      {
+        class: `custom-close ${extraClass}`.trim(),
+        attrs: { "aria-label": this.t("custom.close"), title: this.t("custom.close") },
+        html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+        on: {
+          click: (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            this.close();
+          },
+        },
+      },
+    ) as HTMLButtonElement;
+  }
+
+  private isCatalogSection(section: SectionId = this.section): boolean {
+    return section === "widgets" || section === "extensions";
+  }
+
+  private catalogKind(): "extension" | "widget" {
+    return this.section === "widgets" ? "widget" : "extension";
+  }
+
+  private catalogLanguage(): "ru" | "en" {
+    return this.settings.get().language === "ru" ? "ru" : "en";
+  }
+
+  private biCopy(copy: LocalizedCopy): string {
+    return copy[this.catalogLanguage()];
+  }
+
+  private syncOverlayMode(): void {
+    const element = this.element;
+    if (element === null) return;
+    const catalogMode = this.isCatalogSection() && this.query.trim() === "";
+    element.classList.toggle("catalog-mode", catalogMode);
+    element.classList.toggle("catalog-detail-mode", catalogMode && this.catalogDetail !== null);
+  }
+
+  private refreshHeader(): void {
+    this.syncOverlayMode();
+    if (this.header !== null) this.fillHeader(this.header);
+  }
+
+  private fillHeader(header: HTMLElement): void {
+    header.replaceChildren();
+    const catalogMode = this.isCatalogSection() && this.query.trim() === "";
+    if (!catalogMode) {
+      header.className = "custom-header";
+      const query = this.query.trim();
+      const searching = query !== "";
+      const sectionIcon = searching
+        ? "search"
+        : (SECTIONS.find((section) => section.id === this.section)?.icon ?? "settings");
+      header.append(
+        h(
+          "div",
+          { class: "custom-header-main" },
+          h(
+            "span",
+            { class: "custom-header-icon", attrs: { "aria-hidden": "true" } },
+            icon(sectionIcon, 18),
+          ),
+          h(
+            "div",
+            { class: "custom-header-copy" },
+            h("h1", {
+              text: searching
+                ? this.bi("Поиск по настройкам", "Settings search")
+                : this.sectionLabel(this.section),
+            }),
+            h("p", {
+              text: searching
+                ? this.bi(`Результаты по запросу «${query}»`, `Results for “${query}”`)
+                : this.biCopy(SECTION_META[this.section].subtitle),
+            }),
+          ),
+        ),
+        this.closeButton(),
+      );
+      return;
     }
-    if (section === this.section) return;
-    this.section = section;
+    if (this.catalogDetail !== null) {
+      header.className = "custom-header catalog-detail-header";
+      const kind = this.catalogDetail.kind;
+      header.append(
+        h(
+          "button",
+          {
+            class: "catalog-back-btn",
+            attrs: { type: "button" },
+            on: { click: () => this.closeCatalogDetail() },
+          },
+          icon("chevronLeft", 15),
+          h("span", { text: this.t("catalog.back") }),
+        ),
+        h("span", { class: "catalog-detail-spacer" }),
+        h(
+          "div",
+          { class: "catalog-detail-head-right" },
+          h("span", {
+            class: "catalog-type-badge",
+            text: kind === "widget" ? this.t("catalog.typeWidget") : this.t("catalog.typeExtension"),
+          }),
+          this.closeButton("catalog-close"),
+        ),
+      );
+      return;
+    }
+    header.className = "custom-header catalog-header";
+    const kind = this.catalogKind();
+    const total =
+      kind === "widget" ? WIDGET_CATALOG.length : this.extensionCatalogItems().length;
+    const installed =
+      kind === "widget"
+        ? this.installedWidgetCount()
+        : this.extensionCatalogItems().filter((item) => item.installed).length;
+    const heading = h(
+      "div",
+      { class: "catalog-heading" },
+      h("h1", {
+        text: kind === "widget" ? this.t("catalog.widgetsTitle") : this.t("catalog.extensionsTitle"),
+      }),
+      h("p", {
+        class: "catalog-subtitle",
+        text: this.catalogCountLabel(kind, total, installed),
+      }),
+    );
+    const switchWrap = h(
+      "div",
+      { class: "catalog-switch", attrs: { role: "tablist" } },
+      this.catalogSwitchButton("extensions", this.t("catalog.switchExtensions"), kind === "extension"),
+      this.catalogSwitchButton("widgets", this.t("catalog.switchWidgets"), kind === "widget"),
+    );
+    const search = h(
+      "label",
+      { class: "catalog-search" },
+      icon("search", 15),
+      h("input", {
+        attrs: {
+          type: "search",
+          placeholder: this.t("catalog.searchPlaceholder"),
+          value: this.catalogQuery,
+          "aria-label": this.t("catalog.searchPlaceholder"),
+          spellcheck: "false",
+        },
+      }),
+    );
+    const searchInput = search.querySelector("input") as HTMLInputElement;
+    searchInput.addEventListener("input", () => {
+      this.catalogQuery = searchInput.value;
+      if (this.body !== null) this.body.scrollTop = 0;
+      this.renderContent();
+    });
+    const back = h(
+      "button",
+      {
+        class: "catalog-back-btn catalog-back-settings",
+        attrs: {
+          type: "button",
+          title: this.t("catalog.backToSettings"),
+          "aria-label": this.t("catalog.backToSettings"),
+        },
+        on: { click: () => this.leaveCatalog() },
+      },
+      icon("chevronLeft", 15),
+      h("span", { text: this.t("catalog.backToSettings") }),
+    );
+    header.append(
+      back,
+      heading,
+      switchWrap,
+      h("div", { class: "catalog-header-actions" }, search, this.closeButton("catalog-close")),
+    );
+  }
+
+  /** Return from the full-screen catalog to the regular shell settings rail. */
+  private leaveCatalog(): void {
+    let target = this.lastSettingsSection;
+    if (!this.developerEnabled() && target === "code") target = "advanced";
+    this.section = target;
+    this.lastSettingsSection = target;
     this.query = "";
     this.appQuery = "";
+    this.catalogQuery = "";
+    this.catalogCategory = "all";
+    this.catalogDetail = null;
+    this.catalogSelected = null;
     const search = this.element?.querySelector<HTMLInputElement>(".custom-search input");
     if (search !== null && search !== undefined) search.value = "";
     for (const button of this.element?.querySelectorAll<HTMLElement>(".custom-nav-item") ?? []) {
-      button.classList.toggle("active", button.dataset.section === section);
+      const active = button.dataset.section === target;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-current", active ? "page" : "false");
     }
-    const title = this.element?.querySelector<HTMLElement>(".custom-header h1");
-    if (title !== null && title !== undefined) title.textContent = this.sectionLabel(section);
+    this.syncOverlayMode();
+    if (this.header !== null) this.fillHeader(this.header);
     this.renderContent();
     if (this.body !== null) this.body.scrollTop = 0;
+    this.restoreOverlayFocus();
+    this.revealActiveNav();
+  }
+
+  private catalogSwitchButton(
+    target: "extensions" | "widgets",
+    label: string,
+    active: boolean,
+  ): HTMLElement {
+    return h("button", {
+      class: `catalog-switch-btn ${active ? "active" : ""}`.trim(),
+      attrs: {
+        type: "button",
+        role: "tab",
+        "aria-selected": active ? "true" : "false",
+      },
+      text: label,
+      on: {
+        click: () => {
+          if (this.section === target) return;
+          this.section = target;
+          this.query = "";
+          this.appQuery = "";
+          this.catalogQuery = "";
+          this.catalogCategory = "all";
+          this.catalogDetail = null;
+          this.catalogSelected = null;
+          this.catalogListScroll = 0;
+          this.render();
+        },
+      },
+    });
+  }
+
+  private selectSection(section: SectionId): void {
+    if (!this.developerEnabled() && section === "code") section = "advanced";
+    if (section === this.section) return;
+    this.section = section;
+    if (!this.isCatalogSection(section)) this.lastSettingsSection = section;
+    this.query = "";
+    this.appQuery = "";
+    if (this.isCatalogSection()) {
+      this.catalogQuery = "";
+      this.catalogCategory = "all";
+      this.catalogDetail = null;
+      this.catalogSelected = null;
+      this.catalogListScroll = 0;
+    }
+    const search = this.element?.querySelector<HTMLInputElement>(".custom-search input");
+    if (search !== null && search !== undefined) search.value = "";
+    for (const button of this.element?.querySelectorAll<HTMLElement>(".custom-nav-item") ?? []) {
+      const active = button.dataset.section === section;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-current", active ? "page" : "false");
+    }
+    this.syncOverlayMode();
+    if (this.header !== null) this.fillHeader(this.header);
+    this.renderContent();
+    if (this.body !== null) this.body.scrollTop = 0;
+    this.restoreOverlayFocus();
+  }
+
+  /** Keep keyboard focus inside the dialog after a rebuilt header or body drops it. */
+  private restoreOverlayFocus(): void {
+    const element = this.element;
+    if (element === null) return;
+    const active = document.activeElement;
+    if (
+      active === null ||
+      active === document.body ||
+      active === document.documentElement ||
+      !element.contains(active)
+    ) {
+      element.focus({ preventScroll: true });
+    }
   }
 
   private renderContent(): void {
     const body = this.body;
     if (body === null) return;
-    if (!this.developerEnabled() && (this.section === "code" || this.section === "extensions")) {
+    if (!this.developerEnabled() && this.section === "code") {
       this.section = "advanced";
     }
     const scrollTop = body.scrollTop;
     const query = this.query.trim().toLowerCase();
+    if (this.isCatalogSection() && query === "") {
+      if (this.catalogDetail !== null) {
+        const detail = this.catalogDetail;
+        const view =
+          detail.kind === "extension"
+            ? this.extensionDetailView(detail.id)
+            : this.widgetDetailView(detail.id);
+        if (view !== null) {
+          replace(body, view);
+          return;
+        }
+        this.catalogDetail = null;
+        this.refreshHeader();
+      }
+      replace(
+        body,
+        this.section === "widgets" ? this.widgetCatalogView() : this.extensionCatalogView(),
+      );
+      body.scrollTop = scrollTop;
+      return;
+    }
     const definitions =
       query === ""
         ? DEFINITIONS.filter((definition) => definition.section === this.section)
-        : DEFINITIONS.filter((definition) =>
-            this.t(definition.labelKey).toLowerCase().includes(query),
-          );
+        : DEFINITIONS.filter((definition) => {
+            const copy = SECTION_META[definition.section];
+            const haystack =
+              `${this.t(definition.labelKey)} ${this.sectionLabel(definition.section)} ${copy === undefined ? "" : this.biCopy(copy.subtitle)}`.toLowerCase();
+            return haystack.includes(query);
+          });
     const visibleDefinitions = definitions.filter(
       (definition) =>
         (definition.key !== "wallpaperHtmlScripts" || this.developerEnabled()) &&
@@ -1991,7 +4294,7 @@ export class CustomizationCenter {
     } else if (this.section === "animations") {
       fragments.push(this.animationsSection());
     } else if (query === "" && this.section === "sounds") {
-      fragments.push(this.soundsSection());
+      fragments.push(this.soundsSection(), this.resetSectionAction());
     } else if (query === "" && this.section === "apps") {
       fragments.push(this.pinnedSection(), this.addAppSection());
     } else if (query === "" && this.section === "rules") {
@@ -2021,18 +4324,49 @@ export class CustomizationCenter {
     } else if (visibleDefinitions.length === 0) {
       fragments.push(h("p", { class: "custom-empty", text: this.t("custom.noMatches") }));
     } else {
-      let lastSection: SectionId | undefined;
-      for (const definition of visibleDefinitions) {
-        if (query !== "" && definition.section !== lastSection) {
-          lastSection = definition.section;
-          fragments.push(
-            h("h2", {
-              class: "custom-group-title",
-              text: this.t(sectionKey(definition.section)),
-            }),
+      if (query === "") {
+        const listMeta = SECTION_LIST_META[this.section];
+        const rowsCard = h("section", { class: "custom-card settings-group-card" });
+        if (listMeta !== undefined) {
+          const sectionIcon =
+            SECTIONS.find((section) => section.id === this.section)?.icon ?? "settings";
+          rowsCard.append(
+            h(
+              "header",
+              { class: "settings-group-head" },
+              h(
+                "span",
+                { class: "settings-group-icon", attrs: { "aria-hidden": "true" } },
+                icon(sectionIcon, 16),
+              ),
+              h(
+                "div",
+                { class: "settings-group-copy" },
+                h("h2", { text: this.biCopy(listMeta.title) }),
+                h("p", { class: "settings-note", text: this.biCopy(listMeta.hint) }),
+              ),
+            ),
           );
         }
-        fragments.push(this.definitionRow(definition));
+        for (const definition of visibleDefinitions) rowsCard.append(this.definitionRow(definition));
+        fragments.push(rowsCard);
+      } else {
+        let lastSection: SectionId | undefined;
+        let groupCard: HTMLElement | null = null;
+        for (const definition of visibleDefinitions) {
+          if (definition.section !== lastSection) {
+            lastSection = definition.section;
+            groupCard = h("section", { class: "custom-card custom-search-group" });
+            groupCard.append(
+              h("h2", {
+                class: "custom-group-title",
+                text: this.t(sectionKey(definition.section)),
+              }),
+            );
+            fragments.push(groupCard);
+          }
+          groupCard?.append(this.definitionRow(definition));
+        }
       }
       if (query === "" && this.section === "appearance") {
         fragments.push(this.wallpaperLibrarySection());
@@ -2111,24 +4445,28 @@ export class CustomizationCenter {
         this.section === "sounds" ||
         DEFINITIONS.some((item) => item.section === this.section);
       if (query === "" && this.section !== "inspector" && resettable) {
-        fragments.push(
-          h(
-            "div",
-            { class: "custom-section-actions" },
-            h(
-              "button",
-              {
-                class: "text-button",
-                text: this.t("custom.resetSection"),
-                on: { click: () => this.resetSection(this.section) },
-              },
-            ),
-          ),
-        );
+        fragments.push(this.resetSectionAction());
       }
     }
     replace(body, ...fragments);
     body.scrollTop = scrollTop;
+  }
+
+  private resetSectionAction(): HTMLElement {
+    return h(
+      "div",
+      { class: "custom-section-actions" },
+      h(
+        "button",
+        {
+          class: "text-button custom-reset-button",
+          attrs: { type: "button" },
+          on: { click: () => this.resetSection(this.section) },
+        },
+        icon("restart", 13),
+        h("span", { text: this.t("custom.resetSection") }),
+      ),
+    );
   }
 
   private designGallerySection(query = ""): HTMLElement {
@@ -3246,7 +5584,12 @@ export class CustomizationCenter {
       "button",
       {
         class: `switch ${shaderEnabled ? "on" : ""}`,
-        attrs: { role: "switch", "aria-checked": String(shaderEnabled) },
+        attrs: {
+          type: "button",
+          role: "switch",
+          "aria-checked": String(shaderEnabled),
+          "aria-label": this.bi("Включить эффекты", "Enable effects"),
+        },
         on: {
           click: () => {
             const next = !this.settings.get().shaderEffects;
@@ -3611,10 +5954,29 @@ export class CustomizationCenter {
     tester.applySettings(settings);
     const refreshTester = (): void => tester.applySettings(this.settings.get());
 
-    const master = this.checkbox(settings.soundEnabled, (value) => {
-      this.settings.set({ soundEnabled: value });
-      refreshTester();
-    });
+    const master = h(
+      "button",
+      {
+        class: `switch ${settings.soundEnabled ? "on" : ""}`,
+        attrs: {
+          type: "button",
+          role: "switch",
+          "aria-checked": String(settings.soundEnabled),
+          "aria-label": this.t("custom.soundsEnabled"),
+        },
+        on: {
+          click: (event) => {
+            const button = event.currentTarget as HTMLElement;
+            const next = !this.settings.get().soundEnabled;
+            button.classList.toggle("on", next);
+            button.setAttribute("aria-checked", String(next));
+            this.settings.set({ soundEnabled: next });
+            refreshTester();
+          },
+        },
+      },
+      h("span", { class: "switch-knob" }),
+    );
     const volume = this.range(settings.soundVolume, 0, 100, (value) => {
       this.settings.set({ soundVolume: Math.round(value) });
       refreshTester();
@@ -4232,7 +6594,12 @@ Varyings main(const Attributes a) {
           "button",
           {
             class: `switch ${enabled ? "on" : ""}`,
-            attrs: { role: "switch", "aria-checked": String(enabled) },
+            attrs: {
+              type: "button",
+              role: "switch",
+              "aria-checked": String(enabled),
+              "aria-label": this.t(definition.labelKey),
+            },
             on: {
               click: () => {
                 const next = !(this.settings.get()[definition.key] as boolean);
@@ -5076,6 +7443,22 @@ Varyings main(const Attributes a) {
       icon("pointer", 17),
       h("span", { text: this.bi("Включить режим редактирования", "Enable edit mode") }),
     );
+    const visualReady = this.onOpenVisualEditor !== undefined;
+    const visualLaunch = h("button", {
+      class: `secondary-button inspector-visual-button ${visualReady ? "" : "is-disabled"}`,
+      attrs: { disabled: visualReady ? undefined : "true" },
+      on: {
+        click: () => {
+          if (this.onOpenVisualEditor === undefined) return;
+          this.onOpenVisualEditor();
+          this.onNotify?.(this.bi("Визуальный редактор открыт", "Visual editor opened"));
+        },
+      },
+    });
+    visualLaunch.append(
+      icon("star", 17),
+      h("span", { text: this.bi("Открыть визуальный редактор", "Open visual editor") }),
+    );
     const constructorReady = this.onOpenConstructor !== undefined;
     const constructorLaunch = h("button", {
       class: `secondary-button inspector-constructor-button ${constructorReady ? "" : "is-disabled"}`,
@@ -5100,18 +7483,19 @@ Varyings main(const Attributes a) {
         h(
           "div",
           { class: "inspector-cta-copy" },
-          h("span", { class: "inspector-cta-kicker", text: "LIVE DOM" }),
+          h("span", { class: "inspector-cta-kicker", text: "LIVE DOM · VISUAL CANVAS" }),
           h("h2", { text: this.bi("Редактирование интерфейса", "Interface editing") }),
           h("p", {
             text: this.bi(
-              "Наведите курсор на любой элемент рабочего стола, щёлкните и меняйте стиль, классы, текст и атрибуты. Действия элементов не срабатывают.",
-              "Hover any desktop element, click to select it, then edit style, classes, text and attributes. Element actions are intercepted.",
+              "Рисуйте свой интерфейс прямо в инспекторе: панели, эллипсы, линии, многоугольники и звёзды с любым числом лучей, PNG и SVG, редактирование точек и перетаскивание панелей, окон, меню и поповеров.",
+              "Draw your own interface right inside the inspector: panels, ellipses, lines, polygons and stars with any point count, PNG and SVG, point editing and dragging panels, windows, menus and popovers.",
             ),
           }),
           h(
             "div",
             { class: "inspector-cta-actions" },
             launch,
+            visualLaunch,
             constructorLaunch,
             h("code", {
               class: "inspector-cta-count",
@@ -5123,10 +7507,12 @@ Varyings main(const Attributes a) {
       h(
         "div",
         { class: "inspector-feature-grid" },
-        this.inspectorFeature("layers", this.bi("Стили", "Styles"), this.bi("Вычисляемые группы, поиск и живые объявления", "Computed groups, search and live declarations")),
-        this.inspectorFeature("terminal", this.bi("События", "Events"), this.bi("Слушатели, имена функций и исходный код", "Listeners, function names and source snippets")),
-        this.inspectorFeature("pointer", this.bi("Текст", "Text"), this.bi("contentEditable и атрибуты title/alt/value", "contentEditable and title/alt/value attributes")),
-        this.inspectorFeature("refresh", this.bi("Сохранение", "Persistence"), this.bi("localStorage, селекторы и отмена действий", "localStorage, selectors and undo")),
+        this.inspectorFeature("star", this.bi("Холст и фигуры", "Canvas & shapes"), this.bi("Панели, эллипсы, линии, полигоны и звёзды 3–128 лучей с точками", "Panels, ellipses, lines, polygons and 3–128 point stars with editable vertices")),
+        this.inspectorFeature("grid", this.bi("Изображения", "Images"), this.bi("PNG, JPEG, WebP, GIF и SVG: файл, перетаскивание, вставка и очистка", "PNG, JPEG, WebP, GIF and SVG: files, drag & drop, paste and sanitizing")),
+        this.inspectorFeature("layers", this.bi("Живые элементы", "Live elements"), this.bi("Тяните панели, окна, меню и поповеры; размер, поворот, стили", "Drag panels, windows, menus and popovers; resize, rotate, restyle")),
+        this.inspectorFeature("pointer", this.bi("Свойства", "Properties"), this.bi("Геометрия, трансформ, заливка, тени, фильтры, типографика", "Geometry, transform, fill, shadows, filters, typography")),
+        this.inspectorFeature("terminal", this.bi("Стили и события", "Styles & events"), this.bi("Вычисляемые группы, слушатели и живой DOM", "Computed groups, listeners and live DOM")),
+        this.inspectorFeature("refresh", this.bi("Сохранение", "Persistence"), this.bi("localStorage, экспорт/импорт JSON, отмена и повтор", "localStorage, JSON export/import, undo and redo")),
       ),
     );
 
@@ -5252,6 +7638,7 @@ Varyings main(const Attributes a) {
         type: "search",
         placeholder: this.t("custom.appSearch"),
         value: this.appQuery,
+        "aria-label": this.t("custom.appSearch"),
       },
     }) as HTMLInputElement;
     const list = h("div", { class: "app-picker" });
@@ -5473,7 +7860,12 @@ Varyings main(const Attributes a) {
     );
     const input = h("input", {
       class: "custom-app-search",
-      attrs: { type: "text", placeholder: this.t("custom.ruleApp"), spellcheck: "false" },
+      attrs: {
+        type: "text",
+        placeholder: this.t("custom.ruleApp"),
+        "aria-label": this.t("custom.ruleApp"),
+        spellcheck: "false",
+      },
     }) as HTMLInputElement;
     const add = h("button", {
       class: "secondary-button",
@@ -6114,6 +8506,12 @@ Varyings main(const Attributes a) {
   }
 
   private settingRow(label: string, control: HTMLElement): HTMLElement {
+    const field = control.matches("input, select, textarea, button")
+      ? control
+      : control.querySelector<HTMLElement>("input, select, textarea, button");
+    if (field !== null && !field.hasAttribute("aria-label")) {
+      field.setAttribute("aria-label", label);
+    }
     return h("label", { class: "setting-row" }, h("span", { text: label }), control);
   }
 
@@ -6368,21 +8766,30 @@ Varyings main(const Attributes a) {
           this.t("companion.ai"),
           this.t("companion.aiHint"),
           settings.companionAi,
-          (value) => this.settings.set({ companionAi: value }),
+          (value) => {
+            this.settings.set({ companionAi: value });
+            this.postCompanionConfig();
+          },
         ),
         this.companionOption(
           "pointer",
           this.t("companion.agent"),
           this.t("companion.agentHint"),
           settings.companionAgent,
-          (value) => this.settings.set({ companionAgent: value }),
+          (value) => {
+            this.settings.set({ companionAgent: value });
+            this.postCompanionConfig();
+          },
         ),
         this.companionOption(
           "bell",
           this.t("companion.popups"),
           this.t("companion.popupsHint"),
           settings.companionPopups,
-          (value) => this.settings.set({ companionPopups: value }),
+          (value) => {
+            this.settings.set({ companionPopups: value });
+            this.postCompanionConfig();
+          },
         ),
       ),
       h("h3", { class: "companion-section-title", text: this.t("companion.appearance") }),
@@ -6394,12 +8801,22 @@ Varyings main(const Attributes a) {
       h("p", { class: "settings-note", text: this.t("companion.panelHint") }),
     );
 
-    const companionPage =
-      (globalThis as { __INFINITY_COMPANION_URL__?: string }).__INFINITY_COMPANION_URL__ ??
-      "http://127.0.0.1:8787/companion/companions.html";
+    const companionOverride = (globalThis as { __INFINITY_COMPANION_URL__?: string })
+      .__INFINITY_COMPANION_URL__;
+    // Use the same-origin page on Domicile so the embedded LUMEN settings
+    // inherit the shell theme and share the shell localStorage (macros).
+    const companionPage = companionPageUrl(companionOverride);
+    const companionExternalPage = COMPANION_HTTP_URL;
+    const companionParams = new URLSearchParams({
+      embed: "settings",
+      quiet: "1",
+      mix: settings.companionSpecies === "mix" ? "1" : "0",
+      species: settings.companionSpecies === "mix" ? "mix" : settings.companionSpecies,
+      count: String(settings.companionCount),
+    });
     const frameUrl = companionEmbedUrl(
       companionPage,
-      new URLSearchParams({ embed: "settings", quiet: "1" }),
+      companionParams,
       typeof location === "undefined" ? "http://127.0.0.1:8787/" : location.href,
     );
     const frame = h("iframe", {
@@ -6440,6 +8857,8 @@ Varyings main(const Attributes a) {
       this.applyCompanionTheme(frame);
       wrap.classList.add("loaded");
       window.setTimeout(() => this.applyCompanionTheme(frame), 140);
+      // Native controls may have changed while the iframe was loading.
+      window.setTimeout(() => this.postCompanionConfig(), 200);
       // Let the loading veil fade before the iframe grows to the full panel.
       for (const delay of [400, 1200, 2400]) {
         window.setTimeout(fit, delay);
@@ -6463,6 +8882,47 @@ Varyings main(const Attributes a) {
       markLoaded();
     };
     window.addEventListener("message", onReady);
+    const onCompanionSettings = (event: MessageEvent): void => {
+      if (!frame.isConnected) {
+        window.removeEventListener("message", onCompanionSettings);
+        return;
+      }
+      if (event.source !== frame.contentWindow) return;
+      const data = event.data as {
+        type?: unknown;
+        mix?: unknown;
+        species?: unknown;
+        count?: unknown;
+      } | null;
+      if (data?.type !== "infinity-companion-settings") return;
+      const current = this.settings.get();
+      const nextSpecies =
+        data.mix === true
+          ? "mix"
+          : typeof data.species === "string" && data.species.trim() !== ""
+            ? data.species.trim().slice(0, 32)
+            : current.companionSpecies;
+      const countNumber = Number(data.count);
+      const nextCount = Number.isFinite(countNumber)
+        ? Math.max(1, Math.min(16, Math.round(countNumber)))
+        : current.companionCount;
+      if (
+        nextSpecies === current.companionSpecies &&
+        nextCount === current.companionCount
+      ) {
+        return;
+      }
+      this.settings.set({ companionSpecies: nextSpecies, companionCount: nextCount });
+      const nativeSelect = this.host.querySelector<HTMLSelectElement>(".companion-select");
+      if (nativeSelect !== null) nativeSelect.value = nextSpecies;
+      const nativeCount = this.host.querySelector<HTMLInputElement>(".companion-count");
+      if (nativeCount !== null) {
+        nativeCount.value = String(nextCount);
+        const label = nativeCount.parentElement?.querySelector("b");
+        if (label !== null && label !== undefined) label.textContent = String(nextCount);
+      }
+    };
+    window.addEventListener("message", onCompanionSettings);
     readyTimer = window.setTimeout(() => {
       window.removeEventListener("message", onReady);
     }, 30000);
@@ -6494,7 +8954,7 @@ Varyings main(const Attributes a) {
           attrs: { type: "button" },
           on: {
             click: () => {
-              void this.run?.(["xdg-open", companionPage]).catch(() => {});
+              void this.run?.(["xdg-open", companionExternalPage]).catch(() => {});
             },
           },
         }, this.t("companion.openExternal")),
@@ -6505,7 +8965,7 @@ Varyings main(const Attributes a) {
       attrs: { type: "button" },
       on: {
         click: () => {
-          void this.run?.(["xdg-open", companionPage]).catch(() => {});
+          void this.run?.(["xdg-open", companionExternalPage]).catch(() => {});
         },
       },
     }, this.t("companion.openExternal"));
@@ -6516,6 +8976,25 @@ Varyings main(const Attributes a) {
       h("p", { class: "settings-note", text: this.t("companion.note") }),
     );
     return section;
+  }
+
+  /** Forward live native control changes to the embedded settings iframe. */
+  private postCompanionConfig(): void {
+    const frame = this.host.querySelector<HTMLIFrameElement>(".companion-settings-frame");
+    if (frame === null) return;
+    try {
+      const current = this.settings.get();
+      // The embedded settings panel always stays quiet (no toasts/event cards).
+      frame.contentWindow?.postMessage(
+        companionConfigurePayload(
+          { ...current, companionPopups: false },
+          current.companionMacros,
+        ),
+        "*",
+      );
+    } catch {
+      // The embedded settings document may still be loading.
+    }
   }
 
   /**
@@ -6538,6 +9017,7 @@ Varyings main(const Attributes a) {
       : "mix";
     select.addEventListener("change", () => {
       this.settings.set({ companionSpecies: select.value });
+      this.postCompanionConfig();
     });
 
     const count = h("input", {
@@ -6557,6 +9037,7 @@ Varyings main(const Attributes a) {
     });
     count.addEventListener("change", () => {
       this.settings.set({ companionCount: Number(count.value) });
+      this.postCompanionConfig();
     });
 
     return h(
@@ -7463,12 +9944,847 @@ Varyings main(const Attributes a) {
     }
   }
 
-  private widgetsSection(): HTMLElement {
-    const section = h("section", { class: "custom-card widget-builder" });
-    section.append(
-      h("h2", { text: this.t("custom.widgetsTitle") }),
-      h("p", { class: "settings-note", text: this.t("custom.widgetsHint") }),
+  private ruPlural(count: number, one: string, few: string, many: string): string {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    if (mod10 === 1 && mod100 !== 11) return one;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+    return many;
+  }
+
+  private catalogCountLabel(
+    kind: "extension" | "widget",
+    count: number,
+    installed?: number,
+  ): string {
+    const lang = this.catalogLanguage();
+    if (lang === "ru") {
+      const noun =
+        kind === "widget"
+          ? this.ruPlural(count, "виджет", "виджета", "виджетов")
+          : this.ruPlural(count, "расширение", "расширения", "расширений");
+      const base = `${count} ${noun}`;
+      return installed === undefined ? base : `${base} · установлено ${installed}`;
+    }
+    const noun =
+      kind === "widget"
+        ? count === 1
+          ? "widget"
+          : "widgets"
+        : count === 1
+          ? "extension"
+          : "extensions";
+    const base = `${count} ${noun}`;
+    return installed === undefined ? base : `${base} · ${installed} installed`;
+  }
+
+  private hashCatalogId(value: string): number {
+    let hash = 0;
+    for (let index = 0; index < value.length; index += 1) {
+      hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
+    }
+    return hash;
+  }
+
+  private installedWidgetCount(): number {
+    return WIDGET_CATALOG.filter((entry) => catalogWidgetInstalled(this.settings, entry)).length;
+  }
+
+  private extensionCatalogItems(): {
+    key: string;
+    entry: ExtensionCatalogEntry;
+    extension: ExtensionDef | undefined;
+    installed: boolean;
+  }[] {
+    const metaMap = readExtensionMeta();
+    const extensions = this.settings.get().extensions;
+    const items: {
+      key: string;
+      entry: ExtensionCatalogEntry;
+      extension: ExtensionDef | undefined;
+      installed: boolean;
+    }[] = [];
+    const curatedIds = new Set<string>();
+    for (const entry of EXTENSION_CATALOG) {
+      const installId = catalogExtensionInstallId(entry.id);
+      curatedIds.add(installId);
+      const extension = extensions.find((item) => item.id === installId);
+      items.push({ key: entry.id, entry, extension, installed: extension !== undefined });
+    }
+    for (const extension of extensions) {
+      if (curatedIds.has(extension.id)) continue;
+      const meta = metaMap[extension.id] ?? emptyExtensionMeta();
+      const description =
+        meta.description !== ""
+          ? meta.description
+          : this.bi("Пользовательское расширение оболочки", "Custom shell extension");
+      const gradient =
+        CATALOG_GRADIENT_IDS[this.hashCatalogId(extension.id) % CATALOG_GRADIENT_IDS.length] ??
+        "blue";
+      const entry: ExtensionCatalogEntry = {
+        id: extension.id,
+        name: { ru: extension.name, en: extension.name },
+        description: { ru: description, en: description },
+        paragraphs: { ru: [description], en: [description] },
+        vendor: meta.author !== "" ? meta.author : "Infinity Labs",
+        version: meta.version !== "" ? meta.version : "1.0.0",
+        category: "interface",
+        gradient,
+        icon: "spark",
+        sizeKb: Math.max(
+          4,
+          Math.round(
+            (extension.css.length +
+              extension.html.length +
+              extension.js.length +
+              extension.python.length) /
+              1024,
+          ),
+        ),
+        rating: 5,
+        downloads: { ru: "Локально", en: "Local" },
+        permissions: [{ ru: "Пользовательский код", en: "Custom code" }],
+        shotCaptions: {
+          ru: ["Предпросмотр", "Редактор", "Настройки"],
+          en: ["Preview", "Editor", "Settings"],
+        },
+      };
+      items.push({ key: `ext:${extension.id}`, entry, extension, installed: true });
+    }
+    return items;
+  }
+
+  private catalogCategoryLabel(
+    kind: "extension" | "widget",
+    category: ExtensionCatalogCategory | WidgetCatalogCategory,
+    lang: "ru" | "en",
+  ): string {
+    if (kind === "widget") {
+      return (
+        CATALOG_WIDGET_CATEGORIES.find((item) => item.id === category)?.label[lang] ?? ""
+      );
+    }
+    return (
+      CATALOG_EXTENSION_CATEGORIES.find((item) => item.id === category)?.label[lang] ?? ""
     );
+  }
+
+  private catalogChips(kind: "extension" | "widget", visibleCount: number): HTMLElement {
+    const lang = this.catalogLanguage();
+    const categories = kind === "widget" ? CATALOG_WIDGET_CATEGORIES : CATALOG_EXTENSION_CATEGORIES;
+    const row = h("div", { class: "catalog-chips" });
+    for (const category of categories) {
+      row.append(
+        h("button", {
+          class: `catalog-chip ${this.catalogCategory === category.id ? "active" : ""}`.trim(),
+          attrs: { type: "button" },
+          text: category.label[lang],
+          on: {
+            click: () => {
+              this.catalogCategory = category.id;
+              if (this.body !== null) this.body.scrollTop = 0;
+              this.renderContent();
+            },
+          },
+        }),
+      );
+    }
+    return h(
+      "div",
+      { class: "catalog-chips-row" },
+      row,
+      h("span", { class: "catalog-count", text: this.catalogCountLabel(kind, visibleCount) }),
+    );
+  }
+
+  private catalogGrid(cards: HTMLElement[]): HTMLElement {
+    const grid = h("div", { class: "catalog-grid" });
+    if (cards.length === 0) {
+      grid.append(
+        h(
+          "div",
+          { class: "custom-empty catalog-empty" },
+          h(
+            "span",
+            { class: "catalog-empty-icon", attrs: { "aria-hidden": "true" } },
+            icon("search", 20),
+          ),
+          h("b", { text: this.t("catalog.empty") }),
+          h("span", {
+            class: "catalog-empty-hint",
+            text: this.bi(
+              "Попробуйте изменить запрос или выбрать другую категорию.",
+              "Try changing the query or picking another category.",
+            ),
+          }),
+        ),
+      );
+    } else {
+      grid.append(...cards);
+    }
+    return grid;
+  }
+
+  private catalogPreview(
+    entry: ExtensionCatalogEntry | WidgetCatalogEntry,
+    installed: boolean,
+    kind: "extension" | "widget",
+  ): HTMLElement {
+    const lang = this.catalogLanguage();
+    const preview = h("div", { class: `catalog-preview grad-${entry.gradient}` });
+    if (entry.badge !== undefined) {
+      preview.append(
+        h("span", {
+          class: `catalog-badge badge-${entry.badge}`,
+          text: CATALOG_BADGE_LABELS[entry.badge][lang],
+        }),
+      );
+    }
+    if (installed) {
+      preview.append(
+        h(
+          "span",
+          { class: "catalog-installed-mark", attrs: { title: this.t("catalog.installed") } },
+          icon("check", 13),
+        ),
+      );
+    }
+    const metric =
+      kind === "widget" ? (entry as WidgetCatalogEntry).metric?.[lang] : undefined;
+    if (metric !== undefined) {
+      preview.append(h("span", { class: "catalog-preview-metric", text: metric }));
+    }
+    preview.append(
+      h(
+        "div",
+        { class: "catalog-preview-center" },
+        h("span", { class: "catalog-app-icon" }, icon(entry.icon, 20)),
+        h(
+          "div",
+          { class: "catalog-preview-title" },
+          h("b", { text: entry.name[lang] }),
+          h("small", { text: `${entry.vendor} · v${entry.version}` }),
+        ),
+      ),
+    );
+    return preview;
+  }
+
+  private catalogCardBody(options: {
+    name: string;
+    description: string;
+    vendor: string;
+    version: string;
+    sizeKb: number;
+    installed: boolean;
+    onAction: () => void;
+  }): HTMLElement {
+    const lang = this.catalogLanguage();
+    const button = h(
+      "button",
+      {
+        class: `catalog-install-btn ${options.installed ? "installed" : ""}`.trim(),
+        attrs: { type: "button" },
+        on: {
+          click: (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            options.onAction();
+          },
+        },
+      },
+      options.installed ? icon("check", 12) : null,
+      h("span", {
+        text: options.installed ? this.t("catalog.installed") : this.t("catalog.install"),
+      }),
+    );
+    return h(
+      "div",
+      { class: "catalog-card-body" },
+      h("h3", { text: options.name }),
+      h("p", { class: "catalog-card-desc", text: options.description }),
+      h("div", {
+        class: "catalog-card-meta",
+        text: `${options.vendor} · v${options.version}`,
+      }),
+      h(
+        "div",
+        { class: "catalog-card-foot" },
+        h("span", {
+          class: "catalog-card-size",
+          text: formatCatalogSize(options.sizeKb, lang),
+        }),
+        button,
+      ),
+    );
+  }
+
+  private extensionCatalogCard(item: {
+    key: string;
+    entry: ExtensionCatalogEntry;
+    extension: ExtensionDef | undefined;
+    installed: boolean;
+  }): HTMLElement {
+    const lang = this.catalogLanguage();
+    const entry = item.entry;
+    const selected = this.catalogSelected === this.catalogSelectedKey("extension", item.key);
+    return h(
+      "article",
+      {
+        class: `catalog-card ${item.installed ? "installed" : ""} ${selected ? "is-selected" : ""}`.trim(),
+        attrs: { role: "button", tabindex: "0", "aria-label": entry.name[lang] },
+        dataset: { catalogId: `extension:${item.key}` },
+        on: {
+          click: () => this.openCatalogDetail("extension", item.key),
+          keydown: (event) => {
+            if (event.target !== event.currentTarget) return;
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              this.openCatalogDetail("extension", item.key);
+            }
+          },
+        },
+      },
+      this.catalogPreview(entry, item.installed, "extension"),
+      this.catalogCardBody({
+        name: entry.name[lang],
+        description: entry.description[lang],
+        vendor: entry.vendor,
+        version: entry.version,
+        sizeKb: entry.sizeKb,
+        installed: item.installed,
+        onAction: () => {
+          if (item.installed) {
+            this.openCatalogDetail("extension", item.key);
+            return;
+          }
+          installCatalogExtension(this.settings, entry);
+          this.onNotify?.(
+            this.bi(
+              `Расширение «${entry.name.ru}» установлено`,
+              `Extension “${entry.name.en}” installed`,
+            ),
+          );
+          this.catalogSelected = this.catalogSelectedKey("extension", item.key);
+          this.refreshCatalogAfterChange();
+        },
+      }),
+    );
+  }
+
+  private widgetCatalogCard(entry: WidgetCatalogEntry): HTMLElement {
+    const lang = this.catalogLanguage();
+    const installed = catalogWidgetInstalled(this.settings, entry);
+    const selected = this.catalogSelected === this.catalogSelectedKey("widget", entry.id);
+    return h(
+      "article",
+      {
+        class: `catalog-card ${installed ? "installed" : ""} ${selected ? "is-selected" : ""}`.trim(),
+        attrs: { role: "button", tabindex: "0", "aria-label": entry.name[lang] },
+        dataset: { catalogId: `widget:${entry.id}` },
+        on: {
+          click: () => this.openCatalogDetail("widget", entry.id),
+          keydown: (event) => {
+            if (event.target !== event.currentTarget) return;
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              this.openCatalogDetail("widget", entry.id);
+            }
+          },
+        },
+      },
+      this.catalogPreview(entry, installed, "widget"),
+      this.catalogCardBody({
+        name: entry.name[lang],
+        description: entry.description[lang],
+        vendor: entry.vendor,
+        version: entry.version,
+        sizeKb: entry.sizeKb,
+        installed,
+        onAction: () => {
+          if (installed) {
+            this.openCatalogDetail("widget", entry.id);
+            return;
+          }
+          installCatalogWidget(this.settings, entry);
+          this.onNotify?.(
+            this.bi(
+              `Виджет «${entry.name.ru}» добавлен`,
+              `Widget “${entry.name.en}” added`,
+            ),
+          );
+          this.catalogSelected = this.catalogSelectedKey("widget", entry.id);
+          this.refreshCatalogAfterChange();
+        },
+      }),
+    );
+  }
+
+  private catalogSelectedKey(kind: "extension" | "widget", id: string): string {
+    return `${kind}:${id}`;
+  }
+
+  private openCatalogDetail(kind: "extension" | "widget", id: string): void {
+    if (this.body !== null && this.catalogDetail === null) {
+      this.catalogListScroll = this.body.scrollTop;
+    }
+    this.catalogDetail = { kind, id };
+    this.catalogSelected = this.catalogSelectedKey(kind, id);
+    if (this.body !== null) this.body.scrollTop = 0;
+    this.refreshHeader();
+    this.renderContent();
+    this.restoreOverlayFocus();
+  }
+
+  private closeCatalogDetail(): void {
+    this.catalogDetail = null;
+    if (this.body !== null) this.body.scrollTop = this.catalogListScroll;
+    this.refreshHeader();
+    this.renderContent();
+    this.restoreOverlayFocus();
+  }
+
+  private refreshCatalogAfterChange(): void {
+    this.refreshHeader();
+    this.renderContent();
+    this.restoreOverlayFocus();
+  }
+
+  private removeExtensionById(id: string): void {
+    const meta = readExtensionMeta();
+    if (meta[id] !== undefined) {
+      delete meta[id];
+      writeExtensionMeta(meta);
+    }
+    this.settings.set({
+      extensions: this.settings.get().extensions.filter((extension) => extension.id !== id),
+    });
+  }
+
+  private catalogHero(
+    entry: ExtensionCatalogEntry | WidgetCatalogEntry,
+    kind: "extension" | "widget",
+  ): HTMLElement {
+    const lang = this.catalogLanguage();
+    const hero = h("div", { class: `catalog-detail-hero grad-${entry.gradient}` });
+    if (entry.badge !== undefined) {
+      hero.append(
+        h("span", {
+          class: `catalog-badge badge-${entry.badge}`,
+          text: CATALOG_BADGE_LABELS[entry.badge][lang],
+        }),
+      );
+    }
+    const metric =
+      kind === "widget" ? (entry as WidgetCatalogEntry).metric?.[lang] : undefined;
+    if (metric !== undefined) {
+      hero.append(h("span", { class: "catalog-hero-metric", text: metric }));
+    }
+    hero.append(
+      h(
+        "div",
+        { class: "catalog-hero-brand" },
+        h("span", { class: "catalog-hero-icon" }, icon(entry.icon, 30)),
+        h(
+          "div",
+          { class: "catalog-hero-copy" },
+          h("b", { text: entry.name[lang] }),
+          h("small", { text: `${entry.vendor} · v${entry.version}` }),
+        ),
+      ),
+    );
+    return hero;
+  }
+
+  private catalogPermissionsBox(permissions: readonly LocalizedCopy[]): HTMLElement {
+    const lang = this.catalogLanguage();
+    return h(
+      "section",
+      { class: "catalog-permissions-box" },
+      h("h3", { text: this.t("catalog.permissions") }),
+      h(
+        "div",
+        { class: "catalog-perm-chips" },
+        ...permissions.map((permission) =>
+          h("span", { class: "catalog-perm-chip", text: permission[lang] }),
+        ),
+      ),
+    );
+  }
+
+  private catalogShots(
+    entry: ExtensionCatalogEntry | WidgetCatalogEntry,
+    kind: "extension" | "widget",
+  ): HTMLElement {
+    const lang = this.catalogLanguage();
+    const captions = entry.shotCaptions[lang];
+    const metric =
+      kind === "widget" ? (entry as WidgetCatalogEntry).metric?.[lang] : undefined;
+    const shots = h("div", { class: "catalog-shots" });
+    for (let index = 0; index < 3; index += 1) {
+      const art = h("div", { class: `catalog-shot-art grad-${entry.gradient}` });
+      if (index === 0) {
+        art.append(
+          h("span", { class: "catalog-shot-panel" }, h("i", {}), h("i", {}), h("i", {})),
+        );
+      } else if (index === 1) {
+        art.append(h("span", { class: "catalog-shot-ring" }));
+      } else {
+        art.append(
+          h("span", { class: "catalog-shot-window" }, h("i", {}), h("i", {}), h("i", {})),
+        );
+      }
+      art.append(h("span", { class: "catalog-shot-glyph" }, icon(entry.icon, 16)));
+      if (index === 0 && metric !== undefined) {
+        art.append(h("span", { class: "catalog-shot-metric", text: metric }));
+      }
+      shots.append(
+        h(
+          "figure",
+          { class: "catalog-shot" },
+          art,
+          h("figcaption", { text: captions[index] ?? "" }),
+        ),
+      );
+    }
+    return shots;
+  }
+
+  private catalogStats(entry: ExtensionCatalogEntry | WidgetCatalogEntry): HTMLElement {
+    const lang = this.catalogLanguage();
+    return h(
+      "div",
+      { class: "catalog-stats" },
+      h(
+        "span",
+        { class: "catalog-stat-pill catalog-stat-rating" },
+        icon("star", 13),
+        h("span", {
+          text: entry.rating.toFixed(1).replace(".", lang === "ru" ? "," : "."),
+        }),
+      ),
+      h(
+        "span",
+        { class: "catalog-stat-pill" },
+        icon("download", 13),
+        h("span", { text: entry.downloads[lang] }),
+      ),
+      h("span", {
+        class: "catalog-stat-pill catalog-stat-size",
+        text: formatCatalogSize(entry.sizeKb, lang),
+      }),
+    );
+  }
+
+  private catalogDetailFooter(options: {
+    installed: boolean;
+    enabled: boolean;
+    onToggle?: () => void;
+    onInstall: () => void;
+    onRemove?: () => void;
+  }): HTMLElement {
+    const status = h("div", { class: "catalog-status" });
+    if (options.installed) {
+      status.append(
+        h("span", { class: "catalog-status-dot on" }),
+        h("span", { class: "catalog-status-text", text: this.t("catalog.installedStatus") }),
+      );
+      if (options.onToggle !== undefined) {
+        status.append(
+          h(
+            "button",
+            {
+              class: `catalog-toggle ${options.enabled ? "on" : ""}`.trim(),
+              attrs: {
+                type: "button",
+                role: "switch",
+                "aria-checked": options.enabled ? "true" : "false",
+                "aria-label": options.enabled ? this.t("catalog.enabled") : this.t("catalog.disabled"),
+                title: options.enabled ? this.t("catalog.enabled") : this.t("catalog.disabled"),
+              },
+              on: { click: options.onToggle },
+            },
+            h("span", { class: "catalog-toggle-knob" }),
+          ),
+          h("span", {
+            class: "catalog-toggle-label",
+            text: options.enabled ? this.t("catalog.enabled") : this.t("catalog.disabled"),
+          }),
+        );
+      }
+    } else {
+      status.append(
+        h("span", { class: "catalog-status-dot" }),
+        h("span", { class: "catalog-status-text", text: this.t("catalog.notInstalledFree") }),
+      );
+    }
+    const actions = h("div", { class: "catalog-detail-actions" });
+    const closeButton = h("button", {
+      class: "catalog-btn catalog-btn-secondary",
+      attrs: { type: "button" },
+      text: this.t("catalog.close"),
+      on: { click: () => this.closeCatalogDetail() },
+    });
+    if (options.installed) {
+      if (options.onRemove !== undefined) {
+        actions.append(
+          h("button", {
+            class: "catalog-btn catalog-btn-danger",
+            attrs: { type: "button" },
+            text: this.t("catalog.remove"),
+            on: { click: options.onRemove },
+          }),
+        );
+      }
+      actions.append(closeButton);
+    } else {
+      actions.append(
+        closeButton,
+        h("button", {
+          class: "catalog-btn catalog-btn-primary",
+          attrs: { type: "button" },
+          text: this.t("catalog.install"),
+          on: { click: options.onInstall },
+        }),
+      );
+    }
+    return h("footer", { class: "catalog-detail-footer" }, status, actions);
+  }
+
+  private catalogDetailLayout(
+    entry: ExtensionCatalogEntry | WidgetCatalogEntry,
+    kind: "extension" | "widget",
+    footer: HTMLElement,
+    extra: HTMLElement | null,
+  ): HTMLElement {
+    const lang = this.catalogLanguage();
+    const categoryLabel = this.catalogCategoryLabel(kind, entry.category, lang);
+    const metaText = `${entry.vendor} · ${this.t("catalog.versionLabel")} ${entry.version} · ${categoryLabel}`;
+    const left = h(
+      "div",
+      { class: "catalog-detail-left" },
+      this.catalogHero(entry, kind),
+      this.catalogPermissionsBox(entry.permissions),
+      this.catalogShots(entry, kind),
+    );
+    const right = h(
+      "div",
+      { class: "catalog-detail-info" },
+      h("h2", { class: "catalog-detail-title", text: entry.name[lang] }),
+      h("p", { class: "catalog-detail-meta", text: metaText }),
+      this.catalogStats(entry),
+      h(
+        "div",
+        { class: "catalog-detail-desc" },
+        ...entry.paragraphs[lang].map((paragraph) => h("p", { text: paragraph })),
+      ),
+    );
+    return h(
+      "div",
+      { class: "catalog-detail-view" },
+      h("div", { class: "catalog-detail-grid" }, left, right),
+      extra,
+      footer,
+    );
+  }
+
+  private extensionDetailView(key: string): HTMLElement | null {
+    const item = this.extensionCatalogItems().find((entry) => entry.key === key);
+    if (item === undefined) return null;
+    const entry = item.entry;
+    const extension = item.extension;
+    const installed = item.installed && extension !== undefined;
+    const footer = this.catalogDetailFooter({
+      installed,
+      enabled: extension?.enabled === true,
+      onToggle:
+        extension === undefined
+          ? undefined
+          : () => {
+              setExtensionEnabled(this.settings, extension.id, !extension.enabled);
+              this.refreshCatalogAfterChange();
+            },
+      onInstall: () => {
+        if (item.extension !== undefined) return;
+        installCatalogExtension(this.settings, entry);
+        this.onNotify?.(
+          this.bi(
+            `Расширение «${entry.name.ru}» установлено`,
+            `Extension “${entry.name.en}” installed`,
+          ),
+        );
+        this.catalogSelected = this.catalogSelectedKey("extension", item.key);
+        this.refreshCatalogAfterChange();
+      },
+      onRemove:
+        extension === undefined
+          ? undefined
+          : () => {
+              this.removeExtensionById(extension.id);
+              this.onNotify?.(this.bi("Расширение удалено", "Extension removed"));
+              this.catalogDetail = null;
+              if (this.body !== null) this.body.scrollTop = 0;
+              this.refreshHeader();
+              this.renderContent();
+            },
+    });
+    let editor: HTMLElement | null = null;
+    if (extension !== undefined && this.developerEnabled()) {
+      const metaMap = readExtensionMeta();
+      const persistMeta = (): void => {
+        writeExtensionMeta(metaMap);
+      };
+      editor = h(
+        "details",
+        { class: "catalog-editor" },
+        h(
+          "summary",
+          {},
+          icon("code", 14),
+          h("span", { text: this.bi("Редактор расширения", "Extension editor") }),
+        ),
+        h(
+          "div",
+          { class: "catalog-editor-body" },
+          this.extensionEditorCard(extension, metaMap, persistMeta, () => {
+            this.catalogDetail = null;
+            if (this.body !== null) this.body.scrollTop = 0;
+            this.refreshHeader();
+            this.renderContent();
+          }),
+        ),
+      );
+    }
+    return this.catalogDetailLayout(entry, "extension", footer, editor);
+  }
+
+  private widgetDetailView(id: string): HTMLElement | null {
+    const entry = WIDGET_CATALOG.find((item) => item.id === id);
+    if (entry === undefined) return null;
+    const installed = catalogWidgetInstalled(this.settings, entry);
+    const enabled = catalogWidgetEnabled(this.settings, entry);
+    const footer = this.catalogDetailFooter({
+      installed,
+      enabled,
+      onToggle: installed
+        ? () => {
+            setCatalogWidgetEnabled(this.settings, entry, !enabled);
+            this.refreshCatalogAfterChange();
+          }
+        : undefined,
+      onInstall: () => {
+        installCatalogWidget(this.settings, entry);
+        this.onNotify?.(
+          this.bi(`Виджет «${entry.name.ru}» добавлен`, `Widget “${entry.name.en}” added`),
+        );
+        this.catalogSelected = this.catalogSelectedKey("widget", entry.id);
+        this.refreshCatalogAfterChange();
+      },
+      onRemove: () => {
+        uninstallCatalogWidget(this.settings, entry);
+        this.onNotify?.(this.bi("Виджет удалён", "Widget removed"));
+        this.catalogDetail = null;
+        if (this.body !== null) this.body.scrollTop = 0;
+        this.refreshHeader();
+        this.renderContent();
+      },
+    });
+    return this.catalogDetailLayout(entry, "widget", footer, null);
+  }
+
+  private extensionCatalogView(): HTMLElement {
+    const items = this.extensionCatalogItems();
+    const lang = this.catalogLanguage();
+    const query = this.catalogQuery.trim().toLowerCase();
+    const visible = items.filter((item) => {
+      if (this.catalogCategory !== "all" && item.entry.category !== this.catalogCategory) {
+        return false;
+      }
+      if (query === "") return true;
+      const haystack =
+        `${item.entry.name[lang]} ${item.entry.name.ru} ${item.entry.name.en} ${item.entry.description[lang]} ${item.entry.description.ru} ${item.entry.description.en} ${item.entry.vendor} ${item.entry.category}`.toLowerCase();
+      return haystack.includes(query);
+    });
+    const view = h(
+      "div",
+      { class: "catalog-view" },
+      this.catalogChips("extension", visible.length),
+      this.catalogGrid(visible.map((item) => this.extensionCatalogCard(item))),
+    );
+    if (this.developerEnabled()) view.append(this.catalogExtensionTools());
+    return view;
+  }
+
+  private widgetCatalogView(): HTMLElement {
+    const lang = this.catalogLanguage();
+    const query = this.catalogQuery.trim().toLowerCase();
+    const visible = WIDGET_CATALOG.filter((entry) => {
+      if (this.catalogCategory !== "all" && entry.category !== this.catalogCategory) {
+        return false;
+      }
+      if (query === "") return true;
+      const haystack =
+        `${entry.name[lang]} ${entry.name.ru} ${entry.name.en} ${entry.description[lang]} ${entry.description.ru} ${entry.description.en} ${entry.vendor} ${entry.category} ${entry.type}`.toLowerCase();
+      return haystack.includes(query);
+    });
+    return h(
+      "div",
+      { class: "catalog-view" },
+      this.catalogChips("widget", visible.length),
+      this.catalogGrid(visible.map((entry) => this.widgetCatalogCard(entry))),
+      this.catalogDesktopWidgets(),
+      this.catalogWidgetTools(),
+    );
+  }
+
+  private catalogDesktopWidgets(): HTMLElement {
+    const widgets = this.settings.get().widgets;
+    const details = h("details", {
+      class: "catalog-advanced catalog-desktop-widgets",
+      attrs: widgets.length > 0 ? { open: "true" } : {},
+    });
+    details.append(
+      h(
+        "summary",
+        {},
+        icon("grid", 14),
+        h("span", {
+          text: this.bi(
+            `Виджеты на столе · ${widgets.length}`,
+            `Widgets on the desktop · ${widgets.length}`,
+          ),
+        }),
+      ),
+    );
+    const body = h("div", { class: "catalog-advanced-body" });
+    if (widgets.length === 0) {
+      body.append(h("p", { class: "custom-empty", text: this.t("custom.widgetsEmpty") }));
+    } else {
+      for (const [index, widget] of widgets.entries()) {
+        body.append(this.widgetConfigCard(widget, index));
+      }
+    }
+    details.append(body);
+    return details;
+  }
+
+  private catalogWidgetTools(): HTMLElement {
+    const details = h("details", { class: "catalog-advanced catalog-tools" });
+    details.append(
+      h(
+        "summary",
+        {},
+        icon("settings", 14),
+        h("span", {
+          text: this.bi(
+            "Дополнительно: шаблоны, репозитории и импорт",
+            "More: templates, repositories and import",
+          ),
+        }),
+      ),
+    );
+    const container = h("div", { class: "catalog-advanced-body" });
+    details.append(container);
 
     const addWidget = (type: WidgetType, preset?: WidgetPreset): void => {
       const widgets = this.settings.get().widgets;
@@ -7480,14 +10796,20 @@ Varyings main(const Attributes a) {
         widget.color = preset.color;
         widget.radius = preset.radius;
         widget.opacity = preset.opacity;
-        widget.title = preset.title ?? preset.label[this.settings.get().language === "ru" ? "ru" : "en"];
+        widget.title = preset.title ?? preset.label[this.catalogLanguage()];
         widget.text = preset.text ?? widget.text;
         widget.city = preset.city ?? widget.city;
         widget.value = preset.value ?? widget.value;
         if (preset.code !== undefined) writeWidgetCode(widget.id, preset.code);
       }
       this.settings.set({ widgets: [...widgets, widget] });
-      this.renderContent();
+      this.onNotify?.(
+        this.bi(
+          `Виджет «${widget.title ?? this.t(widgetLabelKey(type))}» добавлен`,
+          `Widget “${widget.title ?? this.t(widgetLabelKey(type))}” added`,
+        ),
+      );
+      this.refreshCatalogAfterChange();
     };
 
     const categoryRail = h("div", { class: "widget-category-rail" });
@@ -7504,7 +10826,7 @@ Varyings main(const Attributes a) {
     const drawPresets = (): void => {
       const query = this.widgetQuery.trim().toLowerCase();
       const category = this.widgetCategory;
-      const language = this.settings.get().language === "ru" ? "ru" : "en";
+      const language = this.catalogLanguage();
       replace(
         presetGrid,
         ...WIDGET_PRESETS.filter((preset) => {
@@ -7518,7 +10840,7 @@ Varyings main(const Attributes a) {
             .includes(query);
         }).map((preset) => {
           const accent = preset.color ?? "#7aa2ff";
-          const button = h(
+          return h(
             "button",
             {
               class: "widget-preset",
@@ -7535,17 +10857,14 @@ Varyings main(const Attributes a) {
             ),
             h("span", { class: "widget-preset-add" }, icon("plus", 13)),
           );
-          return button;
         }),
       );
       if (presetGrid.childElementCount === 0) {
-        presetGrid.append(
-          h("p", { class: "custom-empty", text: this.t("custom.noMatches") }),
-        );
+        presetGrid.append(h("p", { class: "custom-empty", text: this.t("custom.noMatches") }));
       }
     };
     const drawCategories = (): void => {
-      const language = this.settings.get().language === "ru" ? "ru" : "en";
+      const language = this.catalogLanguage();
       const categories: readonly { id: WidgetCategoryId | "all"; label: { ru: string; en: string } }[] = [
         { id: "all", label: { ru: "Все", en: "All" } },
         ...WIDGET_CATEGORIES.filter(
@@ -7599,7 +10918,6 @@ Varyings main(const Attributes a) {
       h("summary", { text: this.bi("Все типы виджетов", "All widget types") }),
       allTypes,
     );
-
     const pythonButton = this.developerEnabled()
       ? h("button", {
           class: "secondary-button danger python-add",
@@ -7620,42 +10938,18 @@ Varyings main(const Attributes a) {
           },
         })
       : null;
-
-    section.append(
-      h(
-        "div",
-        { class: "widget-builder-tools" },
-        presetSearch,
-        categoryRail,
-      ),
+    container.append(
+      h("div", { class: "widget-builder-tools" }, presetSearch, categoryRail),
       presetGrid,
-      h(
-        "div",
-        { class: "widget-builder-secondary" },
-        allTypesDetails,
-        pythonButton,
-      ),
+      h("div", { class: "widget-builder-secondary" }, allTypesDetails, pythonButton),
       this.widgetRepositories(),
       this.widgetImportExport(),
     );
+    return details;
+  }
 
-    const widgets = this.settings.get().widgets;
-    section.append(
-      h(
-        "div",
-        { class: "widget-builder-list-head" },
-        h("h3", { text: this.bi("Виджеты на столе", "Widgets on the desktop") }),
-        h("code", { class: "inspector-count", text: String(widgets.length) }),
-      ),
-    );
-    if (widgets.length === 0) {
-      section.append(h("p", { class: "custom-empty", text: this.t("custom.widgetsEmpty") }));
-      return section;
-    }
-    for (const [index, widget] of widgets.entries()) {
-      section.append(this.widgetConfigCard(widget, index));
-    }
-    return section;
+  private widgetsSection(): HTMLElement {
+    return this.widgetCatalogView();
   }
 
   private widgetConfigCard(widget: WidgetInstance, index: number): HTMLElement {
@@ -8354,45 +11648,65 @@ Varyings main(const Attributes a) {
   }
 
   private extensionsSection(): HTMLElement {
-    const section = h("section", { class: "custom-card extension-builder" });
-    const metaMap = readExtensionMeta();
-    const persistMeta = (): void => {
-      writeExtensionMeta(metaMap);
-    };
-    const addExtension = (template?: (typeof EXTENSION_TEMPLATES)[number]): void => {
-      const templateLabel =
-        template === undefined ? "" : template.label[this.settings.get().language === "ru" ? "ru" : "en"];
-      const extension: ExtensionDef = {
-        id: `ext-${Date.now().toString(36)}`,
-        name: templateLabel === "" ? this.t("custom.extensionAdd") : templateLabel,
-        enabled: true,
-        css: template?.css ?? "",
-        html: template?.html ?? "",
-        js: template?.js ?? "",
-        python: "",
-        pythonEnabled: false,
-        permissions: template?.permissions ?? [],
-      };
-      if (template !== undefined) {
-        metaMap[extension.id] = {
-          version: "1.0.0",
-          author: "",
-          description: template.description[this.settings.get().language === "ru" ? "ru" : "en"],
-          icon: template.icon,
-        };
-        persistMeta();
-      }
-      this.settings.set({ extensions: [...this.settings.get().extensions, extension] });
-      this.renderContent();
-    };
+    return this.extensionCatalogView();
+  }
 
+  private createExtensionFromTemplate(template?: (typeof EXTENSION_TEMPLATES)[number]): void {
+    const language = this.catalogLanguage();
+    const extension: ExtensionDef = {
+      id: `ext-${Date.now().toString(36)}`,
+      name: template === undefined ? this.t("custom.extensionAdd") : template.label[language],
+      enabled: true,
+      css: template?.css ?? "",
+      html: template?.html ?? "",
+      js: template?.js ?? "",
+      python: "",
+      pythonEnabled: false,
+      permissions: template?.permissions ?? [],
+    };
+    if (template !== undefined) {
+      const metaMap = readExtensionMeta();
+      metaMap[extension.id] = {
+        version: "1.0.0",
+        author: "",
+        description: template.description[language],
+        icon: template.icon,
+      };
+      writeExtensionMeta(metaMap);
+    }
+    this.settings.set({ extensions: [...this.settings.get().extensions, extension] });
+    this.onNotify?.(
+      this.bi(`Расширение «${extension.name}» добавлено`, `Extension “${extension.name}” added`),
+    );
+    this.refreshCatalogAfterChange();
+  }
+
+  private catalogExtensionTools(): HTMLElement {
+    const details = h("details", { class: "catalog-advanced catalog-tools" });
+    details.append(
+      h(
+        "summary",
+        {},
+        icon("settings", 14),
+        h("span", {
+          text: this.bi(
+            "Инструменты разработчика: шаблоны, репозитории и импорт",
+            "Developer tools: templates, repositories and import",
+          ),
+        }),
+      ),
+    );
+    const language = this.catalogLanguage();
     const templates = h("div", { class: "extension-template-grid" });
     for (const template of EXTENSION_TEMPLATES) {
-      const language = this.settings.get().language === "ru" ? "ru" : "en";
       templates.append(
         h(
           "button",
-          { class: "extension-template", on: { click: () => addExtension(template) } },
+          {
+            class: "extension-template",
+            attrs: { type: "button" },
+            on: { click: () => this.createExtensionFromTemplate(template) },
+          },
           h("span", { class: "extension-template-icon", text: template.icon }),
           h(
             "span",
@@ -8404,20 +11718,24 @@ Varyings main(const Attributes a) {
         ),
       );
     }
-    section.append(
-      h("h2", { text: this.t("custom.extensionsTitle") }),
-      h("p", { class: "settings-note", text: this.t("custom.extensionsHint") }),
+    const body = h(
+      "div",
+      { class: "catalog-advanced-body" },
       h(
         "div",
         { class: "extension-builder-head" },
         h("button", {
           class: "primary-button",
+          attrs: { type: "button" },
           text: this.t("custom.extensionAdd"),
-          on: { click: () => addExtension() },
+          on: { click: () => this.createExtensionFromTemplate() },
         }),
         h("span", {
           class: "settings-note",
-          text: this.bi("Шаблоны ниже добавляют готовое расширение", "Templates below add a ready-made extension"),
+          text: this.bi(
+            "Шаблоны ниже добавляют готовое расширение",
+            "Templates below add a ready-made extension",
+          ),
         }),
       ),
       h("h3", { class: "extension-subhead", text: this.bi("Шаблоны", "Templates") }),
@@ -8425,396 +11743,403 @@ Varyings main(const Attributes a) {
       this.extensionRepositories(),
       this.extensionImportExport(),
     );
+    details.append(body);
+    return details;
+  }
 
-    const extensions = this.settings.get().extensions;
-    if (extensions.length === 0) {
-      section.append(h("p", { class: "custom-empty", text: this.t("custom.extensionsEmpty") }));
-      return section;
-    }
-    for (const extension of extensions) {
-      const meta = metaMap[extension.id] ?? emptyExtensionMeta();
-      const update = (patch: Partial<ExtensionDef>): void => {
-        this.settings.set({
-          extensions: this.settings.get().extensions.map((item) =>
-            item.id === extension.id ? { ...item, ...patch } : item,
-          ),
-        });
-      };
-      const updateMeta = (patch: Partial<ExtensionMeta>): void => {
-        metaMap[extension.id] = { ...(metaMap[extension.id] ?? emptyExtensionMeta()), ...patch };
-        persistMeta();
-      };
+  private extensionEditorCard(
+    extension: ExtensionDef,
+    metaMap: Record<string, ExtensionMeta>,
+    persistMeta: () => void,
+    onRemoved?: () => void,
+  ): HTMLElement {
+    const meta = metaMap[extension.id] ?? emptyExtensionMeta();
+    const update = (patch: Partial<ExtensionDef>): void => {
+      this.settings.set({
+        extensions: this.settings.get().extensions.map((item) =>
+          item.id === extension.id ? { ...item, ...patch } : item,
+        ),
+      });
+    };
+    const updateMeta = (patch: Partial<ExtensionMeta>): void => {
+      metaMap[extension.id] = { ...(metaMap[extension.id] ?? emptyExtensionMeta()), ...patch };
+      persistMeta();
+    };
 
-      const name = this.textInput(extension.name, (value) => update({ name: value }));
-      const version = this.textInput(meta.version, (value) => updateMeta({ version: value }));
-      const author = this.textInput(meta.author, (value) => updateMeta({ author: value }));
-      const description = this.textInput(meta.description, (value) => updateMeta({ description: value }));
-      const iconField = this.textInput(meta.icon, (value) => updateMeta({ icon: value }));
-      const enabled = h("input", { class: "checkbox", attrs: { type: "checkbox" } }) as HTMLInputElement;
-      enabled.checked = extension.enabled;
-      enabled.addEventListener("change", () => update({ enabled: enabled.checked }));
+    const name = this.textInput(extension.name, (value) => update({ name: value }));
+    const version = this.textInput(meta.version, (value) => updateMeta({ version: value }));
+    const author = this.textInput(meta.author, (value) => updateMeta({ author: value }));
+    const description = this.textInput(meta.description, (value) => updateMeta({ description: value }));
+    const iconField = this.textInput(meta.icon, (value) => updateMeta({ icon: value }));
+    const enabled = h("input", { class: "checkbox", attrs: { type: "checkbox" } }) as HTMLInputElement;
+    enabled.checked = extension.enabled;
+    enabled.addEventListener("change", () => update({ enabled: enabled.checked }));
 
-      const permissions = new Set<ExtensionPermission>(extension.permissions ?? []);
-      const permissionCopy: Record<ExtensionPermission, { ru: string; en: string; hintRu: string; hintEn: string }> = {
-        commands: {
-          ru: "Команды",
-          en: "Commands",
-          hintRu: "infinity.run() — выполнение команд оболочки",
-          hintEn: "infinity.run() — execute shell commands",
-        },
-        http: {
-          ru: "Сеть",
-          en: "Network",
-          hintRu: "infinity.http() — GET-запросы через оболочку",
-          hintEn: "infinity.http() — GET requests through the shell",
-        },
-        clipboard: {
-          ru: "Буфер",
-          en: "Clipboard",
-          hintRu: "infinity.clipboard.write() — запись в буфер",
-          hintEn: "infinity.clipboard.write() — write to the clipboard",
-        },
-      };
-      const permissionGrid = h("div", { class: "extension-permission-grid" });
-      for (const permission of EXTENSION_PERMISSIONS) {
-        const checkbox = h("input", { class: "checkbox", attrs: { type: "checkbox" } }) as HTMLInputElement;
-        checkbox.checked = permissions.has(permission);
-        checkbox.addEventListener("change", async () => {
-          if (permission === "commands" && checkbox.checked) {
-            const confirmed = await this.modal.confirm({
-              title: this.bi("Разрешить команды?", "Allow shell commands?"),
-              message: this.bi(
-                "Расширение сможет выполнять произвольные команды с правами пользователя. Выдавайте это право только коду, которому полностью доверяете.",
-                "The extension will be able to run arbitrary commands with your user privileges. Grant this only to code you fully trust.",
-              ),
-              confirmText: this.t("modal.continue"),
-              cancelText: this.t("modal.cancel"),
-              acknowledge: this.t("modal.understandRisk"),
-              danger: true,
-            });
-            if (!confirmed) {
-              checkbox.checked = false;
-              return;
-            }
+    const permissions = new Set<ExtensionPermission>(extension.permissions ?? []);
+    const permissionCopy: Record<
+      ExtensionPermission,
+      { ru: string; en: string; hintRu: string; hintEn: string }
+    > = {
+      commands: {
+        ru: "Команды",
+        en: "Commands",
+        hintRu: "infinity.run() — выполнение команд оболочки",
+        hintEn: "infinity.run() — execute shell commands",
+      },
+      http: {
+        ru: "Сеть",
+        en: "Network",
+        hintRu: "infinity.http() — GET-запросы через оболочку",
+        hintEn: "infinity.http() — GET requests through the shell",
+      },
+      clipboard: {
+        ru: "Буфер",
+        en: "Clipboard",
+        hintRu: "infinity.clipboard.write() — запись в буфер",
+        hintEn: "infinity.clipboard.write() — write to the clipboard",
+      },
+    };
+    const permissionGrid = h("div", { class: "extension-permission-grid" });
+    for (const permission of EXTENSION_PERMISSIONS) {
+      const checkbox = h("input", { class: "checkbox", attrs: { type: "checkbox" } }) as HTMLInputElement;
+      checkbox.checked = permissions.has(permission);
+      checkbox.addEventListener("change", async () => {
+        if (permission === "commands" && checkbox.checked) {
+          const confirmed = await this.modal.confirm({
+            title: this.bi("Разрешить команды?", "Allow shell commands?"),
+            message: this.bi(
+              "Расширение сможет выполнять произвольные команды с правами пользователя. Выдавайте это право только коду, которому полностью доверяете.",
+              "The extension will be able to run arbitrary commands with your user privileges. Grant this only to code you fully trust.",
+            ),
+            confirmText: this.t("modal.continue"),
+            cancelText: this.t("modal.cancel"),
+            acknowledge: this.t("modal.understandRisk"),
+            danger: true,
+          });
+          if (!confirmed) {
+            checkbox.checked = false;
+            return;
           }
-          if (checkbox.checked) permissions.add(permission);
-          else permissions.delete(permission);
-          update({ permissions: [...permissions] });
-        });
-        const copy = permissionCopy[permission];
-        permissionGrid.append(
-          h(
-            "label",
-            { class: "extension-permission", attrs: { title: this.bi(copy.hintRu, copy.hintEn) } },
-            checkbox,
-            h("span", { text: this.bi(copy.ru, copy.en) }),
-          ),
-        );
-      }
-      const permissionBlock = h(
-        "details",
-        { class: "extension-permissions" },
-        h("summary", {}, icon("shield", 13), h("span", { text: this.bi("Права API", "API permissions") })),
-        h("p", {
-          class: "settings-note",
-          text: this.bi(
-            "Уведомления, открытие настроек, storage и переключение HTML доступны всегда. Опасные API включаются здесь по отдельности. У расширений из репозитория право «Команды» всегда снято.",
-            "Notifications, settings, storage and HTML updates are always available. Dangerous APIs are enabled here individually. Repository extensions always have Commands revoked.",
-          ),
-        }),
-        permissionGrid,
-      );
-
-      const css = h("textarea", {
-        class: "code-area",
-        attrs: { rows: "6", spellcheck: "false", placeholder: "/* extension css */" },
-      }) as HTMLTextAreaElement;
-      css.value = extension.css;
-      css.addEventListener("change", () => update({ css: css.value }));
-      const html = h("textarea", {
-        class: "code-area",
-        attrs: { rows: "5", spellcheck: "false", placeholder: "<!-- extension html -->" },
-      }) as HTMLTextAreaElement;
-      html.value = extension.html;
-      html.addEventListener("change", () => update({ html: html.value }));
-      const js = h("textarea", {
-        class: "code-area",
-        attrs: { rows: "5", spellcheck: "false", placeholder: "infinity.notify('Hello')" },
-      }) as HTMLTextAreaElement;
-      js.value = extension.js;
-      js.addEventListener("change", () => update({ js: js.value }));
-
-      const frame = h("iframe", {
-        class: "extension-preview-frame",
-        attrs: {
-          sandbox: "allow-scripts",
-          title: this.bi("Предпросмотр расширения", "Extension preview"),
-        },
-      }) as HTMLIFrameElement;
-      let includeJs = false;
-      const renderPreview = (): void => {
-        frame.srcdoc = this.sandboxDocument({
-          html: html.value,
-          css: css.value,
-          js: js.value,
-          includeJs,
-          shellMock: true,
-        });
-      };
-      renderPreview();
-      css.addEventListener("input", renderPreview);
-      html.addEventListener("input", renderPreview);
-      js.addEventListener("input", renderPreview);
-      const runJsPreview = h("button", {
-        class: "secondary-button danger",
-        text: this.bi("JS в песочнице", "JS in sandbox"),
-        on: {
-          click: async () => {
-            if (js.value.trim() === "") return;
-            const confirmed = await this.modal.confirm({
-              title: this.bi("Запустить JS в песочнице?", "Run JS in the sandbox?"),
-              message: this.bi(
-                "Скрипт выполнится в изолированном iframe без доступа к оболочке. Это только предпросмотр расширения.",
-                "The script runs in an isolated iframe without shell access. This is extension preview only.",
-              ),
-              confirmText: this.t("modal.continue"),
-              cancelText: this.t("modal.cancel"),
-              acknowledge: this.t("modal.understandRisk"),
-              danger: true,
-            });
-            if (!confirmed) return;
-            includeJs = true;
-            renderPreview();
-          },
-        },
-      });
-
-      const runDom = h("button", {
-        class: "secondary-button danger",
-        text: this.t("custom.jsDomRun"),
-        on: {
-          click: async () => {
-            if (js.value.trim() === "") return;
-            const confirmed = await this.modal.confirm({
-              title: this.t("custom.jsDomRun"),
-              message: this.t("custom.jsDomWarning"),
-              confirmText: this.t("modal.continue"),
-              cancelText: this.t("modal.cancel"),
-              acknowledge: this.t("modal.understandRisk"),
-              danger: true,
-            });
-            if (!confirmed) return;
-            try {
-              const fn = new Function(js.value);
-              const result = fn.call(globalThis);
-              if (result instanceof Promise) {
-                void result.catch((error: unknown) => {
-                  const message = error instanceof Error ? error.message : String(error);
-                  this.onNotify?.(this.t("custom.jsDomFailed", { error: message }));
-                });
-              }
-              this.onNotify?.(this.t("custom.jsDomDone"));
-            } catch (error) {
-              const message = error instanceof Error ? error.message : String(error);
-              this.onNotify?.(this.t("custom.jsDomFailed", { error: message }));
-            }
-          },
-        },
-      });
-      const domBlock = h(
-        "div",
-        { class: "danger-block" },
-        h("p", { class: "settings-note", text: this.t("custom.jsDomHint") }),
-        runDom,
-      );
-
-      const python = h("textarea", {
-        class: "code-area",
-        attrs: { rows: "4", spellcheck: "false", placeholder: "print('hello')" },
-      }) as HTMLTextAreaElement;
-      python.value = extension.python;
-      python.addEventListener("change", () => update({ python: python.value }));
-      const pythonEnabled = h("input", {
-        class: "checkbox",
-        attrs: { type: "checkbox" },
-      }) as HTMLInputElement;
-      pythonEnabled.checked = extension.pythonEnabled;
-      pythonEnabled.addEventListener("change", async () => {
-        if (!pythonEnabled.checked) {
-          update({ pythonEnabled: false });
-          return;
         }
-        const confirmed = await this.modal.confirm({
-          title: this.t("custom.pythonUnsafe"),
-          message: this.t("custom.pythonWarning"),
-          confirmText: this.t("custom.pythonEnable"),
-          cancelText: this.t("modal.cancel"),
-          acknowledge: this.t("modal.understandRisk"),
-          danger: true,
-        });
-        if (!confirmed) {
-          pythonEnabled.checked = false;
-          return;
-        }
-        update({ pythonEnabled: true });
+        if (checkbox.checked) permissions.add(permission);
+        else permissions.delete(permission);
+        update({ permissions: [...permissions] });
       });
-      const pythonPanel = h(
-        "div",
-        { class: "danger-panel", attrs: { hidden: "true" } },
-        h("p", { class: "settings-note", text: this.t("custom.pythonPartHint") }),
-        python,
+      const copy = permissionCopy[permission];
+      permissionGrid.append(
         h(
           "label",
-          { class: "rule-toggle python-part-toggle" },
-          pythonEnabled,
-          h("span", { text: this.t("custom.pythonEnable") }),
+          { class: "extension-permission", attrs: { title: this.bi(copy.hintRu, copy.hintEn) } },
+          checkbox,
+          h("span", { text: this.bi(copy.ru, copy.en) }),
         ),
       );
-      const pythonToggle = h("button", {
-        class: "secondary-button danger",
-        text: this.t("custom.pythonShow"),
-        on: {
-          click: async () => {
-            if (pythonPanel.hidden) {
-              const confirmed = await this.modal.confirm({
-                title: this.t("custom.pythonUnsafe"),
-                message: this.t("custom.pythonWarning"),
-                confirmText: this.t("custom.pythonShow"),
-                cancelText: this.t("modal.cancel"),
-                acknowledge: this.t("modal.understandRisk"),
-                danger: true,
-              });
-              if (!confirmed) return;
-              pythonPanel.hidden = false;
-              pythonToggle.textContent = this.t("custom.pythonHide");
-            } else {
-              pythonPanel.hidden = true;
-              pythonToggle.textContent = this.t("custom.pythonShow");
-            }
-          },
-        },
-      });
-
-      const duplicate = h("button", {
-        class: "icon-button",
-        attrs: { title: this.bi("Дублировать", "Duplicate") },
-        html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
-        on: {
-          click: () => {
-            const copy: ExtensionDef = {
-              ...extension,
-              id: `ext-${Date.now().toString(36)}`,
-              name: `${extension.name} ${this.bi("копия", "copy")}`,
-            };
-            metaMap[copy.id] = { ...(metaMap[extension.id] ?? emptyExtensionMeta()) };
-            persistMeta();
-            this.settings.set({ extensions: [...this.settings.get().extensions, copy] });
-            this.renderContent();
-          },
-        },
-      });
-      const remove = h("button", {
-        class: "icon-button",
-        attrs: { title: this.t("custom.ruleRemove") },
-        html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6"/></svg>',
-        on: {
-          click: () => {
-            delete metaMap[extension.id];
-            persistMeta();
-            this.settings.set({
-              extensions: this.settings.get().extensions.filter((item) => item.id !== extension.id),
-            });
-            this.renderContent();
-          },
-        },
-      });
-      const enabledSwitch = h(
-        "label",
-        { class: "rule-toggle extension-enabled" },
-        enabled,
-        h("span", { text: this.t("custom.extensionEnabled") }),
-      );
-
-      const card = h(
-        "div",
-        { class: "widget-config extension-card" },
-        h(
-          "header",
-          { class: "widget-config-head" },
-          h("span", { class: "extension-icon", text: meta.icon === "" ? "✦" : meta.icon }),
-          h(
-            "div",
-            { class: "widget-config-title" },
-            h("b", { text: extension.name }),
-            h("code", { text: `${meta.version === "" ? "1.0.0" : meta.version}${meta.author === "" ? "" : ` · ${meta.author}`}` }),
-          ),
-          h("span", { class: "widget-spacer" }),
-          enabledSwitch,
-          duplicate,
-          remove,
-        ),
-        h(
-          "div",
-          { class: "extension-meta-grid" },
-          this.settingRow(this.t("custom.extensionName"), name),
-          this.settingRow("Version", version),
-          this.settingRow(this.bi("Автор", "Author"), author),
-          this.settingRow(this.bi("Иконка", "Icon"), iconField),
-          this.settingRow(this.bi("Описание", "Description"), description),
-        ),
-        permissionBlock,
-        h("h3", { class: "extension-subhead", text: this.bi("Живой предпросмотр", "Live preview") }),
-        frame,
-        h(
-          "div",
-          { class: "extension-preview-actions" },
-          h("button", {
-            class: "secondary-button",
-            text: this.bi("Обновить", "Refresh"),
-            on: {
-              click: () => {
-                includeJs = false;
-                renderPreview();
-              },
-            },
-          }),
-          runJsPreview,
-          h("span", {
-            class: "settings-note",
-            text: this.bi("iframe · sandbox · API через оболочку", "iframe · sandbox · mediated shell API"),
-          }),
-        ),
-        h(
-          "details",
-          { class: "extension-code-block", attrs: { open: "true" } },
-          h("summary", { text: "CSS" }),
-          css,
-        ),
-        h(
-          "details",
-          { class: "extension-code-block", attrs: { open: "true" } },
-          h("summary", { text: "HTML" }),
-          html,
-        ),
-        h(
-          "details",
-          { class: "extension-code-block", attrs: { open: "true" } },
-          h("summary", { text: "JavaScript" }),
-          h("p", { class: "settings-note", text: this.t("custom.extensionJsHint") }),
-          js,
-          domBlock,
-        ),
-        h(
-          "details",
-          { class: "extension-code-block" },
-          h("summary", { text: "Python" }),
-          pythonToggle,
-          pythonPanel,
-        ),
-      );
-      section.append(card);
     }
-    return section;
+    const permissionBlock = h(
+      "details",
+      { class: "extension-permissions" },
+      h("summary", {}, icon("shield", 13), h("span", { text: this.bi("Права API", "API permissions") })),
+      h("p", {
+        class: "settings-note",
+        text: this.bi(
+          "Уведомления, открытие настроек, storage и переключение HTML доступны всегда. Опасные API включаются здесь по отдельности. У расширений из репозитория право «Команды» всегда снято.",
+          "Notifications, settings, storage and HTML updates are always available. Dangerous APIs are enabled here individually. Repository extensions always have Commands revoked.",
+        ),
+      }),
+      permissionGrid,
+    );
+
+    const css = h("textarea", {
+      class: "code-area",
+      attrs: { rows: "6", spellcheck: "false", placeholder: "/* extension css */" },
+    }) as HTMLTextAreaElement;
+    css.value = extension.css;
+    css.addEventListener("change", () => update({ css: css.value }));
+    const html = h("textarea", {
+      class: "code-area",
+      attrs: { rows: "5", spellcheck: "false", placeholder: "<!-- extension html -->" },
+    }) as HTMLTextAreaElement;
+    html.value = extension.html;
+    html.addEventListener("change", () => update({ html: html.value }));
+    const js = h("textarea", {
+      class: "code-area",
+      attrs: { rows: "5", spellcheck: "false", placeholder: "infinity.notify('Hello')" },
+    }) as HTMLTextAreaElement;
+    js.value = extension.js;
+    js.addEventListener("change", () => update({ js: js.value }));
+
+    const frame = h("iframe", {
+      class: "extension-preview-frame",
+      attrs: {
+        sandbox: "allow-scripts",
+        title: this.bi("Предпросмотр расширения", "Extension preview"),
+      },
+    }) as HTMLIFrameElement;
+    let includeJs = false;
+    const renderPreview = (): void => {
+      frame.srcdoc = this.sandboxDocument({
+        html: html.value,
+        css: css.value,
+        js: js.value,
+        includeJs,
+        shellMock: true,
+      });
+    };
+    renderPreview();
+    css.addEventListener("input", renderPreview);
+    html.addEventListener("input", renderPreview);
+    js.addEventListener("input", renderPreview);
+    const runJsPreview = h("button", {
+      class: "secondary-button danger",
+      text: this.bi("JS в песочнице", "JS in sandbox"),
+      on: {
+        click: async () => {
+          if (js.value.trim() === "") return;
+          const confirmed = await this.modal.confirm({
+            title: this.bi("Запустить JS в песочнице?", "Run JS in the sandbox?"),
+            message: this.bi(
+              "Скрипт выполнится в изолированном iframe без доступа к оболочке. Это только предпросмотр расширения.",
+              "The script runs in an isolated iframe without shell access. This is extension preview only.",
+            ),
+            confirmText: this.t("modal.continue"),
+            cancelText: this.t("modal.cancel"),
+            acknowledge: this.t("modal.understandRisk"),
+            danger: true,
+          });
+          if (!confirmed) return;
+          includeJs = true;
+          renderPreview();
+        },
+      },
+    });
+
+    const runDom = h("button", {
+      class: "secondary-button danger",
+      text: this.t("custom.jsDomRun"),
+      on: {
+        click: async () => {
+          if (js.value.trim() === "") return;
+          const confirmed = await this.modal.confirm({
+            title: this.t("custom.jsDomRun"),
+            message: this.t("custom.jsDomWarning"),
+            confirmText: this.t("modal.continue"),
+            cancelText: this.t("modal.cancel"),
+            acknowledge: this.t("modal.understandRisk"),
+            danger: true,
+          });
+          if (!confirmed) return;
+          try {
+            const fn = new Function(js.value);
+            const result = fn.call(globalThis);
+            if (result instanceof Promise) {
+              void result.catch((error: unknown) => {
+                const message = error instanceof Error ? error.message : String(error);
+                this.onNotify?.(this.t("custom.jsDomFailed", { error: message }));
+              });
+            }
+            this.onNotify?.(this.t("custom.jsDomDone"));
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            this.onNotify?.(this.t("custom.jsDomFailed", { error: message }));
+          }
+        },
+      },
+    });
+    const domBlock = h(
+      "div",
+      { class: "danger-block" },
+      h("p", { class: "settings-note", text: this.t("custom.jsDomHint") }),
+      runDom,
+    );
+
+    const python = h("textarea", {
+      class: "code-area",
+      attrs: { rows: "4", spellcheck: "false", placeholder: "print('hello')" },
+    }) as HTMLTextAreaElement;
+    python.value = extension.python;
+    python.addEventListener("change", () => update({ python: python.value }));
+    const pythonEnabled = h("input", {
+      class: "checkbox",
+      attrs: { type: "checkbox" },
+    }) as HTMLInputElement;
+    pythonEnabled.checked = extension.pythonEnabled;
+    pythonEnabled.addEventListener("change", async () => {
+      if (!pythonEnabled.checked) {
+        update({ pythonEnabled: false });
+        return;
+      }
+      const confirmed = await this.modal.confirm({
+        title: this.t("custom.pythonUnsafe"),
+        message: this.t("custom.pythonWarning"),
+        confirmText: this.t("custom.pythonEnable"),
+        cancelText: this.t("modal.cancel"),
+        acknowledge: this.t("modal.understandRisk"),
+        danger: true,
+      });
+      if (!confirmed) {
+        pythonEnabled.checked = false;
+        return;
+      }
+      update({ pythonEnabled: true });
+    });
+    const pythonPanel = h(
+      "div",
+      { class: "danger-panel", attrs: { hidden: "true" } },
+      h("p", { class: "settings-note", text: this.t("custom.pythonPartHint") }),
+      python,
+      h(
+        "label",
+        { class: "rule-toggle python-part-toggle" },
+        pythonEnabled,
+        h("span", { text: this.t("custom.pythonEnable") }),
+      ),
+    );
+    const pythonToggle = h("button", {
+      class: "secondary-button danger",
+      text: this.t("custom.pythonShow"),
+      on: {
+        click: async () => {
+          if (pythonPanel.hidden) {
+            const confirmed = await this.modal.confirm({
+              title: this.t("custom.pythonUnsafe"),
+              message: this.t("custom.pythonWarning"),
+              confirmText: this.t("custom.pythonShow"),
+              cancelText: this.t("modal.cancel"),
+              acknowledge: this.t("modal.understandRisk"),
+              danger: true,
+            });
+            if (!confirmed) return;
+            pythonPanel.hidden = false;
+            pythonToggle.textContent = this.t("custom.pythonHide");
+          } else {
+            pythonPanel.hidden = true;
+            pythonToggle.textContent = this.t("custom.pythonShow");
+          }
+        },
+      },
+    });
+
+    const duplicate = h("button", {
+      class: "icon-button",
+      attrs: { title: this.bi("Дублировать", "Duplicate") },
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+      on: {
+        click: () => {
+          const copy: ExtensionDef = {
+            ...extension,
+            id: `ext-${Date.now().toString(36)}`,
+            name: `${extension.name} ${this.bi("копия", "copy")}`,
+          };
+          metaMap[copy.id] = { ...(metaMap[extension.id] ?? emptyExtensionMeta()) };
+          persistMeta();
+          this.settings.set({ extensions: [...this.settings.get().extensions, copy] });
+          this.refreshCatalogAfterChange();
+        },
+      },
+    });
+    const remove = h("button", {
+      class: "icon-button",
+      attrs: { title: this.t("custom.ruleRemove") },
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6"/></svg>',
+      on: {
+        click: () => {
+          delete metaMap[extension.id];
+          persistMeta();
+          this.settings.set({
+            extensions: this.settings.get().extensions.filter((item) => item.id !== extension.id),
+          });
+          this.onNotify?.(this.bi("Расширение удалено", "Extension removed"));
+          if (onRemoved !== undefined) onRemoved();
+          else this.refreshCatalogAfterChange();
+        },
+      },
+    });
+    const enabledSwitch = h(
+      "label",
+      { class: "rule-toggle extension-enabled" },
+      enabled,
+      h("span", { text: this.t("custom.extensionEnabled") }),
+    );
+
+    return h(
+      "div",
+      { class: "widget-config extension-card" },
+      h(
+        "header",
+        { class: "widget-config-head" },
+        h("span", { class: "extension-icon", text: meta.icon === "" ? "✦" : meta.icon }),
+        h(
+          "div",
+          { class: "widget-config-title" },
+          h("b", { text: extension.name }),
+          h("code", {
+            text: `${meta.version === "" ? "1.0.0" : meta.version}${meta.author === "" ? "" : ` · ${meta.author}`}`,
+          }),
+        ),
+        h("span", { class: "widget-spacer" }),
+        enabledSwitch,
+        duplicate,
+        remove,
+      ),
+      h(
+        "div",
+        { class: "extension-meta-grid" },
+        this.settingRow(this.t("custom.extensionName"), name),
+        this.settingRow("Version", version),
+        this.settingRow(this.bi("Автор", "Author"), author),
+        this.settingRow(this.bi("Иконка", "Icon"), iconField),
+        this.settingRow(this.bi("Описание", "Description"), description),
+      ),
+      permissionBlock,
+      h("h3", { class: "extension-subhead", text: this.bi("Живой предпросмотр", "Live preview") }),
+      frame,
+      h(
+        "div",
+        { class: "extension-preview-actions" },
+        h("button", {
+          class: "secondary-button",
+          text: this.bi("Обновить", "Refresh"),
+          on: {
+            click: () => {
+              includeJs = false;
+              renderPreview();
+            },
+          },
+        }),
+        runJsPreview,
+        h("span", {
+          class: "settings-note",
+          text: this.bi("iframe · sandbox · API через оболочку", "iframe · sandbox · mediated shell API"),
+        }),
+      ),
+      h(
+        "details",
+        { class: "extension-code-block", attrs: { open: "true" } },
+        h("summary", { text: "CSS" }),
+        css,
+      ),
+      h(
+        "details",
+        { class: "extension-code-block", attrs: { open: "true" } },
+        h("summary", { text: "HTML" }),
+        html,
+      ),
+      h(
+        "details",
+        { class: "extension-code-block", attrs: { open: "true" } },
+        h("summary", { text: "JavaScript" }),
+        h("p", { class: "settings-note", text: this.t("custom.extensionJsHint") }),
+        js,
+        domBlock,
+      ),
+      h(
+        "details",
+        { class: "extension-code-block" },
+        h("summary", { text: "Python" }),
+        pythonToggle,
+        pythonPanel,
+      ),
+    );
   }
 
   private extensionRepositories(): HTMLElement {
@@ -9597,7 +12922,12 @@ Varyings main(const Attributes a) {
       "button",
       {
         class: `switch ${developer ? "on" : ""}`,
-        attrs: { role: "switch", "aria-checked": String(developer) },
+        attrs: {
+          type: "button",
+          role: "switch",
+          "aria-checked": String(developer),
+          "aria-label": this.bi("Режим разработчика", "Developer mode"),
+        },
         on: {
           click: () => {
             const next = !this.settings.get().developerMode;
@@ -9618,7 +12948,12 @@ Varyings main(const Attributes a) {
       "button",
       {
         class: `switch ${iplay2 ? "on" : ""}`,
-        attrs: { role: "switch", "aria-checked": String(iplay2) },
+        attrs: {
+          type: "button",
+          role: "switch",
+          "aria-checked": String(iplay2),
+          "aria-label": "iPlay 2.0 (Infinity Play)",
+        },
         on: {
           click: () => {
             const next = !this.settings.get().iplay2Enabled;
