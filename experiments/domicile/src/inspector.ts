@@ -18,7 +18,7 @@
 import { copyText } from "./clipboard";
 import { h, icon, replace } from "./dom";
 import { FloatingPanel } from "./floating-panel";
-import { collectPartRules, saveDesignPart } from "./design-parts";
+import { collectPartRules, DESIGN_PARTS_KEY, saveDesignPart } from "./design-parts";
 import { ShellConstructor } from "./shell-constructor";
 import type { ConstructorLiveBridge } from "./constructor-live";
 import {
@@ -32,7 +32,7 @@ import {
   type ResizeHandle,
   type TransformState,
 } from "./inspector-geometry";
-import { setEditorScope } from "./inspector-editor-model";
+import { EDITOR_STORAGE_KEY, setEditorScope } from "./inspector-editor-model";
 import { renderPersistedEditorLayers } from "./inspector-editor-runtime";
 import { VisualEditorController, type VisualEditorBridge } from "./inspector-visual-editor";
 import {
@@ -319,6 +319,82 @@ const writeInspectorPresets = (presets: readonly InspectorPreset[]): boolean => 
   } catch {
     return false;
   }
+};
+
+export type InspectorStorageResetOptions = {
+  /** Also remove the saved style-preset library. */
+  presets?: boolean;
+  /** Also remove saved reusable design parts. */
+  designParts?: boolean;
+};
+
+const storageKeyMatches = (key: string, base: string): boolean =>
+  key === base || key.startsWith(`${base}:`);
+
+/**
+ * Clear every persisted inspector/visual-editor design scope and restore the
+ * live DOM baselines those rules touched. Used by the settings reset actions
+ * and tests; the active editor controller also resets its in-memory canvas.
+ */
+export const resetInspectorDesignStorage = (
+  options: InspectorStorageResetOptions = {},
+): void => {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key !== null) keys.push(key);
+    }
+    for (const key of keys) {
+      if (!storageKeyMatches(key, INSPECTOR_STORAGE_KEY)) continue;
+      if (typeof document !== "undefined") {
+        try {
+          const raw = localStorage.getItem(key);
+          const parsed = raw === null ? null : (JSON.parse(raw) as { rules?: Record<string, InspectorRule> });
+          const rules =
+            parsed !== null && typeof parsed === "object" && parsed.rules !== null && typeof parsed.rules === "object"
+              ? parsed.rules
+              : {};
+          for (const [selector, rule] of Object.entries(rules)) {
+            if (!safeSelector(selector) || rule === null || typeof rule !== "object") continue;
+            let nodes: NodeListOf<Element>;
+            try {
+              nodes = document.querySelectorAll(selector);
+            } catch {
+              continue;
+            }
+            for (const node of nodes) {
+              if (!(node instanceof HTMLElement)) continue;
+              restoreAppliedBaseline(node);
+              appliedBaselines.delete(node);
+              for (const property of Object.keys(rule.style ?? {})) {
+                try {
+                  node.style.removeProperty(property);
+                } catch {
+                  // The browser may reject a malformed legacy declaration.
+                }
+              }
+            }
+          }
+        } catch {
+          // Malformed state is simply removed.
+        }
+      }
+      localStorage.removeItem(key);
+    }
+    for (const key of keys) {
+      if (storageKeyMatches(key, EDITOR_STORAGE_KEY)) {
+        localStorage.removeItem(key);
+      } else if (options.presets === true && storageKeyMatches(key, INSPECTOR_PRESETS_KEY)) {
+        localStorage.removeItem(key);
+      }
+    }
+    if (options.designParts === true) localStorage.removeItem(DESIGN_PARTS_KEY);
+  } catch {
+    // Unavailable storage must not stop a reset.
+  }
+  applyInspectorStyles({ version: 1, rules: {} });
 };
 
 /** Save the current visual rule as a named preset. */
@@ -822,6 +898,7 @@ export class ShellInspector {
     event.stopImmediatePropagation();
   };
   private readonly boundReposition = (): void => this.reposition();
+  private readonly boundDesignReset = (): void => this.handleExternalDesignReset();
 
   constructor(options: Options) {
     this.host = options.host;
@@ -863,6 +940,7 @@ export class ShellInspector {
     window.addEventListener("keydown", this.boundKey, true);
     window.addEventListener("resize", this.boundReposition);
     window.addEventListener("scroll", this.boundReposition, true);
+    window.addEventListener("infinityos:design-reset", this.boundDesignReset);
     document.body.classList.add("inspector-active");
     document.body.classList.remove("inspector-inspect-off");
     this.say(this.t("Режим редактирования включён", "Edit mode enabled"));
@@ -884,6 +962,7 @@ export class ShellInspector {
     window.removeEventListener("keydown", this.boundKey, true);
     window.removeEventListener("resize", this.boundReposition);
     window.removeEventListener("scroll", this.boundReposition, true);
+    window.removeEventListener("infinityos:design-reset", this.boundDesignReset);
     document.body.classList.remove("inspector-active", "inspector-inspect-off");
     this.visualEditor?.onHostStopped();
     this.visualEditor?.destroy();
@@ -1049,7 +1128,7 @@ export class ShellInspector {
         "aria-label": this.t("Сбросить выбранный элемент", "Reset the selected element"),
         disabled: "true",
       },
-      on: { click: () => this.resetElement() },
+      on: { click: () => this.resetFromHeader() },
     }) as HTMLButtonElement;
     this.resetButton = reset;
     const save = h("button", {
@@ -1217,6 +1296,7 @@ export class ShellInspector {
       : this.t("Открыть визуальный редактор", "Open the visual editor");
     button.title = label;
     button.setAttribute("aria-label", label);
+    this.syncResetButton();
   }
 
   private realVisualHandlesEnabled(): boolean {
@@ -1467,6 +1547,7 @@ export class ShellInspector {
       setElementTransform: (state) => this.applySelectedTransform(state),
       saveElement: (silent) => this.save(silent === true),
       resetElement: () => this.resetElement(),
+      resetDesign: () => this.resetDesignSettings(),
       toggleElementHidden: (hidden) => this.toggleHidden(hidden),
       isElementHidden: () => this.draft.hidden,
       toggleHiddenForElement: (element) => this.toggleHiddenForElement(element),
@@ -1583,7 +1664,7 @@ export class ShellInspector {
     this.textChanged = false;
     if (this.selectionBox !== null) this.selectionBox.style.display = "none";
     if (this.highlight !== null) this.highlight.style.display = "none";
-    if (this.resetButton !== null) this.resetButton.disabled = true;
+    this.syncResetButton();
     if (this.undoButton !== null) this.undoButton.disabled = this.undoStack.length === 0;
   }
 
@@ -1594,9 +1675,7 @@ export class ShellInspector {
       else if (this.inspecting && this.selected !== null) this.positionSelectionBox(this.selected);
     }
     if (active && this.highlight !== null) this.highlight.style.display = "none";
-    if (this.resetButton !== null) {
-      this.resetButton.disabled = this.selected === null || !this.selected.isConnected;
-    }
+    this.syncResetButton();
   }
 
   private toggleHiddenForElement(element: HTMLElement): void {
@@ -1993,9 +2072,7 @@ export class ShellInspector {
       replace(bar, ...this.selectorBar());
     }
     if (this.undoButton !== null) this.undoButton.disabled = this.undoStack.length === 0;
-    if (this.resetButton !== null) {
-      this.resetButton.disabled = this.selected === null || !this.selected.isConnected;
-    }
+    this.syncResetButton();
     this.renderTab();
   }
 
@@ -2119,9 +2196,7 @@ export class ShellInspector {
         this.statusText(this.t("Элемент отсоединён", "Element detached"));
       }
     }
-    if (this.resetButton !== null) {
-      this.resetButton.disabled = this.selected === null || !this.selected.isConnected;
-    }
+    this.syncResetButton();
     if (this.tab === "design") {
       if (this.visualEditor !== null) {
         replace(body, this.visualEditor.renderDesignTab());
@@ -3548,6 +3623,129 @@ export class ShellInspector {
       this.refreshPanel();
       this.say(this.t("Сохранено в localStorage", "Saved to localStorage"));
     }
+  }
+
+  private hasDesignChanges(): boolean {
+    if ((this.visualEditor?.document().layers.length ?? 0) > 0) return true;
+    if (this.visualEditor?.isWorkspaceActive() === true) return true;
+    if (this.customSelectionActive) return true;
+    return Object.keys(readInspectorState().rules).length > 0;
+  }
+
+  private isDesignResetMode(): boolean {
+    if (this.visualEditor?.isWorkspaceActive() === true) return true;
+    if (this.customSelectionActive) return true;
+    if (this.selected !== null && this.selected.isConnected) return false;
+    return this.hasDesignChanges();
+  }
+
+  private canResetFromHeader(): boolean {
+    if (this.selected !== null && this.selected.isConnected) return true;
+    return this.hasDesignChanges() || this.isDesignResetMode();
+  }
+
+  private syncResetButton(): void {
+    const button = this.resetButton;
+    if (button === null) return;
+    const design = this.isDesignResetMode();
+    const label = design
+      ? this.t("Сбросить настройки дизайна по умолчанию", "Reset design settings to defaults")
+      : this.t("Сбросить выбранный элемент", "Reset the selected element");
+    button.disabled = !this.canResetFromHeader();
+    button.title = label;
+    button.setAttribute("aria-label", label);
+  }
+
+  private resetFromHeader(): void {
+    if (this.isDesignResetMode()) {
+      this.resetDesignSettings();
+      return;
+    }
+    this.resetElement();
+  }
+
+  private resetDesignSettings(): void {
+    const hasLayers = (this.visualEditor?.document().layers.length ?? 0) > 0;
+    const hasRules = Object.keys(readInspectorState().rules).length > 0;
+    if (hasLayers || hasRules) {
+      const confirmed = window.confirm(
+        this.t(
+          "Сбросить все настройки дизайна к значениям по умолчанию? Пользовательские слои, точки и правки элементов будут удалены.",
+          "Reset all design settings to defaults? Custom layers, points and element edits will be removed.",
+        ),
+      );
+      if (!confirmed) return;
+    }
+    const selected = this.selected;
+    if (selected !== null && selected.isConnected) this.resetElement();
+    const state = readInspectorState();
+    for (const [selector, rule] of Object.entries(state.rules)) {
+      try {
+        for (const node of document.querySelectorAll(selector)) {
+          if (!(node instanceof HTMLElement)) continue;
+          restoreAppliedBaseline(node);
+          appliedBaselines.delete(node);
+          for (const property of Object.keys(rule.style ?? {})) node.style.removeProperty(property);
+        }
+      } catch {
+        // The rule may target a subtree that is already gone.
+      }
+    }
+    writeInspectorState({ version: 1, rules: {} });
+    applyInspectorStyles({ version: 1, rules: {} });
+    if (this.selected !== null) {
+      liveTargets.delete(this.selected);
+      this.selected = null;
+    }
+    this.selector = "";
+    this.original = null;
+    this.draft = {
+      style: {},
+      addClasses: new Set(),
+      removeClasses: new Set(),
+      attrs: new Map(),
+      text: undefined,
+      hidden: false,
+    };
+    this.dirty = false;
+    this.textChanged = false;
+    this.undoStack = [];
+    this.customSelectionActive = false;
+    if (this.selectionBox !== null) this.selectionBox.style.display = "none";
+    if (this.highlight !== null) this.highlight.style.display = "none";
+    if (this.undoButton !== null) this.undoButton.disabled = true;
+    this.visualEditor?.resetDesignState();
+    this.syncResetButton();
+    this.refreshPanel();
+    this.syncWorkspaceButton();
+    this.syncSelectionBoxMode();
+    this.say(this.t("Настройки дизайна сброшены по умолчанию", "Design settings reset to defaults"));
+  }
+
+  private handleExternalDesignReset(): void {
+    if (!this.active) return;
+    if (this.selected !== null) liveTargets.delete(this.selected);
+    this.selected = null;
+    this.selector = "";
+    this.original = null;
+    this.draft = {
+      style: {},
+      addClasses: new Set(),
+      removeClasses: new Set(),
+      attrs: new Map(),
+      text: undefined,
+      hidden: false,
+    };
+    this.dirty = false;
+    this.textChanged = false;
+    this.undoStack = [];
+    this.customSelectionActive = false;
+    if (this.selectionBox !== null) this.selectionBox.style.display = "none";
+    if (this.highlight !== null) this.highlight.style.display = "none";
+    this.syncResetButton();
+    this.refreshPanel();
+    this.syncWorkspaceButton();
+    this.syncSelectionBoxMode();
   }
 
   private resetElement(): void {

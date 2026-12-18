@@ -119,6 +119,7 @@ export type DesignPanelHost = {
   exportProject(): void;
   importProjectText(raw: string): void;
   resetAllLayers(): void;
+  resetDesignSettings(): void;
   insertSvgCode(raw: string): boolean;
   insertPathData(raw: string): boolean;
   setElementStyle(property: string, value: string): void;
@@ -2221,6 +2222,13 @@ const renderProjectTab = (host: DesignPanelHost, wrap: HTMLElement, single: Edit
         button(host.t("Очистить все слои", "Clear all layers"), () => host.resetAllLayers(), {
           danger: true,
           disabled: doc.layers.length === 0,
+        }),
+        button(host.t("Сбросить настройки дизайна", "Reset design settings"), () => host.resetDesignSettings(), {
+          danger: true,
+          title: host.t(
+            "Вернуть холст, точки, правки элементов и закреплённую поверхность к значениям по умолчанию",
+            "Restore the canvas, points, element edits and pinned surface to defaults",
+          ),
         }),
       ),
     ),

@@ -67,6 +67,7 @@ import { ShellSounds } from "./sounds";
 import { normalizeChord, physicalKeyFromCode } from "./keyboard-chords";
 import { validateCustomAnimation } from "./animation-script";
 import {
+  CUSTOM_SHADER_STORAGE,
   createCustomShader,
   deleteCustomShader,
   loadCustomShaders,
@@ -87,13 +88,19 @@ import {
   removeWidgetCode,
   widgetIconName,
   widgetLabelKey,
+  WIDGET_CODE_KEY,
   writeWidgetCode,
   writeWidgetCodeMap,
   type CustomWidgetCode,
   type WidgetCategoryId,
   type WidgetPreset,
 } from "./widgets";
-import { applyInspectorStyles, readInspectorState, writeInspectorState } from "./inspector";
+import {
+  applyInspectorStyles,
+  readInspectorState,
+  resetInspectorDesignStorage,
+  writeInspectorState,
+} from "./inspector";
 import {
   deleteDesignPart,
   readDesignParts,
@@ -2442,6 +2449,59 @@ const DESIGN_LOCKED_SECTIONS: ReadonlySet<SectionId> = new Set<SectionId>([
   "launcher",
 ]);
 
+const RESETTABLE_SECTIONS: ReadonlySet<SectionId> = new Set<SectionId>([
+  "appearance",
+  "lock",
+  "sounds",
+]);
+
+/** Appearance controls that live outside the generic definition list. */
+const APPEARANCE_EXTRA_RESET_KEYS = [
+  "customTheme",
+  "gradientOptions",
+  "wallpaperMode",
+  "wallpaperImage",
+  "wallpaperFolder",
+  "wallpaperCustom",
+  "wallpaperHtml",
+  "wallpaperUrl",
+  "wallpaperHtmlScripts",
+  "wallpaperRecent",
+  "fontFamily",
+  "iconTheme",
+  "iconPack",
+  "cursorTheme",
+  "cursorSize",
+] as const satisfies readonly (keyof Settings)[];
+
+/** Shell design selection, part overrides and embedded layouts. */
+const DESIGN_RESET_KEYS = [
+  "shellDesign",
+  "panelDesign",
+  "dockDesign",
+  "launcherDesign",
+  "windowDesign",
+  "extraPanels",
+  "extraDocks",
+  "manualUi",
+  "constructorLayoutEnabled",
+  "constructorLayoutJson",
+  "constructorLayouts",
+  "wallpaperCustom",
+  "wallpaperMode",
+  "themeMode",
+  "autoThemeFromWallpaper",
+] as const satisfies readonly (keyof Settings)[];
+
+const cloneDefaultValue = (value: unknown): unknown =>
+  value !== null && typeof value === "object" ? JSON.parse(JSON.stringify(value)) : value;
+
+const defaultSettingsFor = (keys: readonly (keyof Settings)[]): Partial<Settings> => {
+  const patch: Record<string, unknown> = {};
+  for (const key of keys) patch[key] = cloneDefaultValue(DEFAULT_SETTINGS[key]);
+  return patch as Partial<Settings>;
+};
+
 /** Paint the live desktop immediately; the settings store also notifies the shell. */
 const applyShellDesignOnShell = (
   element: HTMLElement | null,
@@ -4304,6 +4364,7 @@ export class CustomizationCenter {
     }
     if (this.section === "design") {
       fragments.push(this.designGallerySection(query));
+      if (query === "") fragments.push(this.resetSectionAction());
     } else if (this.section === "animations") {
       fragments.push(this.animationsSection());
     } else if (query === "" && this.section === "sounds") {
@@ -4455,9 +4516,7 @@ export class CustomizationCenter {
         fragments.push(this.lockContentSection());
       }
       const resettable =
-        this.section === "appearance" ||
-        this.section === "lock" ||
-        this.section === "sounds" ||
+        RESETTABLE_SECTIONS.has(this.section) ||
         DEFINITIONS.some((item) => item.section === this.section);
       if (query === "" && this.section !== "inspector" && resettable) {
         fragments.push(this.resetSectionAction());
@@ -6740,17 +6799,14 @@ Varyings main(const Attributes a) {
   }
 
   private resetSection(section: SectionId): void {
-    const patch: Record<string, unknown> = {};
     const sectionDefinitions = DEFINITIONS.filter((item) => item.section === section);
-    for (const definition of sectionDefinitions.filter((item) => !this.designLocks(item.key))) {
-      patch[definition.key] = DEFAULT_SETTINGS[definition.key];
-    }
+    const keys = new Set<keyof Settings>(sectionDefinitions.map((item) => item.key));
     if (section === "appearance") {
-      patch.wallpaperMode = "builtin";
-      patch.wallpaperImage = "";
-      patch.wallpaperFolder = DEFAULT_SETTINGS.wallpaperFolder;
-      patch.wallpaperCustom = false;
+      for (const key of APPEARANCE_EXTRA_RESET_KEYS) keys.add(key);
+    } else if (section === "design") {
+      for (const key of DESIGN_RESET_KEYS) keys.add(key);
     }
+    const patch: Partial<Settings> = defaultSettingsFor([...keys]);
     if (section === "lock") {
       patch.lockDesign = DEFAULT_SETTINGS.lockDesign;
       patch.lockThemeId = "";
@@ -6758,15 +6814,61 @@ Varyings main(const Attributes a) {
     if (section === "sounds") {
       patch.soundEnabled = DEFAULT_SETTINGS.soundEnabled;
       patch.soundVolume = DEFAULT_SETTINGS.soundVolume;
-      patch.soundEvents = { ...DEFAULT_SETTINGS.soundEvents };
-      patch.soundCustom = { ...DEFAULT_SETTINGS.soundCustom };
+      patch.soundEvents = cloneDefaultValue(DEFAULT_SETTINGS.soundEvents) as Settings["soundEvents"];
+      patch.soundCustom = cloneDefaultValue(DEFAULT_SETTINGS.soundCustom) as Settings["soundCustom"];
     }
-    const manualUi = this.settings.get().manualUi.filter(
-      (key) => !(key in patch) && !sectionDefinitions.some((item) => item.key === key),
-    );
+    const manualUi =
+      section === "design"
+        ? []
+        : this.settings.get().manualUi.filter(
+            (key) =>
+              !(key in patch) &&
+              !sectionDefinitions.some((item) => item.key === key) &&
+              !(section === "appearance" && (APPEARANCE_EXTRA_RESET_KEYS as readonly string[]).includes(key)),
+          );
     this.settings.set({ ...patch, manualUi } as Partial<Settings>);
+    if (section === "design") {
+      this.resetDesignState(false);
+      applyShellDesignOnShell(this.element, DEFAULT_SETTINGS.shellDesign);
+    }
     this.render();
-    this.onNotify?.(this.t("custom.resetSectionDone"));
+    this.onNotify?.(
+      section === "design"
+        ? this.bi("Настройки дизайна сброшены по умолчанию", "Design settings reset to defaults")
+        : this.t("custom.resetSectionDone"),
+    );
+  }
+
+  /** Clear persisted inspector/editor design state (and optional libraries). */
+  private resetDesignState(full: boolean): void {
+    resetInspectorDesignStorage(
+      full ? { presets: true, designParts: true } : { designParts: true },
+    );
+    if (full) {
+      try {
+        localStorage.removeItem(CUSTOM_SHADER_STORAGE);
+        localStorage.removeItem(WIDGET_CODE_KEY);
+        localStorage.removeItem(CONSTRUCTOR_THEMES_KEY);
+        const keys: string[] = [];
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (key !== null && key.startsWith("infinityos.domicile.shell-constructor")) keys.push(key);
+        }
+        for (const key of keys) localStorage.removeItem(key);
+      } catch {
+        // Unavailable storage must not stop a reset.
+      }
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("infinityos:design-reset"));
+    }
+  }
+
+  private resetAllShellSettings(): void {
+    this.resetDesignState(true);
+    this.settings.set(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Settings);
+    applyShellDesignOnShell(this.element, DEFAULT_SETTINGS.shellDesign);
+    this.render();
   }
 
   private lockSearchMatches(query: string): boolean {
@@ -8305,13 +8407,7 @@ Varyings main(const Attributes a) {
     });
     if (!confirmed) return;
     await this.backups?.create("before-factory-reset");
-    try {
-      localStorage.removeItem(CONSTRUCTOR_THEMES_KEY);
-    } catch {
-      // A blocked storage area should not stop the settings reset.
-    }
-    this.settings.set({ ...DEFAULT_SETTINGS, pinned: [...DEFAULT_SETTINGS.pinned] });
-    this.render();
+    this.resetAllShellSettings();
     this.onNotify?.(this.t("custom.factoryResetDone"));
   }
 
@@ -13491,8 +13587,7 @@ Varyings main(const Attributes a) {
             on: {
               click: async () => {
                 await this.backups?.create("before-reset");
-                this.settings.set({ ...DEFAULT_SETTINGS, pinned: [...DEFAULT_SETTINGS.pinned] });
-                this.render();
+                this.resetAllShellSettings();
               },
             },
           },

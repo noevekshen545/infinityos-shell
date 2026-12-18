@@ -55,6 +55,7 @@ import {
   deleteLayerVertex,
   docWithLayers,
   duplicateLayers,
+  emptyEditorDocument,
   exportEditorProject,
   findLayer,
   getEditorScope,
@@ -122,6 +123,7 @@ export type VisualEditorBridge = {
   setElementTransform: (state: TransformState) => void;
   saveElement: (silent?: boolean) => void;
   resetElement: () => void;
+  resetDesign: () => void;
   toggleElementHidden: (hidden: boolean) => void;
   isElementHidden: () => boolean;
   toggleHiddenForElement: (element: HTMLElement) => void;
@@ -485,6 +487,10 @@ export class VisualEditorController implements DesignPanelHost {
     void event;
   };
 
+  private readonly onExternalDesignReset = (): void => {
+    this.resetWorkspaceToDefaults(false);
+  };
+
   private readonly onWindowKeyUp = (event: KeyboardEvent): void => {
     if (event.code === "Space") {
       this.spaceDown = false;
@@ -716,6 +722,7 @@ export class VisualEditorController implements DesignPanelHost {
     window.addEventListener("dragover", this.onWindowDragOver, true);
     window.addEventListener("drop", this.onWindowDrop, true);
     window.addEventListener("paste", this.onWindowPaste, true);
+    window.addEventListener("infinityos:design-reset", this.onExternalDesignReset);
   }
 
   destroy(): void {
@@ -725,6 +732,7 @@ export class VisualEditorController implements DesignPanelHost {
     window.removeEventListener("dragover", this.onWindowDragOver, true);
     window.removeEventListener("drop", this.onWindowDrop, true);
     window.removeEventListener("paste", this.onWindowPaste, true);
+    window.removeEventListener("infinityos:design-reset", this.onExternalDesignReset);
     this.workspace?.remove();
     this.workspace = null;
     this.railButtons.clear();
@@ -744,6 +752,54 @@ export class VisualEditorController implements DesignPanelHost {
   toggleWorkspace(): void {
     if (this.active) this.deactivate();
     else this.activate();
+  }
+
+  /** Reset custom layers, host binding and workspace settings to defaults. */
+  resetDesignState(): void {
+    this.resetWorkspaceToDefaults(true);
+  }
+
+  private resetWorkspaceToDefaults(persist: boolean): void {
+    this.cancelInteraction(true);
+    this.history.clear();
+    this.doc = persist ? emptyEditorDocument() : readEditorDocument();
+    if (persist) writeEditorDocument(this.doc);
+    this.selection = [];
+    this.vertexIndex = null;
+    this.vertexLayerId = null;
+    this.hoverLayerId = null;
+    this.zoom = 1;
+    this.panX = 0;
+    this.panY = 0;
+    this.tool = "select";
+    this.spaceDown = false;
+    this.subTab = "layers";
+    this.newBand = "above";
+    this.clipboardLayers = [];
+    this.vertexClipboard = [];
+    this.starCount = 5;
+    this.starInner = 0.45;
+    this.polygonSides = 6;
+    this.pendingReplaceId = null;
+    this.storageWarned = false;
+    this.hostPlacement = null;
+    this.hostPinned = false;
+    this.hostSurfaceElement = null;
+    this.hostLabelValue = "";
+    this.hostPointCountValue = 8;
+    this.removePointPanel();
+    this.workspace?.classList.remove("is-space", "is-hand");
+    if (this.active) {
+      this.renderStage();
+      this.renderOptions();
+    } else {
+      this.clearOverlay();
+      renderEditorLayers(this.doc, { editorActive: false });
+    }
+    this.updateWorkspaceChrome();
+    this.bridge.setCustomSelectionActive(false);
+    this.bridge.syncWorkspaceState();
+    this.bridge.refreshInspector();
   }
 
   setWorkspaceActive(next: boolean): void {
@@ -3211,6 +3267,10 @@ export class VisualEditorController implements DesignPanelHost {
         `Project imported: ${this.doc.layers.length} layers`,
       ),
     );
+  }
+
+  resetDesignSettings(): void {
+    this.bridge.resetDesign();
   }
 
   resetAllLayers(): void {
