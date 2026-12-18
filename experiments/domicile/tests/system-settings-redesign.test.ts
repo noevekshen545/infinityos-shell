@@ -10,7 +10,6 @@ const src = (name: string): string =>
 const ALL_TABS = [
   "system",
   "programs",
-  "expansions",
   "display",
   "sharing",
   "network",
@@ -129,19 +128,24 @@ test("every System Settings tab renders polished fallback content without raw ke
     assert.equal(body.querySelectorAll(".ss-loading").length, 0, `loading settled for ${tab}`);
     const text = body.textContent ?? "";
     assert.ok(text.trim().length > 40, `content for ${tab}`);
-    assert.doesNotMatch(text, /system\.(network|tab|expansions)\.[a-zA-Z]/, `raw i18n key on ${tab}`);
+    assert.doesNotMatch(text, /system\.(network|tab)\.[a-zA-Z]/, `raw i18n key on ${tab}`);
     assert.equal(
       body.querySelectorAll(".custom-body > p.empty, .custom-card > p.empty").length,
       0,
       `bare empty placeholder on ${tab}`,
     );
-    if (tab === "expansions") {
-      assert.ok(body.querySelector(".exp-page"), "expansions page preserved");
-    } else {
-      assert.ok(body.querySelector(".custom-card"), `card content on ${tab}`);
-    }
+    assert.ok(body.querySelector(".custom-card"), `card content on ${tab}`);
   }
   assert.equal(subtitles.size, ALL_TABS.length, "every tab has its own subtitle");
+
+  // Extensions & widgets moved to Shell Settings: no catalog tab or footer link remains here.
+  system.open("system" as never);
+  await wait();
+  const settingsOverlay = host.querySelector(".system-settings");
+  assert.ok(settingsOverlay);
+  assert.equal(settingsOverlay.querySelector('.custom-nav-item[data-tab="expansions"]'), null);
+  assert.equal(settingsOverlay.querySelector(".settings-sidebar-link"), null);
+  assert.equal(settingsOverlay.querySelector(".settings-sidebar-footer"), null);
 
   // Fallback tab-specific states
   system.open("system" as never);

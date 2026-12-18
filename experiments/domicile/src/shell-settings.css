@@ -1335,3 +1335,8 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Collapsed rail: the combined Extensions & widgets count has no room. */
+.customization:not(.catalog-mode):not(.system-settings) .custom-sidebar.sidebar-collapsed .custom-nav-count {
+  display: none;
+}

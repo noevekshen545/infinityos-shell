@@ -12533,6 +12533,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   private openCustomization(
     section?:
       | "widgets"
+      | "expansions"
       | "rules"
       | "appearance"
       | "extensions"

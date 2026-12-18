@@ -145,24 +145,51 @@ test("catalog widget install, disable, enable and uninstall keep the desktop lis
   assert.equal(store.get().widgets.length, before);
 });
 
-test("closing the catalog never reopens it as shell settings and back returns to the last section", async () => {
+test("extensions and widgets live in Shell Settings and catalogs return to their section", async () => {
   const { window, host, center } = await setupCenter("ru");
   center.open("desktop");
   let overlay = host.querySelector<HTMLElement>(".customization");
   assert.ok(overlay);
   assert.equal(overlay.classList.contains("catalog-mode"), false);
-  const navExtensions = overlay.querySelector<HTMLButtonElement>(
-    '.custom-nav-item[data-section="extensions"]',
+
+  // The old separate widgets/extensions rail items are replaced by one dashboard item.
+  assert.equal(overlay.querySelector('.custom-nav-item[data-section="widgets"]'), null);
+  assert.equal(overlay.querySelector('.custom-nav-item[data-section="extensions"]'), null);
+  const navExpansions = overlay.querySelector<HTMLButtonElement>(
+    '.custom-nav-item[data-section="expansions"]',
   );
-  assert.ok(navExtensions);
-  navExtensions.click();
+  assert.ok(navExpansions);
+  assert.match(navExpansions.textContent ?? "", /Расширения и виджеты/);
+  navExpansions.click();
+  overlay = host.querySelector<HTMLElement>(".customization");
+  assert.ok(overlay);
+  assert.equal(overlay.classList.contains("catalog-mode"), false);
+  assert.ok(overlay.querySelector(".exp-page"), "combined dashboard renders in Shell Settings");
+  assert.equal(
+    overlay.querySelector(".custom-nav-item.active")?.getAttribute("data-section"),
+    "expansions",
+  );
+
+  // Show all opens the full catalog; back to settings returns to the new section.
+  overlay.querySelector<HTMLButtonElement>(".exp-more-btn")?.click();
   overlay = host.querySelector<HTMLElement>(".customization");
   assert.ok(overlay);
   assert.equal(overlay.classList.contains("catalog-mode"), true);
   assert.ok(overlay.querySelector(".catalog-back-settings"), "catalog exposes a back button");
+  overlay.querySelector<HTMLButtonElement>(".catalog-back-settings")?.click();
+  overlay = host.querySelector<HTMLElement>(".customization");
+  assert.ok(overlay);
+  assert.equal(overlay.classList.contains("catalog-mode"), false);
+  assert.ok(overlay.querySelector(".exp-page"));
+  assert.equal(
+    overlay.querySelector(".custom-nav-item.active")?.getAttribute("data-section"),
+    "expansions",
+  );
 
-  // Closing from the catalog and opening shell settings without a section
-  // restores the last regular section instead of trapping the user in the catalog.
+  // Closing from the catalog and reopening settings restores the regular section.
+  overlay.querySelector<HTMLButtonElement>(".exp-more-btn")?.click();
+  overlay = host.querySelector<HTMLElement>(".customization");
+  assert.ok(overlay?.classList.contains("catalog-mode"));
   overlay.querySelector<HTMLButtonElement>(".custom-close")?.click();
   assert.equal(host.querySelector(".customization"), null);
   center.open();
@@ -171,20 +198,7 @@ test("closing the catalog never reopens it as shell settings and back returns to
   assert.equal(overlay.classList.contains("catalog-mode"), false);
   assert.equal(
     overlay.querySelector(".custom-nav-item.active")?.getAttribute("data-section"),
-    "desktop",
-  );
-
-  // Entering the catalog again and pressing "back to settings" returns to it in place.
-  overlay.querySelector<HTMLButtonElement>('.custom-nav-item[data-section="extensions"]')?.click();
-  overlay = host.querySelector<HTMLElement>(".customization");
-  assert.ok(overlay?.classList.contains("catalog-mode"));
-  overlay.querySelector<HTMLButtonElement>(".catalog-back-settings")?.click();
-  overlay = host.querySelector<HTMLElement>(".customization");
-  assert.ok(overlay);
-  assert.equal(overlay.classList.contains("catalog-mode"), false);
-  assert.equal(
-    overlay.querySelector(".custom-nav-item.active")?.getAttribute("data-section"),
-    "desktop",
+    "expansions",
   );
 
   // The open-catalog event explicitly opens the catalog; closing then reopening
@@ -202,8 +216,40 @@ test("closing the catalog never reopens it as shell settings and back returns to
   assert.equal(overlay.classList.contains("catalog-mode"), false);
   assert.equal(
     overlay.querySelector(".custom-nav-item.active")?.getAttribute("data-section"),
-    "desktop",
+    "expansions",
   );
+  center.close();
+});
+
+test("Extensions & widgets dashboard installs widgets and creates extensions from Shell Settings", async () => {
+  const { host, settings, center } = await setupCenter("ru");
+  center.open("expansions");
+  let overlay = host.querySelector<HTMLElement>(".customization");
+  assert.ok(overlay);
+  const page = overlay.querySelector<HTMLElement>(".exp-page");
+  assert.ok(page);
+  assert.ok(page.querySelector(".exp-banner"));
+  assert.equal(page.querySelectorAll(".exp-ext-row").length, 4);
+  assert.ok(page.querySelectorAll(".exp-widget-card").length >= 6);
+
+  const beforeWidgets = settings.get().widgets.length;
+  page.querySelector<HTMLButtonElement>(".exp-widget-card:not(.exp-widget-create)")?.click();
+  assert.ok(settings.get().widgets.length > beforeWidgets, "widget card installs on click");
+  overlay = host.querySelector<HTMLElement>(".customization");
+  assert.ok(overlay?.querySelector(".exp-page"), "dashboard stays open after installing a widget");
+
+  const beforeExtensions = settings.get().extensions.length;
+  overlay?.querySelector<HTMLButtonElement>(".exp-primary-btn")?.click();
+  assert.ok(settings.get().extensions.length > beforeExtensions, "create button adds an extension");
+  overlay = host.querySelector<HTMLElement>(".customization");
+  assert.ok(overlay?.classList.contains("catalog-mode"), "new extension opens in the catalog");
+  assert.ok(overlay.querySelector(".catalog-detail-view"), "new extension detail opens");
+  overlay.querySelector<HTMLButtonElement>(".catalog-back-btn")?.click();
+  overlay = host.querySelector<HTMLElement>(".customization");
+  assert.ok(overlay?.querySelector(".catalog-grid"), "back returns to the catalog grid");
+  overlay.querySelector<HTMLButtonElement>(".catalog-back-settings")?.click();
+  overlay = host.querySelector<HTMLElement>(".customization");
+  assert.ok(overlay?.querySelector(".exp-page"), "back to settings returns to the dashboard");
   center.close();
 });
 

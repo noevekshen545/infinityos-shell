@@ -2026,6 +2026,7 @@ type SectionId =
   | "apps"
   | "rules"
   | "shortcuts"
+  | "expansions"
   | "widgets"
   | "companion"
   | "extensions"
@@ -2072,9 +2073,8 @@ const SECTIONS: readonly { id: SectionId; icon: string }[] = [
   { id: "apps", icon: "folder" },
   { id: "rules", icon: "pointer" },
   { id: "shortcuts", icon: "keyboard" },
-  { id: "widgets", icon: "grid" },
+  { id: "expansions", icon: "grid" },
   { id: "companion", icon: "apps" },
-  { id: "extensions", icon: "layers" },
   { id: "inspector", icon: "pointer" },
   { id: "code", icon: "terminal" },
   { id: "backups", icon: "restart" },
@@ -2236,6 +2236,13 @@ const SECTION_META: Record<
       "Global shell keyboard shortcuts.",
     ),
     group: "behaviour",
+  },
+  expansions: {
+    subtitle: loc(
+      "Установленные расширения, галерея виджетов и быстрый переход к полному каталогу.",
+      "Installed extensions, the widget gallery and quick access to the full catalog.",
+    ),
+    group: "extensions",
   },
   widgets: {
     subtitle: loc(
@@ -3883,6 +3890,12 @@ export class CustomizationCenter {
           },
           icon(section.icon, 18),
           h("span", { text: label }),
+          section.id === "expansions" && this.settings.get().extensions.length > 0
+            ? h("span", {
+                class: "custom-nav-count",
+                text: String(this.settings.get().extensions.length),
+              })
+            : null,
         );
         navItems.push(item);
         groupEl.append(item);
@@ -4301,6 +4314,8 @@ export class CustomizationCenter {
       fragments.push(this.rulesSection());
     } else if (query === "" && this.section === "shortcuts") {
       fragments.push(this.shortcutsSection());
+    } else if (query === "" && this.section === "expansions") {
+      fragments.push(this.expansionsOverviewSection());
     } else if (query === "" && this.section === "widgets") {
       fragments.push(this.widgetsSection());
     } else if (query === "" && this.section === "extensions") {
@@ -10946,6 +10961,435 @@ Varyings main(const Attributes a) {
       this.widgetImportExport(),
     );
     return details;
+  }
+
+  private expansionsT(key: string, values?: Record<string, string | number>): string {
+    return this.i18n.t(`system.expansions.${key}`, values);
+  }
+
+  private updateExpansionsNavBadge(): void {
+    const item = this.element?.querySelector<HTMLElement>(
+      '.custom-nav-item[data-section="expansions"]',
+    );
+    if (item === null || item === undefined) return;
+    const count = this.settings.get().extensions.length;
+    let badge = item.querySelector<HTMLElement>(".custom-nav-count");
+    if (count <= 0) {
+      badge?.remove();
+      return;
+    }
+    if (badge === null || badge === undefined) {
+      badge = h("span", { class: "custom-nav-count" });
+      item.append(badge);
+    }
+    badge.textContent = String(count);
+  }
+
+  private redrawExpansions(): void {
+    this.updateExpansionsNavBadge();
+    const scrollTop = this.body?.scrollTop ?? 0;
+    this.renderContent();
+    if (this.body !== null) this.body.scrollTop = scrollTop;
+  }
+
+  private hashExpansionId(value: string): number {
+    let hash = 0;
+    for (let index = 0; index < value.length; index += 1) {
+      hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
+    }
+    return hash;
+  }
+
+  private expansionsOverviewSection(): HTMLElement {
+    const store = this.settings;
+    const lang = this.catalogLanguage();
+    const extensions = store.get().extensions;
+    const metaMap = readExtensionMeta();
+    const curatedByInstallId = new Map<string, ExtensionCatalogEntry>();
+    for (const entry of EXTENSION_CATALOG) {
+      curatedByInstallId.set(catalogExtensionInstallId(entry.id), entry);
+    }
+    const activeCount = extensions.filter((extension) => extension.enabled).length;
+
+    const bannerButton = h(
+      "button",
+      {
+        class: "exp-primary-btn",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            const extension = createBlankShellExtension(store, lang);
+            this.onNotify?.(this.bi("Расширение создано", "Extension created"));
+            this.updateExpansionsNavBadge();
+            window.dispatchEvent(
+              new CustomEvent("infinityos:open-catalog", {
+                detail: { section: "extensions", detailId: extension.id },
+              }),
+            );
+          },
+        },
+      },
+      icon("plus", 14),
+      h("span", { text: this.expansionsT("create") }),
+    );
+    const banner = h(
+      "section",
+      { class: "exp-banner" },
+      h(
+        "div",
+        { class: "exp-banner-copy" },
+        h(
+          "div",
+          { class: "exp-banner-title" },
+          h("h2", { text: this.expansionsT("hotReload") }),
+          h("span", { class: "exp-live-pill", text: "Live" }),
+        ),
+        h("p", { text: this.expansionsT("hotReloadHint") }),
+      ),
+      bannerButton,
+    );
+
+    const rows: HTMLElement[] = [];
+    for (const extension of extensions) {
+      const curated = curatedByInstallId.get(extension.id);
+      const meta = metaMap[extension.id];
+      const description =
+        curated !== undefined
+          ? curated.description[lang]
+          : meta?.description !== undefined && meta.description !== ""
+            ? meta.description
+            : this.bi(
+                "Пользовательское расширение оболочки",
+                "Custom shell extension",
+              );
+      const gradient =
+        curated?.gradient ??
+        CATALOG_GRADIENT_IDS[
+          this.hashExpansionId(extension.id) % CATALOG_GRADIENT_IDS.length
+        ] ??
+        "blue";
+      const iconName = curated?.icon ?? "spark";
+      const title = curated !== undefined ? curated.name[lang] : extension.name;
+      const badge =
+        curated?.badge !== undefined
+          ? CATALOG_BADGE_LABELS[curated.badge][lang]
+          : `v${meta?.version !== undefined && meta.version !== "" ? meta.version : "1.0.0"}`;
+      const toggle = h(
+        "button",
+        {
+          class: `exp-toggle ${extension.enabled ? "on" : ""}`.trim(),
+          attrs: {
+            type: "button",
+            role: "switch",
+            "aria-checked": extension.enabled ? "true" : "false",
+            "aria-label": this.bi("Включено", "Enabled"),
+            title: this.bi("Включено", "Enabled"),
+          },
+          on: {
+            click: () => {
+              setExtensionEnabled(store, extension.id, !extension.enabled);
+              this.redrawExpansions();
+            },
+          },
+        },
+        h("span", { class: "exp-toggle-knob" }),
+      );
+      rows.push(
+        h(
+          "div",
+          { class: "exp-ext-row" },
+          h("span", { class: `exp-ext-icon grad-${gradient}` }, icon(iconName, 17)),
+          h(
+            "div",
+            { class: "exp-ext-copy" },
+            h(
+              "div",
+              { class: "exp-ext-title" },
+              h("b", { text: title }),
+              h("span", { class: "exp-ext-badge", text: badge }),
+            ),
+            h("small", { text: description }),
+          ),
+          h("div", { class: "exp-ext-action" }, toggle),
+        ),
+      );
+    }
+    const maxRows = 4;
+    if (extensions.length < maxRows) {
+      const uninstalled = EXTENSION_CATALOG.filter(
+        (entry) =>
+          !extensions.some(
+            (extension) => extension.id === catalogExtensionInstallId(entry.id),
+          ),
+      ).slice(0, maxRows - extensions.length);
+      for (const entry of uninstalled) {
+        const install = h(
+          "button",
+          {
+            class: "exp-install-btn",
+            attrs: { type: "button" },
+            text: this.i18n.t("catalog.install"),
+            on: {
+              click: () => {
+                installCatalogExtension(store, entry);
+                this.onNotify?.(
+                  this.bi(
+                    `Расширение «${entry.name.ru}» установлено`,
+                    `Extension “${entry.name.en}” installed`,
+                  ),
+                );
+                this.redrawExpansions();
+              },
+            },
+          },
+        );
+        rows.push(
+          h(
+            "div",
+            { class: "exp-ext-row" },
+            h(
+              "span",
+              { class: `exp-ext-icon grad-${entry.gradient}` },
+              icon(entry.icon, 17),
+            ),
+            h(
+              "div",
+              { class: "exp-ext-copy" },
+              h(
+                "div",
+                { class: "exp-ext-title" },
+                h("b", { text: entry.name[lang] }),
+                h("span", {
+                  class: "exp-ext-badge",
+                  text:
+                    entry.badge !== undefined
+                      ? CATALOG_BADGE_LABELS[entry.badge][lang]
+                      : `v${entry.version}`,
+                }),
+              ),
+              h("small", { text: entry.description[lang] }),
+            ),
+            h("div", { class: "exp-ext-action" }, install),
+          ),
+        );
+      }
+    }
+    const totalCatalog =
+      EXTENSION_CATALOG.length +
+      extensions.filter((extension) => !curatedByInstallId.has(extension.id)).length;
+    const showAll = h(
+      "button",
+      {
+        class: "exp-more-btn",
+        attrs: { type: "button" },
+        text: this.expansionsT("showAll", { count: totalCatalog }),
+        on: {
+          click: () => {
+            window.dispatchEvent(
+              new CustomEvent("infinityos:open-catalog", {
+                detail: { section: "extensions" },
+              }),
+            );
+          },
+        },
+      },
+    );
+    const leftPanel = h(
+      "section",
+      { class: "exp-panel exp-installed-panel" },
+      h(
+        "div",
+        { class: "exp-panel-head" },
+        h("h2", { text: this.expansionsT("installedExtensions") }),
+        h("span", {
+          class: "exp-panel-badge",
+          text: `${activeCount} ${this.expansionsT("active")}`,
+        }),
+      ),
+      h("div", { class: "exp-ext-list" }, ...rows),
+      showAll,
+    );
+
+    const miniCard = (entry: WidgetCatalogEntry | undefined, art: HTMLElement): HTMLElement | null => {
+      if (entry === undefined) return null;
+      const installed = catalogWidgetInstalled(store, entry);
+      const enabled = catalogWidgetEnabled(store, entry);
+      return h(
+        "button",
+        {
+          class: `exp-widget-card grad-${entry.gradient} ${installed && enabled ? "installed" : ""}`.trim(),
+          attrs: { type: "button", title: entry.name[lang] },
+          on: {
+            click: () => {
+              if (installed && enabled) {
+                this.onNotify?.(
+                  this.bi("Виджет уже на рабочем столе", "Widget is already on the desktop"),
+                );
+                return;
+              }
+              if (installed && !enabled) setCatalogWidgetEnabled(store, entry, true);
+              else installCatalogWidget(store, entry);
+              this.onNotify?.(
+                this.bi(
+                  `Виджет «${entry.name.ru}» добавлен`,
+                  `Widget “${entry.name.en}” added`,
+                ),
+              );
+              this.redrawExpansions();
+            },
+          },
+        },
+        art,
+        installed && enabled
+          ? h("span", { class: "exp-widget-check" }, icon("check", 12))
+          : null,
+      );
+    };
+    const widgetLabel = (entry: WidgetCatalogEntry | undefined, iconName: string): HTMLElement =>
+      h(
+        "span",
+        { class: "exp-widget-label" },
+        icon(iconName, 12),
+        h("span", { text: entry?.name[lang] ?? "" }),
+      );
+    const findWidget = (id: string): WidgetCatalogEntry | undefined =>
+      WIDGET_CATALOG.find((entry) => entry.id === id);
+
+    const clockEntry = findWidget("catalog-clock");
+    const weatherEntry = findWidget("catalog-weather");
+    const systemEntry = findWidget("catalog-system");
+    const calendarEntry = findWidget("catalog-calendar");
+    const musicEntry = findWidget("catalog-music");
+
+    const clockArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(clockEntry, "clock"),
+      h("b", { class: "exp-widget-clock", text: "14:32" }),
+      h("small", { class: "exp-widget-sub", text: this.bi("Чт · 17 дек", "Thu · Dec 17") }),
+    );
+    const weatherArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(weatherEntry, "sun"),
+      h(
+        "div",
+        { class: "exp-widget-weather" },
+        h("b", { class: "exp-widget-temp", text: "21°" }),
+        h("div", { class: "exp-widget-weather-copy" },
+          h("span", { text: this.bi("Ясно", "Clear") }),
+          h("small", { text: this.bi("Москва", "Moscow") }),
+        ),
+      ),
+    );
+    const barRow = (label: string, value: number): HTMLElement =>
+      h(
+        "div",
+        { class: "exp-bar-row" },
+        h("span", { text: label }),
+        h(
+          "div",
+          { class: "exp-bar-track" },
+          h("i", { style: { width: `${value}%` } }),
+        ),
+        h("b", { text: `${value}%` }),
+      );
+    const systemArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(systemEntry, "monitor"),
+      barRow("CPU", 34),
+      barRow("RAM", 62),
+      barRow(this.bi("Диск", "Disk"), 48),
+    );
+    const calendarDots = h("div", { class: "exp-cal-dots" });
+    for (let index = 0; index < 21; index += 1) {
+      calendarDots.append(
+        h("span", {
+          class: `exp-cal-dot ${[1, 2, 6, 9, 10, 15, 18].includes(index) ? "on" : ""}`.trim(),
+        }),
+      );
+    }
+    const calendarArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(calendarEntry, "calendar"),
+      h("b", { class: "exp-widget-month", text: "Dec 2026" }),
+      calendarDots,
+    );
+    const musicArt = h(
+      "div",
+      { class: "exp-widget-art" },
+      widgetLabel(musicEntry, "volume"),
+      h(
+        "div",
+        { class: "exp-widget-music" },
+        h("span", { class: "exp-album-art", attrs: { "aria-hidden": "true" } }),
+        h(
+          "div",
+          { class: "exp-widget-music-copy" },
+          h("b", { text: "Afterglow" }),
+          h("small", { text: "Now Playing" }),
+        ),
+        h(
+          "span",
+          { class: "exp-eq", attrs: { "aria-hidden": "true" } },
+          h("i", {}),
+          h("i", {}),
+          h("i", {}),
+          h("i", {}),
+        ),
+      ),
+    );
+    const createTile = h(
+      "button",
+      {
+        class: "exp-widget-card exp-widget-create",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            window.dispatchEvent(
+              new CustomEvent("infinityos:open-catalog", {
+                detail: { section: "widgets" },
+              }),
+            );
+          },
+        },
+      },
+      h("span", { class: "exp-widget-create-icon" }, icon("plus", 16)),
+      h("b", { text: this.expansionsT("createWidget") }),
+      h("small", { text: this.expansionsT("createWidgetHint") }),
+    );
+    const galleryCards = [
+      miniCard(clockEntry, clockArt),
+      miniCard(weatherEntry, weatherArt),
+      miniCard(systemEntry, systemArt),
+      miniCard(calendarEntry, calendarArt),
+      miniCard(musicEntry, musicArt),
+      createTile,
+    ].filter((card): card is HTMLElement => card !== null);
+    const rightPanel = h(
+      "section",
+      { class: "exp-panel exp-gallery-panel" },
+      h(
+        "div",
+        { class: "exp-panel-head" },
+        h("h2", { text: this.expansionsT("widgetGallery") }),
+        h("span", {
+          class: "exp-panel-badge",
+          text: `${WIDGET_CATALOG.length} ${this.expansionsT("available")}`,
+        }),
+      ),
+      h("div", { class: "exp-widget-grid" }, ...galleryCards),
+      h(
+        "p",
+        { class: "exp-gallery-note" },
+        icon("info", 12),
+        h("span", { text: this.expansionsT("galleryNote") }),
+      ),
+    );
+
+    return h("div", { class: "exp-page" }, banner, h("div", { class: "exp-columns" }, leftPanel, rightPanel));
   }
 
   private widgetsSection(): HTMLElement {
