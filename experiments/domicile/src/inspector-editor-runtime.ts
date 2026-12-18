@@ -246,6 +246,29 @@ const buildShapeSvg = (layer: EditorLayer): SVGSVGElement => {
     return svg;
   }
 
+  // Standalone point markers pinned to a surface or placed on the canvas.
+  if (layer.kind === "points") {
+    const dotFill =
+      layer.fill === "" || layer.fill === "none" || layer.fill === "transparent"
+        ? "rgba(122, 162, 255, 0.92)"
+        : layer.fill;
+    layer.points.forEach((point, index) => {
+      const size = Math.max(2, layer.pointSizes[index] ?? 12);
+      svg.append(
+        svgNode("circle", {
+          cx: round(point.x),
+          cy: round(point.y),
+          r: round(size / 2),
+          fill: dotFill,
+          stroke,
+          "stroke-width": stroke === "none" ? 0 : strokeWidth,
+          "data-point-index": index,
+        }),
+      );
+    });
+    return svg;
+  }
+
   // polygon / star
   if (layer.points.length >= 2) {
     svg.append(

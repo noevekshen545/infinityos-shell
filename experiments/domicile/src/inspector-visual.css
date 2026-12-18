@@ -1235,3 +1235,353 @@ body.inspector-visual-active .inspector-hintbar {
 .desktop[data-theme="light"] .editor-layer-measure {
   color: #f4f7ff;
 }
+
+/* ------------------------------------------------------------------ */
+/* Host surface bar, pinned outline and point parameter panel         */
+/* ------------------------------------------------------------------ */
+
+.editor-host-bar {
+  position: absolute;
+  left: 70px;
+  top: 138px;
+  right: 424px;
+  max-width: 740px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
+  background:
+    linear-gradient(155deg, color-mix(in srgb, var(--accent, #7aa2ff) 8%, transparent), transparent 55%),
+    color-mix(in srgb, var(--glass-strong, var(--surface-strong, #171c2a)) 94%, transparent);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.34), 0 1px 4px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  color: var(--text, #eef4ff);
+  font-size: 9.5px;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+.editor-host-status {
+  flex: 1 1 170px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim, #aab4c8);
+}
+
+.editor-host-bar.is-pinned .editor-host-status {
+  color: var(--accent, #7aa2ff);
+  font-weight: 600;
+}
+
+.editor-host-action {
+  height: 24px;
+  flex: none;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, var(--surface-soft, #1c2233) 45%, transparent);
+  color: var(--text-dim, #aab4c8);
+  font: inherit;
+  font-size: 9.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.editor-host-action:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent, #7aa2ff) 45%, var(--border, transparent));
+  background: color-mix(in srgb, var(--accent, #7aa2ff) 14%, transparent);
+  color: var(--text, #eef4ff);
+}
+
+.editor-host-action:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.editor-host-action.is-active,
+.editor-host-pin.is-active {
+  border-color: color-mix(in srgb, var(--accent, #7aa2ff) 58%, transparent);
+  background: color-mix(in srgb, var(--accent, #7aa2ff) 20%, transparent);
+  color: var(--accent, #7aa2ff);
+}
+
+.editor-host-count-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--text-faint, #7b879e);
+  font-size: 9px;
+}
+
+.editor-host-count {
+  width: 44px;
+  height: 24px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, var(--surface-strong, #171c2a) 70%, transparent);
+  color: var(--text, #eef4ff);
+  font: 10px/1 "JetBrains Mono", "Cascadia Code", monospace;
+}
+
+.editor-host-outline {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1.5px dashed #5ee7df;
+  border-radius: 5px;
+  background: color-mix(in srgb, #5ee7df 3%, transparent);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.34),
+    inset 0 0 0 1px rgba(94, 231, 223, 0.16);
+}
+
+.editor-host-outline-label {
+  position: absolute;
+  left: 4px;
+  top: -21px;
+  max-width: 320px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(94, 231, 223, 0.45);
+  background: color-mix(in srgb, #07141c 84%, transparent);
+  color: #9ff6ef;
+  font: 600 9px/1.4 Inter, "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.editor-point-panel {
+  position: absolute;
+  z-index: 40;
+  width: 236px;
+  padding: 10px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.18));
+  background:
+    linear-gradient(155deg, color-mix(in srgb, var(--accent, #7aa2ff) 10%, transparent), transparent 58%),
+    color-mix(in srgb, var(--glass-strong, var(--surface-strong, #171c2a)) 95%, transparent);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.44), 0 1px 4px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  color: var(--text, #eef4ff);
+  font-family: var(--font, Inter, "Segoe UI", system-ui, sans-serif);
+  pointer-events: auto;
+}
+
+.editor-point-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.editor-point-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--text, #eef4ff);
+}
+
+.editor-point-close {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: transparent;
+  color: var(--text-dim, #aab4c8);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.editor-point-close:hover {
+  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+  color: var(--text, #eef4ff);
+}
+
+.editor-point-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.editor-point-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 8.5px;
+  color: var(--text-faint, #7b879e);
+}
+
+.editor-point-field > span {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.editor-point-input {
+  width: 100%;
+  height: 26px !important;
+  min-height: 0;
+  padding: 0 5px !important;
+  box-sizing: border-box;
+  border-radius: 7px !important;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, var(--surface-strong, #171c2a) 72%, transparent);
+  color: var(--text, #eef4ff);
+  font: 10px/1 "JetBrains Mono", "Cascadia Code", monospace;
+}
+
+.editor-point-field small {
+  font-size: 8px;
+  color: var(--text-faint, #7b879e);
+  align-self: flex-end;
+  margin-top: -13px;
+  margin-right: 5px;
+  pointer-events: none;
+}
+
+.editor-point-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.editor-point-step,
+.editor-point-delete {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, var(--surface-soft, #1c2233) 45%, transparent);
+  color: var(--text-dim, #aab4c8);
+  font: inherit;
+  font-size: 9.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.editor-point-step {
+  min-width: 24px;
+  padding: 0 6px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.editor-point-step:hover:not(:disabled),
+.editor-point-delete:hover:not(:disabled) {
+  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+  color: var(--text, #eef4ff);
+}
+
+.editor-point-step:disabled,
+.editor-point-delete:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.editor-point-delete {
+  margin-left: auto;
+  color: #ff9b9b;
+}
+
+.editor-point-delete:hover:not(:disabled) {
+  border-color: rgba(255, 155, 155, 0.42);
+  background: rgba(255, 110, 110, 0.12);
+  color: #ffb3b3;
+}
+
+/* Design panel host block and point rows. */
+.design-host-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-soft) 34%, transparent);
+  color: var(--text-dim);
+  font-size: 9.5px;
+}
+
+.design-host-status.is-pinned {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+}
+
+.design-host-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-faint) 72%, transparent);
+}
+
+.design-host-status.is-selected .design-host-dot {
+  background: #ffd08a;
+  box-shadow: 0 0 0 3px rgba(255, 208, 138, 0.16);
+}
+
+.design-host-status.is-pinned .design-host-dot {
+  background: #5ee7df;
+  box-shadow: 0 0 0 3px rgba(94, 231, 223, 0.16);
+}
+
+.design-host-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.design-host-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.design-host-count-field input {
+  width: 54px !important;
+}
+
+.design-vertex-row {
+  grid-template-columns: 18px repeat(3, minmax(0, 1fr)) 22px !important;
+}
+
+@media (max-width: 1080px) {
+  .editor-host-bar {
+    right: 12px;
+    max-width: none;
+  }
+}
+
+@media (max-height: 720px) {
+  .editor-host-bar {
+    top: 126px;
+  }
+}

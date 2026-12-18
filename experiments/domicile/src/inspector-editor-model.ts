@@ -38,6 +38,7 @@ export const EDITOR_LAYER_KINDS = [
   "line",
   "arrow",
   "polygon",
+  "points",
   "star",
   "path",
   "text",
@@ -49,6 +50,16 @@ export type EditorLayerKind = (typeof EDITOR_LAYER_KINDS)[number];
 export type EditorLayerBand = "above" | "below";
 export type EditorObjectFit = "fill" | "contain" | "cover";
 export type EditorTextAlign = "left" | "center" | "right";
+
+/** A shell surface a custom layer is pinned to (coordinates in desktop world px). */
+export type EditorHostBinding = {
+  selector: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
 export type EditorLayer = {
   id: string;
@@ -89,6 +100,10 @@ export type EditorLayer = {
   lineHeight: number;
   letterSpacing: number;
   points: Point[];
+  /** Per-point marker diameter in CSS px, parallel to `points`. */
+  pointSizes: number[];
+  /** Optional pinned shell surface this layer follows. */
+  host: EditorHostBinding | null;
   star: { points: number; innerRatio: number };
   pathData: string;
   pathWidth: number;
@@ -178,6 +193,7 @@ const DEFAULT_NAMES: Record<EditorLayerKind, string> = {
   line: "Line",
   arrow: "Arrow",
   polygon: "Polygon",
+  points: "Points",
   star: "Star",
   path: "Path",
   text: "Text",
@@ -192,6 +208,7 @@ const DEFAULT_SIZE: Record<EditorLayerKind, { width: number; height: number }> =
   line: { width: 220, height: 80 },
   arrow: { width: 220, height: 80 },
   polygon: { width: 160, height: 160 },
+  points: { width: 160, height: 160 },
   star: { width: 180, height: 180 },
   path: { width: 200, height: 180 },
   text: { width: 220, height: 60 },
@@ -204,6 +221,7 @@ const DEFAULT_FILL: Partial<Record<EditorLayerKind, string>> = {
   rect: "rgba(122, 162, 255, 0.28)",
   ellipse: "rgba(122, 162, 255, 0.28)",
   polygon: "rgba(122, 162, 255, 0.28)",
+  points: "rgba(122, 162, 255, 0.92)",
   star: "rgba(255, 196, 92, 0.32)",
   line: "none",
   arrow: "none",
@@ -218,6 +236,7 @@ const DEFAULT_STROKE: Partial<Record<EditorLayerKind, string>> = {
   rect: "rgba(190, 214, 255, 0.85)",
   ellipse: "rgba(190, 214, 255, 0.85)",
   polygon: "rgba(190, 214, 255, 0.85)",
+  points: "#ffffff",
   star: "#ffd08a",
   line: "#eef4ff",
   arrow: "#eef4ff",
@@ -250,12 +269,68 @@ export const layerRect = (layer: EditorLayer): Rect => ({
 });
 
 export const isPointLayer = (kind: EditorLayerKind): boolean =>
-  kind === "polygon" || kind === "star" || kind === "line" || kind === "arrow";
+  kind === "polygon" ||
+  kind === "points" ||
+  kind === "star" ||
+  kind === "line" ||
+  kind === "arrow";
 
 export const minVertexCount = (kind: EditorLayerKind): number => {
   if (kind === "line" || kind === "arrow") return 2;
   if (kind === "polygon" || kind === "star") return 3;
+  if (kind === "points") return 1;
   return 1;
+};
+
+export const DEFAULT_POINT_SIZE = 12;
+export const MIN_POINT_SIZE = 2;
+export const MAX_POINT_SIZE = 256;
+
+/** One marker diameter per point, preserving supplied values and filling gaps. */
+export const normalisePointSizes = (
+  raw: unknown,
+  count: number,
+  fallback = DEFAULT_POINT_SIZE,
+): number[] => {
+  const source = Array.isArray(raw) ? raw : [];
+  const result: number[] = [];
+  const safeFallback = roundNumber(clampNumber(finiteNumber(fallback, DEFAULT_POINT_SIZE), MIN_POINT_SIZE, MAX_POINT_SIZE), 2);
+  for (let index = 0; index < count; index += 1) {
+    const candidate = source[index];
+    const number = typeof candidate === "number" ? candidate : finiteNumber(candidate, Number.NaN);
+    result.push(
+      Number.isFinite(number)
+        ? roundNumber(clampNumber(number, MIN_POINT_SIZE, MAX_POINT_SIZE), 2)
+        : index > 0 && result[index - 1] !== undefined
+          ? result[index - 1]!
+          : safeFallback,
+    );
+  }
+  return result;
+};
+
+export const sanitizeHostBinding = (raw: unknown): EditorHostBinding | null => {
+  if (raw === null || typeof raw !== "object") return null;
+  const source = raw as Record<string, unknown>;
+  const selector = typeof source.selector === "string" ? source.selector.trim().slice(0, 400) : "";
+  if (selector === "") return null;
+  const x = finiteNumber(source.x, Number.NaN);
+  const y = finiteNumber(source.y, Number.NaN);
+  const width = finiteNumber(source.width, Number.NaN);
+  const height = finiteNumber(source.height, Number.NaN);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height)) {
+    return null;
+  }
+  if (width < 1 || height < 1) return null;
+  const rawLabel = typeof source.label === "string" ? sanitizeText(source.label, 80).trim() : "";
+  return {
+    selector,
+    label: rawLabel === "" ? selector : rawLabel,
+    x: roundNumber(clampNumber(x, -100_000, 100_000), 2),
+    y: roundNumber(clampNumber(y, -100_000, 100_000), 2),
+    width: roundNumber(clampNumber(width, 1, 100_000), 2),
+    height: roundNumber(clampNumber(height, 1, 100_000), 2),
+  };
 };
 
 export const isClosedPointLayer = (kind: EditorLayerKind): boolean =>
@@ -264,6 +339,7 @@ export const isClosedPointLayer = (kind: EditorLayerKind): boolean =>
 const defaultPointsFor = (kind: EditorLayerKind, width: number, height: number): Point[] => {
   if (kind === "star") return starPoints(5, 0.45, width, height);
   if (kind === "polygon") return regularPolygonPoints(6, width, height);
+  if (kind === "points") return [{ x: roundNumber(width / 2, 2), y: roundNumber(height / 2, 2) }];
   if (kind === "line" || kind === "arrow") {
     return [
       { x: 0, y: 0 },
@@ -327,6 +403,8 @@ export const sanitizeEditorLayer = (raw: unknown, index = 0): EditorLayer | null
     points = defaultPointsFor(kind, width, height);
   }
   if (points.length > MAX_LAYER_POINTS) points = points.slice(0, MAX_LAYER_POINTS);
+  const pointSizes = normalisePointSizes(source.pointSizes, points.length);
+  const host = sanitizeHostBinding(source.host);
 
   const pathWidth = readNumber(source.pathWidth, width, 1, 100_000);
   const pathHeight = readNumber(source.pathHeight, height, 1, 100_000);
@@ -406,6 +484,8 @@ export const sanitizeEditorLayer = (raw: unknown, index = 0): EditorLayer | null
     lineHeight: readNumber(source.lineHeight, 1.25, 0.1, 10),
     letterSpacing: readNumber(source.letterSpacing, 0, -100, 100),
     points,
+    pointSizes,
+    host,
     star,
     pathData,
     pathWidth,
@@ -527,6 +607,8 @@ export const createEditorLayer = (
     preserveAspect: overrides.preserveAspect ?? (kind === "svg"),
     star,
     points: overrides.points ?? defaultPointsFor(kind, width, height),
+    pointSizes: overrides.pointSizes ?? [],
+    host: overrides.host ?? null,
     pathData: overrides.pathData ?? (kind === "path" ? defaultPathData(width, height) : ""),
     pathWidth: overrides.pathWidth ?? width,
     pathHeight: overrides.pathHeight ?? height,
@@ -593,6 +675,18 @@ export const mergeLayerPatch = (
     next.points = scalePoints(current.points, current.width, current.height, next.width, next.height);
   }
   if (patch.points !== undefined) next.points = sanitizePoints(patch.points, next.width, next.height);
+  if (patch.pointSizes !== undefined) {
+    next.pointSizes = normalisePointSizes(patch.pointSizes, next.points.length);
+  } else if (patch.points !== undefined && next.points.length !== current.points.length) {
+    next.pointSizes = normalisePointSizes(current.pointSizes, next.points.length);
+  }
+  if (patch.host !== undefined) {
+    if (patch.host === null) next.host = null;
+    else {
+      const host = sanitizeHostBinding(patch.host);
+      if (host !== null) next.host = host;
+    }
+  }
   if (patch.rotation !== undefined) next.rotation = readPatchNumber(patch.rotation, current.rotation, -36_000, 36_000);
   if (patch.scaleX !== undefined) next.scaleX = readPatchNumber(patch.scaleX, current.scaleX, -100, 100);
   if (patch.scaleY !== undefined) next.scaleY = readPatchNumber(patch.scaleY, current.scaleY, -100, 100);
@@ -890,6 +984,7 @@ export const setStarShape = (
     kind: "star",
     star: { points, innerRatio: ratio },
     points: vertices,
+    pointSizes: normalisePointSizes([], vertices.length),
   });
 };
 
@@ -907,6 +1002,7 @@ export const setPolygonShape = (
     ...layer,
     kind: "polygon",
     points: vertices,
+    pointSizes: normalisePointSizes([], vertices.length),
   });
 };
 
@@ -918,6 +1014,7 @@ export const setEllipseShape = (doc: EditorDocument, id: string): EditorDocument
     ...layer,
     kind: "polygon",
     points: vertices,
+    pointSizes: normalisePointSizes([], vertices.length),
   });
 };
 
@@ -932,7 +1029,12 @@ export const setVerticesFromPath = (
     x: roundNumber(clampNumber(finiteNumber(point.x, 0), 0, layer.width), 2),
     y: roundNumber(clampNumber(finiteNumber(point.y, 0), 0, layer.height), 2),
   }));
-  return replaceLayer(doc, { ...layer, kind: "polygon", points: clamped });
+  return replaceLayer(doc, {
+    ...layer,
+    kind: "polygon",
+    points: clamped,
+    pointSizes: normalisePointSizes([], clamped.length),
+  });
 };
 
 export const updateLayerVertex = (
@@ -994,7 +1096,10 @@ export const addLayerVertex = (
   };
   const points = [...layer.points];
   points.splice(insertAt, 0, clampedPoint);
-  return replaceLayer(doc, { ...layer, points });
+  const sizes = normalisePointSizes(layer.pointSizes, layer.points.length);
+  const inherited = sizes[Math.max(0, clampedIndex)] ?? sizes[insertAt] ?? DEFAULT_POINT_SIZE;
+  sizes.splice(insertAt, 0, inherited);
+  return replaceLayer(doc, { ...layer, points, pointSizes: sizes });
 };
 
 export const deleteLayerVertex = (
@@ -1007,7 +1112,62 @@ export const deleteLayerVertex = (
   if (layer.points.length <= minVertexCount(layer.kind)) return doc;
   if (index < 0 || index >= layer.points.length) return doc;
   const points = layer.points.filter((_, itemIndex) => itemIndex !== index);
-  return replaceLayer(doc, { ...layer, points });
+  const pointSizes = normalisePointSizes(layer.pointSizes, layer.points.length).filter(
+    (_, itemIndex) => itemIndex !== index,
+  );
+  return replaceLayer(doc, { ...layer, points, pointSizes });
+};
+
+/** Update one marker's diameter without touching its position. */
+export const updateLayerPointSize = (
+  doc: EditorDocument,
+  id: string,
+  index: number,
+  size: number,
+): EditorDocument => {
+  const layer = findLayer(doc, id);
+  const current = layer?.points[index];
+  if (layer === undefined || current === undefined || !Number.isFinite(size)) return doc;
+  const pointSizes = normalisePointSizes(layer.pointSizes, layer.points.length);
+  pointSizes[index] = roundNumber(clampNumber(size, MIN_POINT_SIZE, MAX_POINT_SIZE), 2);
+  return replaceLayer(doc, { ...layer, pointSizes });
+};
+
+/**
+ * Re-anchor a host-bound layer after its shell surface moved or resized.
+ * Layer offsets relative to the host scale proportionally, and marker points
+ * inside the layer follow the scaled box.
+ */
+export const syncLayerToHostRect = (layer: EditorLayer, rect: Rect): EditorLayer => {
+  const host = layer.host;
+  if (host === null) return layer;
+  const oldW = Math.max(1, host.width);
+  const oldH = Math.max(1, host.height);
+  const nextRect = {
+    x: roundNumber(rect.x, 2),
+    y: roundNumber(rect.y, 2),
+    width: roundNumber(Math.max(1, rect.width), 2),
+    height: roundNumber(Math.max(1, rect.height), 2),
+  };
+  const dx = layer.x - host.x;
+  const dy = layer.y - host.y;
+  const sx = nextRect.width / oldW;
+  const sy = nextRect.height / oldH;
+  const next: EditorLayer = {
+    ...layer,
+    x: roundNumber(nextRect.x + dx * sx, 2),
+    y: roundNumber(nextRect.y + dy * sy, 2),
+    width: roundNumber(Math.max(4, layer.width * sx), 2),
+    height: roundNumber(Math.max(4, layer.height * sy), 2),
+    host: { ...host, ...nextRect },
+  };
+  if (layer.points.length > 0) {
+    next.points = layer.points.map((point) => ({
+      x: roundNumber(clampNumber(point.x * sx, 0, next.width), 2),
+      y: roundNumber(clampNumber(point.y * sy, 0, next.height), 2),
+    }));
+  }
+  return next;
 };
 
 /* -------------------------------------------------------------------------- */

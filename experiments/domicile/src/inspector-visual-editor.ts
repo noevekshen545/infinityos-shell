@@ -21,6 +21,7 @@ import {
   pointsToAttr,
   regularPolygonPoints,
   resizeRect,
+  ringPoints,
   roundNumber,
   snapAngleDeg,
   snapRect,
@@ -44,6 +45,7 @@ import {
   sanitizeText,
 } from "./inspector-sanitize";
 import {
+  DEFAULT_POINT_SIZE,
   EditorHistory,
   addLayer,
   addLayerVertex,
@@ -62,8 +64,10 @@ import {
   layerTransform,
   layersInGroup,
   mergeLayerPatch,
+  minVertexCount,
   newGroupId,
   newLayerId,
+  normalisePointSizes,
   parseEditorProject,
   readEditorDocument,
   removeLayers,
@@ -74,10 +78,13 @@ import {
   setLayerZ,
   setPolygonShape,
   setStarShape,
+  syncLayerToHostRect,
   ungroupLayers,
   updateLayerVertex,
+  updateLayerPointSize,
   writeEditorDocument,
   type EditorDocument,
+  type EditorHostBinding,
   type EditorLayer,
   type EditorLayerBand,
   type EditorLayerKind,
@@ -125,6 +132,7 @@ export type VisualEditorBridge = {
   exportRules: () => unknown;
   importRules: (raw: unknown, mode: "replace" | "merge") => boolean;
   nudgeElement: (dx: number, dy: number) => void;
+  selectorForElement: (element: HTMLElement) => string;
 };
 
 type DrawKind = "panel" | "rect" | "ellipse" | "line" | "arrow" | "polygon" | "star" | "text" | "freeform";
@@ -223,8 +231,8 @@ const TOOL_META: Record<
   vertex: {
     ru: "Точки",
     en: "Vertices",
-    hintRu: "Тяните узлы фигуры · «+» на ребре добавит точку · Delete удалит",
-    hintEn: "Drag shape nodes · “+” on an edge adds a point · Delete removes",
+    hintRu: "Кликайте по холсту или зафиксированной поверхности, чтобы ставить точки; клик по точке открывает её параметры",
+    hintEn: "Click the canvas or pinned surface to place points; click a point to edit its parameters",
     shortcut: "A",
     group: "select",
   },
@@ -441,6 +449,28 @@ export class VisualEditorController implements DesignPanelHost {
   private projectInput: HTMLInputElement | null = null;
   private pendingReplaceId: string | null = null;
   private lastPointerHandled = false;
+  private hostSurfaceElement: HTMLElement | null = null;
+  private hostLabelValue = "";
+  private hostPinned = false;
+  private hostPointCountValue = 8;
+  private hostPlacement: { kind: "points" | "polygon"; target: number; layerId: string | null } | null = null;
+  private hostBar: HTMLElement | null = null;
+  private hostBarStatus: HTMLElement | null = null;
+  private hostBarPin: HTMLButtonElement | null = null;
+  private hostBarCount: HTMLInputElement | null = null;
+  private hostBarPoints: HTMLButtonElement | null = null;
+  private hostBarContour: HTMLButtonElement | null = null;
+  private hostBarPlace: HTMLButtonElement | null = null;
+  private pointPanel: HTMLElement | null = null;
+  private pointPanelLayerId: string | null = null;
+  private pointPanelIndex: number | null = null;
+  private pointPanelTitle: HTMLElement | null = null;
+  private pointPanelX: HTMLInputElement | null = null;
+  private pointPanelY: HTMLInputElement | null = null;
+  private pointPanelSize: HTMLInputElement | null = null;
+  private pointPanelPrev: HTMLButtonElement | null = null;
+  private pointPanelNext: HTMLButtonElement | null = null;
+  private pointPanelDelete: HTMLButtonElement | null = null;
 
   private readonly onWindowPointerMove = (event: PointerEvent): void => {
     this.handleInteractionMove(event);
@@ -638,6 +668,7 @@ export class VisualEditorController implements DesignPanelHost {
   }
 
   private renderStage(): void {
+    this.syncHostedLayers(false);
     const hosts = ensureEditorHosts();
     if (hosts === null) {
       this.renderOverlay();
@@ -732,6 +763,11 @@ export class VisualEditorController implements DesignPanelHost {
     this.panY = 0;
     this.tool = "select";
     this.subTab = "layers";
+    this.hostPlacement = null;
+    if (!this.hostPinned) {
+      this.hostSurfaceElement = null;
+      this.hostLabelValue = "";
+    }
     ensureEditorHosts();
     const workspace = this.ensureWorkspace();
     workspace.hidden = false;
@@ -759,6 +795,11 @@ export class VisualEditorController implements DesignPanelHost {
     this.panY = 0;
     this.tool = "select";
     this.spaceDown = false;
+    this.hostPlacement = null;
+    this.removePointPanel();
+    this.hostSurfaceElement = null;
+    this.hostPinned = false;
+    this.hostLabelValue = "";
     if (this.workspace !== null) {
       this.workspace.hidden = true;
       this.workspace.setAttribute("aria-hidden", "true");
@@ -784,6 +825,11 @@ export class VisualEditorController implements DesignPanelHost {
       this.zoom = 1;
       this.panX = 0;
       this.panY = 0;
+      this.hostPlacement = null;
+      this.removePointPanel();
+      this.hostSurfaceElement = null;
+      this.hostPinned = false;
+      this.hostLabelValue = "";
       if (this.workspace !== null) {
         this.workspace.hidden = true;
         this.workspace.setAttribute("aria-hidden", "true");
@@ -928,6 +974,77 @@ export class VisualEditorController implements DesignPanelHost {
     const optionsSlot = h("div", { class: "editor-options", attrs: { "data-inspector-ui": "true" } });
     this.optionsSlot = optionsSlot;
 
+    const hostBar = h("div", {
+      class: "editor-host-bar",
+      attrs: { "data-inspector-ui": "true", role: "group" },
+    });
+    const hostStatus = h("span", { class: "editor-host-status" });
+    const hostPin = h("button", {
+      class: "editor-host-action editor-host-pin",
+      attrs: { type: "button" },
+    }) as HTMLButtonElement;
+    hostPin.addEventListener("click", () => {
+      if (this.hostPinned) this.unpinHost();
+      else this.pinHost(this.bridge.selectedElement());
+      this.bridge.refreshInspector();
+    });
+    const hostCount = h("input", {
+      class: "editor-host-count",
+      attrs: {
+        type: "number",
+        min: "3",
+        max: "128",
+        step: "1",
+        value: String(this.hostPointCountValue),
+        "aria-label": this.t("Количество точек", "Point count"),
+        title: this.t("Количество точек", "Point count"),
+      },
+    }) as HTMLInputElement;
+    hostCount.addEventListener("input", () => {
+      const parsed = Number(hostCount.value);
+      if (Number.isFinite(parsed)) this.setHostPointCount(parsed);
+    });
+    hostCount.addEventListener("change", () => this.bridge.refreshInspector());
+    const hostCountLabel = h(
+      "label",
+      { class: "editor-host-count-wrap" },
+      h("span", { text: this.t("Точек", "Points") }),
+      hostCount,
+    );
+    const hostPoints = h("button", {
+      class: "editor-host-action",
+      attrs: { type: "button" },
+    }) as HTMLButtonElement;
+    hostPoints.addEventListener("click", () => {
+      this.createHostShape("points");
+      this.bridge.refreshInspector();
+    });
+    const hostContour = h("button", {
+      class: "editor-host-action",
+      attrs: { type: "button" },
+    }) as HTMLButtonElement;
+    hostContour.addEventListener("click", () => {
+      this.createHostShape("polygon");
+      this.bridge.refreshInspector();
+    });
+    const hostPlace = h("button", {
+      class: "editor-host-action editor-host-place",
+      attrs: { type: "button" },
+    }) as HTMLButtonElement;
+    hostPlace.addEventListener("click", () => {
+      if (this.hostPlacement !== null) this.cancelHostPlacement();
+      else this.startHostPlacement("points");
+      this.bridge.refreshInspector();
+    });
+    hostBar.append(hostStatus, hostPin, hostCountLabel, hostPoints, hostContour, hostPlace);
+    this.hostBar = hostBar;
+    this.hostBarStatus = hostStatus;
+    this.hostBarPin = hostPin;
+    this.hostBarCount = hostCount;
+    this.hostBarPoints = hostPoints;
+    this.hostBarContour = hostContour;
+    this.hostBarPlace = hostPlace;
+
     const rasterInput = h("input", {
       class: "editor-hidden-input",
       attrs: {
@@ -973,7 +1090,7 @@ export class VisualEditorController implements DesignPanelHost {
     this.svgInput = svgInput;
     this.projectInput = projectInput;
 
-    workspace.append(rail, topbar, optionsSlot, rasterInput, svgInput, projectInput);
+    workspace.append(rail, topbar, optionsSlot, hostBar, rasterInput, svgInput, projectInput);
     this.bridge.host.append(workspace);
     this.workspace = workspace;
     return workspace;
@@ -1055,7 +1172,26 @@ export class VisualEditorController implements DesignPanelHost {
   private updateWorkspaceChrome(): void {
     const meta = TOOL_META[this.tool];
     if (this.toolName !== null) this.toolName.textContent = this.t(meta.ru, meta.en);
-    if (this.toolHint !== null) this.toolHint.textContent = this.t(meta.hintRu, meta.hintEn);
+    if (this.toolHint !== null) {
+      const placement = this.hostPlacement;
+      if (placement !== null) {
+        const layer = placement.layerId === null ? undefined : findLayer(this.doc, placement.layerId);
+        const current = layer?.points.length ?? 0;
+        this.toolHint.textContent = this.t(
+          `Расстановка точек: ${current} / ${placement.target} — кликайте по поверхности`,
+          `Placing points: ${current} / ${placement.target} — click the surface`,
+        );
+      } else if (this.tool === "vertex") {
+        this.toolHint.textContent = this.hostPinned
+          ? this.t(
+              "Кликайте по зафиксированной поверхности, чтобы ставить точки; клик по точке открывает её параметры",
+              "Click the pinned surface to place points; click a point to edit its parameters",
+            )
+          : this.t(meta.hintRu, meta.hintEn);
+      } else {
+        this.toolHint.textContent = this.t(meta.hintRu, meta.hintEn);
+      }
+    }
     for (const [id, button] of this.railButtons) {
       const selected = id === this.tool;
       button.classList.toggle("is-active", selected);
@@ -1071,6 +1207,61 @@ export class VisualEditorController implements DesignPanelHost {
     if (this.snapButton !== null) {
       this.snapButton.classList.toggle("is-active", this.doc.grid.snap);
       this.snapButton.setAttribute("aria-pressed", String(this.doc.grid.snap));
+    }
+    this.updateHostBar();
+  }
+
+  private updateHostBar(): void {
+    const bar = this.hostBar;
+    if (bar === null) return;
+    const pinned = this.isHostPinned();
+    const selected = this.bridge.selectedElement();
+    const candidate = pinned ? this.hostSurfaceElement : selected;
+    const label = this.hostLabel();
+    const canUseHost = pinned || candidate !== null;
+    const statusText = pinned
+      ? this.t(`Хост: ${label || "поверхность"}`, `Host: ${label || "surface"}`)
+      : candidate !== null
+        ? this.t(`Выбрана: ${label || "поверхность"}`, `Selected: ${label || "surface"}`)
+        : this.t("Хост не выбран — выберите панель или окно", "No host surface — select a panel or window");
+    if (this.hostBarStatus !== null) this.hostBarStatus.textContent = statusText;
+    bar.classList.toggle("is-pinned", pinned);
+    bar.classList.toggle("has-candidate", candidate !== null);
+    if (this.hostBarPin !== null) {
+      this.hostBarPin.textContent = pinned
+        ? this.t("Открепить", "Unpin")
+        : this.t("Зафиксировать", "Pin surface");
+      this.hostBarPin.disabled = !pinned && candidate === null;
+      this.hostBarPin.classList.toggle("is-active", pinned);
+    }
+    if (this.hostBarCount !== null && document.activeElement !== this.hostBarCount) {
+      this.hostBarCount.value = String(this.hostPointCountValue);
+    }
+    const count = Math.max(3, Math.min(128, Math.round(this.hostPointCountValue)));
+    if (this.hostBarPoints !== null) {
+      this.hostBarPoints.textContent = this.t(`Точки (${count})`, `Points (${count})`);
+      this.hostBarPoints.disabled = !canUseHost;
+    }
+    if (this.hostBarContour !== null) {
+      this.hostBarContour.textContent = this.t(`Контур (${count})`, `Contour (${count})`);
+      this.hostBarContour.disabled = !canUseHost;
+    }
+    if (this.hostBarPlace !== null) {
+      const placement = this.hostPlacement;
+      if (placement !== null) {
+        const layer = placement.layerId === null ? undefined : findLayer(this.doc, placement.layerId);
+        const current = layer?.points.length ?? 0;
+        this.hostBarPlace.textContent = this.t(
+          `Стоп (${current}/${placement.target})`,
+          `Stop (${current}/${placement.target})`,
+        );
+        this.hostBarPlace.disabled = false;
+        this.hostBarPlace.classList.add("is-active");
+      } else {
+        this.hostBarPlace.textContent = this.t(`Расставить (${count})`, `Place (${count})`);
+        this.hostBarPlace.disabled = !canUseHost;
+        this.hostBarPlace.classList.remove("is-active");
+      }
     }
   }
 
@@ -1212,6 +1403,692 @@ export class VisualEditorController implements DesignPanelHost {
   }
 
   /* ---------------------------------------------------------------------- */
+  /* Host surface pinning, host-bound points and point parameter panel       */
+  /* ---------------------------------------------------------------------- */
+
+  private hostRectWorld(element: HTMLElement): Rect {
+    const rect = element.getBoundingClientRect();
+    const desktop = this.desktopRect();
+    return {
+      x: roundNumber((rect.left - desktop.left - this.panX) / this.zoom, 2),
+      y: roundNumber((rect.top - desktop.top - this.panY) / this.zoom, 2),
+      width: roundNumber(Math.max(1, rect.width / this.zoom), 2),
+      height: roundNumber(Math.max(1, rect.height / this.zoom), 2),
+    };
+  }
+
+  /** Resolve an inner panel child to its nearest recognised shell surface. */
+  private normalizeHostTarget(element: HTMLElement): HTMLElement {
+    const surfaces = this.shellSurfaces();
+    if (surfaces.some((surface) => surface.element === element)) return element;
+    let best: { element: HTMLElement; area: number } | null = null;
+    for (const surface of surfaces) {
+      if (!surface.element.contains(element)) continue;
+      const rect = surface.element.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) continue;
+      const area = rect.width * rect.height;
+      if (best === null || area < best.area) best = { element: surface.element, area };
+    }
+    return best?.element ?? element;
+  }
+
+  private labelForElement(element: HTMLElement): string {
+    const surface = this.shellSurfaces().find(
+      (item) => item.element === element || item.element.contains(element),
+    );
+    if (surface !== undefined) return surface.label;
+    const id = element.id !== "" ? `#${element.id}` : "";
+    const classes = Array.from(element.classList)
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+    const label = `${element.tagName.toLowerCase()}${id}${classes}`;
+    return label !== "" ? label : this.t("Поверхность", "Surface");
+  }
+
+  private hostBindingFor(element: HTMLElement): EditorHostBinding | null {
+    const rect = this.hostRectWorld(element);
+    let selector = "";
+    try {
+      selector = this.bridge.selectorForElement(element);
+    } catch {
+      selector = "";
+    }
+    if (selector.trim() === "") return null;
+    return {
+      selector,
+      label: this.labelForElement(element),
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
+
+  private resolveHostBinding(layer: EditorLayer): HTMLElement | null {
+    if (layer.host === null) return null;
+    try {
+      const element = document.querySelector(layer.host.selector);
+      return element instanceof HTMLElement && element.isConnected ? element : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keep host-bound layers glued to their live shell surfaces. */
+  private syncHostedLayers(updateElements: boolean): void {
+    let changed = false;
+    const layers = this.doc.layers.map((layer) => {
+      const host = layer.host;
+      if (host === null) return layer;
+      const element = this.resolveHostBinding(layer);
+      if (element === null) return layer;
+      const liveRect = element.getBoundingClientRect();
+      if (liveRect.width < 2 || liveRect.height < 2) return layer;
+      const rect = this.hostRectWorld(element);
+      if (
+        Math.abs(rect.x - host.x) < 0.5 &&
+        Math.abs(rect.y - host.y) < 0.5 &&
+        Math.abs(rect.width - host.width) < 0.5 &&
+        Math.abs(rect.height - host.height) < 0.5
+      ) {
+        return layer;
+      }
+      changed = true;
+      const next = syncLayerToHostRect(layer, rect);
+      if (updateElements) updateEditorLayerElement(next, { rebuild: true });
+      return next;
+    });
+    if (!changed) return;
+    this.doc = docWithLayers(this.doc, layers);
+    this.persistDocument();
+  }
+
+  private findSurfaceAt(clientX: number, clientY: number): HTMLElement | null {
+    let best: { element: HTMLElement; area: number } | null = null;
+    for (const surface of this.shellSurfaces()) {
+      if (surface.hidden) continue;
+      const rect = surface.element.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) continue;
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        continue;
+      }
+      const area = rect.width * rect.height;
+      if (best === null || area < best.area) best = { element: surface.element, area };
+    }
+    return best?.element ?? null;
+  }
+
+  private canAppendPoints(layer: EditorLayer): boolean {
+    return layer.kind === "points" || layer.kind === "polygon";
+  }
+
+  private clientInsideHost(clientX: number, clientY: number): boolean {
+    if (!this.hostPinned || this.hostSurfaceElement?.isConnected !== true) return false;
+    const rect = this.hostSurfaceElement.getBoundingClientRect();
+    return (
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom
+    );
+  }
+
+  private rectTouchesRect(rect: Rect, host: Pick<EditorHostBinding, "x" | "y" | "width" | "height">): boolean {
+    return (
+      rect.x < host.x + host.width &&
+      rect.x + rect.width > host.x &&
+      rect.y < host.y + host.height &&
+      rect.y + rect.height > host.y
+    );
+  }
+
+  /** Build the updated layer with one more point at a world coordinate. */
+  private withAppendedPoint(
+    layer: EditorLayer,
+    world: Point,
+  ): { layer: EditorLayer; index: number } | null {
+    if (!this.canAppendPoints(layer) || layer.locked || layer.hidden) return null;
+    let point = { x: roundNumber(world.x, 2), y: roundNumber(world.y, 2) };
+    let width = layer.width;
+    let height = layer.height;
+    let x = layer.x;
+    let y = layer.y;
+    let points = layer.points.map((item) => ({ ...item }));
+
+    if (layer.host === null) {
+      const padding = 12;
+      const outside =
+        point.x < x || point.y < y || point.x > x + width || point.y > y + height;
+      if (outside) {
+        const minX = Math.min(x, point.x - padding);
+        const minY = Math.min(y, point.y - padding);
+        const maxX = Math.max(x + width, point.x + padding);
+        const maxY = Math.max(y + height, point.y + padding);
+        x = roundNumber(minX, 2);
+        y = roundNumber(minY, 2);
+        width = roundNumber(Math.max(4, maxX - minX), 2);
+        height = roundNumber(Math.max(4, maxY - minY), 2);
+        points = points.map((item) => ({
+          x: roundNumber(item.x + (layer.x - x), 2),
+          y: roundNumber(item.y + (layer.y - y), 2),
+        }));
+      }
+    } else if (
+      point.x < x - 6 ||
+      point.y < y - 6 ||
+      point.x > x + width + 6 ||
+      point.y > y + height + 6
+    ) {
+      return null;
+    }
+
+    const local = {
+      x: roundNumber(clampNumber(point.x - x, 0, width), 2),
+      y: roundNumber(clampNumber(point.y - y, 0, height), 2),
+    };
+    points.push(local);
+    const pointSizes = normalisePointSizes(layer.pointSizes, layer.points.length);
+    pointSizes.push(pointSizes[pointSizes.length - 1] ?? DEFAULT_POINT_SIZE);
+    return {
+      layer: { ...layer, x, y, width, height, points, pointSizes },
+      index: points.length - 1,
+    };
+  }
+
+  private addPointToSelectedLayer(world: Point): boolean {
+    const selected = this.selectedLayers();
+    const single = selected.length === 1 ? selected[0] : undefined;
+    if (single === undefined || !this.canAppendPoints(single)) return false;
+    if (single.locked) {
+      this.notify(this.t("Слой заблокирован — снимите замок в списке слоёв", "Layer is locked — unlock it in Layers"));
+      return false;
+    }
+    const result = this.withAppendedPoint(single, world);
+    if (result === null) return false;
+    this.recordHistory();
+    this.doc = replaceLayer(this.doc, result.layer);
+    const updated = findLayer(this.doc, result.layer.id) ?? result.layer;
+    this.persistDocument();
+    updateEditorLayerElement(updated, { rebuild: true });
+    this.vertexLayerId = updated.id;
+    this.vertexIndex = result.index;
+    this.renderOverlay();
+    this.updateWorkspaceChrome();
+    this.bridge.refreshInspector();
+    return true;
+  }
+
+  private findHostedPointsLayer(host: HTMLElement): EditorLayer | undefined {
+    let selector = "";
+    try {
+      selector = this.bridge.selectorForElement(host);
+    } catch {
+      selector = "";
+    }
+    if (selector === "") return undefined;
+    const candidates = this.doc.layers.filter(
+      (layer) =>
+        layer.kind === "points" &&
+        layer.host !== null &&
+        layer.host.selector === selector &&
+        !layer.hidden,
+    );
+    const selected = candidates.find((layer) => this.selection.includes(layer.id));
+    return selected ?? candidates[candidates.length - 1];
+  }
+
+  private beginHostPointsLayer(host: HTMLElement, world: Point, quiet = false): string | null {
+    const binding = this.hostBindingFor(host);
+    if (binding === null) return null;
+    const rect = this.hostRectWorld(host);
+    if (
+      world.x < rect.x - 6 ||
+      world.y < rect.y - 6 ||
+      world.x > rect.x + rect.width + 6 ||
+      world.y > rect.y + rect.height + 6
+    ) {
+      if (!quiet) {
+        this.notify(this.t("Кликните внутри зафиксированной поверхности", "Click inside the pinned surface"));
+      }
+      return null;
+    }
+    if (!this.hostPinned || this.hostSurfaceElement !== host) {
+      this.hostSurfaceElement = host;
+      this.hostPinned = true;
+      this.hostLabelValue = binding.label;
+    }
+    const local = {
+      x: roundNumber(clampNumber(world.x - rect.x, 0, rect.width), 2),
+      y: roundNumber(clampNumber(world.y - rect.y, 0, rect.height), 2),
+    };
+    const count = this.doc.layers.filter((layer) => layer.kind === "points").length + 1;
+    const layer = createEditorLayer(
+      "points",
+      { x: binding.x, y: binding.y, width: binding.width, height: binding.height },
+      {
+        name: `${this.t("Точки", "Points")} ${count}`.slice(0, 80),
+        points: [local],
+        pointSizes: [DEFAULT_POINT_SIZE],
+        host: binding,
+        band: this.newBand,
+      },
+    );
+    this.recordHistory();
+    this.doc = addLayer(this.doc, layer);
+    const created = findLayer(this.doc, layer.id) ?? layer;
+    this.persistDocument();
+    this.selection = [created.id];
+    this.vertexLayerId = created.id;
+    this.vertexIndex = 0;
+    this.tool = "vertex";
+    this.subTab = "points";
+    this.renderStage();
+    this.updateWorkspaceChrome();
+    this.bridge.clearElementSelection();
+    this.bridge.setCustomSelectionActive(true);
+    this.bridge.refreshInspector();
+    if (!quiet) {
+      this.notify(
+        this.t(
+          `Точка поставлена на поверхность «${binding.label}»`,
+          `Point placed on “${binding.label}”`,
+        ),
+      );
+    }
+    return created.id;
+  }
+
+  private beginFreePointsLayer(world: Point): string | null {
+    const rect = {
+      x: roundNumber(world.x - 120, 2),
+      y: roundNumber(world.y - 80, 2),
+      width: 240,
+      height: 160,
+    };
+    const local = {
+      x: roundNumber(world.x - rect.x, 2),
+      y: roundNumber(world.y - rect.y, 2),
+    };
+    const count = this.doc.layers.filter((layer) => layer.kind === "points").length + 1;
+    const layer = createEditorLayer("points", rect, {
+      name: `${this.t("Точки", "Points")} ${count}`.slice(0, 80),
+      points: [local],
+      pointSizes: [DEFAULT_POINT_SIZE],
+      band: this.newBand,
+    });
+    this.recordHistory();
+    this.doc = addLayer(this.doc, layer);
+    const created = findLayer(this.doc, layer.id) ?? layer;
+    this.persistDocument();
+    this.selection = [created.id];
+    this.vertexLayerId = created.id;
+    this.vertexIndex = 0;
+    this.tool = "vertex";
+    this.subTab = "points";
+    this.renderStage();
+    this.updateWorkspaceChrome();
+    this.bridge.clearElementSelection();
+    this.bridge.setCustomSelectionActive(true);
+    this.bridge.refreshInspector();
+    return created.id;
+  }
+
+  private placeHostPoint(world: Point): void {
+    const placement = this.hostPlacement;
+    if (placement === null) return;
+    const host = this.hostPinned && this.hostSurfaceElement?.isConnected
+      ? this.hostSurfaceElement
+      : this.bridge.selectedElement();
+    if (host === null) {
+      this.cancelHostPlacement();
+      return;
+    }
+    const rect = this.hostRectWorld(host);
+    if (
+      world.x < rect.x - 8 ||
+      world.y < rect.y - 8 ||
+      world.x > rect.x + rect.width + 8 ||
+      world.y > rect.y + rect.height + 8
+    ) {
+      this.notify(this.t("Кликните по выбранной поверхности", "Click inside the pinned surface"));
+      return;
+    }
+    if (placement.layerId === null) {
+      const id = this.beginHostPointsLayer(host, world, true);
+      if (id === null) return;
+      placement.layerId = id;
+    } else {
+      const layer = findLayer(this.doc, placement.layerId);
+      if (layer === undefined) {
+        this.hostPlacement = null;
+        return;
+      }
+      const local = {
+        x: roundNumber(clampNumber(world.x - layer.x, 0, layer.width), 2),
+        y: roundNumber(clampNumber(world.y - layer.y, 0, layer.height), 2),
+      };
+      this.recordHistory();
+      const points = [...layer.points, local];
+      const pointSizes = normalisePointSizes(layer.pointSizes, layer.points.length);
+      pointSizes.push(pointSizes[pointSizes.length - 1] ?? DEFAULT_POINT_SIZE);
+      const next: EditorLayer = { ...layer, points, pointSizes };
+      this.doc = replaceLayer(this.doc, next);
+      this.persistDocument();
+      updateEditorLayerElement(next, { rebuild: true });
+      this.selection = [next.id];
+      this.vertexLayerId = next.id;
+      this.vertexIndex = points.length - 1;
+      this.renderOverlay();
+    }
+    const current = placement.layerId === null ? undefined : findLayer(this.doc, placement.layerId);
+    if (current !== undefined && current.points.length >= placement.target) {
+      this.hostPlacement = null;
+      this.notify(
+        this.t(
+          `Расстановка завершена: ${current.points.length} точек`,
+          `Placement finished: ${current.points.length} point(s)`,
+        ),
+      );
+      this.renderOverlay();
+    }
+    this.updateWorkspaceChrome();
+    this.bridge.refreshInspector();
+  }
+
+  private requireHostTarget(): HTMLElement | null {
+    if (this.hostPinned && this.hostSurfaceElement?.isConnected) return this.hostSurfaceElement;
+    const selected = this.bridge.selectedElement();
+    if (selected !== null && selected.isConnected) {
+      this.pinHost(selected);
+      return this.hostPinned ? this.hostSurfaceElement : null;
+    }
+    this.notify(
+      this.t(
+        "Сначала выберите панель, окно или поверхность в списке и зафиксируйте её",
+        "Select a panel, window or surface from the list and pin it first",
+      ),
+    );
+    return null;
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Floating point parameter panel                                         */
+  /* ---------------------------------------------------------------------- */
+
+  private removePointPanel(): void {
+    this.pointPanel?.remove();
+    this.pointPanel = null;
+    this.pointPanelLayerId = null;
+    this.pointPanelIndex = null;
+    this.pointPanelTitle = null;
+    this.pointPanelX = null;
+    this.pointPanelY = null;
+    this.pointPanelSize = null;
+    this.pointPanelPrev = null;
+    this.pointPanelNext = null;
+    this.pointPanelDelete = null;
+  }
+
+  private buildPointPanel(layer: EditorLayer, index: number): void {
+    const workspace = this.workspace;
+    if (workspace === null) return;
+    this.removePointPanel();
+    const panel = h("div", {
+      class: "editor-point-panel",
+      attrs: {
+        "data-inspector-ui": "true",
+        role: "group",
+        "aria-label": this.t("Параметры точки", "Point parameters"),
+      },
+    });
+    const title = h("b", { class: "editor-point-title" });
+    const close = h("button", {
+      class: "editor-point-close",
+      attrs: {
+        type: "button",
+        "aria-label": this.t("Закрыть панель точки", "Close point panel"),
+        title: this.t("Закрыть", "Close"),
+      },
+      text: "×",
+    }) as HTMLButtonElement;
+    close.addEventListener("click", () => {
+      this.vertexIndex = null;
+      this.vertexLayerId = null;
+      this.renderOverlay();
+      this.updateWorkspaceChrome();
+    });
+    const head = h("div", { class: "editor-point-head" }, title, close);
+
+    const field = (
+      label: string,
+      unit: string,
+      min: number,
+      max: number,
+      onValue: (value: number) => void,
+    ): { wrap: HTMLElement; input: HTMLInputElement } => {
+      const input = h("input", {
+        class: "editor-point-input",
+        attrs: {
+          type: "number",
+          step: "1",
+          min: String(min),
+          max: String(max),
+          "aria-label": label,
+        },
+      }) as HTMLInputElement;
+      input.addEventListener("input", () => {
+        const value = Number(input.value);
+        if (input.value.trim() === "" || !Number.isFinite(value)) return;
+        this.recordHistory();
+        onValue(clampNumber(value, min, max));
+      });
+      const wrap = h(
+        "label",
+        { class: "editor-point-field" },
+        h("span", { text: label }),
+        input,
+        h("small", { text: unit }),
+      );
+      return { wrap, input };
+    };
+
+    const xField = field("X", "px", -100_000, 100_000, (value) => {
+      const layerId = this.pointPanelLayerId;
+      const vertex = this.pointPanelIndex;
+      if (layerId !== null && vertex !== null) this.updateVertex(layerId, vertex, value, Number.NaN);
+    });
+    const yField = field("Y", "px", -100_000, 100_000, (value) => {
+      const layerId = this.pointPanelLayerId;
+      const vertex = this.pointPanelIndex;
+      if (layerId !== null && vertex !== null) this.updateVertex(layerId, vertex, Number.NaN, value);
+    });
+    const sizeField = field(
+      this.t("Размер", "Size"),
+      "px",
+      2,
+      256,
+      (value) => {
+        const layerId = this.pointPanelLayerId;
+        const vertex = this.pointPanelIndex;
+        if (layerId !== null && vertex !== null) this.updateVertexSize(layerId, vertex, value);
+      },
+    );
+
+    const prev = h("button", {
+      class: "editor-point-step",
+      attrs: { type: "button", "aria-label": this.t("Предыдущая точка", "Previous point"), title: this.t("Предыдущая точка", "Previous point") },
+      text: "‹",
+    }) as HTMLButtonElement;
+    const next = h("button", {
+      class: "editor-point-step",
+      attrs: { type: "button", "aria-label": this.t("Следующая точка", "Next point"), title: this.t("Следующая точка", "Next point") },
+      text: "›",
+    }) as HTMLButtonElement;
+    const remove = h("button", {
+      class: "editor-point-delete",
+      attrs: { type: "button" },
+      text: this.t("Удалить точку", "Delete point"),
+    }) as HTMLButtonElement;
+    prev.addEventListener("click", () => {
+      const layerId = this.pointPanelLayerId;
+      const vertex = this.pointPanelIndex;
+      if (layerId === null || vertex === null) return;
+      this.vertexIndex = Math.max(0, vertex - 1);
+      this.renderOverlay();
+    });
+    next.addEventListener("click", () => {
+      const layerId = this.pointPanelLayerId;
+      const vertex = this.pointPanelIndex;
+      const current = layerId === null ? undefined : findLayer(this.doc, layerId);
+      if (layerId === null || vertex === null || current === undefined) return;
+      this.vertexIndex = Math.min(current.points.length - 1, vertex + 1);
+      this.renderOverlay();
+    });
+    remove.addEventListener("click", () => {
+      const layerId = this.pointPanelLayerId;
+      const vertex = this.pointPanelIndex;
+      const current = layerId === null ? undefined : findLayer(this.doc, layerId);
+      if (layerId === null || vertex === null || current === undefined) return;
+      const remaining = current.points.length - 1;
+      this.recordHistory();
+      this.deleteVertex(layerId, vertex);
+      if (remaining >= minVertexCount(current.kind)) {
+        this.setSelectedVertex(layerId, Math.min(vertex, remaining - 1));
+        this.renderOverlay();
+      }
+    });
+
+    panel.append(
+      head,
+      h("div", { class: "editor-point-fields" }, xField.wrap, yField.wrap, sizeField.wrap),
+      h("div", { class: "editor-point-actions" }, prev, next, remove),
+    );
+    workspace.append(panel);
+    this.pointPanel = panel;
+    this.pointPanelLayerId = layer.id;
+    this.pointPanelIndex = index;
+    this.pointPanelTitle = title;
+    this.pointPanelX = xField.input;
+    this.pointPanelY = yField.input;
+    this.pointPanelSize = sizeField.input;
+    this.pointPanelPrev = prev;
+    this.pointPanelNext = next;
+    this.pointPanelDelete = remove;
+  }
+
+  private syncPointPanel(): void {
+    const layerId = this.vertexLayerId;
+    const index = this.vertexIndex;
+    const layer = layerId === null ? undefined : findLayer(this.doc, layerId);
+    const valid =
+      this.active &&
+      this.hostPlacement === null &&
+      layer !== undefined &&
+      index !== null &&
+      index >= 0 &&
+      index < layer.points.length &&
+      this.selection.includes(layer.id) &&
+      isPointLayer(layer.kind) &&
+      !layer.locked &&
+      !layer.hidden;
+    if (!valid || layer === undefined || index === null) {
+      this.removePointPanel();
+      return;
+    }
+    if (
+      this.pointPanel === null ||
+      this.pointPanelLayerId !== layer.id ||
+      this.pointPanelIndex !== index ||
+      this.pointPanel.parentElement !== this.workspace
+    ) {
+      this.buildPointPanel(layer, index);
+    }
+    const point = layer.points[index];
+    if (point === undefined) {
+      this.removePointPanel();
+      return;
+    }
+    const size =
+      normalisePointSizes(layer.pointSizes, layer.points.length)[index] ?? DEFAULT_POINT_SIZE;
+    if (this.pointPanelTitle !== null) {
+      this.pointPanelTitle.textContent = this.t(
+        `Точка ${index + 1} из ${layer.points.length}`,
+        `Point ${index + 1} of ${layer.points.length}`,
+      );
+    }
+    const setValue = (input: HTMLInputElement | null, value: string): void => {
+      if (input === null || document.activeElement === input) return;
+      if (input.value !== value) input.value = value;
+    };
+    setValue(this.pointPanelX, String(roundNumber(point.x, 2)));
+    setValue(this.pointPanelY, String(roundNumber(point.y, 2)));
+    setValue(this.pointPanelSize, String(roundNumber(size, 2)));
+    if (this.pointPanelPrev !== null) this.pointPanelPrev.disabled = index <= 0;
+    if (this.pointPanelNext !== null) this.pointPanelNext.disabled = index >= layer.points.length - 1;
+    if (this.pointPanelDelete !== null) {
+      this.pointPanelDelete.disabled = layer.points.length <= minVertexCount(layer.kind);
+    }
+    this.positionPointPanel();
+  }
+
+  private positionPointPanel(): void {
+    const panel = this.pointPanel;
+    const workspace = this.workspace;
+    if (panel === null || workspace === null) return;
+    const ws = workspace.getBoundingClientRect();
+    const layer = this.pointPanelLayerId === null ? undefined : findLayer(this.doc, this.pointPanelLayerId);
+    const index = this.pointPanelIndex;
+    const point = layer !== undefined && index !== null ? layer.points[index] : undefined;
+    if (layer === undefined || point === undefined) return;
+    const width = panel.offsetWidth || 236;
+    const height = panel.offsetHeight || 150;
+    const margin = 10;
+    const sidebarReserve = ws.width > 760 ? 424 : 12;
+    const maxLeft = Math.max(margin, ws.width - sidebarReserve - width);
+    const maxTop = Math.max(margin, ws.height - height - 12);
+    const handle = document.querySelector<HTMLElement>(
+      ".inspector-editor-overlay .editor-vertex-handle.is-active",
+    );
+    let left: number;
+    let top: number;
+    if (handle !== null) {
+      const rect = handle.getBoundingClientRect();
+      const handleLeft = rect.left - ws.left;
+      const handleRight = rect.right - ws.left;
+      const handleTop = rect.top - ws.top;
+      const handleBottom = rect.bottom - ws.top;
+      const rightSide = handleRight + 12;
+      const leftSide = handleLeft - width - 12;
+      // Prefer the side with free space so the panel never covers the point
+      // the user is dragging or editing.
+      if (rightSide <= maxLeft) {
+        left = rightSide;
+        top = handleTop - 8;
+      } else if (leftSide >= margin) {
+        left = leftSide;
+        top = handleTop - 8;
+      } else {
+        left = handleLeft + rect.width / 2 - width / 2;
+        const below = handleBottom + 12;
+        const above = handleTop - height - 12;
+        top = below <= maxTop ? below : above >= margin ? above : below;
+      }
+    } else {
+      const desktop = this.desktopRect();
+      left = desktop.left + (layer.x + point.x) * this.zoom + this.panX - ws.left + 14;
+      top = desktop.top + (layer.y + point.y) * this.zoom + this.panY - ws.top - 16;
+    }
+    panel.style.left = `${Math.round(clampNumber(left, margin, maxLeft))}px`;
+    panel.style.top = `${Math.round(clampNumber(top, margin, maxTop))}px`;
+  }
+
+  /* ---------------------------------------------------------------------- */
   /* Design panel host implementation                                       */
   /* ---------------------------------------------------------------------- */
 
@@ -1270,6 +2147,16 @@ export class VisualEditorController implements DesignPanelHost {
     if (next.length !== 1) {
       this.vertexIndex = null;
       this.vertexLayerId = null;
+    } else {
+      const chosen = findLayer(this.doc, next[0] ?? "");
+      if (chosen?.host !== null && chosen?.host !== undefined) {
+        const host = this.resolveHostBinding(chosen);
+        if (host !== null) {
+          this.hostSurfaceElement = host;
+          this.hostPinned = true;
+          this.hostLabelValue = chosen.host.label;
+        }
+      }
     }
     if (next.length > 0) {
       this.bridge.clearElementSelection();
@@ -1301,14 +2188,239 @@ export class VisualEditorController implements DesignPanelHost {
     this.bridge.selectElement(element);
   }
 
+  /** Refresh workspace chrome after the inspector selects a host element. */
+  refreshChrome(): void {
+    this.updateWorkspaceChrome();
+  }
+
+  hostElement(): HTMLElement | null {
+    return this.hostPinned && this.hostSurfaceElement?.isConnected === true
+      ? this.hostSurfaceElement
+      : null;
+  }
+
+  hostLabel(): string {
+    const element = this.hostPinned ? this.hostSurfaceElement : this.bridge.selectedElement();
+    if (element === null) return "";
+    if (this.hostPinned && this.hostLabelValue !== "") return this.hostLabelValue;
+    return this.labelForElement(element);
+  }
+
+  isHostPinned(): boolean {
+    return this.hostPinned && this.hostSurfaceElement?.isConnected === true;
+  }
+
+  hostPointCount(): number {
+    return this.hostPointCountValue;
+  }
+
+  setHostPointCount(value: number): void {
+    if (!Number.isFinite(value)) return;
+    this.hostPointCountValue = Math.max(3, Math.min(128, Math.round(value)));
+    if (this.hostBarCount !== null && document.activeElement !== this.hostBarCount) {
+      this.hostBarCount.value = String(this.hostPointCountValue);
+    }
+    this.updateWorkspaceChrome();
+  }
+
+  placementStatus(): { active: boolean; kind: "points" | "polygon"; current: number; target: number } | null {
+    const placement = this.hostPlacement;
+    if (placement === null) return null;
+    const layer = placement.layerId === null ? undefined : findLayer(this.doc, placement.layerId);
+    return {
+      active: true,
+      kind: placement.kind,
+      current: layer?.points.length ?? 0,
+      target: placement.target,
+    };
+  }
+
+  pinHost(element?: HTMLElement | null): void {
+    const raw = element instanceof HTMLElement ? element : this.bridge.selectedElement();
+    const target = raw !== null && raw.isConnected ? this.normalizeHostTarget(raw) : null;
+    if (target === null || !target.isConnected) {
+      this.notify(
+        this.t(
+          "Сначала выберите панель, окно или другую поверхность",
+          "Select a panel, window or another surface first",
+        ),
+      );
+      return;
+    }
+    const same = this.hostPinned && this.hostSurfaceElement === target;
+    this.hostSurfaceElement = target;
+    this.hostPinned = true;
+    this.hostLabelValue = this.labelForElement(target);
+    this.hostPlacement = null;
+    if (this.bridge.selectedElement() !== target) this.bridge.selectElement(target);
+    if (!same) {
+      this.notify(
+        this.t(
+          `Поверхность зафиксирована: ${this.hostLabelValue}`,
+          `Surface pinned: ${this.hostLabelValue}`,
+        ),
+      );
+    }
+    this.updateWorkspaceChrome();
+    this.renderOverlay();
+  }
+
+  unpinHost(): void {
+    if (!this.hostPinned && this.hostSurfaceElement === null) return;
+    this.hostPinned = false;
+    this.hostSurfaceElement = null;
+    this.hostLabelValue = "";
+    this.hostPlacement = null;
+    this.notify(this.t("Поверхность откреплена", "Surface unpinned"));
+    this.updateWorkspaceChrome();
+    this.renderOverlay();
+  }
+
+  createHostShape(kind: "points" | "polygon" | "star"): void {
+    const target = this.requireHostTarget();
+    if (target === null) return;
+    if (!this.active) this.activate();
+    const binding = this.hostBindingFor(target);
+    if (binding === null) {
+      this.notify(this.t("Не удалось определить поверхность", "Could not resolve the surface"));
+      return;
+    }
+    const count = Math.max(3, Math.min(128, Math.round(this.hostPointCountValue)));
+    const pad =
+      kind === "points"
+        ? Math.min(binding.width, binding.height) * 0.16
+        : Math.min(10, Math.min(binding.width, binding.height) * 0.06);
+    const innerW = Math.max(8, binding.width - pad * 2);
+    const innerH = Math.max(8, binding.height - pad * 2);
+    let points: Point[];
+    if (kind === "star") {
+      points = starPoints(count, this.starInner, innerW, innerH).map((point) => ({
+        x: roundNumber(clampNumber(point.x + pad, 0, binding.width), 2),
+        y: roundNumber(clampNumber(point.y + pad, 0, binding.height), 2),
+      }));
+    } else {
+      points = ringPoints(count, binding.width, binding.height, pad);
+    }
+    const pointSizes = normalisePointSizes([], points.length);
+    const label =
+      kind === "points"
+        ? this.t("Точки", "Points")
+        : kind === "star"
+          ? this.t("Звезда", "Star")
+          : this.t("Контур", "Contour");
+    const total = this.doc.layers.filter((layer) => layer.kind === kind).length + 1;
+    const layer = createEditorLayer(
+      kind,
+      { x: binding.x, y: binding.y, width: binding.width, height: binding.height },
+      {
+        name: `${label} ${total}`.slice(0, 80),
+        points,
+        pointSizes,
+        host: binding,
+        band: this.newBand,
+      },
+    );
+    this.recordHistory();
+    this.doc = addLayer(this.doc, layer);
+    const created = findLayer(this.doc, layer.id) ?? layer;
+    this.persistDocument();
+    this.selection = [created.id];
+    this.vertexLayerId = created.id;
+    this.vertexIndex = created.points.length > 0 ? 0 : null;
+    this.tool = "vertex";
+    this.subTab = "points";
+    this.hostPlacement = null;
+    this.renderStage();
+    this.updateWorkspaceChrome();
+    this.bridge.clearElementSelection();
+    this.bridge.setCustomSelectionActive(true);
+    this.bridge.refreshInspector();
+    this.notify(
+      this.t(
+        `Создано точек: ${created.points.length} на поверхности «${binding.label}»`,
+        `Created ${created.points.length} point(s) on “${binding.label}”`,
+      ),
+    );
+  }
+
+  startHostPlacement(kind: "points" | "polygon"): void {
+    const target = this.requireHostTarget();
+    if (target === null) return;
+    if (!this.active) this.activate();
+    this.hostPlacement = {
+      kind,
+      target: Math.max(3, Math.min(128, Math.round(this.hostPointCountValue))),
+      layerId: null,
+    };
+    this.tool = "vertex";
+    this.subTab = "points";
+    this.notify(
+      this.t(
+        `Расстановка точек: кликайте по поверхности «${this.hostLabel() || this.labelForElement(target)}» (${this.hostPlacement.target} шт.)`,
+        `Placing points: click the surface “${this.hostLabel() || this.labelForElement(target)}” (${this.hostPlacement.target})`,
+      ),
+    );
+    this.updateWorkspaceChrome();
+    this.renderOverlay();
+  }
+
+  cancelHostPlacement(): void {
+    if (this.hostPlacement === null) return;
+    this.hostPlacement = null;
+    this.notify(this.t("Расстановка точек остановлена", "Point placement stopped"));
+    this.updateWorkspaceChrome();
+    this.renderOverlay();
+  }
+
+  arrangePoints(id: string, count: number): void {
+    const layer = findLayer(this.doc, id);
+    if (layer === undefined || !isPointLayer(layer.kind)) return;
+    const n = Math.round(clampNumber(Number.isFinite(count) ? count : 6, 1, 128));
+    const pad = Math.min(12, Math.min(layer.width, layer.height) * 0.08);
+    const points = ringPoints(n, layer.width, layer.height, pad);
+    const pointSizes = normalisePointSizes([], points.length);
+    this.recordHistory();
+    const next: EditorLayer = { ...layer, kind: "points", points, pointSizes };
+    this.doc = replaceLayer(this.doc, next);
+    this.persistDocument();
+    updateEditorLayerElement(next, { rebuild: true });
+    this.selection = [id];
+    this.vertexLayerId = id;
+    this.vertexIndex = points.length > 0 ? 0 : null;
+    this.tool = "vertex";
+    this.subTab = "points";
+    this.hostPlacement = null;
+    this.renderOverlay();
+    this.updateWorkspaceChrome();
+    this.bridge.clearElementSelection();
+    this.bridge.setCustomSelectionActive(true);
+    this.bridge.refreshInspector();
+    this.notify(this.t(`Точек расставлено: ${n}`, `Arranged ${n} point(s)`));
+  }
+
+  updateVertexSize(id: string, index: number, size: number): void {
+    const layer = findLayer(this.doc, id);
+    if (layer === undefined || layer.points[index] === undefined || !Number.isFinite(size)) return;
+    this.doc = updateLayerPointSize(this.doc, id, index, size);
+    const updated = findLayer(this.doc, id);
+    if (updated === undefined) return;
+    this.persistDocument();
+    updateEditorLayerElement(updated, { rebuild: true });
+    this.renderOverlay();
+  }
+
   /** Clear custom layer selection when ShellInspector selects a real element. */
   onExternalElementSelected(): void {
-    if (this.selection.length === 0 && this.vertexIndex === null) return;
+    if (this.selection.length === 0 && this.vertexIndex === null) {
+      this.updateWorkspaceChrome();
+      return;
+    }
     this.selection = [];
     this.vertexIndex = null;
     this.vertexLayerId = null;
     this.hoverLayerId = null;
     this.renderOverlay();
+    this.updateWorkspaceChrome();
     this.bridge.setCustomSelectionActive(false);
   }
 
@@ -1333,6 +2445,7 @@ export class VisualEditorController implements DesignPanelHost {
   private defaultRebuild(layer: EditorLayer): boolean {
     return (
       layer.kind === "polygon" ||
+      layer.kind === "points" ||
       layer.kind === "star" ||
       layer.kind === "line" ||
       layer.kind === "arrow" ||
@@ -1610,9 +2723,15 @@ export class VisualEditorController implements DesignPanelHost {
     this.doc = deleteLayerVertex(this.doc, id, index);
     const updated = findLayer(this.doc, id);
     if (updated === undefined) return;
-    if (this.vertexLayerId === id && this.vertexIndex !== null) {
-      if (index === this.vertexIndex) this.vertexIndex = null;
-      else if (index < this.vertexIndex) this.vertexIndex -= 1;
+    if (updated.points.length === 0) {
+      this.vertexIndex = null;
+      this.vertexLayerId = null;
+    } else if (this.vertexLayerId === id && this.vertexIndex !== null) {
+      if (index === this.vertexIndex) {
+        this.vertexIndex = Math.min(index, updated.points.length - 1);
+      } else if (index < this.vertexIndex) {
+        this.vertexIndex -= 1;
+      }
     }
     this.persistDocument();
     updateEditorLayerElement(updated, { rebuild: true });
@@ -2003,13 +3122,19 @@ export class VisualEditorController implements DesignPanelHost {
     const count = this.doc.layers.filter((layer) => layer.kind === "text").length + 1;
     const width = 240;
     const height = 64;
+    const directHost =
+      this.hostPinned && this.hostSurfaceElement?.isConnected === true
+        ? this.hostBindingFor(this.hostSurfaceElement)
+        : null;
+    const rect = { x: roundNumber(point.x, 2), y: roundNumber(point.y, 2), width, height };
     const layer = createEditorLayer(
       "text",
-      { x: roundNumber(point.x, 2), y: roundNumber(point.y, 2), width, height },
+      rect,
       {
         name: `Text ${count}`,
         text: this.t("Текст", "Text"),
         band: this.newBand,
+        host: directHost !== null && this.rectTouchesRect(rect, directHost) ? directHost : null,
       },
     );
     this.recordHistory();
@@ -2150,8 +3275,194 @@ export class VisualEditorController implements DesignPanelHost {
   /* Pointer handling                                                       */
   /* ---------------------------------------------------------------------- */
 
+  /** Index of the point marker under a world-space position, or -1. */
+  private pointIndexAtWorld(layer: EditorLayer, world: { x: number; y: number }): number {
+    if (!isPointLayer(layer.kind) || layer.locked || layer.hidden) return -1;
+    const sizes = normalisePointSizes(layer.pointSizes, layer.points.length);
+    let hitIndex = -1;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    layer.points.forEach((point, index) => {
+      const dx = world.x - (layer.x + point.x);
+      const dy = world.y - (layer.y + point.y);
+      const distance = Math.hypot(dx, dy);
+      const radius = Math.max(8, ((sizes[index] ?? DEFAULT_POINT_SIZE) / 2 + 5) / this.zoom);
+      if (distance <= radius && distance < bestDistance) {
+        bestDistance = distance;
+        hitIndex = index;
+      }
+    });
+    return hitIndex;
+  }
+
+  /** Open a point for numeric editing without touching the live shell element. */
+  private openPointEditor(layerId: string, index: number): void {
+    this.selection = [layerId];
+    this.vertexLayerId = layerId;
+    this.vertexIndex = index;
+    this.subTab = "points";
+    this.bridge.clearElementSelection();
+    this.bridge.setCustomSelectionActive(true);
+    this.renderOverlay();
+    this.updateWorkspaceChrome();
+    this.bridge.refreshInspector();
+  }
+
+  /** In select mode, clicking a point marker selects that point on a pinned host. */
+  private trySelectPointMarker(layerEl: HTMLElement | null, world: { x: number; y: number }): boolean {
+    if (layerEl === null) return false;
+    const layer = findLayer(this.doc, layerEl.dataset.editorLayerId ?? "");
+    if (layer === undefined) return false;
+    const hitIndex = this.pointIndexAtWorld(layer, world);
+    if (hitIndex < 0) return false;
+    this.openPointEditor(layer.id, hitIndex);
+    return true;
+  }
+
+  private handleVertexPointerDown(
+    event: PointerEvent,
+    _raw: Element,
+    layerEl: HTMLElement | null,
+  ): void {
+    const world = this.clientToWorld(event.clientX, event.clientY);
+    if (this.hostPlacement !== null) {
+      this.placeHostPoint(world);
+      return;
+    }
+    if (layerEl !== null) {
+      const id = layerEl.dataset.editorLayerId ?? "";
+      const layer = findLayer(this.doc, id);
+      if (layer === undefined) return;
+      if (!this.selection.includes(id)) {
+        this.applySelection([id], true);
+        if (layer.host !== null) {
+          const host = this.resolveHostBinding(layer);
+          if (host !== null) {
+            this.hostSurfaceElement = host;
+            this.hostPinned = true;
+            this.hostLabelValue = layer.host.label;
+            this.updateWorkspaceChrome();
+          }
+        }
+        this.notify(
+          this.t(
+            "Слой выбран — кликните по холсту, чтобы добавить точку",
+            "Layer selected — click the canvas to add a point",
+          ),
+        );
+        return;
+      }
+      const selected = this.selectedLayers();
+      const single = selected.length === 1 ? selected[0] : undefined;
+      if (single !== undefined && single.id === id) {
+        if (single.locked) {
+          this.notify(
+            this.t(
+              "Слой заблокирован — снимите замок в списке слоёв",
+              "Layer is locked — unlock it in Layers",
+            ),
+          );
+          return;
+        }
+        if (this.canAppendPoints(single)) {
+          if (!this.addPointToSelectedLayer(world)) {
+            this.notify(
+              this.t(
+                "Кликните внутри поверхности слоя, чтобы добавить точку",
+                "Click inside the layer surface to add a point",
+              ),
+            );
+          }
+        } else {
+          this.notify(
+            this.t(
+              "Новые точки ставятся на слои «Точки» и «Полигон»; у этой фигуры двигайте существующие маркеры",
+              "New points are placed on Points and Polygon layers; drag existing handles on this shape",
+            ),
+          );
+        }
+      }
+      return;
+    }
+    const selected = this.selectedLayers();
+    const single = selected.length === 1 ? selected[0] : undefined;
+    if (single !== undefined) {
+      if (single.locked) {
+        this.notify(
+          this.t(
+            "Слой заблокирован — снимите замок в списке слоёв",
+            "Layer is locked — unlock it in Layers",
+          ),
+        );
+        return;
+      }
+      if (this.canAppendPoints(single)) {
+        if (!this.addPointToSelectedLayer(world)) {
+          this.notify(
+            this.t(
+              "Кликните внутри поверхности слоя, чтобы добавить точку",
+              "Click inside the layer surface to add a point",
+            ),
+          );
+        }
+        return;
+      }
+      const insideBox =
+        world.x >= single.x - 6 &&
+        world.y >= single.y - 6 &&
+        world.x <= single.x + single.width + 6 &&
+        world.y <= single.y + single.height + 6;
+      if (insideBox) {
+        this.vertexIndex = null;
+        this.vertexLayerId = null;
+        this.renderOverlay();
+        this.updateWorkspaceChrome();
+        return;
+      }
+      // Clicking away from a star/line shape places fresh points on the host.
+    }
+    let targetHost =
+      this.hostPinned && this.hostSurfaceElement?.isConnected === true
+        ? this.hostSurfaceElement
+        : null;
+    if (targetHost === null) targetHost = this.findSurfaceAt(event.clientX, event.clientY);
+    if (targetHost !== null) {
+      if (!this.hostPinned || this.hostSurfaceElement !== targetHost) {
+        this.hostSurfaceElement = targetHost;
+        this.hostPinned = true;
+        this.hostLabelValue = this.labelForElement(targetHost);
+        this.notify(
+          this.t(
+            `Поверхность зафиксирована: ${this.hostLabelValue}`,
+            `Surface pinned: ${this.hostLabelValue}`,
+          ),
+        );
+      }
+      const existing = this.findHostedPointsLayer(targetHost);
+      if (existing !== undefined) {
+        this.selection = [existing.id];
+        this.vertexIndex = existing.points.length > 0 ? existing.points.length - 1 : null;
+        this.vertexLayerId = existing.id;
+        this.bridge.clearElementSelection();
+        this.bridge.setCustomSelectionActive(true);
+        if (!this.addPointToSelectedLayer(world)) {
+          this.notify(
+            this.t(
+              "Кликните внутри поверхности, чтобы добавить точку",
+              "Click inside the surface to add a point",
+            ),
+          );
+        }
+        return;
+      }
+      this.beginHostPointsLayer(targetHost, world);
+      return;
+    }
+    this.beginFreePointsLayer(world);
+  }
+
   handlePointerDown(event: PointerEvent): boolean {
     this.lastPointerHandled = false;
+    if (this.active) this.syncHostedLayers(true);
     const raw = event.target;
     if (!(raw instanceof Element)) return false;
     if (raw.closest(".shell-inspector") !== null || raw.closest(".shell-constructor") !== null) return false;
@@ -2228,7 +3539,38 @@ export class VisualEditorController implements DesignPanelHost {
         currentWorld: world,
         additive: event.shiftKey,
         baseSelection: event.shiftKey ? [...this.selection] : [],
-      });
+        });
+      return true;
+    }
+
+    if (this.tool === "vertex") {
+      this.lastPointerHandled = true;
+      this.swallow(event);
+      this.handleVertexPointerDown(event, raw, layerEl);
+      return true;
+    }
+
+    if (this.tool === "select" && layerEl !== null && raw.closest(".inspector-layer-host") !== null) {
+      const world = this.clientToWorld(event.clientX, event.clientY);
+      if (this.trySelectPointMarker(layerEl, world)) {
+        this.lastPointerHandled = true;
+        this.swallow(event);
+        return true;
+      }
+    }
+
+    if (
+      this.tool === "select" &&
+      raw.closest(".inspector-layer-host") === null &&
+      this.hostPinned &&
+      this.hostSurfaceElement?.isConnected === true &&
+      this.clientInsideHost(event.clientX, event.clientY)
+    ) {
+      // The pinned surface is fixed as the working host: do not let a click
+      // inside it replace the selection with a nested host element.
+      this.lastPointerHandled = true;
+      this.swallow(event);
+      this.updateWorkspaceChrome();
       return true;
     }
 
@@ -2245,6 +3587,12 @@ export class VisualEditorController implements DesignPanelHost {
       const id = layerEl.dataset.editorLayerId ?? "";
       const layer = findLayer(this.doc, id);
       if (layer === undefined) return true;
+      const hitWorld = this.clientToWorld(event.clientX, event.clientY);
+      const hitIndex = this.pointIndexAtWorld(layer, hitWorld);
+      if (hitIndex >= 0) {
+        this.openPointEditor(id, hitIndex);
+        return true;
+      }
       if (event.shiftKey) {
         this.selectLayers([id], { additive: true, fromCanvas: false });
         return true;
@@ -2775,9 +4123,14 @@ export class VisualEditorController implements DesignPanelHost {
     const height = Math.max(4, roundNumber(rect.height, 2));
     const count = this.doc.layers.filter((layer) => layer.kind === kind).length + 1;
     const label = this.t(TOOL_META[kind].ru, TOOL_META[kind].en);
+    const directHost =
+      this.hostPinned && this.hostSurfaceElement?.isConnected === true
+        ? this.hostBindingFor(this.hostSurfaceElement)
+        : null;
     const overrides: Partial<EditorLayer> & { points?: Point[] } = {
       name: `${label} ${count}`,
       band: this.newBand,
+      host: directHost !== null && this.rectTouchesRect(rect, directHost) ? directHost : null,
     };
     if (kind === "star") {
       overrides.star = { points: this.starCount, innerRatio: this.starInner };
@@ -2811,9 +4164,37 @@ export class VisualEditorController implements DesignPanelHost {
   private renderOverlay(): void {
     const hosts = ensureEditorHosts();
     if (hosts === null) return;
+    this.syncHostedLayers(true);
     const overlay = hosts.overlay;
     overlay.replaceChildren();
-    if (!this.active) return;
+    if (!this.active) {
+      this.removePointPanel();
+      return;
+    }
+
+    if (this.hostPinned && this.hostSurfaceElement?.isConnected === true) {
+      const hostRect = this.hostRectWorld(this.hostSurfaceElement);
+      const hostLabel = this.hostLabelValue || this.labelForElement(this.hostSurfaceElement);
+      overlay.append(
+        h(
+          "div",
+          {
+            class: "editor-host-outline",
+            style: {
+              left: `${hostRect.x}px`,
+              top: `${hostRect.y}px`,
+              width: `${hostRect.width}px`,
+              height: `${hostRect.height}px`,
+            },
+          },
+          h("span", {
+            class: "editor-host-outline-label",
+            text: this.t(`Опорная поверхность: ${hostLabel}`, `Host surface: ${hostLabel}`),
+            style: hostRect.y < 22 ? { top: "3px", left: "132px" } : undefined,
+          }),
+        ),
+      );
+    }
 
     const selectedSet = new Set(this.selection);
     const selectedLayers = this.doc.layers.filter((layer) => selectedSet.has(layer.id));
@@ -2860,17 +4241,25 @@ export class VisualEditorController implements DesignPanelHost {
           !layer.locked &&
           (this.tool === "vertex" || this.subTab === "points");
         if (showVertices) {
+          const markerSizes = normalisePointSizes(layer.pointSizes, layer.points.length);
           layer.points.forEach((point, index) => {
             const activeVertex =
               this.vertexLayerId === layer.id && this.vertexIndex === index;
+            const marker = Math.max(11, markerSizes[index] ?? DEFAULT_POINT_SIZE);
             outline.append(
               h("span", {
                 class: `editor-vertex-handle ${activeVertex ? "is-active" : ""}`,
                 attrs: {
                   "data-editor-handle": `vertex:${index}`,
-                  title: `${this.t("Точка", "Point")} ${index + 1}: ${roundNumber(point.x, 1)}, ${roundNumber(point.y, 1)}`,
+                  title: `${this.t("Точка", "Point")} ${index + 1}: ${roundNumber(point.x, 1)}, ${roundNumber(point.y, 1)} · ${roundNumber(markerSizes[index] ?? DEFAULT_POINT_SIZE, 1)} px`,
                 },
-                style: { left: `${point.x}px`, top: `${point.y}px` },
+                style: {
+                  left: `${point.x}px`,
+                  top: `${point.y}px`,
+                  width: `${marker}px`,
+                  height: `${marker}px`,
+                  margin: `${-marker / 2}px 0 0 ${-marker / 2}px`,
+                },
               }),
             );
           });
@@ -2915,6 +4304,8 @@ export class VisualEditorController implements DesignPanelHost {
         );
       }
     }
+
+    this.syncPointPanel();
 
     const interaction = this.interaction;
     if (interaction === null) return;
@@ -3124,6 +4515,12 @@ export class VisualEditorController implements DesignPanelHost {
       if (this.interaction !== null) {
         event.preventDefault();
         this.cancelInteraction();
+        return true;
+      }
+      if (this.hostPlacement !== null) {
+        event.preventDefault();
+        this.cancelHostPlacement();
+        this.bridge.refreshInspector();
         return true;
       }
       if (this.tool !== "select") {

@@ -1395,8 +1395,10 @@ export class ShellInspector {
     if (!this.active || this.constructorIsOpen() || event.button !== 0) return;
     const raw = event.target;
     if (raw instanceof Element && raw.closest(PANEL_SELECTOR) !== null) return;
-    if (raw instanceof Element && raw.closest(".inspector-selection-box") !== null) return;
+    // The visual editor gets pointerdown before the legacy selection box so a
+    // selected shell surface never blocks drawing or point placement on it.
     if (this.visualEditor?.handlePointerDown(event) === true) return;
+    if (raw instanceof Element && raw.closest(".inspector-selection-box") !== null) return;
     if (!this.inspecting) return;
     const target = this.pick(event.clientX, event.clientY);
     if (target === null) return;
@@ -1473,6 +1475,7 @@ export class ShellInspector {
         this.refreshPanel();
         this.syncWorkspaceButton();
         this.syncSelectionBoxMode();
+        this.visualEditor?.refreshChrome();
       },
       setCustomSelectionActive: (active) => this.handleCustomSelectionActive(active),
       syncWorkspaceState: () => {
@@ -1482,6 +1485,7 @@ export class ShellInspector {
       exportRules: () => readInspectorState(),
       importRules: (raw, mode) => this.importRules(raw, mode),
       nudgeElement: (dx, dy) => this.nudgeSelectedElement(dx, dy),
+      selectorForElement: (element) => buildSelector(element),
     };
   }
 
@@ -1853,6 +1857,7 @@ export class ShellInspector {
     this.styleQuery = "";
     this.pendingDrag = null;
     this.positionSelectionBox(element);
+    this.visualEditor?.refreshChrome();
     this.refreshPanel();
     this.statusText(this.t("Элемент выбран", "Element selected"));
   }

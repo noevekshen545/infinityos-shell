@@ -10,6 +10,7 @@ import {
   pointsToPath,
   regularPolygonPoints,
   resizeRect,
+  ringPoints,
   snapResizeRect,
   snapRect,
   splitTransformString,
@@ -19,6 +20,7 @@ import {
   type Rect,
 } from "../src/inspector-geometry";
 import {
+  DEFAULT_POINT_SIZE,
   addLayer,
   addLayerVertex,
   cloneEditorDocument,
@@ -30,6 +32,7 @@ import {
   findLayer,
   groupLayers,
   mergeLayerPatch,
+  normalisePointSizes,
   parseEditorProject,
   readEditorDocument,
   removeLayers,
@@ -37,12 +40,15 @@ import {
   resizeLayer,
   sanitizeEditorDocument,
   sanitizeEditorLayer,
+  sanitizeHostBinding,
   setEditorScope,
   setEllipseShape,
   setLayerZ,
   setPolygonShape,
   setStarShape,
+  syncLayerToHostRect,
   ungroupLayers,
+  updateLayerPointSize,
   updateLayerVertex,
   writeEditorDocument,
   type EditorDocument,
@@ -584,4 +590,92 @@ test("inspector scope switch routes the editor storage to the same design", () =
     setInspectorScope("glass");
     assert.equal(readEditorDocument().layers.length, 1);
   });
+});
+
+test("point layers carry editable per-point sizes and follow a pinned host surface", () => {
+  const grid = { visible: true, snap: true, size: 8, threshold: 6 };
+  const host = {
+    selector: ".panel.panel-top",
+    label: "Панель",
+    x: 100,
+    y: 20,
+    width: 400,
+    height: 50,
+  };
+  assert.deepEqual(sanitizeHostBinding(host), host);
+  assert.equal(sanitizeHostBinding({ ...host, selector: "" }), null);
+  assert.equal(sanitizeHostBinding({ ...host, width: 0 }), null);
+  assert.deepEqual(normalisePointSizes([8], 3), [8, 8, 8]);
+  assert.deepEqual(normalisePointSizes([1, 999], 2), [2, 256]);
+
+  const ring = ringPoints(6, 200, 100, 10);
+  assert.equal(ring.length, 6);
+  assert.equal(ringPoints(1, 200, 100, 10)[0]?.x, 100);
+  assert.equal(ringPoints(2, 200, 100, 10)[0]?.x, 10);
+
+  let doc: EditorDocument = { version: 1, layers: [], grid };
+  const points = createEditorLayer(
+    "points",
+    { x: 100, y: 20, width: 400, height: 50 },
+    {
+      id: "pts-1",
+      name: "Точки 1",
+      points: [
+        { x: 10, y: 10 },
+        { x: 200, y: 25 },
+      ],
+      pointSizes: [8, 20],
+      host,
+    },
+  );
+  assert.equal(points.kind, "points");
+  assert.equal(points.pointSizes.length, 2);
+  assert.equal(points.pointSizes[0], 8);
+  assert.equal(points.pointSizes[1], 20);
+  assert.equal(points.host?.selector, host.selector);
+  doc = addLayer(doc, points);
+
+  doc = updateLayerPointSize(doc, "pts-1", 1, 44);
+  assert.equal(findLayer(doc, "pts-1")?.pointSizes[1], 44);
+  doc = updateLayerPointSize(doc, "pts-1", 0, 1);
+  assert.equal(findLayer(doc, "pts-1")?.pointSizes[0], 2);
+
+  doc = addLayerVertex(doc, "pts-1", 0, { x: 0, y: 0 });
+  const inserted = findLayer(doc, "pts-1");
+  assert.equal(inserted?.points.length, 3);
+  assert.equal(inserted?.pointSizes.length, 3);
+  assert.equal(inserted?.pointSizes[1], 2);
+  doc = deleteLayerVertex(doc, "pts-1", 1);
+  const trimmed = findLayer(doc, "pts-1");
+  assert.equal(trimmed?.points.length, 2);
+  assert.equal(trimmed?.pointSizes.length, 2);
+  assert.equal(trimmed?.pointSizes[0], 2);
+  // Converting the layer to a star keeps a size for every generated vertex.
+  doc = setStarShape(doc, "pts-1", 20, 0.5);
+  const star = findLayer(doc, "pts-1");
+  assert.equal(star?.kind, "star");
+  assert.equal(star?.points.length, 40);
+  assert.equal(star?.pointSizes.length, 40);
+  assert.equal(star?.pointSizes[0], DEFAULT_POINT_SIZE);
+
+  // Host-follow scales layer geometry and marker coordinates, keeping sizes editable.
+  const followed = syncLayerToHostRect(points, { x: 150, y: 30, width: 200, height: 100 });
+  assert.equal(followed.x, 150);
+  assert.equal(followed.y, 30);
+  assert.equal(followed.width, 200);
+  assert.equal(followed.height, 100);
+  assert.equal(followed.host?.width, 200);
+  assert.equal(followed.host?.height, 100);
+  assert.deepEqual(followed.points[0], { x: 5, y: 20 });
+  assert.deepEqual(followed.points[1], { x: 100, y: 50 });
+  assert.deepEqual(followed.pointSizes, [8, 20]);
+
+  // Host binding and per-point sizes survive sanitisation / project export.
+  const restored = sanitizeEditorLayer(JSON.parse(JSON.stringify(points)), 0);
+  assert.equal(restored?.host?.label, "Панель");
+  assert.deepEqual(restored?.pointSizes, [8, 20]);
+  const directPatch = mergeLayerPatch(points, { pointSizes: [5, 30, 14] });
+  assert.deepEqual(directPatch?.pointSizes, [5, 30]);
+  const patchedHost = mergeLayerPatch(points, { host: null });
+  assert.equal(patchedHost?.host, null);
 });

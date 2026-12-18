@@ -14,8 +14,10 @@ import {
   type TransformState,
 } from "./inspector-geometry";
 import {
+  DEFAULT_POINT_SIZE,
   isPointLayer,
   minVertexCount,
+  normalisePointSizes,
   type EditorDocument,
   type EditorLayer,
   type EditorLayerKind,
@@ -92,13 +94,26 @@ export type DesignPanelHost = {
   applyStar(id: string, count: number, innerRatio: number): void;
   applyPolygon(id: string, sides: number): void;
   applyEllipse(id: string): void;
+  arrangePoints(id: string, count: number): void;
   updateVertex(id: string, index: number, x: number, y: number): void;
+  updateVertexSize(id: string, index: number, size: number): void;
   addVertex(id: string): void;
   deleteVertex(id: string, index: number): void;
   setSelectedVertex(layerId: string, index: number | null): void;
   selectedVertex(): { layerId: string; index: number } | null;
   shellSurfaces(): ShellSurfaceItem[];
   toggleHiddenForElement(element: HTMLElement): void;
+  hostElement(): HTMLElement | null;
+  hostLabel(): string;
+  isHostPinned(): boolean;
+  hostPointCount(): number;
+  setHostPointCount(value: number): void;
+  placementStatus(): { active: boolean; kind: "points" | "polygon"; current: number; target: number } | null;
+  pinHost(element?: HTMLElement | null): void;
+  unpinHost(): void;
+  createHostShape(kind: "points" | "polygon" | "star"): void;
+  startHostPlacement(kind: "points" | "polygon"): void;
+  cancelHostPlacement(): void;
   openImagePicker(kind: "raster" | "svg"): void;
   openProjectPicker(): void;
   exportProject(): void;
@@ -123,6 +138,7 @@ const KIND_LABELS: Record<EditorLayerKind, [string, string]> = {
   line: ["Линия", "Line"],
   arrow: ["Стрелка", "Arrow"],
   polygon: ["Полигон", "Polygon"],
+  points: ["Точки", "Points"],
   star: ["Звезда", "Star"],
   path: ["SVG path", "SVG path"],
   text: ["Текст", "Text"],
@@ -137,6 +153,7 @@ const KIND_ICONS: Record<EditorLayerKind, string> = {
   line: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20 20 4"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 20 4M20 4h-7M20 4v7"/></svg>',
   polygon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 8 6-3 11H7L4 9l8-6Z"/></svg>',
+  points: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="7" r="2.2"/><circle cx="17" cy="6" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="17" r="2.2"/></svg>',
   star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg>',
   path: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 18c4-12 12 6 16-10"/><circle cx="4" cy="18" r="1.5" fill="currentColor"/><circle cx="20" cy="8" r="1.5" fill="currentColor"/></svg>',
   text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5h14M12 5v14M9 19h6"/></svg>',
@@ -753,6 +770,173 @@ const renderLayersTab = (host: DesignPanelHost, wrap: HTMLElement): void => {
       surfaceList,
     ),
   );
+  wrap.append(renderHostSection(host));
+};
+
+/* -------------------------------------------------------------------------- */
+/* Host / pinned surface controls                                             */
+/* -------------------------------------------------------------------------- */
+
+const renderHostSection = (host: DesignPanelHost): HTMLElement => {
+  const pinned = host.isHostPinned();
+  const selected = host.selectedElement();
+  const activeHost = host.hostElement();
+  const candidate = activeHost ?? selected;
+  const label = host.hostLabel();
+  const count = host.hostPointCount();
+  const placement = host.placementStatus();
+  const canUseHost = pinned || candidate !== null;
+
+  const countInput = h("input", {
+    class: "inspector-input design-number design-host-count",
+    attrs: {
+      type: "number",
+      min: "3",
+      max: "128",
+      step: "1",
+      value: String(count),
+      "aria-label": host.t("Количество точек", "Point count"),
+    },
+  }) as HTMLInputElement;
+  countInput.addEventListener("input", () => {
+    const parsed = Number(countInput.value);
+    if (!Number.isFinite(parsed)) return;
+    host.setHostPointCount(Math.max(3, Math.min(128, Math.round(parsed))));
+    syncCountLabels();
+  });
+  countInput.addEventListener("change", () => host.refreshPanel());
+
+  const statusText = pinned
+    ? host.t(`Зафиксирована: ${label || "поверхность"}`, `Pinned: ${label || "surface"}`)
+    : candidate !== null
+      ? host.t(`Выбрана: ${label || "поверхность"}`, `Selected: ${label || "surface"}`)
+      : host.t("Поверхность не выбрана", "No surface selected");
+
+  const pinButton = button(
+    pinned
+      ? host.t("Открепить", "Unpin")
+      : host.t("Зафиксировать поверхность", "Pin surface"),
+    () => {
+      if (pinned) host.unpinHost();
+      else host.pinHost(candidate);
+      host.refreshPanel();
+    },
+    {
+      active: pinned,
+      danger: pinned,
+      disabled: !pinned && candidate === null,
+      title: pinned
+        ? host.t("Снять фиксацию поверхности", "Release the pinned surface")
+        : host.t(
+            "Зафиксировать выбранную панель, окно или поверхность для рисования по ней",
+            "Pin the selected panel, window or surface to draw on it",
+          ),
+    },
+  );
+
+  const createPoints = button(
+    host.t(`Создать ${count} точек`, `Create ${count} points`),
+    () => {
+      host.createHostShape("points");
+      host.refreshPanel();
+    },
+    {
+      active: true,
+      disabled: !canUseHost,
+      title: host.t(
+        "Разместить точки на выбранной поверхности; каждую точку можно выбрать и настроить",
+        "Place points on the selected surface; each can be selected and tuned",
+      ),
+    },
+  );
+
+  const createContour = button(
+    host.t(`Контур из ${count} точек`, `Contour of ${count} points`),
+    () => {
+      host.createHostShape("polygon");
+      host.refreshPanel();
+    },
+    {
+      disabled: !canUseHost,
+      title: host.t(
+        "Создать редактируемый многоугольник с указанным числом точек",
+        "Create an editable polygon with the chosen number of points",
+      ),
+    },
+  );
+
+  const createStar = button(
+    host.t(`Звезда (${count})`, `Star (${count})`),
+    () => {
+      host.createHostShape("star");
+      host.refreshPanel();
+    },
+    {
+      disabled: !canUseHost,
+      title: host.t(
+        "Создать звезду с указанным числом лучей",
+        "Create a star with the chosen number of points",
+      ),
+    },
+  );
+
+  const placeButton = placement?.active
+    ? button(
+        host.t(`Остановить расстановку (${placement.current}/${placement.target})`, `Stop placing (${placement.current}/${placement.target})`),
+        () => {
+          host.cancelHostPlacement();
+          host.refreshPanel();
+        },
+        { danger: true, title: host.t("Остановить расстановку точек", "Stop placing points") },
+      )
+    : button(
+        host.t(`Расставить точки по клику (${count})`, `Place points by click (${count})`),
+        () => {
+          host.startHostPlacement("points");
+          host.refreshPanel();
+        },
+        {
+          disabled: !canUseHost,
+          title: host.t(
+            "Кликайте по выбранной поверхности, чтобы поставить точки; после набора количества режим завершится",
+            "Click the selected surface to place points; finishes when the chosen count is reached",
+          ),
+        },
+      );
+
+  function syncCountLabels(): void {
+    const current = Math.max(3, Math.min(128, Math.round(host.hostPointCount())));
+    createPoints.textContent = host.t(`Создать ${current} точек`, `Create ${current} points`);
+    createContour.textContent = host.t(`Контур из ${current} точек`, `Contour of ${current} points`);
+    createStar.textContent = host.t(`Звезда (${current})`, `Star (${current})`);
+    if (placement?.active !== true) {
+      placeButton.textContent = host.t(`Расставить точки по клику (${current})`, `Place points by click (${current})`);
+    }
+  }
+
+  return section(
+    host.t("Хост-поверхность", "Host surface"),
+    note(
+      host.t(
+        "Выберите панель, окно, док или поповер в списке поверхностей и зафиксируйте его. Пока поверхность зафиксирована, инструмент «Точки» ставит точки прямо на ней, а клик по точке открывает панель её параметров.",
+        "Pick a panel, window, dock or popover from the surfaces list and pin it. While pinned, the Points tool places points directly on it and clicking a point opens its parameter panel.",
+      ),
+    ),
+    h(
+      "div",
+      { class: `design-host-status ${pinned ? "is-pinned" : candidate !== null ? "is-selected" : ""}`.trim() },
+      h("span", { class: "design-host-dot", attrs: { "aria-hidden": "true" } }),
+      h("span", { class: "design-host-label", text: statusText }),
+    ),
+    row(pinButton),
+    h(
+      "div",
+      { class: "design-host-controls" },
+      h("label", { class: "design-mini-field design-host-count-field" }, h("span", { text: host.t("Точек", "Points") }), countInput),
+      placeButton,
+    ),
+    row(createPoints, createContour, createStar),
+  );
 };
 
 /* -------------------------------------------------------------------------- */
@@ -782,6 +966,7 @@ const rebuildForPatch = (layer: EditorLayer, patch: Partial<EditorLayer>): boole
   const keys = Object.keys(patch) as (keyof EditorLayer)[];
   if (
     layer.kind === "polygon" ||
+    layer.kind === "points" ||
     layer.kind === "star" ||
     layer.kind === "line" ||
     layer.kind === "arrow" ||
@@ -1374,6 +1559,36 @@ const renderCustomPointsTab = (host: DesignPanelHost, wrap: HTMLElement, layer: 
           }),
         ),
       ),
+      layer.kind === "points"
+        ? h(
+            "div",
+            { class: "design-field design-field-wide" },
+            h("span", { class: "design-field-label", text: host.t("Количество точек", "Point count") }),
+            h(
+              "div",
+              { class: "design-inline-actions design-inline-wrap" },
+              h(
+                "label",
+                { class: "design-mini-field" },
+                h("span", { text: host.t("Точек", "Points") }),
+                (() => {
+                  const arrangeCount = h("input", {
+                    class: "inspector-input design-number",
+                    attrs: { type: "number", min: 1, max: 128, step: 1, value: String(layer.points.length), "aria-label": host.t("Количество точек", "Point count") },
+                  }) as HTMLInputElement;
+                  arrangeCount.dataset.arrangeCountFor = layer.id;
+                  return arrangeCount;
+                })(),
+              ),
+              button(host.t("Расставить точки", "Arrange points"), () => {
+                const input = wrap.querySelector<HTMLInputElement>(`[data-arrange-count-for="${layer.id}"]`);
+                const parsed = Number(input?.value ?? layer.points.length);
+                host.recordHistory();
+                host.arrangePoints(layer.id, Number.isFinite(parsed) ? parsed : 6);
+              }),
+            ),
+          )
+        : null,
     ),
   );
 
@@ -1414,6 +1629,18 @@ const renderCustomPointsTab = (host: DesignPanelHost, wrap: HTMLElement, layer: 
               if (parsed !== null) host.updateVertex(layer.id, index, Number.NaN, parsed);
             },
           }),
+          numberField(host, {
+            label: host.t("Размер", "Size"),
+            value: String(normalisePointSizes(layer.pointSizes, layer.points.length)[index] ?? DEFAULT_POINT_SIZE),
+            unit: "px",
+            min: 2,
+            max: 256,
+            step: 1,
+            title: host.t("Размер точки в пикселях", "Point size in pixels"),
+            onInput: (_raw, parsed) => {
+              if (parsed !== null) host.updateVertexSize(layer.id, index, parsed);
+            },
+          }),
           iconButton(
             icon("trash", 13).innerHTML,
             host.t("Удалить точку", "Delete point"),
@@ -1446,8 +1673,8 @@ const renderCustomPointsTab = (host: DesignPanelHost, wrap: HTMLElement, layer: 
         list,
         note(
           host.t(
-            "В режиме точек тяните маркеры на холсте, «+» на рёбрах добавляет вершину, Delete удаляет выбранную точку. Координаты задаются в пикселях внутри рамки слоя.",
-            "In vertex mode drag handles on the canvas, “+” on edges adds a point, Delete removes the selected vertex. Coordinates are local pixels inside the layer box.",
+            "В режиме точек кликайте по холсту или зафиксированной поверхности, чтобы ставить точки; тяните маркеры, «+» на рёбрах добавляет точку, Delete удаляет выбранную. Координаты и размер задаются численно, а клик по точке открывает её панель.",
+            "In vertex mode click the canvas to place points, drag handles to move them, “+” on edges adds a point, Delete removes the selected vertex. X/Y and Size can be typed numerically, and clicking any point opens its panel.",
           ),
         ),
       ),

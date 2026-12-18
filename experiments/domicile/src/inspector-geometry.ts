@@ -139,6 +139,32 @@ export const ellipseOutlinePoints = (
   return points;
 };
 
+/** Distribute `count` points around an inset ring inside a `width` × `height` box. */
+export const ringPoints = (
+  count: number,
+  width: number,
+  height: number,
+  inset = 0,
+): Point[] => {
+  const n = Math.round(clampNumber(finiteNumber(count, 3), 1, 128));
+  const w = Math.max(1, finiteNumber(width, 100));
+  const h = Math.max(1, finiteNumber(height, 100));
+  const pad = clampNumber(finiteNumber(inset, 0), 0, Math.max(0, Math.min(w, h) / 2 - 1));
+  if (n === 1) return [{ x: roundNumber(w / 2, 2), y: roundNumber(h / 2, 2) }];
+  if (n === 2) {
+    return [
+      { x: roundNumber(pad, 2), y: roundNumber(h / 2, 2) },
+      { x: roundNumber(w - pad, 2), y: roundNumber(h / 2, 2) },
+    ];
+  }
+  const innerW = Math.max(1, w - pad * 2);
+  const innerH = Math.max(1, h - pad * 2);
+  return regularPolygonPoints(n, innerW, innerH).map((point) => ({
+    x: roundNumber(point.x + pad, 2),
+    y: roundNumber(point.y + pad, 2),
+  }));
+};
+
 export const pointsToAttr = (points: readonly Point[]): string =>
   points.map((point) => `${roundNumber(point.x, 2)},${roundNumber(point.y, 2)}`).join(" ");
 
