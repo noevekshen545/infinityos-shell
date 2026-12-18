@@ -6,6 +6,16 @@
   --design-accent: #7aa2ff;
 }
 
+/* Infinity's floating dock hugs the bottom edge instead of hovering mid-screen.
+   Bottom-panel users keep the shelf just above the bar. */
+.desktop[data-shell-design="domicile"] .dock-bottom {
+  top: calc(100% - 14px) !important;
+}
+
+.desktop[data-shell-design="domicile"][data-panel="bottom"] .dock-bottom {
+  top: calc(100% - var(--panel-height, 46px) - 8px) !important;
+}
+
 /* -------------------------------------------------------------------------
    Small scoped repairs for base-class collisions and dark-wallpaper contrast.
    These stay in the pack so the neutral stylesheet remains untouched.
