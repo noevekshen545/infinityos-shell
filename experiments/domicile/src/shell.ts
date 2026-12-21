@@ -10832,6 +10832,21 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
         if (isCritical) critical.add(normalized);
       }
     }
+    // New Domicile engines run browser-extension shortcuts themselves. Keep
+    // every shell/app chord for our own keyboard grab instead of letting an
+    // extension swallow it; older engines simply have no reserveKeys method.
+    const extensionApi = (
+      this.domicile as unknown as {
+        extensions?: { reserveKeys?: (keys: readonly string[]) => void };
+      }
+    ).extensions;
+    if (typeof extensionApi?.reserveKeys === "function") {
+      try {
+        extensionApi.reserveKeys([...chords]);
+      } catch {
+        // An older engine may reject unknown chords; our own grab still works.
+      }
+    }
     const keyboard = this.domicile.keyboard;
     if (keyboard === undefined || typeof keyboard.grab !== "function") {
       // Older host without a keyboard API: the capture-phase DOM fallback
