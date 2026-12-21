@@ -130,7 +130,11 @@ test("global shortcuts require a modifier", () => {
 
 test("low-cost rendering is the safe default and covers native window cursors", () => {
   const shell = src("shell.ts");
-  assert.match(shell, /const detectLowPowerShell = \(\): boolean => \{[\s\S]*?return true;/);
+  assert.match(
+    shell,
+    /if \(override === "off"\) return false;[\s\S]*?CPU-raster-safe default[\s\S]*?return true;/,
+  );
+  assert.doesNotMatch(shell, /getContext\("webgl2"\)/);
   assert.match(shell, /body\.classList\.add\("infinity-domicile"\)/);
   const wm = src("wm.ts");
   assert.match(wm, /paintSurfaceCursor/);
@@ -139,6 +143,10 @@ test("low-cost rendering is the safe default and covers native window cursors", 
   assert.match(style, /\.desktop\.performance-mode :not\(#infinity-performance\) \{[\s\S]*?animation: none !important/);
   const animations = src("animations.ts");
   assert.match(animations, /!this\.lowPower &&[\s\S]*?settings\.animations/);
+  const clean = src("clean/ShellApp.tsx");
+  assert.match(clean, /defaultPerformanceMode/);
+  const cleanStyle = src("clean/clean.css");
+  assert.match(cleanStyle, /\.clean-desktop\.performance-mode \.clean-dock[\s\S]*?backdrop-filter: none !important/);
 });
 
 test("cursor and icon theme names cannot inject shell code", () => {
