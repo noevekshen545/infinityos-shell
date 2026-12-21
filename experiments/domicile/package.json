@@ -17,9 +17,13 @@
   "dependencies": {
     "@cprussin/option-result": "^2.0.1",
     "@domicile-desktop/sdk": "^3.0.0",
-    "@domicile-desktop/system-apps": "^1.3.0"
+    "@domicile-desktop/system-apps": "^1.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
     "typescript": "^5.9.0",
