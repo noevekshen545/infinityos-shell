@@ -8,7 +8,8 @@ import type { DomicileLike } from "./core";
 import { h } from "./dom";
 import { applyInspectorStyles } from "./inspector";
 import { installListenerRegistry } from "./listener-registry";
-import { InfinityShell } from "./shell";
+import { Desktop } from "./react/Desktop";
+import { mount } from "./react/sdk-react";
 import { installShellSupervisor, requestShellRecovery } from "./shell-supervisor";
 
 installShellSupervisor();
@@ -61,6 +62,8 @@ export const options = defineOptions({
   },
 });
 
+const reactShell = mount(Desktop);
+
 const boot = (root: HTMLElement, domicile: DomicileLike): void => {
   try {
     // Install diagnostics and persisted inspector rules before the shell
@@ -72,7 +75,8 @@ const boot = (root: HTMLElement, domicile: DomicileLike): void => {
     } catch (error) {
       console.warn("infinity-domicile: inspector bootstrap skipped", error);
     }
-    new InfinityShell(domicile, root);
+    // React owns the shell mount; Desktop creates InfinityShell in an effect.
+    reactShell(root, domicile);
   } catch (error) {
     console.error("infinity-domicile: the shell failed to start", error);
     if (requestShellRecovery("startup")) return;

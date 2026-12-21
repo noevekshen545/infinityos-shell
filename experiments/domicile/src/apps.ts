@@ -6,6 +6,96 @@ import { installedApps } from "@domicile-desktop/system-apps/installed";
 import type { DomicileLike } from "./core";
 import { resultOr } from "./core";
 
+type ModernInstalledApp = {
+  id: string;
+  name: string;
+  genericName?: string | undefined;
+  keywords?: readonly string[] | undefined;
+  comment?: string | undefined;
+  icon?: string | undefined;
+  preview?: string | undefined;
+  windowClass?: string | undefined;
+  mimeTypes?: readonly string[] | undefined;
+  terminal?: boolean | undefined;
+  noDisplay?: boolean | undefined;
+  command?: readonly string[] | undefined;
+};
+
+type ModernAppsApi = {
+  installed?: () => Promise<unknown>;
+  icons?: (
+    names: readonly string[],
+    query?: { contexts?: readonly string[]; size?: number; theme?: string },
+  ) => Promise<unknown>;
+};
+
+const isRecordValue = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const resultValue = <T,>(result: unknown): T | undefined => {
+  const value = result as {
+    isOk?: () => boolean;
+    unwrap?: () => T;
+    unwrapOr?: (fallback: T | undefined) => T | undefined;
+    ok?: boolean;
+    value?: T;
+  } | null | undefined;
+  try {
+    if (value?.isOk?.() === true && typeof value.unwrap === "function") {
+      return value.unwrap();
+    }
+    if (typeof value?.unwrapOr === "function") {
+      return value.unwrapOr(undefined);
+    }
+    if (value?.ok === true) return value.value;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
+
+const modernAppsApi = (domicile: DomicileLike): ModernAppsApi | undefined => {
+  const apps = (domicile as unknown as { apps?: unknown }).apps;
+  return isRecordValue(apps) ? (apps as ModernAppsApi) : undefined;
+};
+
+const isModernInstalledApp = (value: unknown): value is ModernInstalledApp =>
+  isRecordValue(value) &&
+  typeof value.id === "string" &&
+  value.id !== "" &&
+  typeof value.name === "string" &&
+  value.name !== "";
+
+const modernInstalledEntry = (app: ModernInstalledApp): DesktopEntry => {
+  const command = Array.isArray(app.command)
+    ? app.command.filter((part): part is string => typeof part === "string")
+    : [];
+  const keywords = Array.isArray(app.keywords)
+    ? app.keywords.filter((word): word is string => typeof word === "string")
+    : [];
+  const mimeTypes = Array.isArray(app.mimeTypes)
+    ? app.mimeTypes.filter((type): type is string => typeof type === "string")
+    : [];
+  const genericName = typeof app.genericName === "string" ? app.genericName : "";
+  const comment = typeof app.comment === "string" ? app.comment : "";
+  return {
+    id: app.id,
+    name: app.name,
+    comment,
+    command,
+    exec: command.join(" "),
+    mimeTypes,
+    words: [app.name, genericName, ...keywords, comment].join("\n").toLowerCase(),
+    icon: typeof app.icon === "string" && app.icon !== "" ? app.icon : undefined,
+    preview: typeof app.preview === "string" && app.preview !== "" ? app.preview : undefined,
+    terminal: undefined,
+    windowClass:
+      typeof app.windowClass === "string" && app.windowClass !== ""
+        ? app.windowClass
+        : undefined,
+  };
+};
+
 export type AppRecord = DesktopEntry & {
   /** Stable key without `.desktop`, used by pins and running-window matching. */
   key: string;
@@ -667,6 +757,7 @@ export class AppCatalog {
   private loading: Promise<void> | null = null;
   private lastSignature = "";
   private dataDirs: string[] = [];
+  private modernApps: ModernAppsApi | null = null;
   private readonly domicile: DomicileLike;
   private readonly run: ((argv: string[]) => Promise<string>) | undefined;
   private readonly iplay2: (() => boolean | Promise<boolean>) | undefined;
@@ -707,6 +798,7 @@ export class AppCatalog {
     this.backendIconMisses.clear();
     this.backendIconsUnavailable = false;
     this.dataDirs = [];
+    this.modernApps = null;
   }
 
   list(): readonly AppRecord[] {
@@ -761,31 +853,51 @@ export class AppCatalog {
   }
 
   private async doLoad(): Promise<void> {
-    let dirs: string[] = this.dataDirs;
-    if (dirs.length === 0) {
-      try {
-        dirs = resultOr(await dataDirs(this.domicile as never), [] as string[]);
-      } catch (error) {
-        console.warn("infinity-domicile: data dirs failed, using defaults", error);
-      }
-      if (this.disposed) return;
-      if (dirs.length === 0) {
-        dirs = [".local/share", "/usr/local/share", "/usr/share"];
-      }
-      // desktopEnvironment() resolves dataDirs with `processes.run(["env","-0"])`.
-      // The face does not change during a session; cache it so the 45 s catalog
-      // watch (and launcher reopen) do not spawn a process every reload.
-      this.dataDirs = dirs;
-    }
-
+    const modern = modernAppsApi(this.domicile);
     let installed: DesktopEntry[] = [];
-    try {
-      installed = resultOr(
-        await installedApps(this.domicile as never, dirs),
-        [] as DesktopEntry[],
-      );
-    } catch (error) {
-      console.warn("infinity-domicile: app discovery failed, using fallbacks", error);
+    let dirs: string[] = this.dataDirs;
+    let modernLoaded = false;
+    if (modern?.installed !== undefined) {
+      try {
+        const result = await modern.installed();
+        const raw = resultValue<unknown>(result);
+        if (Array.isArray(raw)) {
+          installed = raw
+            .filter(isModernInstalledApp)
+            .filter((app) => app.noDisplay !== true)
+            .map(modernInstalledEntry);
+          modernLoaded = true;
+          this.modernApps = modern;
+        }
+      } catch (error) {
+        console.warn("infinity-domicile: domicile.apps discovery failed, using legacy discovery", error);
+      }
+    }
+    if (!modernLoaded) {
+      this.modernApps = null;
+      if (dirs.length === 0) {
+        try {
+          dirs = resultOr(await dataDirs(this.domicile as never), [] as string[]);
+        } catch (error) {
+          console.warn("infinity-domicile: data dirs failed, using defaults", error);
+        }
+        if (this.disposed) return;
+        if (dirs.length === 0) {
+          dirs = [".local/share", "/usr/local/share", "/usr/share"];
+        }
+        // desktopEnvironment() resolves dataDirs with `processes.run(["env","-0"])`.
+        // The face does not change during a session; cache it so the 45 s catalog
+        // watch (and launcher reopen) do not spawn a process every reload.
+        this.dataDirs = dirs;
+      }
+      try {
+        installed = resultOr(
+          await installedApps(this.domicile as never, dirs),
+          [] as DesktopEntry[],
+        );
+      } catch (error) {
+        console.warn("infinity-domicile: app discovery failed, using fallbacks", error);
+      }
     }
     let iplay2 = false;
     if (this.iplay2 !== undefined) {
@@ -813,17 +925,47 @@ export class AppCatalog {
       .join("\u0001");
     const changed = signature !== this.lastSignature;
     this.lastSignature = signature;
-    try {
-      this.iconLookup = appIcons(
-        this.domicile as never,
-        dirs,
-        ["apps", "places", "devices", "legacy", "categories"],
-        { size: 64, theme: "Adwaita" },
-      ) as unknown as (name: string) => Promise<unknown>;
-    } catch (error) {
-      console.warn("infinity-domicile: icon lookup failed", error);
-      this.iconLookup = null;
+    let iconLookup: ((name: string) => Promise<unknown>) | null = null;
+    if (this.modernApps?.icons !== undefined) {
+      const api = this.modernApps;
+      iconLookup = async (name: string): Promise<unknown> => {
+        try {
+          const result = await api.icons!([name], {
+            contexts: ["apps", "places", "devices", "legacy", "categories"],
+            size: 64,
+            theme: "Adwaita",
+          });
+          const raw = resultValue<readonly unknown[]>(result);
+          const list = Array.isArray(raw) ? raw : [];
+          const found =
+            list.find((item) => isRecordValue(item) && item.name === name) ?? list[0];
+          const url =
+            isRecordValue(found) && typeof found.url === "string" ? found.url : undefined;
+          return {
+            isOk: () => true,
+            unwrap: () =>
+              url === undefined
+                ? { isSome: () => false, unwrap: () => undefined }
+                : { isSome: () => true, unwrap: () => url },
+          };
+        } catch {
+          return { isOk: () => false, unwrap: () => null };
+        }
+      };
+    } else {
+      try {
+        iconLookup = appIcons(
+          this.domicile as never,
+          dirs,
+          ["apps", "places", "devices", "legacy", "categories"],
+          { size: 64, theme: "Adwaita" },
+        ) as unknown as (name: string) => Promise<unknown>;
+      } catch (error) {
+        console.warn("infinity-domicile: icon lookup failed", error);
+        iconLookup = null;
+      }
     }
+    this.iconLookup = iconLookup;
     if (this.disposed || !changed) return;
     for (const listener of this.listeners) {
       try {
