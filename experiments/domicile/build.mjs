@@ -9,8 +9,8 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
  * not available on every development machine.
  *
  * Two independent entries are emitted:
- *   src/index.ts       -> dist/shell.js        (full v1 shell)
- *   src/clean/index.ts -> dist/shell-clean.js  (clean macOS-style v2 shell)
+ *   src/index.ts        -> dist/shell.js        (full v1 shell)
+ *   src/clean/index.tsx -> dist/shell-clean.js  (clean macOS-style v2 shell)
  *
  * Pass `--clean-only` to rebuild only v2 while iterating on it.
  */
@@ -23,7 +23,7 @@ const targets = [
     cleanOnly: false,
   },
   {
-    entry: "src/clean/index.ts",
+    entry: "src/clean/index.tsx",
     outfile: "dist/shell-clean.js",
     label: "shell-clean.js",
     cleanOnly: true,
