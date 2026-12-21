@@ -524,6 +524,7 @@ export class WindowManager {
         if (source.minHeight !== undefined) known.minHeight = source.minHeight;
         known.maxWidth = source.maxWidth;
         known.maxHeight = source.maxHeight;
+        this.paintSurfaceCursor(known.surface, source);
         this.paintTitle(known);
       }
     }
@@ -540,6 +541,7 @@ export class WindowManager {
         known.width = Math.max(1, Math.round(source.width));
         known.height = Math.max(1, Math.round(source.height));
         known.title = source.title;
+        this.paintSurfaceCursor(known.surface, source);
       }
     }
 
@@ -625,6 +627,7 @@ export class WindowManager {
       maxHeight: source.maxHeight,
       urgent: source.urgent === true,
     });
+    this.paintSurfaceCursor(window.surface, source);
     this.windows.set(key, window);
     this.layer.append(window.el);
     this.bringToFront(window, false);
@@ -802,6 +805,7 @@ export class WindowManager {
       class: "window-surface",
       attrs: { "app-id": source.appId },
     });
+    this.paintSurfaceCursor(surface, source);
     popup.append(surface);
     const window: ManagedWindow = {
       key,
@@ -837,6 +841,22 @@ export class WindowManager {
     this.windows.set(key, window);
     this.layer.append(popup);
     this.paintTitle(window);
+  }
+
+  /**
+   * Show the cursor a native client asked for over its `<app>` surface.
+   * Domicile 1.4 reports the client's named cursor and any image it drew in
+   * `windows.list`; without applying them the engine falls back to the
+   * shell's inherited cursor over every native window.
+   */
+  private paintSurfaceCursor(surface: HTMLElement, source: ClientWindowLike): void {
+    const cursor =
+      source.cursorImage !== undefined &&
+      source.cursorImage !== null &&
+      source.cursorImage !== ""
+        ? source.cursorImage
+        : (source.cursor ?? "");
+    if (surface.style.cursor !== cursor) surface.style.cursor = cursor;
   }
 
   private makeWindow(init: {

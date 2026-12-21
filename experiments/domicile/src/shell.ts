@@ -676,9 +676,21 @@ export class InfinityShell {
     this.status.clipboardCount = domicile.clipboard.entries?.length ?? 0;
 
     root.classList.add("infinity-domicile");
-    // The live image runs the shell on CPU raster unless the NVIDIA wrapper
-    // enabled GPU rasterization; both paths are too slow for dozens of
-    // backdrop-filter surfaces.  Probe once, before the first paint.
+    // React mounts the shell inside a display:contents host, so the class has
+    // to reach <body> as well for the base font, selection policy and cursor
+    // rule.  Before React this was the root element itself.
+    const body = root.ownerDocument?.body;
+    if (body !== undefined && body !== null && body !== root) {
+      body.classList.add("infinity-domicile");
+      this.cleanups.push(() => body.classList.remove("infinity-domicile"));
+    }
+    // Domicile draws the whole desktop in one Chromium page.  Linux Chromium
+    // leaves GPU rasterization off by default (the live session also disables
+    // it on NVIDIA), so backdrop-filter/filter/animation work runs on CPU and
+    // can stall the same main thread that answers pointer hit-tests.  The
+    // low-cost path is therefore the safe default; set
+    // `localStorage.infinityos.performanceMode = "off"` to opt out for support
+    // diagnostics.
     this.performanceMode = detectLowPowerShell();
     this.desktop = h("div", { class: "desktop" });
     this.sounds = new ShellSounds(this.settings.get());
@@ -1918,7 +1930,7 @@ export class InfinityShell {
     this.wallpaperFilePicker?.close();
     this.notepadFilePicker?.close();
     this.notepadFilePicker = null;
-    document.documentElement.classList.remove("no-input-focus-ring");
+    document.documentElement.classList.remove("no-input-focus-ring", "performance-mode");
     this.backups.stop();
     this.animations.destroy();
     this.companionDesktop.destroy();
@@ -2309,6 +2321,7 @@ export class InfinityShell {
   private themeWipeAvailable(): boolean {
     const settings = this.settings.get();
     return (
+      !this.desktop.classList.contains("performance-mode") &&
       settings.shaderEffects &&
       settings.shaderThemeWipe &&
       settings.shaderThemeEffect !== "none" &&
@@ -3383,13 +3396,16 @@ html.theme-wipe-running::view-transition-new(root) {
       globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
     this.desktop.classList.toggle("performance-mode", performanceMode);
     this.animations.setPerformanceMode(performanceMode);
+    // Keep an explicit diagnostic marker on the document too; outer overlays
+    // and page-level styles follow the same decision as the desktop.
+    document.documentElement.classList.toggle("performance-mode", performanceMode);
     this.animations.applySettings(settings);
     this.sounds.applySettings(settings);
-    if (settings.shaderEffects && !this.shaderEffectsWasEnabled) {
+    if (settings.shaderEffects && !performanceMode && !this.shaderEffectsWasEnabled) {
       this.shaderEffects.retry();
     }
-    this.shaderEffectsWasEnabled = settings.shaderEffects;
-    if (settings.shaderEffects) {
+    this.shaderEffectsWasEnabled = settings.shaderEffects && !performanceMode;
+    if (settings.shaderEffects && !performanceMode) {
       void this.shaderEffects.register().then(() => {
         this.applyShaderSurfaces();
         if (this.wm.overview) this.applyOverviewDepth(true);
@@ -3821,6 +3837,8 @@ html.theme-wipe-running::view-transition-new(root) {
             `export XCURSOR_THEME=${shellQuote(settings.cursorTheme)}`,
             `export XCURSOR_SIZE=${settings.cursorSize}`,
           ].join("\n");
+          const existingText = existing.replace(/\r\n/g, "\n").trimEnd();
+          if (existingText === content) return;
           await this.domicile.files.write(path, `${content}\n`);
         } catch {
           // The session still runs with the defaults from the wrapper.
@@ -4673,13 +4691,15 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       const now = new Date();
       const settings = this.settings.get();
       for (const { time, date } of this.clockEls) {
-        time.textContent = formatTime(
+        const timeText = formatTime(
           now,
           settings.clockSeconds,
           settings.language,
           settings.clockFormat === "12h",
         );
-        date.textContent = formatDate(now, settings.language);
+        const dateText = formatDate(now, settings.language);
+        if (time.textContent !== timeText) time.textContent = timeText;
+        if (date.textContent !== dateText) date.textContent = dateText;
       }
     };
     const schedule = (): void => {
@@ -7744,6 +7764,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     managedWindow: ManagedWindow | undefined,
   ): void {
     if (managedWindow === undefined) return;
+    if (this.desktop.classList.contains("performance-mode")) return;
     if (this.dockPreviewAnchor === button && this.dockPreview !== null) return;
     if (this.dockPreviewTimer !== null) window.clearTimeout(this.dockPreviewTimer);
     const scheduledAt = performance.now();
@@ -10656,16 +10677,23 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private updateStatusUi(refreshNotch = true): void {
+    const setText = (element: HTMLElement | null, text: string): void => {
+      if (element !== null && element.textContent !== text) element.textContent = text;
+    };
+    const setClass = (element: Element, name: string, on: boolean): void => {
+      if (element.classList.contains(name) !== on) element.classList.toggle(name, on);
+    };
+    const setData = (element: HTMLElement, key: string, value: string): void => {
+      if (element.dataset[key] !== value) element.dataset[key] = value;
+    };
     for (const root of [this.panelLayer, this.extraPanelLayer]) {
       for (const network of root.querySelectorAll<HTMLElement>('[data-status="network"]')) {
         const online = this.status.network !== "";
-        network.classList.toggle("on", online);
-        network.classList.toggle("off", !online);
-        network.dataset.online = String(online);
+        setClass(network, "on", online);
+        setClass(network, "off", !online);
+        setData(network, "online", String(online));
         const label = network.querySelector<HTMLElement>(".panel-status-text");
-        if (label !== null) {
-          label.textContent = online ? this.status.network : this.i18n.t("status.offline");
-        }
+        setText(label, online ? this.status.network : this.i18n.t("status.offline"));
         const networkKind = online ? (this.status.wifi ? "wifi" : "ethernet") : "wifiOff";
         if (network.dataset.kind !== networkKind) {
           network.dataset.kind = networkKind;
@@ -10676,12 +10704,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
       for (const volume of root.querySelectorAll<HTMLElement>('[data-status="volume"]')) {
         const muted = this.status.muted;
-        volume.classList.toggle("off", muted);
-        volume.classList.toggle("on", !muted);
+        setClass(volume, "off", muted);
+        setClass(volume, "on", !muted);
         const label = volume.querySelector<HTMLElement>(".panel-status-text");
-        if (label !== null) {
-          label.textContent = muted ? this.i18n.t("status.muted") : `${this.status.volume}%`;
-        }
+        setText(label, muted ? this.i18n.t("status.muted") : `${this.status.volume}%`);
         const volumeKind = muted ? "volumeMuted" : "volume";
         if (volume.dataset.kind !== volumeKind) {
           volume.dataset.kind = volumeKind;
@@ -10692,21 +10718,21 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
       for (const battery of root.querySelectorAll<HTMLElement>('[data-status="battery"]')) {
         if (this.status.battery === undefined) continue;
-        battery.classList.toggle("charging", this.status.charging);
+        setClass(battery, "charging", this.status.charging);
         const label = battery.querySelector<HTMLElement>(".panel-status-text");
-        if (label !== null) label.textContent = `${this.status.battery}%`;
+        setText(label, `${this.status.battery}%`);
         const gauge = battery.querySelector<HTMLElement>(".battery-gauge");
         if (gauge !== null) {
-          gauge.classList.toggle("charging", this.status.charging);
-          gauge.classList.toggle("low", this.status.battery <= 15);
+          setClass(gauge, "charging", this.status.charging);
+          setClass(gauge, "low", this.status.battery <= 15);
           const segments = [...gauge.querySelectorAll<HTMLElement>("i")];
           const filled = Math.max(
             0,
             Math.min(segments.length, Math.ceil(this.status.battery / (100 / segments.length))),
           );
-          segments.forEach((segment, index) => segment.classList.toggle("on", index < filled));
+          segments.forEach((segment, index) => setClass(segment, "on", index < filled));
         }
-        battery.dataset.kind = this.status.charging ? "charging" : "battery";
+        setData(battery, "kind", this.status.charging ? "charging" : "battery");
       }
     }
     // Keep the open network popover header live without rebuilding its list
@@ -10718,16 +10744,19 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
     if (networkState !== null) {
       const online = this.status.network !== "";
       const titleNode = networkState.querySelector<HTMLElement>("b");
-      if (titleNode !== null) {
-        titleNode.textContent = !online
+      setText(
+        titleNode,
+        !online
           ? this.i18n.t("status.offline")
           : this.status.wifi
             ? this.i18n.t("status.wifi", { name: this.status.network })
-            : `${this.i18n.t("status.ethernet")}: ${this.status.network}`;
-      }
+            : `${this.i18n.t("status.ethernet")}: ${this.status.network}`,
+      );
       const iconSlot = networkState.querySelector<HTMLElement>(".network-icon");
-      if (iconSlot !== null) {
-        iconSlot.replaceChildren(icon(!online ? "wifiOff" : this.status.wifi ? "wifi" : "ethernet", 28));
+      const iconKind = !online ? "wifiOff" : this.status.wifi ? "wifi" : "ethernet";
+      if (iconSlot !== null && iconSlot.dataset.kind !== iconKind) {
+        iconSlot.dataset.kind = iconKind;
+        iconSlot.replaceChildren(icon(iconKind, 28));
       }
     }
     this.updateBellUi();
@@ -10736,6 +10765,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   private updateBellUi(): void {
     const count = this.domicile.notifications.list?.length ?? 0;
+    const text = count > 99 ? "99+" : String(count);
     for (const root of [this.panelLayer, this.extraPanelLayer]) {
       for (const bell of root.querySelectorAll<HTMLElement>('[data-status="notifications"]')) {
         const badge = bell.querySelector<HTMLElement>(".badge");
@@ -10747,11 +10777,11 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
           bell.append(
             h("span", {
               class: "badge",
-              text: count > 99 ? "99+" : String(count),
+              text,
             }),
           );
-        } else {
-          badge.textContent = count > 99 ? "99+" : String(count);
+        } else if (badge.textContent !== text) {
+          badge.textContent = text;
         }
       }
     }
@@ -16149,33 +16179,14 @@ const detectLowPowerShell = (): boolean => {
   } catch {
     // Storage can be unavailable on an opaque origin.
   }
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    const gl = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as
-      | WebGLRenderingContext
-      | null;
-    if (gl === null) {
-      console.info("[shell] low-power mode: WebGL unavailable");
-      return true;
-    }
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    const renderer =
-      info === null ? "" : String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? "");
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    // NVIDIA is included deliberately: the live NVIDIA session is the one
-    // that reports the lag even when GPU rasterization is enabled, and the
-    // native apps (separate Wayland surfaces) stay smooth.
-    const lowPower =
-      /nvidia|llvmpipe|swiftshader|softpipe|software rasterizer|virgl|basic render/i.test(
-        renderer,
-      );
-    if (lowPower) console.info(`[shell] low-power mode: ${renderer || "software renderer"}`);
-    return lowPower;
-  } catch {
-    return false;
-  }
+  // Chromium on Linux does not GPU-rasterize unless --enable-gpu-rasterization
+  // is passed, even when WebGL reports a hardware renderer.  Domicile also
+  // disables it on NVIDIA because the driver stalls on rasterization, so a
+  // WebGL renderer probe cannot tell us the raster path safely.  Default to
+  // the low-cost path (opaque surfaces, short/no transitions) for every
+  // Domicile session; support sessions can opt out with the storage override.
+  console.info("[shell] low-power mode: CPU-raster-safe default");
+  return true;
 };
 
 const shade = (hex: string, factor: number): string => {

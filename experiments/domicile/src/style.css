@@ -108,6 +108,22 @@ body.infinity-domicile {
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   user-select: none;
+  cursor: default;
+}
+
+/* Keep the I-beam only where text can actually be edited.  The shell leaves
+   every other pointer shape to Domicile's native XCursor theme. */
+body.infinity-domicile input:not([type]),
+body.infinity-domicile input[type="text"],
+body.infinity-domicile input[type="search"],
+body.infinity-domicile input[type="password"],
+body.infinity-domicile input[type="email"],
+body.infinity-domicile input[type="url"],
+body.infinity-domicile input[type="number"],
+body.infinity-domicile input[type="tel"],
+body.infinity-domicile textarea,
+body.infinity-domicile [contenteditable="true"] {
+  cursor: text;
 }
 
 button,
@@ -13303,23 +13319,41 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
 }
 
 .desktop.performance-mode {
-  --shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  --shadow: none;
 }
 
+.desktop.performance-mode::before,
+.desktop.performance-mode::after,
 .desktop.performance-mode :not(#infinity-performance)::before,
 .desktop.performance-mode :not(#infinity-performance)::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-/* Full-screen filters and masks are also readback passes. */
+/* Full-screen filters, masks and blend layers are readback passes.  The
+   window filter here is the `has-inactive-effect` blur, which otherwise
+   re-blurs every unfocused window on each keystroke or hover. */
 .desktop.performance-mode :not(#infinity-performance):is(
     .wallpaper,
     .wallpaper-orb,
+    .wallpaper-vignette,
     .overview-wallpaper,
     .desktop-icon-visual,
+    .window,
     .window-shard,
-    .window-sand
+    .window-sand,
+    .dock-eq,
+    .overview-fade,
+    .wm-host.overview,
+    .modal-backdrop,
+    .portal-backdrop,
+    .desktop-props-backdrop,
+    .lock-screen,
+    .customization,
+    .shell-inspector,
+    .shortcut-sheet,
+    .wallpaper-quick,
+    .wallpaper-quick-overlay
   ) {
   filter: none !important;
 }
@@ -13334,7 +13368,8 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
 }
 
 /* Keep the surfaces readable without the large blurred shadows that the
-   design packs paint around every window, dock, popover and widget. */
+   design packs paint around every window, dock, popover and widget.  A
+   blurred shadow is another software readback on every full-output repaint. */
 .desktop.performance-mode :not(#infinity-performance):is(
     .window,
     .dock,
@@ -13343,30 +13378,36 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
     .launcher-window,
     .dock-preview,
     .popover,
+    .popover-bridge,
     .toast,
+    .notice,
     .osd,
     .context-menu,
     .ws-overview-panel,
     .customization,
-    .shell-inspector
+    .shell-inspector,
+    .shortcut-sheet-panel,
+    .wallpaper-quick,
+    .modal-card
   ) {
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4) !important;
+  box-shadow: none !important;
 }
 
-.desktop.performance-mode :not(#infinity-performance):is(.panel, .dock) {
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34) !important;
+/* No animations, transitions, compositing layers or blended shadows: every
+   animation frame keeps the renderer busy while the pointer is moving. */
+.desktop.performance-mode :not(#infinity-performance) {
+  animation: none !important;
+  transition: none !important;
+  will-change: auto !important;
+  text-shadow: none !important;
+  mix-blend-mode: normal !important;
+  scroll-behavior: auto !important;
 }
 
-/* No long hover transitions or infinite decorative animations: every frame
-   of those keeps the renderer busy while the pointer is moving. */
-.desktop.performance-mode :not(#infinity-performance),
 .desktop.performance-mode :not(#infinity-performance)::before,
 .desktop.performance-mode :not(#infinity-performance)::after {
-  animation-delay: 0s !important;
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-delay: 0s !important;
-  transition-duration: 0.01ms !important;
+  animation: none !important;
+  transition: none !important;
 }
 
 /* Appearance -> Blue input focus ring.  Turning it off keeps every field

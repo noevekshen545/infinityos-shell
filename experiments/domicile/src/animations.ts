@@ -360,7 +360,19 @@ export class WindowAnimator {
   setPerformanceMode(enabled: boolean): void {
     if (this.lowPower === enabled) return;
     this.lowPower = enabled;
+    if (enabled) this.stopRunningAnimations();
     this.syncCursorVisibility();
+  }
+
+  private stopRunningAnimations(): void {
+    if (typeof document.getAnimations !== "function") return;
+    for (const animation of document.getAnimations()) {
+      try {
+        if (animation.playState !== "finished") animation.cancel();
+      } catch {
+        // An animation whose target went away is already settled.
+      }
+    }
   }
 
   open(element: HTMLElement, preset: Preset): void {
@@ -454,7 +466,7 @@ export class WindowAnimator {
   }
 
   dragStart(element: HTMLElement, preset: Preset, event?: PointerEvent): void {
-    if (preset === "none") return;
+    if (this.lowPower || preset === "none") return;
     this.dragPreset = preset;
     this.dragTilt = 0;
     element.classList.add("infinity-dragging", `infinity-drag-${preset}`);
@@ -593,7 +605,12 @@ export class WindowAnimator {
   }
 
   private motion(settings: Settings): boolean {
-    return settings.animations && !settings.reducedMotion && !this.prefersReducedMotion;
+    return (
+      !this.lowPower &&
+      settings.animations &&
+      !settings.reducedMotion &&
+      !this.prefersReducedMotion
+    );
   }
 
   private animate(

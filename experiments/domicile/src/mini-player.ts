@@ -1409,8 +1409,14 @@ export class DockEqualizer {
         this.barsEl.append(bar);
       }
     }
-    this.root.style.setProperty("--dock-eq-height", `${Math.round(options.height)}px`);
-    this.root.style.setProperty("--dock-eq-opacity", String(options.opacity));
+    const height = `${Math.round(options.height)}px`;
+    const opacity = String(options.opacity);
+    if (this.root.style.getPropertyValue("--dock-eq-height") !== height) {
+      this.root.style.setProperty("--dock-eq-height", height);
+    }
+    if (this.root.style.getPropertyValue("--dock-eq-opacity") !== opacity) {
+      this.root.style.setProperty("--dock-eq-opacity", opacity);
+    }
   }
 
   update(track: MiniPlayerTrack, enabled: boolean): void {
@@ -1418,10 +1424,14 @@ export class DockEqualizer {
     const visible = enabled === true && track.active === true;
     const playing = visible && track.playing === true;
     this.visible = visible;
-    this.root.dataset.visible = visible ? "true" : "false";
-    this.root.dataset.playing = playing ? "true" : "false";
-    this.root.disabled = !visible;
-    this.root.tabIndex = visible ? 0 : -1;
+    const visibleText = visible ? "true" : "false";
+    const playingText = playing ? "true" : "false";
+    if (this.root.dataset.visible !== visibleText) this.root.dataset.visible = visibleText;
+    if (this.root.dataset.playing !== playingText) this.root.dataset.playing = playingText;
+    const disabled = !visible;
+    if (this.root.disabled !== disabled) this.root.disabled = disabled;
+    const tabIndex = visible ? 0 : -1;
+    if (this.root.tabIndex !== tabIndex) this.root.tabIndex = tabIndex;
 
     const title = (track.title ?? "").trim();
     const artist = (track.artist ?? "").trim();

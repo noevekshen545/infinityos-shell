@@ -2355,6 +2355,10 @@ export type ClientWindowLike = {
   dialog?: boolean;
   clientFrame?: boolean;
   urgent?: boolean;
+  /** CSS cursor keyword the client asked for over its window. */
+  cursor?: string;
+  /** A client-drawn cursor as a CSS cursor value, or null for a named cursor. */
+  cursorImage?: string | null;
   /** The agent seat holding this window, `agent-<session>`. */
   heldBy?: string;
   minWidth?: number;
