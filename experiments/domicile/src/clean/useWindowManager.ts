@@ -122,10 +122,20 @@ const createAppWindow = (
     maximized: false,
     dialog: source.dialog === true,
     urgent: source.urgent === true,
+    ...(cleanClientCursor(source) !== undefined
+      ? { cursor: cleanClientCursor(source) }
+      : {}),
     resizable: true,
     z: ++zCounter.current,
     pendingClose: false,
   };
+};
+
+const cleanClientCursor = (source: ClientWindow): string | undefined => {
+  if (source.cursorImage !== null && source.cursorImage !== undefined) return undefined;
+  const cursor = source.cursor;
+  if (typeof cursor !== "string" || cursor === "none") return undefined;
+  return /^[a-z-]+$/.test(cursor) ? cursor : undefined;
 };
 
 const createPopupWindow = (
@@ -158,6 +168,9 @@ const createPopupWindow = (
     maximized: false,
     dialog: true,
     urgent: source.urgent === true,
+    ...(cleanClientCursor(source) !== undefined
+      ? { cursor: cleanClientCursor(source) }
+      : {}),
     resizable: false,
     z: ++zCounter.current,
     pendingClose: false,
@@ -282,6 +295,8 @@ const reconcileState = (
     if (urgent !== known.urgent) patch.urgent = urgent;
     const dialog = source.dialog === true;
     if (dialog !== known.dialog) patch.dialog = dialog;
+    const cursor = cleanClientCursor(source);
+    if (cursor !== known.cursor) patch.cursor = cursor;
     if (known.pendingClose) patch.pendingClose = false;
     if (typeof source.minWidth === "number") {
       const minWidth = Math.max(MIN_WIDTH, source.minWidth);
@@ -326,14 +341,16 @@ const reconcileState = (
       Math.round(typeof source.height === "number" ? source.height : 1),
     );
     const title = source.title || known.title;
+    const cursor = cleanClientCursor(source);
     if (
       popupX !== known.popupX ||
       popupY !== known.popupY ||
       width !== known.width ||
       height !== known.height ||
-      title !== known.title
+      title !== known.title ||
+      cursor !== known.cursor
     ) {
-      replaceAt(index, { ...known, popupX, popupY, width, height, title });
+      replaceAt(index, { ...known, popupX, popupY, width, height, title, cursor });
     }
   }
 

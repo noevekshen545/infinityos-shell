@@ -54,6 +54,7 @@ export const WindowLayer = ({
               aria-label={
                 win.kind === "app" && win.title !== "" ? win.title : undefined
               }
+              style={win.cursor !== undefined ? { cursor: win.cursor } : undefined}
             />
           )}
         </WindowFrame>

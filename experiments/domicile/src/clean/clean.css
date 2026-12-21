@@ -1659,3 +1659,35 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+/* Low-cost path (default on Domicile's Linux/CPU-raster engine).  Blurred
+   full-surface backdrops and large blurred shadows re-rasterise on the same
+   thread that answers cursor hit-tests; keep the translucent gradients and
+   native cursor keywords, drop the readback passes and hover animations. */
+.clean-desktop.performance-mode .clean-wallpaper::before,
+.clean-desktop.performance-mode .clean-menu,
+.clean-desktop.performance-mode .clean-window,
+.clean-desktop.performance-mode .clean-titlebar,
+.clean-desktop.performance-mode .clean-dock,
+.clean-desktop.performance-mode .clean-spotlight {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+
+.clean-desktop.performance-mode {
+  --window-shadow: none;
+  --window-shadow-focused: none;
+  --dock-shadow: none;
+  --popover-shadow: none;
+  --panel-shadow: none;
+}
+
+.clean-desktop.performance-mode *,
+.clean-desktop.performance-mode *::before,
+.clean-desktop.performance-mode *::after {
+  animation: none !important;
+  transition: none !important;
+  will-change: auto !important;
+  text-shadow: none !important;
+}

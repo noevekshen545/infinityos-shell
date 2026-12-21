@@ -3,7 +3,8 @@
  *
  * Cursor policy: nothing in this shell assigns a root cursor, hides the native
  * cursor, or uses custom cursor images. Interactive surfaces only use ordinary
- * CSS cursor keywords so Domicile can drive the native XCursor theme.
+ * CSS cursor keywords so Domicile can drive the native XCursor theme; native
+ * client cursors are forwarded only when they are named CSS keywords.
  */
 
 import type { Domicile } from "@domicile-desktop/sdk/shell";
@@ -75,6 +76,8 @@ export type CleanWindow = {
   maximized: boolean;
   dialog: boolean;
   urgent: boolean;
+  /** Native client cursor keyword; never an image/URL in the clean shell. */
+  cursor?: string;
   resizable: boolean;
   z: number;
   pendingClose: boolean;

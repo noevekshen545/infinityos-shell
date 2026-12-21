@@ -55,7 +55,16 @@ const formatClock = (now: Date): string => {
   return `${date}  ${time}`;
 };
 
+const defaultPerformanceMode = (): boolean => {
+  try {
+    return globalThis.localStorage?.getItem("infinityos.performanceMode") !== "off";
+  } catch {
+    return true;
+  }
+};
+
 export const CleanShellApp = ({ domicile }: { domicile: Domicile }) => {
+  const [performanceMode] = useState(defaultPerformanceMode);
   const [theme, setTheme] = useState<ThemeName>(() => readTheme(domicile));
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -150,10 +159,19 @@ export const CleanShellApp = ({ domicile }: { domicile: Domicile }) => {
     };
   }, [domicile]);
 
-  // Clock.
+  // Clock.  The menubar shows only HH:MM, so wake at the next minute
+  // boundary instead of re-rendering the React tree every second.
   useEffect(() => {
-    const timer = globalThis.setInterval(() => setNow(new Date()), 1000);
-    return () => globalThis.clearInterval(timer);
+    let timer: ReturnType<typeof globalThis.setTimeout>;
+    const schedule = (): void => {
+      const delay = 60_000 - (Date.now() % 60_000) + 40;
+      timer = globalThis.setTimeout(() => {
+        setNow(new Date());
+        schedule();
+      }, delay);
+    };
+    schedule();
+    return () => globalThis.clearTimeout(timer);
   }, []);
 
   // Toast timers.
@@ -608,7 +626,7 @@ export const CleanShellApp = ({ domicile }: { domicile: Domicile }) => {
 
   return (
     <div
-      className="clean-desktop"
+      className={`clean-desktop${performanceMode ? " performance-mode" : ""}`}
       data-clean-shell="v2"
       data-shell-design="macos"
       data-theme={theme}
