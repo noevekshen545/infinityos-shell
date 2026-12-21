@@ -2289,9 +2289,20 @@ export class CleanShell {
     for (const app of pending) {
       if (this.destroyed) return;
       try {
-        const result = await lookup(app.icon as string);
-        const url = resultOr<string | undefined>(result, undefined);
-        if (typeof url === "string" && url !== "") app.iconUrl = url;
+        const result = (await lookup(app.icon as string)) as {
+          isOk?: () => boolean;
+          unwrap?: () => {
+            isSome?: () => boolean;
+            unwrap?: () => string;
+          } | null;
+        };
+        if (result?.isOk?.() === true && typeof result.unwrap === "function") {
+          const option = result.unwrap();
+          if (option?.isSome?.() === true && typeof option.unwrap === "function") {
+            const url = option.unwrap();
+            if (typeof url === "string" && url !== "") app.iconUrl = url;
+          }
+        }
       } catch {
         // Keep the letter icon.
       }
