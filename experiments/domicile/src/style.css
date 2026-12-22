@@ -13328,6 +13328,12 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
 .desktop.performance-mode :not(#infinity-performance)::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  /* Wallpaper and design-pack pseudo elements carry full-screen blur
+     filters.  They are render surfaces/readback passes even when static. */
+  filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  mix-blend-mode: normal !important;
 }
 
 /* Full-screen filters, masks and blend layers are readback passes.  The

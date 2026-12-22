@@ -146,7 +146,8 @@ test("low-cost rendering is the safe default and covers native window cursors", 
   const clean = src("clean/ShellApp.tsx");
   assert.match(clean, /defaultPerformanceMode/);
   const cleanStyle = src("clean/clean.css");
-  assert.match(cleanStyle, /\.clean-desktop\.performance-mode \.clean-dock[\s\S]*?backdrop-filter: none !important/);
+  assert.match(cleanStyle, /\.clean-desktop\.performance-mode,\s*\.clean-desktop\.performance-mode \*,[\s\S]*?backdrop-filter: none !important/);
+  assert.match(cleanStyle, /--panel-icon-shadow: none/);
 });
 
 test("cursor and icon theme names cannot inject shell code", () => {
