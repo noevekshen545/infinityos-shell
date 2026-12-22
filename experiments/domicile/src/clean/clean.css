@@ -1685,3 +1685,19 @@
   --panel-shadow: none;
   --panel-icon-shadow: none;
 }
+
+/* The wallpaper's decorative pseudo-elements are full-screen rotated layers
+   with stacked gradients; the grain is a full-screen 3px/4px repeating
+   gradient pattern.  On the CPU-raster path they cost a lot to resample for
+   every frame while adding no function.  Keep the base cream/blue gradient. */
+.clean-desktop.performance-mode .clean-wallpaper::before,
+.clean-desktop.performance-mode .clean-wallpaper::after,
+.clean-desktop.performance-mode .clean-wallpaper-grain {
+  display: none !important;
+}
+
+.clean-desktop.performance-mode *,
+.clean-desktop.performance-mode *::before,
+.clean-desktop.performance-mode *::after {
+  box-shadow: none !important;
+}

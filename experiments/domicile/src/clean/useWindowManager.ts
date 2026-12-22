@@ -1028,7 +1028,13 @@ export const useWindowManager = (
       const area = workArea(domicile);
       setDraggingKey(key);
 
-      const move = (ev: PointerEvent): void => {
+      // Coalesce pointer moves to one layout/React commit per display frame.
+      // Raw pointermove arrives at the mouse polling rate; committing on each
+      // one turned a drag into hundreds of React renders and setBounds calls
+      // per second and made windows trail the pointer.
+      let frame: number | null = null;
+      let pending: PointerEvent | null = null;
+      const applyMove = (ev: PointerEvent): void => {
         const latest = stateRef.current;
         const target = latest.windows.find((item) => item.key === key);
         if (target === undefined) return;
@@ -1051,17 +1057,43 @@ export const useWindowManager = (
           focusedKey: latest.focusedKey,
         });
       };
-      const finish = (): void => {
+      const move = (ev: PointerEvent): void => {
+        pending = ev;
+        if (frame !== null) return;
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          const latest = pending;
+          pending = null;
+          if (latest !== null) applyMove(latest);
+        });
+      };
+      const flush = (): void => {
+        if (frame !== null) {
+          cancelAnimationFrame(frame);
+          frame = null;
+        }
+        const latest = pending;
+        pending = null;
+        if (latest !== null) applyMove(latest);
+      };
+      const removeListeners = (): void => {
         document.removeEventListener("pointermove", move, true);
         document.removeEventListener("pointerup", finish, true);
         document.removeEventListener("pointercancel", finish, true);
+      };
+      const finish = (): void => {
+        flush();
+        removeListeners();
         activeCleanupRef.current = null;
         setDraggingKey(null);
       };
       activeCleanupRef.current = () => {
-        document.removeEventListener("pointermove", move, true);
-        document.removeEventListener("pointerup", finish, true);
-        document.removeEventListener("pointercancel", finish, true);
+        if (frame !== null) {
+          cancelAnimationFrame(frame);
+          frame = null;
+        }
+        pending = null;
+        removeListeners();
       };
       document.addEventListener("pointermove", move, true);
       document.addEventListener("pointerup", finish, true);
@@ -1129,7 +1161,9 @@ export const useWindowManager = (
       const maxWidth = win.maxWidth;
       const maxHeight = win.maxHeight;
 
-      const move = (ev: PointerEvent): void => {
+      let frame: number | null = null;
+      let pending: PointerEvent | null = null;
+      const applyMove = (ev: PointerEvent): void => {
         const latest = stateRef.current;
         const target = latest.windows.find((item) => item.key === key);
         if (target === undefined) return;
@@ -1160,16 +1194,42 @@ export const useWindowManager = (
           focusedKey: latest.focusedKey,
         });
       };
-      const finish = (): void => {
+      const move = (ev: PointerEvent): void => {
+        pending = ev;
+        if (frame !== null) return;
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          const latest = pending;
+          pending = null;
+          if (latest !== null) applyMove(latest);
+        });
+      };
+      const flush = (): void => {
+        if (frame !== null) {
+          cancelAnimationFrame(frame);
+          frame = null;
+        }
+        const latest = pending;
+        pending = null;
+        if (latest !== null) applyMove(latest);
+      };
+      const removeListeners = (): void => {
         document.removeEventListener("pointermove", move, true);
         document.removeEventListener("pointerup", finish, true);
         document.removeEventListener("pointercancel", finish, true);
+      };
+      const finish = (): void => {
+        flush();
+        removeListeners();
         activeCleanupRef.current = null;
       };
       activeCleanupRef.current = () => {
-        document.removeEventListener("pointermove", move, true);
-        document.removeEventListener("pointerup", finish, true);
-        document.removeEventListener("pointercancel", finish, true);
+        if (frame !== null) {
+          cancelAnimationFrame(frame);
+          frame = null;
+        }
+        pending = null;
+        removeListeners();
       };
       document.addEventListener("pointermove", move, true);
       document.addEventListener("pointerup", finish, true);

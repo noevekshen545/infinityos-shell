@@ -148,6 +148,15 @@ test("low-cost rendering is the safe default and covers native window cursors", 
   const cleanStyle = src("clean/clean.css");
   assert.match(cleanStyle, /\.clean-desktop\.performance-mode,\s*\.clean-desktop\.performance-mode \*,[\s\S]*?backdrop-filter: none !important/);
   assert.match(cleanStyle, /--panel-icon-shadow: none/);
+  assert.match(
+    cleanStyle,
+    /\.clean-desktop\.performance-mode \.clean-wallpaper::before,\s*\.clean-desktop\.performance-mode \.clean-wallpaper::after,\s*\.clean-desktop\.performance-mode \.clean-wallpaper-grain \{\s*display: none !important;/,
+  );
+  // The clean shell must not wake its renderer main thread on every bare
+  // pointermove, and drag/resize must coalesce to one commit per frame.
+  assert.doesNotMatch(clean, /addEventListener\("pointermove", onPointerMove/);
+  const cleanWm = src("clean/useWindowManager.ts");
+  assert.match(cleanWm, /requestAnimationFrame\(\(\) => \{[\s\S]*?applyMove\(latest\)/);
 });
 
 test("cursor and icon theme names cannot inject shell code", () => {

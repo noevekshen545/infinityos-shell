@@ -339,6 +339,9 @@ test("glass windows drag and resize with the native pointer", async () => {
         }),
       );
     });
+    // Pointer moves are coalesced to one commit per animation frame.
+    await new Promise<void>((resolve) => setTimeout(resolve, 40));
+    flushSync(() => {});
     assert.equal(Number.parseFloat(lab.style.left), leftBefore + 50);
     assert.equal(Number.parseFloat(lab.style.top), topBefore + 40);
     flushSync(() => {
@@ -371,6 +374,8 @@ test("glass windows drag and resize with the native pointer", async () => {
         }),
       );
     });
+    await new Promise<void>((resolve) => setTimeout(resolve, 40));
+    flushSync(() => {});
     assert.equal(Number.parseFloat(lab.style.width), widthBefore + 50);
     assert.equal(Number.parseFloat(lab.style.height), heightBefore + 30);
     flushSync(() => {

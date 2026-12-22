@@ -340,10 +340,10 @@ export const CleanShellApp = ({ domicile }: { domicile: Domicile }) => {
     const lastPointerTargetRef: { current: Element | undefined } = {
       current: undefined,
     };
-    const onPointerMoveCapture = (event: Event): void => {
-      lastPointerTargetRef.current =
-        event.target instanceof Element ? event.target : undefined;
-    };
+    // The focus-release request only follows a press, so the press itself is
+    // the only pointer event that needs to update the last target.  Tracking
+    // every pointermove here forced a renderer main-thread JS wakeup at the
+    // mouse polling rate while the pointer merely crossed the desktop.
     const onPointerDown = (event: Event): void => {
       const target = event.target instanceof Element ? event.target : null;
       lastPointerTargetRef.current = target ?? undefined;
@@ -419,13 +419,11 @@ export const CleanShellApp = ({ domicile }: { domicile: Domicile }) => {
       }
     };
     document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("pointermove", onPointerMoveCapture, true);
     document.addEventListener("domicile-focus-release-requested", onFocusRelease);
     document.addEventListener("domicile-focus-requested", onFocusRequest);
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("pointermove", onPointerMoveCapture, true);
       document.removeEventListener(
         "domicile-focus-release-requested",
         onFocusRelease,

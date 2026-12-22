@@ -13365,11 +13365,16 @@ html .desktop[data-wallpaper-custom="true"] .wallpaper-vignette {
 }
 
 /* The animated orbs are three 46vw layers with an 80px blur each; hide them
-   entirely instead of animating a filter over the wallpaper. */
+   entirely instead of animating a filter over the wallpaper.  Design-pack
+   wallpaper pseudo-elements and vignette are extra full-screen gradient
+   layers; the base wallpaper image/gradient stays. */
 .desktop.performance-mode :not(#infinity-performance):is(
     .wallpaper-orb,
-    .wallpaper-grid
-  ) {
+    .wallpaper-grid,
+    .wallpaper-vignette
+  ),
+.desktop.performance-mode .wallpaper::before,
+.desktop.performance-mode .wallpaper::after {
   display: none !important;
 }
 
