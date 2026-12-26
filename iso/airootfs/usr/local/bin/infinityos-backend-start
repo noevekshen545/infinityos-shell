@@ -1,0 +1,42 @@
+#!/bin/sh
+# Start the InfinityOS app backend on demand and wait for its health endpoint.
+# The session no longer keeps Python running from login: apps that talk to
+# http://127.0.0.1:8787 call this first.  Existing healthy servers make the
+# spawned supervisor exit immediately; a stale home token is ignored by the
+# runtime-token health check below.
+set -u
+if [ ! -f "$HOME/.config/infinityos/server.autostart" ]; then
+    exit 1
+fi
+LOG="${INFINITY_SERVER_LOG:-/tmp/infinityos-shell-server.log}"
+if [ -r /usr/local/bin/infinityos-shell-server-supervisor ]; then
+    nohup sh /usr/local/bin/infinityos-shell-server-supervisor >>"$LOG" 2>&1 &
+elif [ -x /usr/local/bin/infinityos-shell-server ]; then
+    nohup /usr/local/bin/infinityos-shell-server >>"$LOG" 2>&1 &
+else
+    exit 1
+fi
+# Scheduled tasks are app-side work too; start their daemon with the backend.
+if command -v systemctl >/dev/null 2>&1 && \
+   systemctl --user list-unit-files infinityos-tasks.service >/dev/null 2>&1; then
+    systemctl --user start infinityos-tasks.service >/dev/null 2>&1 || true
+fi
+PORT="${INFINITY_PORT:-8787}"
+i=0
+while [ "$i" -lt 120 ]; do
+    token=""
+    if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -r "$XDG_RUNTIME_DIR/infinityos/api.token" ]; then
+        token=$(cat "$XDG_RUNTIME_DIR/infinityos/api.token" 2>/dev/null || true)
+    fi
+    if [ -z "$token" ] && [ -r "$HOME/.local/share/infinityos/api.token" ]; then
+        token=$(cat "$HOME/.local/share/infinityos/api.token" 2>/dev/null || true)
+    fi
+    if [ -n "$token" ] && curl -fsS --max-time 1 \
+        -H "X-Infinity-Token: $token" \
+        "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
+        exit 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+done
+exit 1

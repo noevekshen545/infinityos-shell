@@ -10,7 +10,7 @@ export INFINITY_SHELL=domicile
 export GTK_IM_MODULE="${GTK_IM_MODULE:-fcitx}"
 export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}"
 export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
-export XCURSOR_THEME="${XCURSOR_THEME:-InfinityOS}"
+export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
 # Boot-menu rescue: "InfinityOS (CPU graphics)" adds domicile.software=1.
 # It keeps KMS (unlike nomodeset) and composites the desk on the CPU.
@@ -90,29 +90,6 @@ fi
 if [ -x /usr/local/bin/infinityos-autostart ]; then
   nohup /usr/local/bin/infinityos-autostart \
     >/tmp/infinityos-autostart.log 2>&1 &
-fi
-
-# The InfinityOS backend serves every custom page at 127.0.0.1:8787. It must
-# be up before the shell needs it.  Wait for the compositor's Wayland socket:
-# parts of the backend import GTK/tray code, and starting before the display
-# exists made the whole server exit in v34.  Keep it supervised so a transient
-# crash cannot leave every module without an API.
-if [ -x /usr/local/bin/infinityos-shell-server ]; then
-  nohup sh -c '
-    runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-    i=0
-    while ! ls "$runtime"/wayland-* >/dev/null 2>&1; do
-      i=$((i + 1))
-      [ "$i" -ge 120 ] && break
-      sleep 0.5
-    done
-    while :; do
-      printf "[shell-server] start %s\n" "$(date -Is)" >>/tmp/infinityos-shell-server.log
-      /usr/local/bin/infinityos-shell-server >>/tmp/infinityos-shell-server.log 2>&1
-      printf "[shell-server] exit %s %s\n" "$?" "$(date -Is)" >>/tmp/infinityos-shell-server.log
-      sleep 2
-    done
-  ' >/dev/null 2>&1 &
 fi
 
 # Run the compositor. If it exits, keep a usable tty instead of a black screen.

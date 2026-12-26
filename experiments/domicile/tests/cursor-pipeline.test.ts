@@ -48,12 +48,12 @@ test("Domicile configs select the same base cursor theme as apps", () => {
     const config = JSON.parse(
       iso(path.join("etc", "infinityos", name)),
     ) as { theme: { cursor_theme: string } };
-    assert.equal(config.theme.cursor_theme, "InfinityOS", name);
+    assert.equal(config.theme.cursor_theme, "Adwaita", name);
   }
   const packaging = JSON.parse(read("packaging/domicile.json")) as {
     theme: { cursor_theme: string };
   };
-  assert.equal(packaging.theme.cursor_theme, "InfinityOS");
+  assert.equal(packaging.theme.cursor_theme, "Adwaita");
 });
 
 test("the engine cursor name folds the legacy -Domicile alias", () => {
@@ -64,5 +64,5 @@ test("the engine cursor name folds the legacy -Domicile alias", () => {
     assert.match(source, /return value\[:-len\("-Domicile"\)\]/);
     assert.doesNotMatch(source, /\+ "-Domicile"/);
   }
-  assert.match(sync, /or cfg\.get\("cursor_theme"\) or "InfinityOS"/);
+  assert.match(sync, /or cfg\.get\("cursor_theme"\) or "Adwaita"/);
 });

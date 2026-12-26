@@ -69,17 +69,12 @@ ln -sf /usr/lib/systemd/user/infinity-monitor.service \
 # daemon are wanted directly by default.target.
 ln -sf /usr/lib/systemd/user/infinityos-session.target \
     /etc/systemd/user/default.target.wants/infinityos-session.target 2>/dev/null || true
-ln -sf /usr/lib/systemd/user/infinityhub.service \
-    /etc/systemd/user/default.target.wants/infinityhub.service 2>/dev/null || true
-ln -sf /usr/lib/systemd/user/infinityos-tasks.service \
-    /etc/systemd/user/default.target.wants/infinityos-tasks.service 2>/dev/null || true
 ln -sf /usr/lib/systemd/user/infinityos-gamemode-watch.service \
     /etc/systemd/user/default.target.wants/infinityos-gamemode-watch.service 2>/dev/null || true
 # New accounts get the same links in their own config directory as a fallback
 # when the compositor starts the user manager from a minimal environment.
 mkdir -p /etc/skel/.config/systemd/user/default.target.wants
 for _unit in infinity-monitor.service infinityos-session.target \
-             infinityhub.service infinityos-tasks.service \
              infinityos-gamemode-watch.service; do
     ln -sf "/usr/lib/systemd/user/$_unit" \
         "/etc/skel/.config/systemd/user/default.target.wants/$_unit" 2>/dev/null || true

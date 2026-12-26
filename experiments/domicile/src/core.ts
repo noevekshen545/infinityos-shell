@@ -980,7 +980,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fontFamily: "Inter, Noto Sans, DejaVu Sans, system-ui, sans-serif",
   iconTheme: "Adwaita",
   iconPack: "domicile",
-  cursorTheme: "InfinityOS",
+  cursorTheme: "Adwaita",
   cursorSize: 24,
   widgets: [],
   windowIcons: { close: "", minimize: "", maximize: "" },

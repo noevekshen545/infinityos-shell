@@ -5279,6 +5279,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   /** Open one local video in the floating mini player. */
   private openMiniVideo(path: string): void {
+    this.withBackend(() => this.openMiniVideoNow(path));
+  }
+
+  private openMiniVideoNow(path: string): void {
     if (path.trim() === "") return;
     if (this.miniVideo === null) {
       this.miniVideo = new MiniVideoPlayer({
@@ -5296,6 +5300,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   /** Open the floating video player for the last Media-page video request. */
   private openMiniVideoFromSettings(): void {
+    this.withBackend(() => this.openMiniVideoFromSettingsNow());
+  }
+
+  private openMiniVideoFromSettingsNow(): void {
     void this.legacyClient()
       .get<Record<string, unknown>>("/api/media/settings")
       .then((result) => {
@@ -5327,6 +5335,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
    * <audio>, so there is one audible stream during the hand-off.
    */
   private openMediaApp(): void {
+    this.withBackend(() => this.openMediaAppNow());
+  }
+
+  private openMediaAppNow(): void {
     const page = LEGACY_PAGE_APPS.find((entry) => entry.name === "media");
     if (page === undefined) return;
     const open = (params = ""): void => this.openLegacyPage(page, params);
@@ -8439,6 +8451,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openFilesApp(path?: string): void {
+    this.withBackend(() => this.openFilesAppNow(path));
+  }
+
+  private openFilesAppNow(path?: string): void {
     const key = "shell:files";
     if (this.wm.windows.has(key)) {
       this.wm.focus(key);
@@ -8557,6 +8573,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openBrowserApp(): void {
+    this.withBackend(() => this.openBrowserAppNow());
+  }
+
+  private openBrowserAppNow(): void {
     if (this.browserApp === null) {
       this.browserApp = new BrowserApp({
         domicile: this.domicile,
@@ -8614,6 +8634,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openToolsApp(initialTab?: ToolsTab): void {
+    this.withBackend(() => this.openToolsAppNow(initialTab));
+  }
+
+  private openToolsAppNow(initialTab?: ToolsTab): void {
     const key = "shell:tools";
     if (this.wm.windows.has(key)) {
       this.wm.focus(key);
@@ -8643,6 +8667,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openTranslatorApp(initialPath?: string): void {
+    this.withBackend(() => this.openTranslatorAppNow(initialPath));
+  }
+
+  private openTranslatorAppNow(initialPath?: string): void {
     const key = "shell:translator";
     if (this.wm.windows.has(key)) {
       this.wm.focus(key);
@@ -9217,6 +9245,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openLegacyPage(page: (typeof LEGACY_PAGE_APPS)[number], params = ""): void {
+    this.withBackend(() => this.openLegacyPageNow(page, params));
+  }
+
+  private openLegacyPageNow(page: (typeof LEGACY_PAGE_APPS)[number], params = ""): void {
     const key = `shell:native:${page.name}`;
     const base = SHELL_API_BASE_URL.replace(/\/$/, "");
     const query = this.legacyPageQuery(params);
@@ -9522,6 +9554,19 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
 
   private async warmLocalBackend(): Promise<void> {
     await new ShellApi({ run: (argv) => this.runText(argv) }).warmBackend();
+    if (this.destroyed) return;
+    // The boot-time appearance push fails cleanly while the backend is
+    // stopped; send it once the first app brings the backend up.
+    if (this.appearanceSignature === "") this.applyAppearance(this.settings.get());
+  }
+
+  /** Open an app only after its lazy backend is reachable. */
+  private withBackend(action: () => void): void {
+    void this.warmLocalBackend()
+      .catch(() => undefined)
+      .then(() => {
+        if (!this.destroyed) action();
+      });
   }
 
   /** Open the Fractalis wallpaper generator in a native Domicile window. */
@@ -10012,6 +10057,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   private async openWebApp(id: string): Promise<boolean> {
     const clean = id.trim();
     if (!/^[a-z0-9][a-z0-9._-]*$/i.test(clean)) return false;
+    await this.warmLocalBackend();
     const result = await this.legacyClient().get<{ url?: string; error?: string }>(
       `/api/store/webapp?id=${encodeURIComponent(clean)}`,
       { timeoutSeconds: 12 },
@@ -10254,6 +10300,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openNotesApp(mode: "notes" | "quick" = "notes"): void {
+    this.withBackend(() => this.openNotesAppNow(mode));
+  }
+
+  private openNotesAppNow(mode: "notes" | "quick" = "notes"): void {
     if (mode === "quick") {
       this.openQuickNotes();
       return;
@@ -10292,6 +10342,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openTorrentApp(path = ""): void {
+    this.withBackend(() => this.openTorrentAppNow(path));
+  }
+
+  private openTorrentAppNow(path = ""): void {
     const key = "shell:torrent";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -10332,6 +10386,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openDecentralizationApp(): void {
+    this.withBackend(() => this.openDecentralizationAppNow());
+  }
+
+  private openDecentralizationAppNow(): void {
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
     const settings = this.settings.get();
@@ -10417,6 +10475,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openStoreApp(): void {
+    this.withBackend(() => this.openStoreAppNow());
+  }
+
+  private openStoreAppNow(): void {
     const key = "shell:store";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -10449,6 +10511,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openSnapshotsApp(): void {
+    this.withBackend(() => this.openSnapshotsAppNow());
+  }
+
+  private openSnapshotsAppNow(): void {
     const key = "shell:snapshots";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -10480,6 +10546,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openVaultApp(): void {
+    this.withBackend(() => this.openVaultAppNow());
+  }
+
+  private openVaultAppNow(): void {
     const key = "shell:vault";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -10511,6 +10581,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openSecurityApp(): void {
+    this.withBackend(() => this.openSecurityAppNow());
+  }
+
+  private openSecurityAppNow(): void {
     const key = "shell:security";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -10543,6 +10617,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openOptimizerApp(): void {
+    this.withBackend(() => this.openOptimizerAppNow());
+  }
+
+  private openOptimizerAppNow(): void {
     const key = "shell:optimizer";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -10575,6 +10653,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openServiceApp(): void {
+    this.withBackend(() => this.openServiceAppNow());
+  }
+
+  private openServiceAppNow(): void {
     const key = "shell:service";
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -10633,6 +10715,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openQuickNotes(): void {
+    this.withBackend(() => this.openQuickNotesNow());
+  }
+
+  private openQuickNotesNow(): void {
     if (!this.miniAgent?.isPinned) this.miniAgent?.close();
     this.closePopover();
     if (this.launcherOpen) this.closeLauncher();
@@ -12588,6 +12674,7 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
       | "shortcuts"
       | "inspector",
   ): void {
+    void this.warmLocalBackend();
     this.companionDesktop.emit("settings:open", { section: section ?? "" });
     if (this.systemSettings.isOpen) this.systemSettings.close();
     this.shortcutSheet.close();
@@ -12608,6 +12695,10 @@ try { ${code}\n } catch (error) { send({ action: "notify", text: "Extension erro
   }
 
   private openSystemSettings(): void {
+    this.withBackend(() => this.openSystemSettingsNow());
+  }
+
+  private openSystemSettingsNow(): void {
     if (this.customization.isOpen) this.customization.close();
     this.shortcutSheet.close();
     this.closePopover();

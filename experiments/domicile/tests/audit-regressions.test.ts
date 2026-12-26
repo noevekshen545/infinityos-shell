@@ -164,7 +164,7 @@ test("cursor and icon theme names cannot inject shell code", () => {
     cursorTheme: "x\n$(touch /tmp/pwn)",
     iconTheme: "evil;rm -rf /",
   });
-  assert.equal(injected.cursorTheme, "InfinityOS");
+  assert.equal(injected.cursorTheme, "Adwaita");
   assert.equal(injected.iconTheme, "Adwaita");
   const valid = normaliseSettings({
     cursorTheme: "Mine-Cursor_2",
@@ -376,7 +376,7 @@ test("Domicile and XCursor clients share one pixel-hotspot cursor theme", () => 
   assert.doesNotMatch(system, /return value \+ "-Domicile"/);
   assert.match(sync, /def engine_cursor_name/);
   assert.match(sync, /"cursor_theme": engine_cursor_name\(cursor\)/);
-  assert.match(sync, /or cfg\.get\("cursor_theme"\) or "InfinityOS"/);
+  assert.match(sync, /or cfg\.get\("cursor_theme"\) or "Adwaita"/);
 });
 
 test("legacy custom themes resolve to a pack's real light or dark palette", () => {

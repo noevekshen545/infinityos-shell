@@ -98,15 +98,16 @@ printf '%s' "\$token"
  * user input.
  */
 const BACKEND_START_COMMAND =
+  "if [ -x /usr/local/bin/infinityos-backend-start ]; then " +
+  "exec /usr/local/bin/infinityos-backend-start; fi; " +
   "if [ -f \"$HOME/.config/infinityos/server.autostart\" ]; then " +
   "if [ -r /usr/local/bin/infinityos-shell-server-supervisor ]; then " +
   "nohup sh /usr/local/bin/infinityos-shell-server-supervisor >/tmp/infinityos-shell-server.log 2>&1 & " +
   "elif [ -x /usr/local/bin/infinityos-shell-server ]; then " +
   "nohup /usr/local/bin/infinityos-shell-server >/tmp/infinityos-shell-server.log 2>&1 & " +
   "else cd /usr/lib/infinityos 2>/dev/null && " +
-  "nohup /usr/bin/python3 -m shell.server >/tmp/infinityos-shell-server.log 2>&1 & fi; fi";
-
-const BACKEND_START_WAIT_MS = 1500;
+  "nohup /usr/bin/python3 -m shell.server >/tmp/infinityos-shell-server.log 2>&1 & fi; " +
+  "sleep 1.5; fi";
 
 /**
  * Token lookups are shared by every ShellApi instance in the page.  The shell
@@ -332,20 +333,25 @@ export class ShellApi {
   }
 
   /**
-   * Start the local backend before opening a server-hosted app frame.  The
-   * supervisor exits immediately when a healthy server is already running, so
-   * an existing token short-circuits the warm-up without spawning a process.
+   * Start the local backend before opening a server-hosted app.  The helper
+   * waits for the new runtime token and health endpoint, so a stale token in
+   * the user's home directory cannot short-circuit the warm-up.
    */
   async warmBackend(): Promise<void> {
-    if ((await this.ensureToken()) !== "") return;
     await this.startBackend();
     this.resetToken();
-    await this.ensureToken();
+    const token = await this.ensureToken();
+    if (token === "") {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      this.resetToken();
+      await this.ensureToken();
+    }
   }
 
   /**
-   * Start the supervisor explicitly.  Background requests never call this:
-   * an unavailable backend must not turn every poll into a shell + 1.5 s wait.
+   * Start the backend explicitly.  Background requests never call this:
+   * the session no longer starts Python from login, and polling must not turn
+   * every tick into a shell process.
    */
   private async startBackend(): Promise<void> {
     try {
@@ -353,7 +359,6 @@ export class ShellApi {
     } catch {
       // The caller re-reads the token after the wait.
     }
-    await new Promise((resolve) => setTimeout(resolve, BACKEND_START_WAIT_MS));
   }
 
   private request<T>(

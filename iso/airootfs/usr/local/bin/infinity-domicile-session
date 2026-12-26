@@ -10,7 +10,7 @@ export INFINITY_SHELL=domicile
 export GTK_IM_MODULE="${GTK_IM_MODULE:-fcitx}"
 export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}"
 export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
-export XCURSOR_THEME="${XCURSOR_THEME:-InfinityOS}"
+export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
 # Boot-menu rescue: "InfinityOS (CPU graphics)" adds domicile.software=1.
 # It keeps KMS (unlike nomodeset) and composites the desk on the CPU.
@@ -127,18 +127,6 @@ fi
 if [ -x /usr/local/bin/infinityos-autostart ]; then
   nohup /usr/local/bin/infinityos-autostart \
     >/tmp/infinityos-autostart.log 2>&1 &
-fi
-
-# The InfinityOS backend serves every custom page at 127.0.0.1:8787. It must
-# be up before the shell paints, or icons, wallpaper and Companion fall back
-# to their offline placeholders.  The supervisor restarts it after a crash or
-# a hang; the raw server is only a fallback for older images.
-if [ -r /usr/local/bin/infinityos-shell-server-supervisor ]; then
-  nohup sh /usr/local/bin/infinityos-shell-server-supervisor \
-    >>/tmp/infinityos-shell-server.log 2>&1 &
-elif [ -x /usr/local/bin/infinityos-shell-server ]; then
-  nohup /usr/local/bin/infinityos-shell-server \
-    >>/tmp/infinityos-shell-server.log 2>&1 &
 fi
 
 # Run the compositor. If it exits, keep a usable tty instead of a black screen.

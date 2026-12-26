@@ -335,9 +335,8 @@ export class CompanionDesktopLayer {
     }
     this.enabled = true;
     this.applyFrameBounds();
-    // Start the backend now; the iframe retries with backoff if the first
-    // Python import is slower than the shell's first paint.
-    this.startBackendWarm();
+    // The companion scene is served from the shell origin and needs no
+    // Python.  The backend is warmed lazily when the user opens the chat.
     try {
       this.ensureFrame(settings);
       this.ensureLayers();
@@ -1318,6 +1317,9 @@ export class CompanionDesktopLayer {
     const pet = this.findPet(petId);
     if (pet === null) return;
     this.closeChat();
+    // Opening the chat is an app launch: warm the local backend now, not at
+    // desktop login.
+    this.startBackendWarm();
     const frame = this.ensureChatFrame();
     this.chatPetId = petId;
     this.chatOpenedAt = performance.now();

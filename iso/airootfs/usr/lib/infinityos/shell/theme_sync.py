@@ -181,7 +181,7 @@ def apply(theme=None, force=False):
     except (TypeError, ValueError):
         cursor_size = 24
     icon = str(look.get("icon_theme") or cfg.get("icon_theme") or "Adwaita")
-    cursor = str(look.get("cursor_theme") or cfg.get("cursor_theme") or "InfinityOS")
+    cursor = str(look.get("cursor_theme") or cfg.get("cursor_theme") or "Adwaita")
     engine = str(look.get("qt_theme_engine") or "qt6ct")
     if engine not in ("qt6ct", "qt5ct", "kvantum", "kde"):
         engine = "qt6ct"

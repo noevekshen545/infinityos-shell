@@ -1707,7 +1707,7 @@ THEME_ROOTS = [
     Path("/usr/local/share/icons"),
     Path("/usr/share/icons"),
 ]
-CURSOR_FALLBACKS = ("InfinityOS", "Adwaita", "breeze_cursors", "default")
+CURSOR_FALLBACKS = ("Adwaita", "InfinityOS", "breeze_cursors", "default")
 
 
 def _read_theme_index(path):

@@ -25,7 +25,7 @@ for (const name of ["domicile.json", "domicile-lite.json"]) {
     }
     // Domicile consumes XCursor hotspots in image pixels like every XCursor
     // client, so the engine and applications use the same base theme.
-    assert.equal(config.theme.cursor_theme, "InfinityOS");
+    assert.equal(config.theme.cursor_theme, "Adwaita");
     // The live profiles must never blank or lock on an idle timer: a black
     // screen after a few minutes looked like a crash. An empty idle object is
     // Domicile's "never"; zero seconds is rejected by the config schema.
@@ -47,7 +47,7 @@ for (const name of ["domicile.json", "domicile-lite.json"]) {
   });
 }
 
-test("the live session starts its backend and activates its seat", () => {
+test("the live session keeps the backend lazy and activates its seat", () => {
   const session = readFileSync(
     path.join(
       process.cwd(),
@@ -62,7 +62,8 @@ test("the live session starts its backend and activates its seat", () => {
     ),
     "utf8",
   );
-  assert.match(session, /infinityos-shell-server/);
+  assert.doesNotMatch(session, /infinityos-shell-server/);
+  assert.doesNotMatch(session, /infinityos-shell-server-supervisor/);
   assert.match(session, /infinityos-autostart/);
   assert.match(session, /loginctl activate/);
   // NVIDIA live defaults to CPU raster: forcing GPU raster there stalled the

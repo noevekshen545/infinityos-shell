@@ -49,7 +49,7 @@ export XDG_CURRENT_DESKTOP='InfinityOS:domicile'
 export XDG_SESSION_DESKTOP=infinityos-domicile
 export XDG_SESSION_CLASS=user
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
-export XCURSOR_THEME="${XCURSOR_THEME:-InfinityOS}"
+export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
 
 printf 'tty=%s VTNR=%s runtime=%s\n' "${TTY_NAME:-?}" "$VTNR" "$XDG_RUNTIME_DIR" | tee -a "$LOG"

@@ -86,6 +86,8 @@ PY
 `;
 
 export const NOTES_START_COMMAND =
+  "if [ -x /usr/local/bin/infinityos-backend-start ]; then " +
+  "exec /usr/local/bin/infinityos-backend-start; fi; " +
   "if [ -f \"$HOME/.config/infinityos/server.autostart\" ]; then " +
   "if [ -r /usr/local/bin/infinityos-shell-server-supervisor ]; then " +
   "nohup sh /usr/local/bin/infinityos-shell-server-supervisor >/tmp/infinity-notes.log 2>&1 & " +

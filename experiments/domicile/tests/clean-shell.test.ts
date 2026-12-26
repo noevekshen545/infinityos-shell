@@ -164,6 +164,13 @@ const settle = async (): Promise<void> => {
   }
 };
 
+const waitFor = async (condition: () => boolean, timeoutMs = 2000): Promise<void> => {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition() && Date.now() < deadline) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+  }
+};
+
 test("the clean shell is isolated, React-based and keeps the native cursor", () => {
   const source = readCleanSource();
   const style = readCss();
@@ -340,7 +347,7 @@ test("glass windows drag and resize with the native pointer", async () => {
       );
     });
     // Pointer moves are coalesced to one commit per animation frame.
-    await new Promise<void>((resolve) => setTimeout(resolve, 40));
+    await waitFor(() => Number.parseFloat(lab.style.left) === leftBefore + 50);
     flushSync(() => {});
     assert.equal(Number.parseFloat(lab.style.left), leftBefore + 50);
     assert.equal(Number.parseFloat(lab.style.top), topBefore + 40);
@@ -374,7 +381,7 @@ test("glass windows drag and resize with the native pointer", async () => {
         }),
       );
     });
-    await new Promise<void>((resolve) => setTimeout(resolve, 40));
+    await waitFor(() => Number.parseFloat(lab.style.width) === widthBefore + 50);
     flushSync(() => {});
     assert.equal(Number.parseFloat(lab.style.width), widthBefore + 50);
     assert.equal(Number.parseFloat(lab.style.height), heightBefore + 30);
